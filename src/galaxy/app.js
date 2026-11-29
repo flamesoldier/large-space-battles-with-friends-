@@ -35,6 +35,7 @@ import { PATCH_NOTES } from '../shared/patchNotes.js';
 import { tutorialPages } from './tutorial.js';
 import { endReport } from '../world/stats.js';
 import { endCardHTML, reportArt, savePicture, END_CARD_CSS } from './endCard.js';
+import { leaderboardHTML } from './leaderboard.js';
 import { HOUR_MS, PLAYER_COLORS, NEUTRAL_COLOR, MIN_PLAYERS, MAX_PLAYERS, HYPERLANE_SPEEDUP, MIN_FLEET_SPEED } from '../world/rules.js';
 
 /* global __ONLINE__ */
@@ -1650,6 +1651,30 @@ $('notes-btn').addEventListener('click', () => {
   $('notes-list').scrollTop = 0;
 });
 $('notes-close').addEventListener('click', () => $('notes').close());
+
+// ------------------------------------------------------------ leaderboards
+// Owner, 29 Nov 2026: every player's stats, live (src/galaxy/leaderboard.js). Sort remembered per browser.
+function renderLeaderboard() {
+  const sc = document.querySelector('#lb .lb-scroll'), keep = sc ? [sc.scrollLeft, sc.scrollTop] : null;
+  const sort = ui.lbSort || { key: 'rank', dir: -1 };
+  $('lb-body').innerHTML = leaderboardHTML(endReport(world), ONLINE || ui.me !== undefined ? ui.me : null, sort);
+  $('lb-when').textContent = `${clockText(world.clock)} · live`;
+  const sc2 = document.querySelector('#lb .lb-scroll');
+  if (keep && sc2) { sc2.scrollLeft = keep[0]; sc2.scrollTop = keep[1]; }
+}
+$('lb-btn').addEventListener('click', () => { renderLeaderboard(); $('lb').showModal(); });
+$('lb-close').addEventListener('click', () => $('lb').close());
+$('lb-body').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-lb-sort]');
+  if (!b) return;
+  const key = b.dataset.lbSort, cur = ui.lbSort || { key: 'rank', dir: -1 };
+  ui.lbSort = { key, dir: cur.key === key && !b.classList.contains('lb-lead') ? -cur.dir : -1 };
+  store.set(UI_KEY, ui);
+  renderLeaderboard();
+  // Bring the column now ranked by into view (on phones most columns are off to the side).
+  const sc = document.querySelector('#lb .lb-scroll'), th = sc?.querySelector('thead th.on');
+  if (sc && th && key !== 'rank') sc.scrollLeft = Math.max(0, th.offsetLeft - sc.clientWidth / 2 + th.offsetWidth / 2);
+});
 syncNotesBadge();
 $('dip-btn').addEventListener('click', () => { armedBreak = null; giftTo = null; renderDiplomacy(); $('diplomacy').showModal(); });
 $('dip-close').addEventListener('click', () => $('diplomacy').close());
@@ -2027,6 +2052,7 @@ function afterEvent() {
   setupTopIfNeeded();
   renderEvents(); renderPanel(); updateTop(); syncCombatBadge(); syncDipBadge();
   if ($('combat').open) renderCombat();
+  if ($('lb').open) renderLeaderboard();
   save();
 }
 let knownOut = '';

@@ -239,6 +239,49 @@ dialog {
   max-height: calc(100% - 48px);
 }
 #notes { width: min(640px, 94vw); }
+/* leaderboards (owner, 29 Nov 2026) */
+#lb { width: min(1280px, 96vw); }
+#lb .head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+#lb .head h3 { margin: 0; }
+#lb .head .hint { flex: 1; margin: 0; }
+.lb-leads { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.lb-lead { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; text-transform: none; letter-spacing: normal; padding: 8px 10px; border: 1px solid var(--line); border-left: 3px solid var(--c); background: rgba(255,255,255,0.025); color: var(--ink); cursor: pointer; font: inherit; min-width: 0; }
+.lb-lead:hover { background: rgba(134,232,255,0.07); }
+.lb-lead small { font-family: var(--display); text-transform: uppercase; letter-spacing: 0.08em; font-size: 10px; color: var(--dim); }
+.lb-lead b { color: var(--c); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-lead span { font-family: var(--mono); font-size: 12px; }
+.lb-lead i { font-style: normal; font-size: 11px; color: var(--dim); }
+.lb-tiles { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.lb-tile { flex: 1 1 130px; border: 1px solid var(--line); padding: 6px 10px; display: flex; flex-direction: column; }
+.lb-tile b { font-family: var(--mono); font-size: 17px; color: var(--signal); }
+.lb-tile small { color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+.lb-tile i { font-style: normal; font-size: 11px; color: var(--dim); }
+.lb-scroll { overflow: auto; max-height: 58vh; border: 1px solid var(--line); }
+.lb-table { border-collapse: separate; border-spacing: 0; font-size: 13px; width: 100%; }
+.lb-table th, .lb-table td { padding: 5px 9px; white-space: nowrap; text-align: right; border-bottom: 1px solid var(--line); background: #0b111b; }
+.lb-table thead th { position: sticky; z-index: 2; color: var(--dim); font-weight: 500; }
+.lb-table thead tr.lb-groups th { top: 0; font-family: var(--display); font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; text-align: center; border-left: 1px solid var(--line); }
+.lb-table thead tr:not(.lb-groups) th { top: 25px; }
+.lb-table th button { all: unset; cursor: pointer; color: inherit; }
+.lb-table th button:hover, .lb-table th.on button { color: var(--azure); }
+.lb-table th.on, .lb-table td.on { background: #0f1a28; }
+.lb-table td { font-family: var(--mono); }
+.lb-table td em, .lb-table td i { font-style: normal; color: var(--dim); font-size: 11px; }
+.lb-table .lb-rank { text-align: center; width: 2em; color: var(--dim); }
+.lb-table .lb-name { text-align: left; font-family: inherit; position: sticky; left: 0; z-index: 1; }
+.lb-table thead .lb-name { z-index: 3; }
+.lb-table tr.me td { background: rgba(134,232,255,0.08); }
+.lb-table tr.me td.lb-name { background: #10202c; }
+.lb-who { display: inline-flex; align-items: center; gap: 6px; }
+.lb-tag { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; padding: 0 4px; border: 1px solid var(--line); color: var(--dim); }
+.lb-tag.you { color: var(--azure); border-color: rgba(134,232,255,0.4); }
+.lb-tag.gold { color: #ffd35c; border-color: rgba(255,211,92,0.5); }
+@media (max-width: 640px), (pointer: coarse) and (max-height: 500px) {
+  #lb { padding: 12px; }
+  .lb-leads { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 140px; overflow-x: auto; }
+  .lb-scroll { max-height: 55vh; }
+  .lb-table { font-size: 12px; }
+}
 #orders { width: min(720px, 94vw); }
 #orders .head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 #orders .head h3 { margin: 0; flex: 1; }
@@ -398,6 +441,7 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
     <button id="notes-btn" title="What's changed in each update">Patch notes<span class="badge" id="notes-badge" hidden>new</span></button>
     <button id="dip-btn" title="Allies and enemies">Diplomacy<span class="badge" id="dip-badge" hidden>0</span></button>
     <button id="combat-btn" title="Every battle and captured world, with replays">Combat log<span class="badge" id="combat-badge" hidden>0</span></button>
+    <button id="lb-btn" title="Every player's worlds, ships, kills, deaths, credits and more, ranked">Leaderboards</button>
     <span id="net" hidden role="status">Reconnecting…</span>
     <button id="new-btn">New game</button>
     <button id="logout-btn" hidden title="Log out of this browser">Log out</button>
@@ -492,6 +536,16 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
       <div class="tut-dots" id="tut-dots" role="group" aria-label="Pages"></div>
       <button class="go" id="tut-next">Next</button>
     </div>
+  </dialog>
+
+  <dialog id="lb" aria-labelledby="lb-title">
+    <div class="head">
+      <h3 id="lb-title">Leaderboards</h3>
+      <span class="hint" id="lb-when"></span>
+      <button class="small" id="lb-close">Close</button>
+    </div>
+    <div id="lb-body"></div>
+    <p class="hint">Click a column, or a leader's card, to rank by it; click again to reverse. Hover a column's name for what it counts. Kills and Destroyed count what each player's own guns destroyed (a ship several players hit is shared by damage), since 29 Nov 2026; Destroyed before that counted everything their enemies lost in their battles.</p>
   </dialog>
 
   <dialog id="notes">

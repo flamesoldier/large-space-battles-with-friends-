@@ -21,7 +21,7 @@ import { HOUR_MS } from './rules.js';
 
 const ally = (world, a, b) => a !== null && b !== null && a !== undefined && b !== undefined
   && (a === b || world.relations?.[a < b ? `${a}|${b}` : `${b}|${a}`] === 'ally');
-const blank = () => ({ built: 0, defences: 0, lost: 0, lostValue: 0, killedValue: 0, earned: 0, bounty: 0, battles: 0, wins: 0, taken: 0, peak: 0, biggest: null });
+const blank = () => ({ built: 0, defences: 0, lost: 0, lostValue: 0, killedValue: 0, kills: 0, earned: 0, bounty: 0, battles: 0, wins: 0, taken: 0, peak: 0, biggest: null });
 
 export function playerStats(world, pid) {
   const S = world.stats;
@@ -30,6 +30,13 @@ export function playerStats(world, pid) {
 }
 
 export const worldsOf = (world, pid) => world.planets.reduce((n, p) => n + (p.owner === pid ? 1 : 0), 0);
+
+/** Shipyards a player has right now: how many, and what they cost (list price). */
+export function yardsOf(world, pid) {
+  let n = 0, value = 0;
+  for (const P of world.planets) if (P.owner === pid) for (const y of P.yards) { n++; value += y.list ?? y.paid ?? 0; }
+  return { n, value };
+}
 
 /** Ships a player has right now (garrisons and fleets), split into ships and defences. */
 export function shipsOf(world, pid) {
@@ -73,6 +80,8 @@ export function noteBattle(world, B, planetName, t) {
     s.lost += q.ships - q.survived; s.lostValue += q.lost;
     // What this player destroyed (battles since 29 Nov 2026 keep count), else everything its enemies lost.
     if (q.destroyed !== undefined) s.killedValue += q.destroyed;
+    // Ships destroyed (counted since 29 Nov 2026; older games' battles have no count).
+    if (q.kills !== undefined) s.kills = (s.kills || 0) + q.kills;
     else for (const o of per) if (o.id !== q.id && !ally(world, o.id, q.id)) s.killedValue += o.lost;
     const won = B.won ? ally(world, q.id, B.winner) : (B.defenders || []).includes(q.id) || (B.defender !== null && ally(world, q.id, B.defender));
     if (won) s.wins++;
@@ -142,6 +151,8 @@ export function standings(world) {
       built: s.built, builtDefences: s.defences, lost: s.lost, lostValue: Math.round(s.lostValue), killedValue: Math.round(s.killedValue),
       earned: Math.round(s.earned + s.bounty), income_earned: Math.round(s.earned), bounty: Math.round(s.bounty),
       battles: s.battles, wins: s.wins, taken: s.taken, biggest: s.biggest, credits: Math.floor(pl.credits),
+      kills: Math.round(s.kills || 0), yards: yardsOf(world, pl.id).n, yardValue: Math.round(yardsOf(world, pl.id).value),
+      bot: !!pl.bot,
     };
   });
   rows.sort((a, b) => b.winner - a.winner || b.worlds - a.worlds || b.earned - a.earned || b.killedValue - a.killedValue);

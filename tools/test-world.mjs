@@ -13,6 +13,8 @@ import {
 } from '../src/world/world.js';
 import { writeFileSync } from 'node:fs';
 import { packReplay } from '../src/shared/replayFormat.js';
+import { endReport } from '../src/world/stats.js';
+import { leaderboardHTML, sortRows } from '../src/galaxy/leaderboard.js';
 import { readBattle, makeBattleScenario, battleOptions, shipColors, fleetSpots } from '../src/world/battleSetup.js';
 import { mulberry32 } from '../src/shared/rng.js';
 import { Battle } from '../src/sim/battle.js';
@@ -251,6 +253,24 @@ const resolve = (scen) => {
     const ann = F.standings.find((r) => r.id === 0);
     ok(ann.battles >= 1 && ann.taken >= 2 && ann.built >= 1 && ann.earned > 0, `Ann's stats add up (${JSON.stringify({ b: ann.battles, t: ann.taken, built: ann.built, e: ann.earned })})`);
     ok(F.battles >= 1 && F.biggest && F.biggest.ships > 0, 'biggest battle recorded');
+    // Leaderboards (29 Nov 2026): kills come from the battles' own tally; every ship lost by Ann's enemies in a battle
+    // with no third party is shared out as kills; the board ranks and sorts.
+    {
+      const fights = w.log.filter((e) => e.kind === 'battle' && e.battle?.players?.some((q) => q.kills !== undefined));
+      const killsSum = fights.reduce((t, e) => t + e.battle.players.reduce((a, q) => a + (q.kills || 0), 0), 0);
+      const deaths = fights.reduce((t, e) => t + e.battle.players.reduce((a, q) => a + (q.ships - q.survived), 0), 0);
+      ok(fights.length >= 1 && ann.kills > 0 && Math.abs(killsSum - deaths) <= 1 + 0.02 * deaths, `kills add up to ships lost (${killsSum} kills, ${deaths} lost, Ann ${ann.kills})`);
+      const R = endReport(w);
+      const html = leaderboardHTML(R, 0, { key: 'kills', dir: -1 });
+      ok(html.includes('Leaderboard') || html.includes('lb-table'), 'leaderboard renders');
+      const byKills = sortRows(R.standings, 'kills', -1), up = sortRows(R.standings, 'kills', 1);
+      ok(byKills.every((r, i) => i === 0 || byKills[i - 1].kills >= r.kills) && up.every((r, i) => i === 0 || up[i - 1].kills <= r.kills), 'sorting by kills works both ways');
+      const inf = [{ rank: 1, killedValue: 5, lostValue: 0 }, { rank: 2, killedValue: 9, lostValue: 0 }, { rank: 3, killedValue: 1, lostValue: 4 }];
+      ok(sortRows(inf, 'ratio', -1).map((r) => r.rank).join() === '1,2,3', 'K/D sorts with nothing lost as best, ties keep the standings order');
+      ok(R.standings.every((r) => Number.isFinite(r.yards) && Number.isFinite(r.kills)), 'every row has shipyards and kills');
+      const tags = (html.split('<tbody>')[1].match(/<tr class=/g) || []).length;
+      ok(tags === R.standings.length, `one table row per player (${tags})`);
+    }
     const frozen = JSON.stringify(F);
     advanceTo(w, w.clock + HOUR_MS);
     ok(JSON.stringify(w.final) === frozen && w.stats.p[0].earned > ann.income_earned, 'play carries on after victory; the card stays as it was');

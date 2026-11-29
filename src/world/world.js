@@ -1478,7 +1478,7 @@ function siegeEnds(world, s, plan, result) {
   // Who destroyed whose ships, in credits (owner, 29 Nov 2026: bounty by ships destroyed): kills.get(killer)
   // .get(victim). Battles fought before the sim kept count have no killedBy: kills stays null.
   let kills = null;
-  const unclaimed = new Map();
+  const unclaimed = new Map(), shipKills = new Map();
   for (const g of result.groups) {
     if (!g.killedBy) continue;
     kills ??= new Map();
@@ -1487,6 +1487,7 @@ function siegeEnds(world, s, plan, result) {
       if (!(n > 0) || !per[t]) return;
       const m = kills.get(per[t].id) || new Map();
       m.set(victim, (m.get(victim) || 0) + n * cost); kills.set(per[t].id, m);
+      shipKills.set(per[t].id, (shipKills.get(per[t].id) || 0) + n);
     });
     if (g.unclaimed) unclaimed.set(victim, (unclaimed.get(victim) || 0) + g.unclaimed * cost);
   }
@@ -1526,7 +1527,11 @@ function siegeEnds(world, s, plan, result) {
   if (won) for (const st of P.garrison) if (st.n > 0 && world.designs[st.design]?.fixed && !allied(world, st.owner, winner))
     razed.set(st.owner, (razed.get(st.owner) || 0) + st.n * worthOf(world, st.design));
   const bounty = kills ? payKillBounties(world, per, kills, razed, unclaimed, winner) : payBounties(world, per, razed);
-  if (kills) for (const q of per) q.destroyed = Math.round([...(kills.get(q.id)?.values() || [])].reduce((a, v) => a + v, 0));
+  // What each player destroyed: credits (`destroyed`) and ships (`kills`, a ship several players hit shared by damage).
+  if (kills) for (const q of per) {
+    q.destroyed = Math.round([...(kills.get(q.id)?.values() || [])].reduce((a, v) => a + v, 0));
+    q.kills = Math.round((shipKills.get(q.id) || 0) * 10) / 10;
+  }
   const battle = {
     id: `b${newId(world)}`, attacker: won ? winner : s.leader, leader: s.leader, attackers, defender: P.owner, defenders, won,
     winner, passing, captured: won, seconds: result.seconds, ships, survived, value, lost, target: P.id, players: per,

@@ -8,8 +8,10 @@
 
 export const PATCH_NOTES = [
   {
-    id: '2026-11-29-bounty-kills', date: '29 Nov 2026', title: 'Bounty for what you destroy; big fleets start closer',
+    id: '2026-11-29-bounty-kills', date: '29 Nov 2026', title: 'Leaderboards; bounty for what you destroy; big fleets start closer',
     items: [
+      "New Leaderboards button at the top: every player ranked by worlds, income, credits, shipyards, ships, defences, force value, kills, deaths, credits destroyed and lost, K/D, battles won, win rate, worlds taken, biggest battle, credits earned, bounty and ships built. Click any column to rank by it, and see who leads each category and the galaxy's records. It updates live.",
+      "Kills are counted from this update on: a ship several players hit is shared between them by how much damage each did.",
       "Bounty now goes to whoever destroys the ships: after a battle you get 10% of the value of the enemy ships and defences you destroyed. A ship several players hit is shared out by how much damage each of them did to it.",
       "Allies no longer pool their bounty, and in a free-for-all only the players who did the destroying are paid (before, everyone at war with the loser was paid for the same losses). Defences destroyed when a world falls go to the winning side by what each of them destroyed there.",
       "Battle reports now say \"Bounty (10% of what each destroyed)\".",

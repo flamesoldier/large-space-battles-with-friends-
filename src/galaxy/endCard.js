@@ -39,7 +39,7 @@ function honours(rows) {
   const best = (key) => { const r = [...rows].sort((a, b) => (b[key] || 0) - (a[key] || 0))[0]; return r && r[key] > 0 ? r : null; };
   const out = [];
   const add = (key, title, what, val) => { const r = best(key); if (r) out.push({ r, title, what, val: val(r) }); };
-  add('killedValue', 'Warlord', 'most enemy hulls destroyed in their battles', (r) => `${short(r.killedValue)} cr`);
+  add('killedValue', 'Warlord', 'most enemy hulls destroyed', (r) => `${short(r.killedValue)} cr`);
   add('earned', 'Tycoon', 'most credits earned', (r) => `${short(r.earned)} cr`);
   add('built', 'Shipwright', 'most ships built', (r) => fmt(r.built));
   add('taken', 'Conqueror', 'most worlds taken', (r) => fmt(r.taken));
@@ -75,7 +75,7 @@ export function endCardHTML(R, me, { seed = 1, online = true } = {}) {
       ${tile(short(mine.earned), 'Credits earned', mine.bounty ? `${short(mine.bounty)} of it bounty` : '')}
       ${tile(fmt(mine.built), 'Ships built', mine.builtDefences ? `+ ${fmt(mine.builtDefences)} defences` : '')}
       ${tile(fmt(mine.lost), 'Ships lost', `${short(mine.lostValue)} cr of hulls`)}
-      ${tile(short(mine.killedValue), 'Enemy losses', 'cr of enemy hulls destroyed in your battles')}
+      ${tile(short(mine.killedValue), 'Destroyed', mine.kills ? `${fmt(mine.kills)} kills · cr of enemy hulls` : 'cr of enemy hulls')}
       ${tile(`${fmt(mine.wins)}<em>/${fmt(mine.battles)}</em>`, 'Battles won', `${fmt(mine.taken)} world${mine.taken === 1 ? '' : 's'} taken`)}
       ${tile(mine.biggest ? fmt(mine.biggest.ships) : '–', 'Your biggest battle', mine.biggest ? `ships at ${esc(mine.biggest.planet)}` : 'no battles fought')}
     </div></section>` : '';
@@ -91,7 +91,7 @@ export function endCardHTML(R, me, { seed = 1, online = true } = {}) {
 
   const th = (t, tip = '') => `<th${tip ? ` title="${esc(tip)}"` : ''}>${t}</th>`;
   const table = `<section class="ec-sec"><h3>${won ? 'Final standings' : 'Standings so far'}</h3><div class="ec-scroll"><table class="ec-table">
-      <thead><tr>${th('#')}${th('Player')}${th('Worlds', 'Worlds held at the end (most held at once)')}${th('Income', 'Credits per hour at the end')}${th('Credits earned', 'Income plus bounties, the whole game')}${th('Ships built')}${th('Ships lost')}${th('Enemy losses', 'Credits of enemy hulls destroyed in battles they fought')}${th('Battles', 'Won / fought')}${th('Worlds taken')}${th('Biggest battle')}</tr></thead>
+      <thead><tr>${th('#')}${th('Player')}${th('Worlds', 'Worlds held at the end (most held at once)')}${th('Income', 'Credits per hour at the end')}${th('Credits earned', 'Income plus bounties, the whole game')}${th('Ships built')}${th('Ships lost')}${th('Destroyed', 'Credits of enemy ships and defences they destroyed')}${th('Battles', 'Won / fought')}${th('Worlds taken')}${th('Biggest battle')}</tr></thead>
       <tbody>${rows.map((r) => `<tr class="${r.id === me ? 'me' : ''}${r.winner ? ' win' : ''}">
         <td>${r.rank}</td>
         <td>${nameOf(r)}${r.id === R.throne && won ? ' <span class="ec-tag gold">Throne</span>' : r.winner ? ' <span class="ec-tag">Victor</span>' : r.eliminated ? ' <span class="ec-tag dim">Out</span>' : ''}</td>

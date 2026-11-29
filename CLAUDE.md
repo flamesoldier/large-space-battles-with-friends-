@@ -313,6 +313,26 @@ ships, replays unchanged. Re-fought Fenudis, old → new bounty: Cupcake 17,556 
 27,225 → 23,333, Rowans saviour 4,135 → 8,027. Tests in `tools/test-world.mjs` (payout cases + a real 2-allies-vs-1 battle: every
 lost ship shared among its enemies, none to self or allies).
 
+**Leaderboards (owner, 29 Nov 2026, before the bounty/start-distance change went live: "my friends were asking for an
+leaderboards button… all the information that the end screen has… total ships of each player and total credit value,
+kills, deaths etc pretty much any stat that would be interesting")**, on `v2-dev` with the change above, **not live**; added to
+patch notes `2026-11-29-bounty-kills` (title and two lines). **Leaderboards** button in the top bar after Combat log
+(`#lb-btn`), `<dialog id="lb">`; `src/galaxy/leaderboard.js` (pure HTML from `endReport(world)`, like the end card):
+`LB_COLS` (19 columns in groups Empire: worlds (peak), income, credits, shipyards (count + list value); Forces: ships,
+defences, force value; Combat: kills, destroyed cr, deaths, lost cr, K/D (destroyed ÷ lost cr, ∞ if nothing lost), battles
+won/fought, win %, worlds taken, biggest battle; Economy: earned, bounty, built (+defences)), each with a tooltip;
+`LEADERS` cards (Emperor, Armada, Ace, Warlord, Sharpshooter, Tycoon, Bounty hunter, Shipwright, Conqueror, Veteran, Martyr;
+click = sort by it); galaxy tiles (battles, ships destroyed, ships in play, biggest, longest); `sortRows(rows, key, dir)` (ties
+keep standings order; 'rank' = standings). Sort kept in `ui.lbSort`; a click on a column already sorted reverses; sorting
+scrolls the table to that column (phones). Refreshed while open from `afterEvent()` (scroll kept). Sticky header rows and
+player column; your row tinted; tags you / bot / victor / out. New stats: `kills` per player (`blank()`, `noteBattle` adds
+`q.kills`; `siegeEnds` sets `q.kills` = ships destroyed, each lost ship shared by damage (`shipKills` from `killedBy`), 1
+decimal); counted only from this change (older battles have none, said in the window's hint and patch notes). `standings()`
+rows add `kills`, `yards`, `yardValue` (`yardsOf()`: list price), `bot`. End card wording: "Enemy losses" → "Destroyed".
+Tutorial (watching battles page) line. Tests in `tools/test-world.mjs` (kills add up to ships lost in the real battles,
+renders, sorts both ways, K/D with nothing lost, one row per player). Checked in headless Chrome on `dist/galaxy.html` with a
+5-bot 1.5-day game with 63 real battles (`sim-galaxy` copy that saves its world), 1300×850 and a 412×915 phone, no errors.
+
 **Defences and selling, 5 minutes (owner, 18 Nov 2026, after 2.0 went live):** "building defences will be much more important and should be able to be done reactively": `DEFENSE_BUILD_HOURS` and `SELL_HOURS` = 5/60 (were 15 h), **selling a shipyard gives back 65%** (`SHIPYARD_SELL_REFUND`, was 95%). Texts use `fmtHours()` ("5 min"). Test: defences ordered 10 min before a battle are ready for it, ones ordered 2 min before are lost with the world. Live 18 Nov 2026. **No patch notes for now** (owner: nobody is playing; he'll say when to start again).
 
 **Bots (owner, 18 Nov 2026: "they don't have to be good, just basic bots"):** `src/world/bots.js`. A bot is a player with `bot: true` (no password; sessions refused). Every `BOT_EVERY_MIN` (10) game minutes a world event `'bots'` (`dueEvent`, after anything else due then; `world.botNext`) runs `runBots()`: alliance proposals to it are declined; any of its worlds `pinned()` by an enemy gets defences (a generated cruiser with thrusters turned to armour, up to half its credits, ≤ 200, once per world per 3 h); then shipyards for its own generated frigate/destroyer/cruiser/battleship (random, weighted to mid sizes) on the cheapest world, keeping 2 h of income back. Works on the server and the hot-seat page alike (it's an ordinary event); the server saves bot turns once per catch-up. Admin page: **Bots** field when making a game (extra seats "Bot 1"…, after the people; 1+ person, 2–10 seats in all; `bots` in `/api/admin/new-game`, `--bots` on the command line) and **Make it a bot** per seat (`makeBot()` in `world.js`, `/api/admin/make-bot`: an open seat becomes "Bot N", a named one keeps its name; its password is deleted). Diplomacy window tags bots and hides Propose. Names "Bot N" are reserved. Tests in `tools/test-world.mjs` and `tools/test-server.mjs`. Live 18 Nov 2026.
