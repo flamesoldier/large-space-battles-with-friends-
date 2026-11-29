@@ -284,7 +284,7 @@ opened as a stranger at 412×915 with a Messenger in-app user agent plays the ba
 
 **Big fleets start as close as small ones; bounty by what each player destroys (owner, 29 Nov 2026: "bigger fleets seem to
 spawn too far away when fighting small fleets, also my friends aren't happy with bounty they want it tracked by how many ships
-are destroyed by each player… if the costs aren't too high")**, on `v2-dev`, **not live**, patch notes `2026-11-29-bounty-kills`
+are destroyed by each player… if the costs aren't too high")**, **live 29 Nov 2026** (owner: "make it all live", with the leaderboards), patch notes `2026-11-29-bounty-kills`
 written. (1) **Start distance**: with 3+ camps each camp had an equal slice (2π/n) and stood `CAMP_GAP`/2/sin(π/n) + its half
 width/tan(π/n) out (26 Nov rule), so a wide fleet stood far out: Fenudis II b8154 (owner's replay) flamesoldier's 481 ships front
 2,546 out, the 35/38-ship fleets ~600. Now `makeBattleScenario` lays out every camp's fleet first (same draws and order; `k` from the
@@ -315,7 +315,7 @@ lost ship shared among its enemies, none to self or allies).
 
 **Leaderboards (owner, 29 Nov 2026, before the bounty/start-distance change went live: "my friends were asking for an
 leaderboards button… all the information that the end screen has… total ships of each player and total credit value,
-kills, deaths etc pretty much any stat that would be interesting")**, on `v2-dev` with the change above, **not live**; added to
+kills, deaths etc pretty much any stat that would be interesting")**, **live 29 Nov 2026** with the change above; owner chose kills start at 0 (no estimate for old battles, offered); added to
 patch notes `2026-11-29-bounty-kills` (title and two lines). **Leaderboards** button in the top bar after Combat log
 (`#lb-btn`), `<dialog id="lb">`; `src/galaxy/leaderboard.js` (pure HTML from `endReport(world)`, like the end card):
 `LB_COLS` (19 columns in groups Empire: worlds (peak), income, credits, shipyards (count + list value); Forces: ships,
