@@ -174,6 +174,11 @@ export class Battle {
     this.ents = [];
     this.byId = [];
     this.shipCount = ships.length;
+    // Who destroyed what (owner, 29 Nov 2026: bounty by the ships each player destroys): damage each
+    // ship took from each side at war with it, hull and shield, at hitBy[ship * MAX_TEAMS + side].
+    // dmgBy is the side whose weapon is dealing damage right now (-1: nobody's, e.g. a cook-off).
+    this.hitBy = new Float32Array(ships.length * MAX_TEAMS);
+    this.dmgBy = -1;
     // Sides. fr[(a << 4) | b] is 1 when a and b are friends (the same side, or allies).
     this.nT = Math.max(2, Math.min(MAX_TEAMS, teams | 0));
     for (const sp of ships) if (sp.team >= this.nT) this.nT = Math.min(MAX_TEAMS, sp.team + 1);
@@ -1949,6 +1954,7 @@ export class Battle {
    * hit nothing and each boat took ~1,400 damage to kill.
    */
   flakBurst(x, y, team, owner, W) {
+    this.dmgBy = team;
     const R = W.radius, peak = W.damage, sm = W.shieldMult, hit = this._flakHit || (this._flakHit = []);
     hit.length = 0;
     this.grid.queryBox(x - R, y - R, x + R, y + R, (e) => { if (!e.dead && !e.retired && e.id !== owner) hit.push(e); });
@@ -2042,6 +2048,7 @@ export class Battle {
 
   /** Point defence: nearest enemy missile in range first, otherwise an enemy ship that close. */
   firePD(e, w, wx, wy, W) {
+    this.dmgBy = e.team;
     const P = this.P, r = W.range;
     let best = -1, bd = r * r;
     // Enemy missiles near the ship are gathered once per tick and shared by all its PD blocks.
@@ -2092,6 +2099,7 @@ export class Battle {
   }
 
   fireBeam(e, x0, y0, ax, ay, range, damage, kind) {
+    this.dmgBy = e.team;
     const dx = ax - x0, dy = ay - y0, d = Math.hypot(dx, dy) || 1;
     const x1 = x0 + (dx / d) * range, y1 = y0 + (dy / d) * range;
     const hit = this.sweep(x0, y0, x1, y1, e.id);
@@ -2111,6 +2119,7 @@ export class Battle {
    * Sweeps from hit to hit rather than scanning the whole line, since the budget is small.
    */
   fireLaser(e, x0, y0, ax, ay, W) {
+    this.dmgBy = e.team;
     const dx = ax - x0, dy = ay - y0, d = Math.hypot(dx, dy) || 1;
     const x1 = x0 + (dx / d) * W.range, y1 = y0 + (dy / d) * W.range;
     let sx = x0, sy = y0, budget = W.damage, last = null, ex = x1, ey = y1;
@@ -2179,6 +2188,7 @@ export class Battle {
         continue;
       }
       if (kind === K_MISSILE && WEAPON[P.wtype[i]].guided) this.steerMissile(i);
+      this.dmgBy = P.team[i];
       const x0 = P.x[i], y0 = P.y[i], x1 = x0 + P.vx[i] * DT, y1 = y0 + P.vy[i] * DT;
       if (kind === K_FLAK) {
         // Proximity fuse: the shell flies through every ship and wreck, friend or foe (owner, 15 Nov
@@ -2629,6 +2639,7 @@ export class Battle {
 
   /** Fighter gun: an enemy fighter in reach first (dogfights), else the ship it is circling. */
   fighterGun(i) {
+    this.dmgBy = this.Fi.team[i];
     const Fi = this.Fi, F = FIGHTER, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i], r = F.range;
     const j = this.nearestFighter(x, y, r, team);
     if (j >= 0) {
@@ -2854,7 +2865,14 @@ export class Battle {
   damageCell(e, i, dmg, m = 1) {
     const before = e.hp[i];
     if (before <= 0) return;
-    if (e.shield > 0) { dmg = this.shieldAbsorb(e, dmg, m); if (dmg <= 0) return; }
+    const by = this.dmgBy, tally = by >= 0 && e.id < this.shipCount && !this.fr[(by << 4) | e.team];
+    if (e.shield > 0) {
+      const d0 = dmg;
+      dmg = this.shieldAbsorb(e, dmg, m);
+      if (tally) this.hitBy[e.id * MAX_TEAMS + by] += d0 - Math.max(0, dmg);
+      if (dmg <= 0) return;
+    }
+    if (tally) this.hitBy[e.id * MAX_TEAMS + by] += dmg < before ? dmg : before;
     e.hp[i] = before - dmg;
     this.lastDamage = this.now;
     if (e.hp[i] > 0) return;
@@ -2873,6 +2891,7 @@ export class Battle {
 
   /** Destroy the rest of a unit outright (it blew up): its own ship's shield doesn't stop that. */
   killCells(e, cells) {
+    this.dmgBy = -1; // a unit blowing itself up
     const s = e.shield;
     e.shield = 0;
     for (const c of cells) if (e.hp[c] > 0) this.damageCell(e, c, 1e9);
@@ -2952,6 +2971,7 @@ export class Battle {
    * blocks around it, so overlapping blasts are what really tear ships apart.
    */
   blast(x, y, radius, peak, team, anyone = false) {
+    this.dmgBy = anyone ? -1 : team;
     const R = radius, hit = [];
     this.grid.queryBox(x - R, y - R, x + R, y + R, (e) => { if (!e.dead && !e.retired) hit.push(e); });
     for (const e of hit) {
@@ -3094,6 +3114,7 @@ export class Battle {
    * flash. Returns true when the budget is spent (the bolt ends there with a blast).
    */
   plasmaStep(i, x0, y0, x1, y1) {
+    this.dmgBy = this.P.team[i];
     const P = this.P, owner = P.owner[i], hits = this._plasmaHits || (this._plasmaHits = []);
     hits.length = 0;
     const g = this.grid, q = ++g.qid, n = g.n, pad = 1;

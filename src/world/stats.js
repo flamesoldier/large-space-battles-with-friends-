@@ -12,8 +12,8 @@
 // world.final = the standings frozen when the galaxy was won (finalize), so the victory card shows
 // the moment of victory even though play carries on afterwards.
 //
-// Nobody tracks who killed whom (owner's bounty rule), so `killedValue` is everything lost in a
-// player's battles by the sides at war with them, like the bounty.
+// `killedValue`: what the player destroyed (battles keep count of who destroyed what since 29 Nov 2026,
+// for the bounty); for older battles, everything lost in the player's battles by the sides at war with them.
 //
 // No imports from world.js (it imports this file): the few helpers needed are copied.
 
@@ -71,7 +71,9 @@ export function noteBattle(world, B, planetName, t) {
     if (!s) continue;
     s.battles++;
     s.lost += q.ships - q.survived; s.lostValue += q.lost;
-    for (const o of per) if (o.id !== q.id && !ally(world, o.id, q.id)) s.killedValue += o.lost;
+    // What this player destroyed (battles since 29 Nov 2026 keep count), else everything its enemies lost.
+    if (q.destroyed !== undefined) s.killedValue += q.destroyed;
+    else for (const o of per) if (o.id !== q.id && !ally(world, o.id, q.id)) s.killedValue += o.lost;
     const won = B.won ? ally(world, q.id, B.winner) : (B.defenders || []).includes(q.id) || (B.defender !== null && ally(world, q.id, B.defender));
     if (won) s.wins++;
     s.bounty += B.bounty?.[q.id] || 0;

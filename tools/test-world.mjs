@@ -8,7 +8,7 @@ import {
   createWorld as createAutoWorld, advanceTo, runWorld, buildShipyard, sellShipyard, quoteShipyard, sendFleet, previewFleet,
   shipsAt, incomeOf, allied, YARD_MS, HOLD_MS, designOf, upgradeWorld,
   proposeAlliance, acceptAlliance, breakAlliance, proposalsFor, dueEvent, siegeAt, renameDesign, renamePlanet,
-  buildDefense, setLayout, saveBlueprint, deleteBlueprint, planEvent, applyEvent, registerDesign, cancelSale, jobsAt, payBounties, giveCredits, worthOf, fleetValue, stopFleet, setRally, rallyAll,
+  buildDefense, setLayout, saveBlueprint, deleteBlueprint, planEvent, applyEvent, registerDesign, cancelSale, jobsAt, payBounties, payKillBounties, giveCredits, worthOf, fleetValue, stopFleet, setRally, rallyAll,
   checkWin, nextHop, pinned, togetherDraw, setDesignOrders, dispatchAll, holdReason, addShips, setDestination, destinationAll, countShips, makeBot, fleetSpeed, retreatPlan, addLane, addLatePlayer, lateSpotProblem, MAX_SEATS,
 } from '../src/world/world.js';
 import { writeFileSync } from 'node:fs';
@@ -1048,6 +1048,44 @@ for (const tiffVsFlame of [false, true]) {
   // Defences razed with the world count as lost.
   const r = payBounties(w, [{ id: 2, lost: 0 }, { id: 3, lost: 1000 }], new Map([[3, 9000]]));
   ok(r[2] === B(10000), 'defences razed after the battle count towards the bounty');
+  // Owner, 29 Nov 2026: bounty by what each player destroyed ("tracked by how many ships are destroyed by each
+  // player"). P1 + P2 allied vs P3: P1 destroyed 60k of P3, P2 20k, P3 30k of P1.
+  const K = (rows) => new Map(rows.map(([k, vs]) => [k, new Map(vs)]));
+  const kb = payKillBounties(w, [{ id: 0 }, { id: 1 }, { id: 2 }], K([[0, [[2, 60000]]], [1, [[2, 20000]]], [2, [[0, 30000]]]]));
+  ok(kb[0] === B(60000) && kb[1] === B(20000) && kb[2] === B(30000), `each player gets ${BOUNTY_SHARE * 100}% of what they destroyed (${kb[0]}, ${kb[1]}, ${kb[2]})`);
+  // Free-for-all: only who did the destroying is paid (the old rule paid everyone at war with the loser).
+  const ffa = payKillBounties(w, [{ id: 0 }, { id: 2 }, { id: 3 }], K([[2, [[3, 10000]]]]));
+  ok(ffa[2] === B(10000) && ffa[0] === 0 && ffa[3] === 0, `a free-for-all pays only the destroyer (${ffa[0]}, ${ffa[2]}, ${ffa[3]})`);
+  const km = payKillBounties(w, [{ id: 2 }, { id: null }], K([[2, [[null, 30000]]], [null, [[2, 5000]]]]));
+  ok(km[2] === B(30000) && !(null in km), 'destroying militia pays; militia is never paid');
+  // Defences razed with the world go to the new owner's side by what each destroyed of that player;
+  // losses nobody caused (cook-offs) to the victim's enemies the same way.
+  const kr = payKillBounties(w, [{ id: 0 }, { id: 1 }, { id: 2 }], K([[0, [[2, 60000]]], [1, [[2, 20000]]]]), new Map([[2, 8000]]), new Map([[0, 1000]]), 0);
+  ok(kr[0] === B(60000 + 6000) && kr[1] === B(20000 + 2000), `razed defences split 3:1 like the kills (${kr[0]}, ${kr[1]})`);
+  ok(kr[2] === B(1000), `a loss nobody's guns caused goes to the enemy (${kr[2]})`);
+  // An ally's kills on its ally never pay (the battle doesn't count friendly damage, and the payout checks too).
+  const ka = payKillBounties(w, [{ id: 0 }, { id: 1 }], K([[0, [[1, 50000]]]]));
+  ok(ka[0] === 0, 'nothing for destroying an ally');
+  // A real battle: two allies against one. Every lost ship is shared out among its enemies (or unclaimed);
+  // nobody is credited for their own or an ally's ships.
+  {
+    const ds = { a: makeDesign('destroyer', 3), b: makeDesign('cruiser', 4), c: makeDesign('destroyer', 8) };
+    const groups = [{ team: 0, side: 1, owner: 0, design: 'c', n: 40 }, { team: 1, side: 0, owner: 1, design: 'a', n: 25 }, { team: 2, side: 0, owner: 2, design: 'b', n: 12 }];
+    const sc = makeBattleScenario(groups, (id) => ds[id], 5, { teams: 3, campOf: [0, 1, 2], camps: 3 });
+    sc.hostile = [[0, 1], [0, 2]];
+    const bt = new Battle({ designs: sc.designs, ships: sc.ships, seed: 5, maxTime: 600, ...battleOptions(sc) });
+    bt.run();
+    const res = readBattle(bt, sc);
+    let fine = true, lostN = 0, shared = 0;
+    for (const g of res.groups) {
+      const lost = g.n - g.survived, sum = g.killedBy.reduce((a, x) => a + x, 0) + g.unclaimed;
+      lostN += lost; shared += g.killedBy.reduce((a, x) => a + x, 0);
+      if (Math.abs(sum - lost) > 0.02 * Math.max(1, lost)) fine = false;
+      if (g.killedBy[g.team] > 0) fine = false;
+      if (g.team !== 0 && g.killedBy[3 - g.team] > 0) fine = false; // teams 1 and 2 are allies
+    }
+    ok(lostN > 10 && fine, `real battle: ${lostN} lost ships each shared out among their enemies (${shared.toFixed(1)} credited), none to themselves or allies`);
+  }
   // A defence is worth its full block price.
   const dd = { ...makeDesign('frigate', 5), name: 'Wall' };
   for (let i = 0; i < dd.cells.length; i++) if (dd.cells[i] === BT.THRUSTER) dd.cells[i] = BT.ARMOR;
@@ -1478,6 +1516,24 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     }
   }
   console.log(`  enemies apart at the start (closest enemy pair, blocks): ${Object.entries(closest).map(([k, v]) => `${k}'s world ${v}`).join(', ')}`);
+  // Big fleets don't start further out than small ones (owner, 29 Nov 2026: at Fenudis II flamesoldier's 481
+  // ships started ~2,500 out, the 35-ship fleets ~600): every camp's front is the same distance from the world,
+  // and enemies still start well apart. With equal slices of the circle the big camp started 1,800+ out.
+  for (const nC of [3, 4, 6]) {
+    const groups = [];
+    for (let t = 0; t < nC; t++) groups.push({ team: t, side: t ? 0 : 1, owner: t, design: 'auto', n: t === 2 ? 450 : 30 });
+    const sc = makeBattleScenario(groups, (id) => pd[id], 11, { teams: nC, campOf: [...Array(nC).keys()], camps: nC });
+    const own = sc.groups.flatMap((g) => Array(g.n).fill(g.team)), front = Array(nC).fill(Infinity);
+    sc.ships.forEach((s, i) => { front[own[i]] = Math.min(front[own[i]], Math.hypot(s.x, s.y)); });
+    const spread = Math.max(...front) - Math.min(...front);
+    ok(spread < 80, `${nC} camps, one of 450 ships: every camp's front starts the same distance out (${front.map((f) => f.toFixed(0)).join(' / ')})`);
+    ok(front[2] < 1300, `${nC} camps: the 450-ship camp starts ${front[2].toFixed(0)} out, not thousands`);
+    const rad = sc.ships.map((s) => Math.hypot(sc.designs[s.design].w, sc.designs[s.design].h) / 2);
+    let gap = Infinity;
+    for (let i = 0; i < sc.ships.length; i++) for (let j = i + 1; j < sc.ships.length; j++)
+      if (own[i] !== own[j]) gap = Math.min(gap, Math.hypot(sc.ships[i].x - sc.ships[j].x, sc.ships[i].y - sc.ships[j].y) - rad[i] - rad[j]);
+    ok(gap > 120, `${nC} camps, one of 450 ships: enemies still start apart (closest hulls ${gap.toFixed(0)})`);
+  }
 }
 
 // ---- 2.0 with allies (owner, 22 Nov 2026: "does that work with allies?"): two allies against two

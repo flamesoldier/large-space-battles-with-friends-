@@ -8,6 +8,15 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-11-29-bounty-kills', date: '29 Nov 2026', title: 'Bounty for what you destroy; big fleets start closer',
+    items: [
+      "Bounty now goes to whoever destroys the ships: after a battle you get 10% of the value of the enemy ships and defences you destroyed. A ship several players hit is shared out by how much damage each of them did to it.",
+      "Allies no longer pool their bounty, and in a free-for-all only the players who did the destroying are paid (before, everyone at war with the loser was paid for the same losses). Defences destroyed when a world falls go to the winning side by what each of them destroyed there.",
+      "Battle reports now say \"Bounty (10% of what each destroyed)\".",
+      "Fixed: in battles with three or more players, a big fleet started far further out than the small ones (at one battle 481 ships started about four times as far away), so it spent the first minutes flying in. Now every player's fleet starts the same distance from the world, with each side's space round the world sized to its fleet, and enemies still start well apart.",
+    ],
+  },
+  {
     id: '2026-11-28-bigger-rifts', date: '28 Nov 2026', title: 'Bigger Doomsday rifts',
     items: [
       'The Doomsday Interdimensional Rift Engine now opens a rift twice the size: the green projectiles swirl over twice the distance, twice as fast, and there are 2,000 of them instead of 1,000.',

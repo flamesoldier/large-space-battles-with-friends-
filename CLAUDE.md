@@ -282,6 +282,37 @@ replay (egress). Download's tooltip now says phones and chat apps can't open the
 login and the same bytes, wrong key / other battle 404, wrong link's page doesn't name the battle). Checked in headless Chrome: the link
 opened as a stranger at 412×915 with a Messenger in-app user agent plays the battle; combat log Share buttons.
 
+**Big fleets start as close as small ones; bounty by what each player destroys (owner, 29 Nov 2026: "bigger fleets seem to
+spawn too far away when fighting small fleets, also my friends aren't happy with bounty they want it tracked by how many ships
+are destroyed by each player… if the costs aren't too high")**, on `v2-dev`, **not live**, patch notes `2026-11-29-bounty-kills`
+written. (1) **Start distance**: with 3+ camps each camp had an equal slice (2π/n) and stood `CAMP_GAP`/2/sin(π/n) + its half
+width/tan(π/n) out (26 Nov rule), so a wide fleet stood far out: Fenudis II b8154 (owner's replay) flamesoldier's 481 ships front
+2,546 out, the 35/38-ship fleets ~600. Now `makeBattleScenario` lays out every camp's fleet first (same draws and order; `k` from the
+even angle, top/bottom flanks are k-invariant), `half` = max |across| + the ship's half diagonal, plus the half width of the defence
+rows facing it (`defenceBlockHalves`, sharing `defenceBlocks()` with `layoutDefences`); slice half-angle β = atan2(half, R) +
+asin(`CAMP_GAP`/2 / hypot) (corner `CAMP_GAP`/2 off the slice edge), and R = the least ≥ 220 with Σ 2β ≤ 2π (bisection); spare angle
+goes evenly into the gaps, camp 0 stays at angle 0, others follow in order; every camp's front at R (or its defence clearance);
+defence rows use β + spare/2 as their slice (`layoutDefences(..., halfAngles)`). Two camps: identical (checked, 30 scenarios).
+Equal camps: within tens of blocks of before (all at one R now). Rebuilt Fenudis (designs/counts from the replay, Auto places):
+fronts 1,133 / 525 / 1,738 / 588 → 883 / 868 / 889 / 880, flamesoldier to Cupcake 1,397 → 638, first damage to flamesoldier 30 → 16 s.
+Trade-off told to the owner: small fleets in a battle with a big one now start further out (a shared distance); a deeper (less wide)
+formation for big fleets in 3+ camp battles would shrink R for everyone (not done, offered). 60 random 3–7 camp battles: furthest
+front avg 2,348 (max 4,884) → 1,206 (2,639), camps' fronts within ~46 of each other, closest enemy hulls min 69 → 132. Test in
+`tools/test-world.mjs` (450-ship camp vs 30-ship camps, 3/4/6 camps; old code: 1,011 / 1,668 / 2,820). Replays sent: "Fenudis II
+re-fought: BEFORE / AFTER". (2) **Bounty**: `Battle.hitBy` (Float32Array ships × `MAX_TEAMS`) = damage each ship took from each side
+at war with it (hull hp removed + shield absorbed), via `this.dmgBy` = the side whose weapon is dealing damage (set in firePD,
+fireBeam, fireLaser, flakBurst, plasmaStep, fighterGun, blast (−1 if `anyone`), killCells (−1), and per projectile in
+moveProjectiles); friendly damage isn't counted. `readBattle` adds per group `killedBy[team]` (each lost ship shared by damage) and
+`unclaimed` (lost with no enemy damage). `siegeEnds` builds `kills` (killer → victim → cr at `worthOf`) and calls
+`payKillBounties(world, per, kills, razed, unclaimed, winner)`: each player BOUNTY_SHARE of what they destroyed of hostile players
+and militia; unclaimed losses go to the victim's enemies by what each destroyed of that victim; razed defences the same, the
+winner's allies first; militia never paid; allies don't pool. Results without `killedBy` (a battle from before) use the old
+`payBounties`. `q.destroyed` on `battle.players`; stats `killedValue` uses it. Log "Bounty (10% of what each destroyed)". Tutorial
+line updated. Cost: bench 1,000 vs 1,000 identical shot for shot, compute the same (13.3 / 12.1 s, noise), memory ~1.3 MB at 20,000
+ships, replays unchanged. Re-fought Fenudis, old → new bounty: Cupcake 17,556 → 18,888, Tiffinator 1,861 → 267, flamesoldier
+27,225 → 23,333, Rowans saviour 4,135 → 8,027. Tests in `tools/test-world.mjs` (payout cases + a real 2-allies-vs-1 battle: every
+lost ship shared among its enemies, none to self or allies).
+
 **Defences and selling, 5 minutes (owner, 18 Nov 2026, after 2.0 went live):** "building defences will be much more important and should be able to be done reactively": `DEFENSE_BUILD_HOURS` and `SELL_HOURS` = 5/60 (were 15 h), **selling a shipyard gives back 65%** (`SHIPYARD_SELL_REFUND`, was 95%). Texts use `fmtHours()` ("5 min"). Test: defences ordered 10 min before a battle are ready for it, ones ordered 2 min before are lost with the world. Live 18 Nov 2026. **No patch notes for now** (owner: nobody is playing; he'll say when to start again).
 
 **Bots (owner, 18 Nov 2026: "they don't have to be good, just basic bots"):** `src/world/bots.js`. A bot is a player with `bot: true` (no password; sessions refused). Every `BOT_EVERY_MIN` (10) game minutes a world event `'bots'` (`dueEvent`, after anything else due then; `world.botNext`) runs `runBots()`: alliance proposals to it are declined; any of its worlds `pinned()` by an enemy gets defences (a generated cruiser with thrusters turned to armour, up to half its credits, ≤ 200, once per world per 3 h); then shipyards for its own generated frigate/destroyer/cruiser/battleship (random, weighted to mid sizes) on the cheapest world, keeping 2 h of income back. Works on the server and the hot-seat page alike (it's an ordinary event); the server saves bot turns once per catch-up. Admin page: **Bots** field when making a game (extra seats "Bot 1"…, after the people; 1+ person, 2–10 seats in all; `bots` in `/api/admin/new-game`, `--bots` on the command line) and **Make it a bot** per seat (`makeBot()` in `world.js`, `/api/admin/make-bot`: an open seat becomes "Bot N", a named one keeps its name; its password is deleted). Diplomacy window tags bots and hides Propose. Names "Bot N" are reserved. Tests in `tools/test-world.mjs` and `tools/test-server.mjs`. Live 18 Nov 2026.
@@ -1688,7 +1719,7 @@ All money numbers are in `src/shared/economy.js` (placeholders until balanced in
   at 150,000 cr all rout the attackers in 1–2 min. Facing backwards (enemy behind), 400k: II routs,
   III holds (232k), IV holds (116k). Defences at 1/5 of block value make a good giant defence beat ~5×
   its price in ships; the owner was told the lever is `DEFENSE_PRICE_SHARE`.
-- **Bounty** (owner, Nov 2026, `BOUNTY_SHARE` 0.2 in `economy.js`, `payBounties()` in `world.js`,
+- **Bounty** (**replaced on `v2-dev` 29 Nov 2026 by bounty for what each player destroys, `payKillBounties`: see Version 2.0**; owner, Nov 2026, `BOUNTY_SHARE` 0.2 in `economy.js`, `payBounties()` in `world.js`,
   called from `siegeEnds`): after every battle the players who fought are put in groups of mutual
   allies; each group is paid 20% of everything lost there by the players and militia at war with
   it, split **evenly** between the group's players whatever each brought (owner turned down an

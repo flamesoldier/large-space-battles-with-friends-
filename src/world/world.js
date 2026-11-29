@@ -1475,6 +1475,21 @@ function siegeEnds(world, s, plan, result) {
   const per = owners.map((o, t) => ({ id: o, side: 0, ships: 0, survived: 0, lost: 0, value: 0, routed: !!result.routed?.[t] }));
   const byFleet = new Map();
   const fought = new Set();
+  // Who destroyed whose ships, in credits (owner, 29 Nov 2026: bounty by ships destroyed): kills.get(killer)
+  // .get(victim). Battles fought before the sim kept count have no killedBy: kills stays null.
+  let kills = null;
+  const unclaimed = new Map();
+  for (const g of result.groups) {
+    if (!g.killedBy) continue;
+    kills ??= new Map();
+    const cost = worthOf(world, g.design), victim = per[g.team].id;
+    g.killedBy.forEach((n, t) => {
+      if (!(n > 0) || !per[t]) return;
+      const m = kills.get(per[t].id) || new Map();
+      m.set(victim, (m.get(victim) || 0) + n * cost); kills.set(per[t].id, m);
+    });
+    if (g.unclaimed) unclaimed.set(victim, (unclaimed.get(victim) || 0) + g.unclaimed * cost);
+  }
   for (const g of result.groups) {
     const cost = worthOf(world, g.design), q = per[g.team];
     q.side = g.side; q.ships += g.n; q.survived += g.survived; q.value += g.n * cost; q.lost += (g.n - g.survived) * cost;
@@ -1510,7 +1525,8 @@ function siegeEnds(world, s, plan, result) {
   const razed = new Map();
   if (won) for (const st of P.garrison) if (st.n > 0 && world.designs[st.design]?.fixed && !allied(world, st.owner, winner))
     razed.set(st.owner, (razed.get(st.owner) || 0) + st.n * worthOf(world, st.design));
-  const bounty = payBounties(world, per, razed);
+  const bounty = kills ? payKillBounties(world, per, kills, razed, unclaimed, winner) : payBounties(world, per, razed);
+  if (kills) for (const q of per) q.destroyed = Math.round([...(kills.get(q.id)?.values() || [])].reduce((a, v) => a + v, 0));
   const battle = {
     id: `b${newId(world)}`, attacker: won ? winner : s.leader, leader: s.leader, attackers, defender: P.owner, defenders, won,
     winner, passing, captured: won, seconds: result.seconds, ships, survived, value, lost, target: P.id, players: per,
@@ -1556,7 +1572,7 @@ function siegeEnds(world, s, plan, result) {
     entry = lastLog(world);
   }
   const paid = Object.entries(bounty).filter(([, c]) => c > 0);
-  if (paid.length) entry.text += ` Bounty (${Math.round(BOUNTY_SHARE * 100)}% of enemy losses): ${paid.map(([id, c]) => `${playerName(world, +id)} +${c.toLocaleString()} cr`).join(', ')}.`;
+  if (paid.length) entry.text += ` Bounty (${Math.round(BOUNTY_SHARE * 100)}% of ${kills ? 'what each destroyed' : 'enemy losses'}): ${paid.map(([id, c]) => `${playerName(world, +id)} +${c.toLocaleString()} cr`).join(', ')}.`;
   return entry;
 }
 
@@ -1591,6 +1607,39 @@ export function payBounties(world, per, extra = new Map()) {
       const c = Math.floor(total > 0 ? (pot * (sent.get(o) || 0)) / total : pot / g.length);
       out[o] = c; if (c > 0) world.players[o].credits += c;
     }
+  }
+  return out;
+}
+
+/**
+ * Pay the battle bounty by what each player destroyed (owner, 29 Nov 2026: "tracked by how many ships are
+ * destroyed by each player and distributed that way"). kills.get(killer).get(victim) = credits of the
+ * victim's ships and defences the killer destroyed (each lost ship shared out by the damage each enemy did
+ * to it, worked out by the battle). Every player gets BOUNTY_SHARE of what they destroyed of players and
+ * militia at war with them; allies don't share. Losses nobody's guns caused (`unclaimed`: ships that blew
+ * themselves up) and defences razed when the world falls (`razed`) are shared between the victim's enemies
+ * who fought by what each destroyed of that victim (razed: the new owner's side first), else of anyone.
+ * Militia is never paid. Returns { playerId: credits }.
+ */
+export function payKillBounties(world, per, kills, razed = new Map(), unclaimed = new Map(), winner = null) {
+  const out = {};
+  const fought = [...new Set(per.map((q) => q.id))].filter((o) => o !== null && world.players[o]);
+  const owed = new Map(fought.map((o) => [o, 0]));
+  for (const o of fought) for (const [v, cr] of kills.get(o) || []) if (hostile(world, o, v)) owed.set(o, owed.get(o) + cr);
+  const shareOut = (victim, cr, prefer) => {
+    let cands = fought.filter((o) => hostile(world, o, victim));
+    if (prefer) { const p = cands.filter(prefer); if (p.length) cands = p; }
+    if (!cands.length || !(cr > 0)) return;
+    const on = (o) => kills.get(o)?.get(victim) || 0, any = (o) => [...(kills.get(o)?.values() || [])].reduce((a, v) => a + v, 0);
+    const w = cands.some((o) => on(o) > 0) ? on : cands.some((o) => any(o) > 0) ? any : () => 1;
+    const tot = cands.reduce((a, o) => a + w(o), 0);
+    for (const o of cands) owed.set(o, owed.get(o) + (cr * w(o)) / tot);
+  };
+  for (const [v, cr] of unclaimed) shareOut(v, cr, null);
+  for (const [v, cr] of razed) shareOut(v, cr, winner === null ? null : (o) => allied(world, o, winner));
+  for (const o of fought) {
+    const c = Math.floor(owed.get(o) * BOUNTY_SHARE);
+    out[o] = c; if (c > 0) world.players[o].credits += c;
   }
   return out;
 }
