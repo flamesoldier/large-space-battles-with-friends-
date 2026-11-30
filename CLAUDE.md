@@ -334,8 +334,8 @@ renders, sorts both ways, K/D with nothing lost, one row per player). Checked in
 5-bot 1.5-day game with 63 real battles (`sim-galaxy` copy that saves its world), 1300×850 and a 412×915 phone, no errors.
 
 **Huge carrier replays crashed the viewer (owner, 30 Nov 2026: "one of my friends is massing fighters i tried to simulate a battle
-with 4000 of these carrier ships (4 fighter bays connected)… when i tried to watch the simulation it crashed")**, on `v2-dev`,
-**not live**, patch notes `2026-11-30-fighter-replays` written. Viewer and designer only: no sim, replay format or server change, so old
+with 4000 of these carrier ships (4 fighter bays connected)… when i tried to watch the simulation it crashed")**, **live 30 Nov 2026**
+(owner: "Great work, make it live!"), patch notes `2026-11-30-fighter-replays`. Viewer and designer only: no sim, replay format or server change, so old
 replays and the live game benefit. Reproduced (`/tmp`-style `work/carrier2.mjs`: a 13×13 carrier, four 6×6 bays round a thruster row /
 frame column cross, hub in the middle, Artillery, 1,192 cr, like his screenshot; 4,000 of them vs `makeTestScenario`'s equal-value mixed
 fleet (2,500 ships), seed 1): carriers rout them at 213 s, ~47,000 fighters in the air at the start (4,000 a side mirror: ~96,000),
