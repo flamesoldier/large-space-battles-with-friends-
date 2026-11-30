@@ -268,12 +268,15 @@ if (host) {
     pendingSides = e.data.sideColors || null;
     pendingNames = Array.isArray(e.data.teams) && e.data.teams.length ? e.data.teams : null;
     // A replay that can't be opened says so instead of sitting on "Loading" for ever.
-    try { show(new Uint8Array(e.data.bytes)); } catch (err) {
+    const fail = (err) => {
       console.error(err);
       model = null;
       $('progress-title').textContent = 'This replay couldn\'t be opened';
       $('progress-detail').textContent = `Please send this to the game's owner: ${err?.message || err}`;
-    }
+    };
+    // The designer sends a Blob (30 Nov 2026), the galaxy page the bytes.
+    if (e.data.blob) e.data.blob.arrayBuffer().then((buf) => { try { show(new Uint8Array(buf)); } catch (err) { fail(err); } }, fail);
+    else try { show(new Uint8Array(e.data.bytes)); } catch (err) { fail(err); }
   });
   host.postMessage({ type: 'lsb-viewer-ready' }, '*');
 } else resolve();

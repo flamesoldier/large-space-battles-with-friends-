@@ -333,6 +333,34 @@ Tutorial (watching battles page) line. Tests in `tools/test-world.mjs` (kills ad
 renders, sorts both ways, K/D with nothing lost, one row per player). Checked in headless Chrome on `dist/galaxy.html` with a
 5-bot 1.5-day game with 63 real battles (`sim-galaxy` copy that saves its world), 1300×850 and a 412×915 phone, no errors.
 
+**Huge carrier replays crashed the viewer (owner, 30 Nov 2026: "one of my friends is massing fighters i tried to simulate a battle
+with 4000 of these carrier ships (4 fighter bays connected)… when i tried to watch the simulation it crashed")**, on `v2-dev`,
+**not live**, patch notes `2026-11-30-fighter-replays` written. Viewer and designer only: no sim, replay format or server change, so old
+replays and the live game benefit. Reproduced (`/tmp`-style `work/carrier2.mjs`: a 13×13 carrier, four 6×6 bays round a thruster row /
+frame column cross, hub in the middle, Artillery, 1,192 cr, like his screenshot; 4,000 of them vs `makeTestScenario`'s equal-value mixed
+fleet (2,500 ships), seed 1): carriers rout them at 213 s, ~47,000 fighters in the air at the start (4,000 a side mirror: ~96,000),
+**18.7M fighter points** (`gmRec/gmT/gmX/gmY`, 12 bytes each), 284 MB packed / 137 MB gzip, 176 s compute in Node. Cause: `fighters()` in
+`model.js` made a JS list per point (a Map of arrays) and a 10-number JS array per piece, then sorted them, and `withGuided()` collected
+every fighter point into its own Map too (it didn't skip shot kind 4). Old viewer on that replay: Node 58 s / 4.7 GB rss; headless
+Chrome 27–29 s and **JS heap up to 4.16 GB** (Chrome's per-tab limit). Now: `fighters()` keeps each fighter's points as indexes into the
+replay's own gm columns (`F.pt` from `F.start[f]`, first entry = the launch shot, 4 bytes a point; the raw columns stay in memory anyway
+because the laser arrays are views into the same buffer), per-fighter `team/dead/tA/tB`, and `F.live(t)` / `F.liveIdx` slices of
+`FIGHTER_SLICE` (16) ticks over fighters (shot-down ones listed `FIGHTER_POST` 13 ticks past their last point; the renderer's
+`FIGHTER_DEATH` 12 must stay under it, it throws otherwise). `fighterAt(F, f, t, death, out)` gives the piece (or the last piece of a
+shot-down fighter); shortcuts `hint` (last point found) and `c0/c1/cx/cy/cvx/cvy/cfirst` (last piece) make it O(1) during playback; the
+answer never depends on them, and its numbers go through `Math.fround` so both paths equal the old Float32 lists exactly.
+`drawFighters`/`drawFighterDeath` in `renderer.js` read it. `withGuided` skips non-guided points. Same replay now: Node 2.3 s / 149 MB heap;
+headless Chrome 3–10 s, JS heap 550–790 MB; frame JS paused at 2.2 px/block 3–13 ms (old 4–16; a first version with a binary search per
+fighter per frame took 25–45 ms), whole battle 16–21 ms (old 24–32). Designer: `lastReplay` is a **Blob** (the browser keeps it outside
+the page's heap) posted to the viewer as `blob` (viewer `app.js` reads it with `arrayBuffer()`; the galaxy page still posts `bytes`),
+instead of the page keeping the bytes and posting a second copy; `b.R = null` after `toReplay()` (it copied the recorder's columns)
+before packing. Test in `tools/test-designer.mjs` (12 four-bay carriers: every fighter drawn at the same place, piece, launch flash and
+shot-down tumble as the old code, forwards and scrubbing back, 63k positions). Checked in headless Chrome: the 284 MB replay through the
+designer's Blob path and the galaxy's bytes path, the designer's test battle → Watch replay, no errors. Not done (told the owner): a 4,000
+v 4,000 all-carrier mirror runs the full 15 min (fighters dogfight, carriers barely die): ~430 MB packed per 3 battle minutes (~2 GB for
+15), which would still be too much for a browser to simulate and then hold; and a real 4,000-carrier battle on the server makes a
+~140 MB gzip replay each player downloads to watch (egress). Levers if needed: record fighter points less often or more compactly.
+
 **Defences and selling, 5 minutes (owner, 18 Nov 2026, after 2.0 went live):** "building defences will be much more important and should be able to be done reactively": `DEFENSE_BUILD_HOURS` and `SELL_HOURS` = 5/60 (were 15 h), **selling a shipyard gives back 65%** (`SHIPYARD_SELL_REFUND`, was 95%). Texts use `fmtHours()` ("5 min"). Test: defences ordered 10 min before a battle are ready for it, ones ordered 2 min before are lost with the world. Live 18 Nov 2026. **No patch notes for now** (owner: nobody is playing; he'll say when to start again).
 
 **Bots (owner, 18 Nov 2026: "they don't have to be good, just basic bots"):** `src/world/bots.js`. A bot is a player with `bot: true` (no password; sessions refused). Every `BOT_EVERY_MIN` (10) game minutes a world event `'bots'` (`dueEvent`, after anything else due then; `world.botNext`) runs `runBots()`: alliance proposals to it are declined; any of its worlds `pinned()` by an enemy gets defences (a generated cruiser with thrusters turned to armour, up to half its credits, ≤ 200, once per world per 3 h); then shipyards for its own generated frigate/destroyer/cruiser/battleship (random, weighted to mid sizes) on the cheapest world, keeping 2 h of income back. Works on the server and the hot-seat page alike (it's an ordinary event); the server saves bot turns once per catch-up. Admin page: **Bots** field when making a game (extra seats "Bot 1"…, after the people; 1+ person, 2–10 seats in all; `bots` in `/api/admin/new-game`, `--bots` on the command line) and **Make it a bot** per seat (`makeBot()` in `world.js`, `/api/admin/make-bot`: an open seat becomes "Bot N", a named one keeps its name; its password is deleted). Diplomacy window tags bots and hides Propose. Names "Bot N" are reserved. Tests in `tools/test-world.mjs` and `tools/test-server.mjs`. Live 18 Nov 2026.

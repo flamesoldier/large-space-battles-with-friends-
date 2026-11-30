@@ -8,6 +8,14 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-11-30-fighter-replays', date: '30 Nov 2026', title: 'Replays with huge numbers of fighters open again',
+    items: [
+      'Fixed: replays of battles with huge carrier fleets could crash the browser tab instead of playing. With 4,000 four-bay carriers there can be close to 100,000 fighters in the air, and the replay viewer used up all the memory a browser tab is allowed while loading them.',
+      'The viewer now loads fighters using a small fraction of the memory and far faster (a battle with 4,000 carriers: about 3 seconds instead of half a minute or more). Fighters look and fly exactly as before.',
+      'This works for battle replays in the game, shared replay links, and the Battle simulator, including replays of battles fought before this update.',
+    ],
+  },
+  {
     id: '2026-11-29-bounty-kills', date: '29 Nov 2026', title: 'Leaderboards; bounty for what you destroy; big fleets start closer',
     items: [
       "New Leaderboards button at the top: every player ranked by worlds, income, credits, shipyards, ships, defences, force value, kills, deaths, credits destroyed and lost, K/D, battles won, win rate, worlds taken, biggest battle, credits earned, bounty and ships built. Click any column to rank by it, and see who leads each category and the galaxy's records. It updates live.",

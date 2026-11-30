@@ -727,41 +727,106 @@ function unitPos(d) {
 
 /**
  * Fighters (shot kind 4, Nov 2026) are recorded like guided missiles: launch point, then a point
- * on their path every few ticks (gmRec/gmT/gmX/gmY) up to where they were shot down. Each stretch
- * between two points is a straight piece { t0, t1, x, y, vx, vy }; `launch` marks a fighter's
- * first piece (launch flash), `dead` a shot-down fighter's last piece (the renderer draws it
- * tumbling and burning out after that), and `fid` its shot index. Null if the replay has no fighters.
+ * on their path every few ticks (gmRec/gmT/gmX/gmY) up to where they were shot down. Null if the
+ * replay has no fighters.
+ *
+ * Kept compact (30 Nov 2026: 4,000 four-bay carriers a side put ~96,000 fighters in the air and
+ * ~29 million points in 3 minutes of battle; the old version made a little list per point and per
+ * piece, several GB, and the browser tab ran out of memory). Now each fighter f has its points
+ * listed in `pt` from `start[f]` to `start[f + 1]`: the first is its launch (the shot record), the
+ * rest are indexes into the replay's own gm columns, so a point costs 4 bytes. `fighterAt()` finds
+ * where a fighter is at a moment; `F.live(t)` lists the fighters around in each slice of
+ * FIGHTER_SLICE ticks (from launch to its last point, plus FIGHTER_POST for one shot down).
+ * Drawn exactly as before: straight pieces between points, a launch flash on the first piece, a
+ * shot-down fighter tumbling on from its last piece.
  */
+export const FIGHTER_SLICE = 16, FIGHTER_POST = 13; // the renderer's FIGHTER_DEATH (12) must stay under FIGHTER_POST
 function fighters(c, q) {
   if (!c.gmRec || !c.shotKind.includes(4)) return null;
-  const pts = new Map();
-  for (let k = 0; k < c.gmRec.length; k++) {
-    const r = c.gmRec[k];
-    if (c.shotKind[r] !== 4) continue;
-    if (!pts.has(r)) pts.set(r, []);
-    pts.get(r).push(c.gmT[k] / 10, c.gmX[k] / q, c.gmY[k] / q);
+  const nShot = c.shotT0.length, fOf = new Int32Array(nShot).fill(-1);
+  let n = 0;
+  for (let i = 0; i < nShot; i++) if (c.shotKind[i] === 4) fOf[i] = n++;
+  const fid = new Uint32Array(n), start = new Uint32Array(n + 1);
+  for (let i = 0; i < nShot; i++) if (fOf[i] >= 0) { fid[fOf[i]] = i; start[fOf[i] + 1] = 1; } // the launch point
+  const ng = c.gmRec.length;
+  for (let k = 0; k < ng; k++) { const f = fOf[c.gmRec[k]]; if (f >= 0) start[f + 1]++; }
+  for (let f = 0; f < n; f++) start[f + 1] += start[f];
+  const pt = new Uint32Array(start[n]), fill = start.slice(0, n);
+  for (let f = 0; f < n; f++) pt[fill[f]++] = 0xffffffff; // launch: read from the shot record
+  for (let k = 0; k < ng; k++) { const f = fOf[c.gmRec[k]]; if (f >= 0) pt[fill[f]++] = k; } // in recorded (time) order
+  const F = { n, fid, start, pt, gmT: c.gmT, gmX: c.gmX, gmY: c.gmY, shotT0: c.shotT0, shotX: c.shotX, shotY: c.shotY, q,
+    team: new Uint8Array(n), dead: new Uint8Array(n), tA: new Float32Array(n), tB: new Float32Array(n),
+    // Shortcuts for fighterAt (playback moves on a little each frame; answers never depend on them): hint = the point
+    // found last time; c* = the piece a flying fighter was on last time (c1 > t >= c0 means it still is).
+    hint: new Uint32Array(n), c0: new Float32Array(n), c1: new Float32Array(n), cx: new Float32Array(n), cy: new Float32Array(n),
+    cvx: new Float32Array(n), cvy: new Float32Array(n), cfirst: new Uint8Array(n) };
+  let last = 0;
+  for (let f = 0; f < n; f++) {
+    const i = fid[f];
+    F.team[f] = c.shotTeam[i]; F.dead[f] = c.shotHit[i] === 2 ? 1 : 0;
+    F.tA[f] = c.shotT0[i];
+    F.tB[f] = start[f + 1] - start[f] > 1 ? Math.max(c.shotT0[i], c.gmT[pt[start[f + 1] - 1]] / 10) : c.shotT0[i];
+    const b = Math.floor((F.tB[f] + (F.dead[f] ? FIGHTER_POST : 0)) / FIGHTER_SLICE);
+    if (b > last) last = b;
   }
-  const seg = [];
-  for (let i = 0; i < c.shotT0.length; i++) {
-    if (c.shotKind[i] !== 4) continue;
-    const p = [c.shotT0[i], c.shotX[i] / q, c.shotY[i] / q, ...(pts.get(i) || [])];
-    let lastK = -1;
-    for (let k = 0; k + 1 < p.length / 3; k++) if (p[k * 3 + 3] > p[k * 3]) lastK = k;
-    for (let k = 0; k + 1 < p.length / 3; k++) {
-      const ta = p[k * 3], tb = p[k * 3 + 3];
-      if (tb <= ta) continue;
-      const xa = p[k * 3 + 1], ya = p[k * 3 + 2];
-      seg.push([ta, tb, xa, ya, (p[k * 3 + 4] - xa) / (tb - ta), (p[k * 3 + 5] - ya) / (tb - ta), c.shotTeam[i], k === 0 ? 1 : 0, i, k === lastK && c.shotHit[i] === 2 ? 1 : 0]);
-    }
-  }
-  seg.sort((a, b) => a[0] - b[0]);
-  const n = seg.length, F = { n, t0: new Float32Array(n), t1: new Float32Array(n), x: new Float32Array(n), y: new Float32Array(n),
-    vx: new Float32Array(n), vy: new Float32Array(n), team: new Uint8Array(n), launch: new Uint8Array(n), fid: new Uint32Array(n), dead: new Uint8Array(n), maxPiece: 0 };
-  seg.forEach((r, k) => {
-    F.t0[k] = r[0]; F.t1[k] = r[1]; F.x[k] = r[2]; F.y[k] = r[3]; F.vx[k] = r[4]; F.vy[k] = r[5]; F.team[k] = r[6]; F.launch[k] = r[7]; F.fid[k] = r[8]; F.dead[k] = r[9];
-    if (r[1] - r[0] > F.maxPiece) F.maxPiece = r[1] - r[0];
-  });
+  // Which fighters are around in each slice (like liveIndex, over fighters instead of pieces).
+  const ls = new Uint32Array(last + 2);
+  const sliceOf = (f) => [Math.max(0, Math.floor(F.tA[f] / FIGHTER_SLICE)), Math.floor((F.tB[f] + (F.dead[f] ? FIGHTER_POST : 0)) / FIGHTER_SLICE)];
+  for (let f = 0; f < n; f++) { const [a, b] = sliceOf(f); for (let s = a; s <= b; s++) ls[s + 1]++; }
+  for (let s = 0; s <= last; s++) ls[s + 1] += ls[s];
+  const li = new Uint32Array(ls[last + 1]), lf = ls.slice(0, last + 1);
+  for (let f = 0; f < n; f++) { const [a, b] = sliceOf(f); for (let s = a; s <= b; s++) li[lf[s]++] = f; }
+  F.liveIdx = li;
+  F.live = (t) => { const s = Math.floor(t / FIGHTER_SLICE); return s < 0 || s > last ? [0, 0] : [ls[s], ls[s + 1]]; };
   return F;
+}
+
+/** Time of fighter f's point k (0 = launch). */
+function fpT(F, f, k) { return k === 0 ? F.shotT0[F.fid[f]] : F.gmT[F.pt[F.start[f] + k]] / 10; }
+
+/**
+ * Where fighter f is at time t, as the straight piece it's on: out = { x, y (piece start), vx, vy
+ * (per tick), t0, t1, first (it's the launch piece) }. Returns 1 while it flies, 2 for a fighter
+ * shot down within `death` ticks of its last point (out = its last piece), 0 otherwise.
+ */
+export function fighterAt(F, f, t, death, out) {
+  if (t >= F.c0[f] && t < F.c1[f]) { // still on the piece found last time
+    out.x = F.cx[f]; out.y = F.cy[f]; out.vx = F.cvx[f]; out.vy = F.cvy[f]; out.t0 = F.c0[f]; out.t1 = F.c1[f]; out.first = F.cfirst[f] === 1;
+    return 1;
+  }
+  const s = F.start[f], m = F.start[f + 1] - s;
+  if (m < 2 || t < F.tA[f]) return 0;
+  // a = the last point whose time is <= t (times never go backwards along a fighter's path). Last frame's
+  // answer or the next point usually is it; else search. The result never depends on the hint.
+  let a = -1;
+  const h = F.hint[f];
+  for (let k = h; k <= h + 1 && k < m; k++) if (fpT(F, f, k) <= t && (k === m - 1 || fpT(F, f, k + 1) > t)) { a = k; break; }
+  if (a < 0) {
+    let lo = 0, hi = m - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (fpT(F, f, mid) <= t) lo = mid; else hi = mid - 1; }
+    a = lo;
+  }
+  F.hint[f] = a;
+  let state = 1;
+  if (a === m - 1) { // at or past its last point
+    const tl = fpT(F, f, a);
+    if (t > tl && !(F.dead[f] && t < tl + death)) return 0;
+    state = t > tl ? 2 : 1;
+    while (a > 0 && fpT(F, f, a - 1) >= tl) a--; // its last piece ends at the first point with that time
+    if (a === 0) return 0;
+    a--;
+  }
+  let b = a + 1;
+  while (b < m - 1 && fpT(F, f, b) <= fpT(F, f, a)) b++;
+  const ta = fpT(F, f, a), tb = fpT(F, f, b);
+  if (tb <= ta) return 0;
+  const i = F.fid[f], q = F.q;
+  const xa = a === 0 ? F.shotX[i] / q : F.gmX[F.pt[s + a]] / q, ya = a === 0 ? F.shotY[i] / q : F.gmY[F.pt[s + a]] / q;
+  const xb = F.gmX[F.pt[s + b]] / q, yb = F.gmY[F.pt[s + b]] / q;
+  const fr = Math.fround; // single precision like the old piece lists, so both paths here give the same numbers
+  out.x = fr(xa); out.y = fr(ya); out.vx = fr((xb - xa) / (tb - ta)); out.vy = fr((yb - ya) / (tb - ta)); out.t0 = fr(ta); out.t1 = fr(tb); out.first = a === 0;
+  if (state === 1) { F.c0[f] = ta; F.c1[f] = tb; F.cx[f] = xa; F.cy[f] = ya; F.cvx[f] = out.vx; F.cvy[f] = out.vy; F.cfirst[f] = a === 0 ? 1 : 0; }
+  return state;
 }
 
 /**
@@ -798,10 +863,11 @@ function liveIndex(S) {
 }
 
 function withGuided(S, c, q) {
-  if (!c.gmRec || !c.gmRec.length) return S;
+  if (!c.gmRec || !c.gmRec.length || !c.shotKind.includes(3)) return S;
   const pts = new Map();
   for (let k = 0; k < c.gmRec.length; k++) {
     const r = c.gmRec[k];
+    if (c.shotKind[r] !== 3) continue; // fighters' points share these columns (30 Nov 2026: they were all collected here too)
     if (!pts.has(r)) pts.set(r, []);
     pts.get(r).push(c.gmT[k] / 10, c.gmX[k] / q, c.gmY[k] / q);
   }

@@ -1141,7 +1141,8 @@ $('t-run').addEventListener('click', async () => {
   if (!b.done) { $('test-progress').hidden = true; return; }
   const s = summarise(b, scen);
   const rep = b.toReplay();
-  lastReplay = { bytes: packReplay(rep.meta, rep.cols), computeMs, sides: [extras.length ? 'Your fleet' : mine.name, opponent ? opponent.name : 'Mixed fleet'] };
+  b.R = null; // the recorder's columns: toReplay copied them (frees memory before packing a big replay)
+  lastReplay = { blob: new Blob([packReplay(rep.meta, rep.cols)]), computeMs, sides: [extras.length ? 'Your fleet' : mine.name, opponent ? opponent.name : 'Mixed fleet'] };
   // With extras on your side, a line per design: how many started, survived and were lost.
   let perDesign = '';
   if (extras.length) {
@@ -1180,8 +1181,9 @@ function playReplay(back) {
   const send = (e) => {
     if (e.source !== frame.contentWindow || e.data?.type !== 'lsb-viewer-ready') return;
     removeEventListener('message', send);
-    const copy = lastReplay.bytes.slice();
-    frame.contentWindow.postMessage({ type: 'lsb-replay', bytes: copy.buffer, computeMs: lastReplay.computeMs, sides: lastReplay.sides }, '*', [copy.buffer]);
+    // Kept as a Blob (30 Nov 2026): the browser holds it outside the page's memory, and the viewer reads its own
+    // copy from it, so a huge replay (4,000 carriers: ~300 MB) isn't held twice more by this page.
+    frame.contentWindow.postMessage({ type: 'lsb-replay', blob: lastReplay.blob, computeMs: lastReplay.computeMs, sides: lastReplay.sides }, '*');
   };
   addEventListener('message', send);
   replayBack = back;
@@ -1426,7 +1428,8 @@ $('sim-run').addEventListener('click', async () => {
   $('sim-status').textContent = 'Done. Press Fight again for another go (change the seed for a different battle).';
   const s = summarise(b, scen);
   const rep = b.toReplay();
-  lastReplay = { bytes: packReplay(rep.meta, rep.cols), computeMs, sides: ['Side 1', 'Side 2'] };
+  b.R = null; // the recorder's columns: toReplay copied them (frees memory before packing a big replay)
+  lastReplay = { blob: new Blob([packReplay(rep.meta, rep.cols)]), computeMs, sides: ['Side 1', 'Side 2'] };
   const per = scen.designs.map(() => ({ n: 0, alive: 0, value: 0, lost: 0 }));
   scen.ships.forEach((sh, k) => {
     const e = b.byId[k], c = designCost(scen.designs[sh.design]), out = e.dead || e.hubDead || !e.weapons.length, r = per[sh.design];

@@ -14,7 +14,7 @@ import { makeTestScenario } from '../src/designer/testBattle.js';
 import { FORTRESSES, loadFortress } from '../src/shared/fortresses.js';
 import { defensePrice } from '../src/shared/economy.js';
 import { packReplay, unpackReplay } from '../src/shared/replayFormat.js';
-import { ReplayModel } from '../src/viewer/model.js';
+import { ReplayModel, fighterAt } from '../src/viewer/model.js';
 import { SpatialGrid } from '../src/sim/spatial.js';
 
 let checked = 0;
@@ -1034,6 +1034,58 @@ for (let k = 0; k < FORTRESSES.length; k++) {
   gb.addProjectile(2, BT.GUIDED, 0, 0, W.speed, 0, 900, gb.ents[0].id, 0, -1, W.damage, W.hp, -1);
   assert.equal(gb.missileSeek(0, W), ahead, 'a new target it can turn onto beats a nearer one beside it');
   console.log(`  guided missiles: come round for another pass (turned ${turned.toFixed(1)} rad), re-target ahead`);
+}
+// ---- fighters in the viewer, compact (30 Nov 2026: 4,000 four-bay carriers a side made the replay viewer run out of
+// memory; it now reads fighter paths from the replay's own columns). Drawn exactly where the old version drew them.
+{
+  const w = 13, h = 13, cells = new Uint8Array(w * h);
+  const bay = (x0, y0) => { for (let y = y0; y < y0 + 6; y++) for (let x = x0; x < x0 + 6; x++) cells[y * w + x] = BT.BAY; };
+  bay(0, 0); bay(7, 0); bay(0, 7); bay(7, 7);
+  for (let x = 0; x < w; x++) cells[6 * w + x] = BT.THRUSTER;
+  for (let y = 0; y < h; y++) if (y !== 6) cells[y * w + 6] = BT.FRAME;
+  cells[6 * w + 6] = BT.HUB;
+  const carrier = { name: 'Carrier', w, h, cells, hub: 6 * w + 6, stance: 'standoff' };
+  assert.deepEqual(analyzeDesign(carrier).errors, [], 'four-bay carrier is valid');
+  const scen = makeTestScenario(carrier, 12, null, 3);
+  const b = new Battle({ designs: scen.designs, ships: scen.ships, seed: 3, maxTime: 90 });
+  b.run();
+  const rep = b.toReplay(), c = unpackReplay(packReplay(rep.meta, rep.cols)).cols, q = rep.meta.evQ;
+  const m = new ReplayModel(packReplay(rep.meta, rep.cols)), F = m.fighter;
+  // The old version's pieces (copied from model.js before 30 Nov 2026), drawn the old way.
+  const pts = new Map();
+  for (let k = 0; k < c.gmRec.length; k++) { const r = c.gmRec[k]; if (c.shotKind[r] !== 4) continue; if (!pts.has(r)) pts.set(r, []); pts.get(r).push(c.gmT[k] / 10, c.gmX[k] / q, c.gmY[k] / q); }
+  const seg = [];
+  for (let i = 0; i < c.shotT0.length; i++) {
+    if (c.shotKind[i] !== 4) continue;
+    const p = [c.shotT0[i], c.shotX[i] / q, c.shotY[i] / q, ...(pts.get(i) || [])];
+    let lastK = -1;
+    for (let k = 0; k + 1 < p.length / 3; k++) if (p[k * 3 + 3] > p[k * 3]) lastK = k;
+    for (let k = 0; k + 1 < p.length / 3; k++) {
+      const ta = p[k * 3], tb = p[k * 3 + 3];
+      if (tb <= ta) continue;
+      seg.push({ ta, tb, x: p[k * 3 + 1], y: p[k * 3 + 2], vx: (p[k * 3 + 4] - p[k * 3 + 1]) / (tb - ta), vy: (p[k * 3 + 5] - p[k * 3 + 2]) / (tb - ta), launch: k === 0, fid: i, dead: k === lastK && c.shotHit[i] === 2 });
+    }
+  }
+  assert.ok(F && F.n > 100 && seg.length > 1000, `fighters flew (${F && F.n} fighters, ${seg.length} pieces)`);
+  const key = (st, fid, P) => `${st}|${fid}|${Math.fround(P.x)}|${Math.fround(P.y)}|${Math.fround(P.vx)}|${Math.fround(P.vy)}|${P.first ? 1 : 0}`; // exact (the old lists were Float32)
+  let shown = 0, dying = 0;
+  const P = {};
+  const times = []; for (let t = 0.05; t < b.tick + 20; t += 1.37) times.push(t);
+  for (const t of [...times, ...times.slice().reverse()]) { // forwards, then scrubbing back (fighterAt keeps shortcuts)
+    const old = [], now = [];
+    for (const s of seg) {
+      if (s.ta > t) continue;
+      if (t > s.tb) { if (s.dead && t < s.tb + 12) old.push(key(2, s.fid, { ...s, first: s.launch })); continue; }
+      old.push(key(1, s.fid, { ...s, first: s.launch }));
+    }
+    const [la, lb] = F.live(t);
+    for (let k = la; k < lb; k++) { const f = F.liveIdx[k], st = fighterAt(F, f, t, 12, P); if (st) now.push(key(st, F.fid[f], P)); }
+    old.sort(); now.sort();
+    assert.deepEqual(now, old, `fighters drawn at t = ${t.toFixed(2)} ticks as before`);
+    shown += now.length; dying += now.filter((x) => x[0] === '2').length;
+  }
+  assert.ok(dying > 20, `shot-down fighters drawn tumbling (${dying})`);
+  console.log(`  fighters in the viewer: ${F.n} fighters, ${shown} drawn positions over the battle identical to the old viewer (${dying} shot down)`);
 }
 console.log(`designer stats match the sim for ${checked} generated designs; validation ok`);
 console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);

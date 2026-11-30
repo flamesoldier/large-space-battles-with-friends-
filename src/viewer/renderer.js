@@ -5,7 +5,7 @@
 
 import { BT } from '../shared/blocks.js';
 import { hash01 } from '../shared/rng.js';
-import { lowerBound } from './model.js';
+import { lowerBound, fighterAt, FIGHTER_POST } from './model.js';
 import { riftParticle, RIFT_W } from '../shared/rift.js';
 import { recolor } from '../world/rules.js';
 
@@ -672,6 +672,7 @@ const FLAK_LIFE = 40; // ticks a flak burst is drawn for (its smoke lingers)
 const LANCE_CHARGE = 6, LANCE_LIFE = 16; // heavy laser: charge-up and beam life, in ticks
 const RIFT_BOOM = 60; // ticks a rift engine's detonation is drawn for
 const FIGHTER_DEATH = 12; // a shot-down fighter tumbles and burns out over this many ticks (1.2 s)
+if (FIGHTER_DEATH >= FIGHTER_POST) throw new Error('FIGHTER_POST in model.js must cover FIGHTER_DEATH');
 const alpha2 = (col, k) => (col & 0xffffff) | ((Math.max(0, Math.min(1, k)) * 255) << 24);
 const fadeCol = (col, k) => (col & 0xffffff) | ((((col >>> 24) * Math.max(0, Math.min(1, k))) | 0) << 24); // scales the colour's own alpha
 const C = {
@@ -1259,12 +1260,15 @@ export class Renderer {
    * short trail, flying piece by piece along its recorded path; a flash where it launches.
    */
   drawFighters(F, t, vis, minW) {
-    const g = this.glow, sol = this.solid;
-    for (let i = lowerBound(F.t0, t - F.maxPiece - FIGHTER_DEATH - 1); i < F.n && F.t0[i] <= t; i++) {
-      if (t > F.t1[i]) { if (F.dead[i] && t < F.t1[i] + FIGHTER_DEATH) this.drawFighterDeath(F, i, t, vis, minW); continue; }
-      const age = t - F.t0[i], vx = F.vx[i], vy = F.vy[i], x = F.x[i] + vx * age, y = F.y[i] + vy * age;
+    const g = this.glow, sol = this.solid, P = this._fp || (this._fp = {});
+    const [la, lb] = F.live(t);
+    for (let q = la; q < lb; q++) {
+      const f = F.liveIdx[q], st = fighterAt(F, f, t, FIGHTER_DEATH, P);
+      if (!st) continue;
+      if (st === 2) { this.drawFighterDeath(P, f, F.fid[f], F.team[f], t, vis, minW); continue; }
+      const age = t - P.t0, vx = P.vx, vy = P.vy, x = P.x + vx * age, y = P.y + vy * age;
       if (!vis(x, y, 8)) continue;
-      const a = Math.atan2(vy, vx), c = Math.cos(a), s = Math.sin(a), team = F.team[i];
+      const a = Math.atan2(vy, vx), c = Math.cos(a), s = Math.sin(a), team = F.team[f];
       const k = Math.max(1.9, minW / 0.35); // about 3 blocks long (owner: bigger); stays visible zoomed out
       // Two swept-back wings in the side's colour, a pale fuselage over them, a blue canopy.
       for (const side of [-1, 1]) {
@@ -1275,7 +1279,7 @@ export class Renderer {
       sol.push(x + c * 0.4 * k, y + s * 0.4 * k, a, 0.2 * k, 0.1 * k, 0, C.fCanopy);
       g.push(x - c * 0.9 * k, y - s * 0.9 * k, 0, 0.55 * k, 0.55 * k, 1, C.mFlame);   // engine
       g.push(x - c * 2.4 * k, y - s * 2.4 * k, a, 1.5 * k, Math.max(0.25, minW * 0.6), 2, alpha2(C.mGlow[team], 0.55));
-      if (F.launch[i] && age < 6) { const f = 1 - age / 6; g.push(F.x[i], F.y[i], 0, 2.5 + 3 * f, 2.5 + 3 * f, 1, alpha2(C.mGlow[team], 0.8 * f)); }
+      if (P.first && age < 6) { const fl = 1 - age / 6; g.push(P.x, P.y, 0, 2.5 + 3 * fl, 2.5 + 3 * fl, 1, alpha2(C.mGlow[team], 0.8 * fl)); }
     }
   }
 
@@ -1285,15 +1289,15 @@ export class Renderer {
    * smoke, and burn out over FIGHTER_DEATH ticks (1.2 s). A pure function
    * of time, like everything else drawn.
    */
-  drawFighterDeath(F, i, t, vis, minW) {
-    const g = this.glow, sol = this.solid, dt = t - F.t1[i], f = dt / FIGHTER_DEATH, team = F.team[i];
-    const vx = F.vx[i], vy = F.vy[i], piece = F.t1[i] - F.t0[i];
+  drawFighterDeath(P, f0, fid, team, t, vis, minW) { // P = its last piece (fighterAt), fid = its shot index
+    const g = this.glow, sol = this.solid, dt = t - P.t1, f = dt / FIGHTER_DEATH;
+    const vx = P.vx, vy = P.vy, piece = P.t1 - P.t0;
     // Where it was hit, then drifting on with its speed bleeding away (distance = v·(1-e^-kt)/k).
     const k = 0.25, drift = (1 - Math.exp(-k * dt)) / k;
-    const x0 = F.x[i] + vx * (piece + drift), y0 = F.y[i] + vy * (piece + drift);
+    const x0 = P.x + vx * (piece + drift), y0 = P.y + vy * (piece + drift);
     if (!vis(x0, y0, 12)) return;
     const a0 = Math.atan2(vy, vx), size = Math.max(1.9, minW / 0.35);
-    const spin = (F.fid[i] & 1 ? 1 : -1) * (0.5 + (F.fid[i] % 7) * 0.08); // rad per tick, each wreck its own
+    const spin = (fid & 1 ? 1 : -1) * (0.5 + (fid % 7) * 0.08); // rad per tick, each wreck its own
     const fade = 1 - f, hot = Math.max(0, 1 - f * 2.5);
     for (const side of [-1, 1]) { // two halves flying apart
       const sep = (0.4 + dt * 0.3) * size * 0.5, px = x0 - Math.sin(a0) * side * sep, py = y0 + Math.cos(a0) * side * sep;
@@ -1301,7 +1305,7 @@ export class Renderer {
       sol.push(px, py, ang, 0.55 * size, 0.17 * size, 0, fadeCol(C.fBody, 0.35 + 0.65 * fade));
       sol.push(px - Math.cos(ang) * 0.3 * size, py - Math.sin(ang) * 0.3 * size, ang + side * 1.05, 0.4 * size, 0.13 * size, 0, fadeCol(C.mTip[team], 0.3 + 0.7 * fade));
       // flames licking off each half, flickering
-      const fl = 0.6 + 0.4 * Math.sin(dt * 2.3 + side * 1.7 + F.fid[i]);
+      const fl = 0.6 + 0.4 * Math.sin(dt * 2.3 + side * 1.7 + fid);
       g.push(px, py, 0, (1 + 1.4 * hot) * size * fl, (1 + 1.4 * hot) * size * fl, 1, alpha2(C.mFlame, fade));
       g.push(px, py, 0, 2.2 * size * fl, 2.2 * size * fl, 1, alpha2(C.mGlow[team], 0.35 * fade)); // and a wider glow round it
       // smoke trail back along its path
