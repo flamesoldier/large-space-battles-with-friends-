@@ -457,7 +457,7 @@ everyone's-enemy further out, no enemies within 120; fail on the live code). Rep
 
 **Fleet arrows sized by value (owner, 2 Dec 2026: "hard to spot the really big fleets on the galaxy map can you make the arrow
 size represent fleet value… taking into account relative fleet value so an expensive fleet at the start of the game looks as big
-as an expensive fleet at the end")**, on `v2-dev`, not live (shown to the owner first). Display only (`galaxy/app.js`): `fleetSizes()`
+as an expensive fleet at the end")**, **live 2 Dec 2026** (owner: "make it live"). Display only (`galaxy/app.js`): `fleetSizes()`
 runs once per frame: every fleet's screen position, `fleetValue`, and the total of the fleets stacked with it (within `STACK_PX`,
 bucketed by screen cell so it stays O(fleets); same idea as the stack tooltip, so an army that left a world as several fleets counts
 as one); reference = the largest stack total on the map now; chevron size `ARROW_MIN` 6 + (`ARROW_MAX` 19 − 6) × √(value ÷ reference)
