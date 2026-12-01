@@ -411,7 +411,7 @@ in gun range 95–99% → 98% (unchanged). Replay metric (`rp4.mjs`, recorded fi
 2.5%; re-fight of that fortress vs 400 of its "Chungus Swarm" carriers, live 3.5% (2,749 fighters) → 0.2% (349; depth p50 2, max 8).
 Test in `tools/test-designer.mjs` (Aegis II, < 2%; live code 10.8%, now 0.16%). Bench identical. Replays sent: "Fighters vs Doomsday
 Aegis: BEFORE / AFTER". **Then (owner, same morning: "some still make it in a little can you fix that, hopefully all this doesn't cost to much
-extra memory")**, **live 2 Dec 2026** (patch note line added): `fighterWall(i)` after `steerFighter` (free-flying fighters only, not
+extra memory")**, on `v2-dev` (ee244f4), **not live: waiting for "make it live"** (patch note line already added to today's entry): `fighterWall(i)` after `steerFighter` (free-flying fighters only, not
 taxiing or launching): if this tick's step would end within a block of a live block of a tile-map hull (`bigBlockNear`: one grid query,
 3×3 cells), the velocity into the hull (normal from `hullGap`) is removed and the rest kept at full speed (slide along the wall); if
 that still lands on blocks it holds for the tick. No new memory (reuses `tdist`/`odist`). Measured: `fin.mjs` 0.00% in all 10 runs
