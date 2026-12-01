@@ -432,20 +432,24 @@ and `behindArranged` are gone) lays it out like a 1v1: the world's side on the r
 attackers on the left facing it, the **biggest attacker by block value** (`BLOCKS` costs) at y 0. Each side's other camps go
 beside, middle camp's allies first then the rest (biggest first), each on the wing with fewer of its enemies (so two camps at war
 on one side end up on opposite wings), else the wing nearer the middle; `CAMP_GAP` (200) from any camp it's at war with,
-`ALLY_GAP` 80 from allies. **Every attacker but the biggest stands further back** so its middle is within `FLANK_ANGLE` 60° of head
-on, at most `FLANK_BACK` 500 further back (first shown at 35° / 1,500; owner, same morning: "can you get them closer i don't mind
-increasing the angle"). Defences: `layoutDefences(loose, …, [π], 2, placed)` as in a 1v1; world's side starts at
+`ALLY_GAP` 80 from allies. **Every other attacker stands round the world on the biggest one's wing, turned to face the world** (owner, same morning,
+after a push-back version at 35° / 1,500 then 60° / 500: "still to far away… in the case that there is a player thats not allied with
+the primary attacker or defender they can spawn at an angle… side 4 and side 5 to be moved forward and facing at an angle"): the
+attackers' side is placed ship by ship (`SpatialHash` of placed ships: the world's side, defences with 60, then each attacker camp),
+each wing camp at the smallest distance out (from the biggest's 220-line, ×1.1 steps), then the smallest angle (0.5° steps, at
+most `FLANK_MAX` 80° off head on) where every ship keeps `CAMP_GAP` / `ALLY_GAP` and its middle is out to the side of the camps
+already on that wing (at least half its width), never behind them. Defences: `layoutDefences(loose, …, [π], 2, placed)` as in a 1v1; world's side starts at
 `defenceReach(0) + 60` (min 220, or 60 with arranged defences: owner's 1 Dec rule), attackers at `defenceReach(π) + 60` (min 220).
 Nobody defending (two attackers at an empty world): the biggest camp at war with the biggest attacker takes the right side with its
 allies. `planEvent` passes `campHostile` ([[campA, campB]] at war); without it everyone is at war except camp 0 and its guests. Two
 camps: identical (80/80 scenarios). Measured (60 random 3–7 camp battles, live → now): attacker camp middles off head on median 66°
-(max 153°) → 60° (max 79°; the biggest attacker always 0–6°), closest enemy hulls min 222 → 186, furthest camp front median 1,029 →
-1,815 (max 2,101 → 4,244; at 35° / 1,500 it was 2,447 / 4,541; with no push-back at all 1,643: the side-by-side line is wider than a
-circle). Lyradis rebuilt from
+(max 153°) → 48° (max 88°; the biggest attacker always 0–6°), closest enemy hulls min 222 → 200, furthest camp front median 1,029 →
+1,495 (max 2,101 → 2,664; push-back versions 2,447 and 1,815; a straight line 1,643). A wide biggest attacker reaches far round
+the world itself (2,000 blocks across at 220 out spans ~±78°), so its allies beside it end up near 90°. Lyradis rebuilt from
 the replay (arranged spots from it): BigDog 218° → 179°, flamesoldier beside Ophelia; re-fought (seed 7): BigDog wins both, 787 → 585
 ships left. Tests in `tools/test-world.mjs` (Lyradis head on, 7 camps: sides, middles, warring allies on opposite wings, the
 everyone's-enemy further out, no enemies within 120; fail on the live code). Replays sent: "Lyradis re-fought: BEFORE / AFTER",
-"5 players: BEFORE / AFTER", "5 players: AFTER, closer".
+"5 players: BEFORE / AFTER", "5 players: AFTER, closer", "5 players: wings forward, at an angle".
 
 **Defences and selling, 5 minutes (owner, 18 Nov 2026, after 2.0 went live):** "building defences will be much more important and should be able to be done reactively": `DEFENSE_BUILD_HOURS` and `SELL_HOURS` = 5/60 (were 15 h), **selling a shipyard gives back 65%** (`SHIPYARD_SELL_REFUND`, was 95%). Texts use `fmtHours()` ("5 min"). Test: defences ordered 10 min before a battle are ready for it, ones ordered 2 min before are lost with the world. Live 18 Nov 2026. **No patch notes for now** (owner: nobody is playing; he'll say when to start again).
 

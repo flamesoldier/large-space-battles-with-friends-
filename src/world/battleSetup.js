@@ -120,9 +120,9 @@ export function makeBattleScenario(groups, designOf, seed, opts = null) {
 // round the world (26 and 29 Nov 2026). Now the battle is laid out like a two-sided one: the world's side on
 // the right (the holder's fleet behind its defences, the holder's allies beside it), every attacker on the
 // left facing it, the biggest attacker by value in the middle, its allies beside it and players at war with
-// both further out to the sides, standing further back so they still come in mostly from the front. Two camps at war on the same side start on opposite sides of their middle
+// both further out round the world, turned to face it (each within FLANK_MAX of head on). Two camps at war on the same side start on opposite sides of their middle
 // camp if they can, and always CAMP_GAP apart; allies ALLY_GAP apart.
-const ALLY_GAP = 80, FLANK_ANGLE = (60 * Math.PI) / 180, FLANK_BACK = 500; // at most this much further back, so it still gets to the fight
+const ALLY_GAP = 80, FLANK_MAX = (80 * Math.PI) / 180, FLANK_STEP = Math.PI / 360; // how far off head on an attacker may start, tried in 0.5° steps
 
 /** Which side each camp starts on: { side: Map camp → +1 (world's side) | −1, mid: { 1: camp, −1: camp }, hostile(a, b) }. */
 function campSides(nCamps, lists, designs, guests, campHostile, anyDefences) {
@@ -199,18 +199,78 @@ function lineUp(S, camps, designs, fixedShips, placed, loose) {
       const goUp = fUp !== fDown ? fUp < fDown : Math.abs(up + (lo + hi) / 2) <= Math.abs(down + (lo + hi) / 2);
       shift.set(c, goUp ? up : down); wing.set(c, goUp ? 1 : -1);
     }
-    const phi = sd === 1 ? 0 : Math.PI, cx = Math.cos(phi);
-    for (const c of members) {
-      const { list, spots } = camps.get(c), dy = shift.get(c), [lo, hi] = span.get(c);
-      // Every other attacker stands further back out on the biggest one's wings, so it still comes in mostly
-      // from the front (its middle within FLANK_ANGLE of head on, as far as FLANK_BACK allows), not from the side.
-      const out = sd === -1 && c !== midC ? Math.max(clear[sd], Math.min(clear[sd] + FLANK_BACK, Math.abs(dy + (lo + hi) / 2) / Math.tan(FLANK_ANGLE))) : clear[sd];
+    if (sd === 1) {
+      // The world's side: one straight line, everyone facing the attackers.
+      for (const c of members) {
+        const { list, spots } = camps.get(c), dy = shift.get(c);
+        list.forEach((s, i) => {
+          const { depth, across } = spots[i];
+          s.x = clear[1] + depth; s.y = across + dy;
+          s.a = Math.PI;
+        });
+      }
+      continue;
+    }
+    // The attackers' side (owner, 2 Dec 2026: "side 4 and side 5 to be moved forward and facing at an angle"):
+    // the biggest attacker head on, every other one round the world on its wing (the wing and order picked
+    // above), as close in as the biggest, turned to face the world, CAMP_GAP from camps it's at war with and
+    // ALLY_GAP from allies (ship by ship), as near head on as there's room for, at most FLANK_MAX off it
+    // (further out if there isn't room). Defences and the world's side's fleets are kept clear too.
+    const placedShips = new SpatialHash();
+    for (const c of camps.keys()) if (S.side.get(c) === 1) for (const sh of camps.get(c).list) placedShips.add(sh, designs, c);
+    for (const sh of fixedShips) placedShips.add(sh, designs, -1);
+    const put = (c, R, a) => {
+      const { list, spots, k } = camps.get(c), phi = Math.PI - a, cs = Math.cos(phi), sn = Math.sin(phi);
       list.forEach((s, i) => {
         const { depth, across } = spots[i];
-        s.x = cx * (out + depth); s.y = across + dy;
-        s.a = (phi + Math.PI) % (2 * Math.PI); // facing the other side
+        const along = R + depth;
+        s.x = cs * along - k * sn * across; s.y = sn * along + k * cs * across;
+        s.a = (phi + Math.PI) % (2 * Math.PI); // facing the world
       });
+    };
+    const gapTo = (c) => (j) => (j < 0 ? 60 : S.hostile(c, j) ? CAMP_GAP : ALLY_GAP);
+    // A camp's middle must stand out to the side of the camps already on its wing (and of the biggest
+    // attacker), never behind them; then the nearest spot (smallest distance out, then nearest head on) wins.
+    const outY = { 1: 0, '-1': 0 };
+    const midY = (c) => { const L = camps.get(c).list; return L.reduce((t, sh) => t + sh.y, 0) / L.length; };
+    const edgeY = (c, w) => { let m = 0; for (const sh of camps.get(c).list) { const d = designs[sh.design]; m = Math.max(m, w * sh.y + Math.hypot(d.w, d.h) / 2); } return m; };
+    for (const c of [midC, ...rest]) {
+      const w = c === midC ? 0 : wing.get(c), list = camps.get(c).list, gap = gapTo(c);
+      if (w === 0) put(c, clear[-1], 0);
+      else {
+        let done = false;
+        for (let R = clear[-1], tries = 0; !done && tries < 40; R *= 1.1, tries++) {
+          for (let a = FLANK_STEP; a <= FLANK_MAX + 1e-9; a += FLANK_STEP) {
+            put(c, R, w * a);
+            if (w * midY(c) >= outY[w] - 0.5 * (edgeY(c, w) - w * midY(c)) && list.every((sh) => placedShips.clear(sh, designs, gap))) { done = true; break; }
+          }
+        }
+      }
+      if (w === 0) { outY[1] = edgeY(c, 1); outY[-1] = edgeY(c, -1); } else outY[w] = Math.max(outY[w], edgeY(c, w));
+      for (const sh of list) placedShips.add(sh, designs, c);
     }
+  }
+}
+
+/** Ships already placed, by grid square, to check a new camp keeps its distance (lineUp). */
+class SpatialHash {
+  constructor() { this.cell = 512; this.map = new Map(); this.big = []; }
+  add(sh, designs, camp) {
+    const d = designs[sh.design], r = Math.hypot(d.w, d.h) / 2, e = { x: sh.x, y: sh.y, r, camp };
+    if (r > this.cell / 4) { this.big.push(e); return; }
+    const key = Math.floor(sh.x / this.cell) * 65536 + Math.floor(sh.y / this.cell);
+    let a = this.map.get(key); if (!a) this.map.set(key, (a = [])); a.push(e);
+  }
+  clear(sh, designs, gap) {
+    const d = designs[sh.design], r = Math.hypot(d.w, d.h) / 2;
+    const far = (e) => Math.hypot(e.x - sh.x, e.y - sh.y) - e.r - r >= gap(e.camp);
+    for (const e of this.big) if (!far(e)) return false;
+    const cx = Math.floor(sh.x / this.cell), cy = Math.floor(sh.y / this.cell);
+    for (let i = cx - 1; i <= cx + 1; i++) for (let j = cy - 1; j <= cy + 1; j++) {
+      const a = this.map.get(i * 65536 + j);
+      if (a) for (const e of a) if (!far(e)) return false;
+    }
+    return true;
   }
 }
 

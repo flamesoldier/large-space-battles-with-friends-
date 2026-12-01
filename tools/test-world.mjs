@@ -1519,7 +1519,8 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   }
   // Every player has a spot of their own (owner, 26 Nov 2026), and start positions work in each: Front nearest
   // the other side, then Middle, then Back; Top / Bottom flank on the right wings (designer top, nose to the enemy).
-  // Since 2 Dec 2026 the world's camp is on the right (angle 0) and every attacker on the left (angle π).
+  // Since 2 Dec 2026 the world's camp is on the right (angle 0), the biggest attacker on the left (angle π) and other
+  // attackers round the world on its wings, each facing the world.
   const places = ['front', 'middle', 'back', 'top', 'bottom', 'auto'], base = makeDesign('destroyer', 4), pd = {};
   for (const p of places) pd[p] = { ...base, place: p === 'auto' ? undefined : p };
   for (const nC of [3, 4, 6]) {
@@ -1527,7 +1528,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     for (let t = 0; t < nC; t++) for (const p of places) groups.push({ team: t, side: t ? 0 : 1, owner: t, design: p, n: 8 });
     const sc = makeBattleScenario(groups, (id) => pd[id], 7, { teams: nC, campOf: [...Array(nC).keys()], camps: nC });
     for (let t = 0; t < nC; t++) {
-      const phi = t ? Math.PI : 0, a = (phi + Math.PI) % (2 * Math.PI), st = {};
+      const first = sc.ships[sc.groups.find((g) => g.team === t).start], a = first.a, phi = a + Math.PI, st = {};
       for (const g of sc.groups.filter((g) => g.team === t)) {
         const sh = sc.ships.slice(g.start, g.start + g.n), mean = (f) => sh.reduce((q, x) => q + f(x), 0) / sh.length;
         st[g.design] = { out: mean((x) => x.x * Math.cos(phi) + x.y * Math.sin(phi)), top: mean((x) => x.x * Math.sin(a) - x.y * Math.cos(a)) };
@@ -1573,16 +1574,20 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     const g = closestHulls(s6, war);
     ok(g > 120, `6 allies/enemies: no two enemies start within 120 blocks (closest hulls ${g.toFixed(0)})`);
     // Big fleets don't start further out than small ones (owner, 29 Nov 2026: at Fenudis II flamesoldier's 481
-    // ships started ~2,500 out): the big attacker and the world's camp start 220 out; smaller attackers at war with
-    // the big one stand further back on its wings (so they come in mostly from the front), never more than 500 more.
+    // ships started ~2,500 out): the big attacker and the world's camp start 220 out; the other attackers round the
+    // world on its wings, turned to face the world, not far out.
     for (const nC of [3, 4, 6]) {
       const groups = [];
       for (let t = 0; t < nC; t++) groups.push({ team: t, side: t ? 0 : 1, owner: t, design: 'auto', n: t === 2 ? 450 : 30 });
       const sc = makeBattleScenario(groups, (id) => pd[id], 11, { teams: nC, campOf: [...Array(nC).keys()], camps: nC });
       const own = sc.groups.flatMap((g) => Array(g.n).fill(g.team)), front = Array(nC).fill(Infinity);
       sc.ships.forEach((s, i) => { front[own[i]] = Math.min(front[own[i]], Math.abs(s.x)); });
-      ok(front[0] < 300 && front[2] < 300 && Math.max(...front) < 800, `${nC} camps, one of 450 ships: the big one and the world's camp start ~220 out, none past 800 (${front.map((f) => f.toFixed(0)).join(' / ')})`);
-      for (let t = 1; t < nC; t++) if (t !== 2) { const m = mid(sc, t); ok(Math.abs(Math.atan2(m.y, -m.x)) < (65 * Math.PI) / 180 || Math.abs(m.x) > 700, `${nC} camps: attacker ${t} comes in mostly from the front (${(Math.atan2(m.y, -m.x) * 180 / Math.PI).toFixed(0)}°)`); }
+      ok(front[0] < 300 && front[2] < 300 && Math.max(...front) < 1500, `${nC} camps, one of 450 ships: the big one and the world's camp start ~220 out, none past 1,500 (${front.map((f) => f.toFixed(0)).join(' / ')})`);
+      for (let t = 1; t < nC; t++) if (t !== 2) {
+        const m = mid(sc, t), s0 = sc.ships[sc.groups.find((g) => g.team === t).start];
+        const toWorld = Math.atan2(-m.y, -m.x), turn = Math.abs(Math.atan2(Math.sin(s0.a - toWorld), Math.cos(s0.a - toWorld)));
+        ok(Math.abs(Math.atan2(m.y, -m.x)) < (85 * Math.PI) / 180 && turn < 0.35, `${nC} camps: attacker ${t} comes in from the attackers' side facing the world (${(Math.atan2(m.y, -m.x) * 180 / Math.PI).toFixed(0)}° off head on, facing ${(turn * 180 / Math.PI).toFixed(0)}° off the world)`);
+      }
       ok(Math.abs(mid(sc, 2).y) < 60, `${nC} camps: the 450-ship attacker is in the middle of the attackers' side (${mid(sc, 2).y.toFixed(0)})`);
       const gap = closestHulls(sc, (a, b) => a !== b);
       ok(gap > 120, `${nC} camps, one of 450 ships: enemies still start apart (closest hulls ${gap.toFixed(0)})`);
