@@ -8,6 +8,12 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-02-fighters-fortress', date: '2 Dec 2026', title: 'Fighters no longer fly through fortresses',
+    items: [
+      "Fixed: since yesterday's fix, fighters circle close to big targets so they can shoot them, and some of them then flew straight through the armour of fortresses such as the Aegis. They now steer along the walls instead of into them, and any fighter that does end up inside takes the shortest way out.",
+    ],
+  },
+  {
     id: '2026-12-01-fighters-defences', date: '1 Dec 2026', title: 'Fighters can hit big targets; ships no longer get inside solid defences',
     items: [
       "Fixed: fighters circled very big ships and defences (an Aegis fortress, for example) too far out to shoot them. They circled at a set distance from the target's middle, which round a huge or oddly shaped hull is far from its armour. Now they circle close to the hull itself, all the way round, so they can attack. They also do much better against long ships such as leviathans and dreadnoughts.",

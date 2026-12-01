@@ -588,6 +588,41 @@ for (let k = 0; k < FORTRESSES.length; k++) {
   console.log(`  fighters at an Aegis fortress: ${(100 * reach / near).toFixed(0)}% of their time near it within gun range of a block`);
 }
 
+// Fighters don't fly through big hulls (owner, 2 Dec 2026, replay b16700: fighters circling close now flew through
+// an Aegis). Their hull dodging steered away from the hull's middle, which across a fortress can run along or into
+// a wall; now it slides along the real outline, and a fighter inside takes the short way out. Unkillable fighters
+// round Aegis II: on a live block 8–10% of their time inside its outline with the old dodging, ~0.3% now.
+{
+  const d = await loadFortress(1);
+  const w = 13, h = 13, cells = new Uint8Array(w * h);
+  const bay = (x0, y0) => { for (let y = y0; y < y0 + 6; y++) for (let x = x0; x < x0 + 6; x++) cells[y * w + x] = BT.BAY; };
+  bay(0, 0); bay(7, 0); bay(0, 7); bay(7, 7);
+  for (let x = 0; x < w; x++) cells[6 * w + x] = BT.THRUSTER;
+  for (let y = 0; y < h; y++) if (y !== 6) cells[y * w + 6] = BT.FRAME;
+  cells[6 * w + 6] = BT.HUB;
+  const carrier = { name: 'Carrier', w, h, cells, hub: 6 * w + 6, stance: 'standoff' };
+  const scen = makeTestScenario(d, 1, carrier, 1, true);
+  const ships = [scen.ships.find((s) => s.team === 0), ...scen.ships.filter((s) => s.team === 1).slice(0, 30)];
+  const bt = new Battle({ designs: scen.designs, ships, seed: 1, maxTime: 60 });
+  for (const e of bt.ents) if (e.team === 1) e.hp.fill(1e7);
+  const f = bt.ents.find((e) => e.team === 0);
+  let inOutline = 0, onBlock = 0;
+  bt.run((b) => {
+    for (let i = 0; i < b.Fi.n; i++) {
+      if (b.Fi.team[i] !== 1) continue;
+      b.Fi.hp[i] = 1e9; // only how they fly matters here
+      if (b.Fi.rt[i] >= 0) continue;
+      const dx = b.Fi.x[i] - f.x, dy = b.Fi.y[i] - f.y;
+      const gx = Math.floor(dx * f.c + dy * f.s + f.w / 2), gy = Math.floor(-dx * f.s + dy * f.c + f.h / 2);
+      if (gx < 0 || gy < 0 || gx >= f.w || gy >= f.h) continue;
+      inOutline++;
+      const c = gy * f.w + gx; if (f.types[c] && f.hp[c] > 0) onBlock++;
+    }
+  });
+  assert.ok(inOutline > 1000 && onBlock < inOutline * 0.02, `fighters stay out of a fortress's blocks (${onBlock} of ${inOutline} fighter-ticks inside its outline on a live block)`);
+  console.log(`  fighters at Aegis II: ${(100 * onBlock / inOutline).toFixed(2)}% of their time inside its outline on a live block`);
+}
+
 // Cannon explosion (owner, 20 Nov 2026): 500 damage into the blocks nearest the impact: 2 heavy
 // armour or 11 frame. And the auto gun: a whole 2x2 unit fires bullets; touching units are refused.
 {

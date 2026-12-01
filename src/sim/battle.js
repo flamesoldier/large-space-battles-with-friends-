@@ -2619,12 +2619,20 @@ export class Battle {
     // cost too much): look 0.7 s ahead, and if that point is inside a ship's or wreck's box, steer
     // round it the way it is already turning, a little outward.
     // Already inside one (a ship moved onto it, a wreck broke off over it): turn straight out.
+    // Big hulls (tile maps: fortresses, giants) use the outline right there, not the direction from their
+    // middle, which across a 700-block fortress can point along or into a wall (owner, 2 Dec 2026).
     let o = this.solidAt(x, y, 1), boost = 2.5;
-    if (o) want = Math.atan2(y - o.y, x - o.x);
-    else {
+    if (o) {
+      if (o.tiles) { this.hullGap(o, x, y); want = Math.atan2(this._hny, this._hnx); } else want = Math.atan2(y - o.y, x - o.x);
+    } else {
       o = this.solidAt(x + Fi.vx[i] * 0.3, y + Fi.vy[i] * 0.3, 3) || this.solidAt(x + Fi.vx[i] * 0.7, y + Fi.vy[i] * 0.7, 3);
       boost = 1.5;
-      if (o) {
+      if (o && o.tiles) {
+        // Slide along the hull the way it's already going, angled a little away from it.
+        this.hullGap(o, x, y);
+        const nx = this._hnx, ny = this._hny, s = -ny * Fi.vx[i] + nx * Fi.vy[i] >= 0 ? 1 : -1;
+        want = Math.atan2(s * nx + 0.6 * ny, -s * ny + 0.6 * nx);
+      } else if (o) {
         const side = (x - o.x) * Fi.vy[i] - (y - o.y) * Fi.vx[i] >= 0 ? 1 : -1;
         want = Math.atan2(y - o.y, x - o.x) + side * 1.2;
       }
@@ -2707,6 +2715,25 @@ export class Battle {
     } else {
       if (!o.tdist || (o.tdirty && this.now - o.tdistT >= 10)) this.buildTileDist(o);
       const gx = dx * o.c + dy * o.s + o.w / 2, gy = -dx * o.s + dy * o.c + o.h / 2;
+      // On a square that holds blocks (inside the hull): the short way out, from the open-distance map
+      // (owner, 2 Dec 2026: fighters flew through an Aegis; inside, the distance map is flat at 0, so the
+      // old fallback pointed away from the middle, which across a fortress can run along or into a wall).
+      const tx = Math.floor(gx / TILE), ty = Math.floor(gy / TILE);
+      if (tx >= 0 && ty >= 0 && tx < o.tw && ty < o.th && o.tiles[ty * o.tw + tx]) {
+        const O = o.odist, ci = ty * o.tw + tx;
+        let bv = O[ci], bx = 0, by = 0;
+        for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+          if (!ox && !oy) continue;
+          const nx2 = tx + ox, ny2 = ty + oy;
+          const v = nx2 < 0 || ny2 < 0 || nx2 >= o.tw || ny2 >= o.th ? 0 : O[ny2 * o.tw + nx2];
+          if (v < bv) { bv = v; bx = ox; by = oy; }
+        }
+        if (bx || by) {
+          const l = Math.hypot(bx, by); nx = bx / l; ny = by / l;
+          this._hnx = nx * o.c - ny * o.s; this._hny = nx * o.s + ny * o.c;
+          return -Math.max(0, O[ci] * TILE - TILE / 2); // negative: this far in
+        }
+      }
       g = this.tileGapAt(o, gx, gy);
       nx = this.tileGapAt(o, gx + 2, gy) - this.tileGapAt(o, gx - 2, gy);
       ny = this.tileGapAt(o, gx, gy + 2) - this.tileGapAt(o, gx, gy - 2);

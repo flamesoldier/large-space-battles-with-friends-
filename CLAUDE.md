@@ -398,6 +398,20 @@ inside a solid wall pushed out; ramming stays < 4 in; fighters at Aegis I ≥ 50
 live code. Bench 1,000 vs 1,000 identical shot for shot. Replays sent: "Fighters vs Aegis fortress: BEFORE / AFTER", "Yoraesca Prime
 re-fought: BEFORE / AFTER".
 
+**Fighters don't fly through fortresses (owner, 2 Dec 2026, replay b16700 "Battle of Forge World Draeka Prime": "fighters were
+flying through the aegis fortress now… fix this then make it live")**, **live 2 Dec 2026**, patch notes `2026-12-02-fighters-fortress`.
+Cause: since the 1 Dec fix fighters circle 14 off the real hull, and their hull dodging in `steerFighter` still steered away from the
+hull's *middle* (inside: straight out from the middle; ahead: middle-direction ± 1.2 rad), which across a 700-block fortress runs
+along or into a wall; before, they never came within 100 blocks so it never showed. Now for tile-map hulls: `hullGap` on a solid
+square returns the short way out (descent of `odist`, 8 neighbours) and a negative gap (depth); inside a hull a fighter turns to that
+direction (2.5×); a hull ahead (0.3 / 0.7 s) → slide along the outline the way it's going, angled 0.6 away (1.5×). Ordinary hulls
+unchanged. Measured (`/tmp`-style `fin.mjs`: 40 unkillable 4-bay carriers with unkillable fighters vs each Aegis and b16700's
+"Aegis Star Citadel Doomday Rift Defense", 90 s, 2 seeds; fighter-ticks inside the outline on a live block): live 2.0–12.2% → 0–0.56%,
+in gun range 95–99% → 98% (unchanged). Replay metric (`rp4.mjs`, recorded fighter points inside the outline on live blocks): b16700
+2.5%; re-fight of that fortress vs 400 of its "Chungus Swarm" carriers, live 3.5% (2,749 fighters) → 0.2% (349; depth p50 2, max 8).
+Test in `tools/test-designer.mjs` (Aegis II, < 2%; live code 10.8%, now 0.16%). Bench identical. Replays sent: "Fighters vs Doomsday
+Aegis: BEFORE / AFTER".
+
 **Defences and selling, 5 minutes (owner, 18 Nov 2026, after 2.0 went live):** "building defences will be much more important and should be able to be done reactively": `DEFENSE_BUILD_HOURS` and `SELL_HOURS` = 5/60 (were 15 h), **selling a shipyard gives back 65%** (`SHIPYARD_SELL_REFUND`, was 95%). Texts use `fmtHours()` ("5 min"). Test: defences ordered 10 min before a battle are ready for it, ones ordered 2 min before are lost with the world. Live 18 Nov 2026. **No patch notes for now** (owner: nobody is playing; he'll say when to start again).
 
 **Bots (owner, 18 Nov 2026: "they don't have to be good, just basic bots"):** `src/world/bots.js`. A bot is a player with `bot: true` (no password; sessions refused). Every `BOT_EVERY_MIN` (10) game minutes a world event `'bots'` (`dueEvent`, after anything else due then; `world.botNext`) runs `runBots()`: alliance proposals to it are declined; any of its worlds `pinned()` by an enemy gets defences (a generated cruiser with thrusters turned to armour, up to half its credits, ≤ 200, once per world per 3 h); then shipyards for its own generated frigate/destroyer/cruiser/battleship (random, weighted to mid sizes) on the cheapest world, keeping 2 h of income back. Works on the server and the hot-seat page alike (it's an ordinary event); the server saves bot turns once per catch-up. Admin page: **Bots** field when making a game (extra seats "Bot 1"…, after the people; 1+ person, 2–10 seats in all; `bots` in `/api/admin/new-game`, `--bots` on the command line) and **Make it a bot** per seat (`makeBot()` in `world.js`, `/api/admin/make-bot`: an open seat becomes "Bot N", a named one keeps its name; its password is deleted). Diplomacy window tags bots and hides Propose. Names "Bot N" are reserved. Tests in `tools/test-world.mjs` and `tools/test-server.mjs`. Live 18 Nov 2026.
