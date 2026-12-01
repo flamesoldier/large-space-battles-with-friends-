@@ -1318,12 +1318,11 @@ export function planEvent(world, ev) {
     for (const f of q.fleets) for (const [design, n] of Object.entries(f.ships)) if (n > 0) groups.push({ team, side, owner: q.owner, design, n, fleet: f.id, color });
   });
   // Starting positions (owner, 26 Nov 2026: "all players just spawn with their own fleets"): every
-  // player starts in a spot of their own round the world. The world's holder (or, if the holder has
-  // no ships there, the first player defending it) stands at the world (camp 0); everyone else is
-  // spread evenly round it, allies included, so nobody ever starts mixed in with anyone else
-  // (two of the owner's allies at war with each other used to start mixed together and tear into
-  // each other at point blank). Camps of the owner's allies are `guestCamps`: the owner's defences
-  // don't face them.
+  // player starts in a spot of their own, so nobody ever starts mixed in with anyone else (two of the
+  // owner's allies at war with each other used to start mixed together and tear into each other at
+  // point blank). The world's holder (or, if the holder has no ships there, the first player defending
+  // it) is camp 0; camps of the owner's allies are `guestCamps` and start on the world's side, every
+  // attacker on the other side facing it (owner, 2 Dec 2026; makeBattleScenario lines them up).
   const owners = fighters.map((q) => q.owner);
   const campOf = new Array(fighters.length), guestCamps = [];
   let home = fighters.findIndex((q) => q.owner === P.owner);
@@ -1342,7 +1341,9 @@ export function planEvent(world, ev) {
     if (m) m.push(t); else sides.push([t]);
   }
   const battle = makeBattleScenario(groups, (id) => designOf(world, id), (world.seed * 1000003 + s.id * 131) >>> 0,
-    { teams: fighters.length, campOf, camps: nCamps, guestCamps, layout: layoutAt(world, P.id) });
+    { teams: fighters.length, campOf, camps: nCamps, guestCamps, layout: layoutAt(world, P.id),
+      // which camps are at war, so a battle of 3+ camps can line them up (see battleSetup.js)
+      campHostile: owners.flatMap((a, i) => owners.map((b, j) => (i < j && hostile(world, a, b) ? [campOf[i], campOf[j]] : null)).filter(Boolean)) });
   const attackers = owners.filter((o) => !defends(o));
   Object.assign(battle, {
     maxTime: BATTLE_MAX_TIME, planet: P.id, attacker: s.leader, defender: P.owner, attackers, owners, camps: Math.max(2, sides.length),

@@ -1518,7 +1518,8 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     ok(near > 150, `at ${names[holder]}'s world no two enemies start within 150 blocks (closest ${near.toFixed(0)})`);
   }
   // Every player has a spot of their own (owner, 26 Nov 2026), and start positions work in each: Front nearest
-  // the world, then Middle, then Back; Top / Bottom flank on the right wings (designer top, nose to the world).
+  // the other side, then Middle, then Back; Top / Bottom flank on the right wings (designer top, nose to the enemy).
+  // Since 2 Dec 2026 the world's camp is on the right (angle 0) and every attacker on the left (angle π).
   const places = ['front', 'middle', 'back', 'top', 'bottom', 'auto'], base = makeDesign('destroyer', 4), pd = {};
   for (const p of places) pd[p] = { ...base, place: p === 'auto' ? undefined : p };
   for (const nC of [3, 4, 6]) {
@@ -1526,7 +1527,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     for (let t = 0; t < nC; t++) for (const p of places) groups.push({ team: t, side: t ? 0 : 1, owner: t, design: p, n: 8 });
     const sc = makeBattleScenario(groups, (id) => pd[id], 7, { teams: nC, campOf: [...Array(nC).keys()], camps: nC });
     for (let t = 0; t < nC; t++) {
-      const phi = 2 * Math.PI * t / nC, a = (phi + Math.PI) % (2 * Math.PI), st = {};
+      const phi = t ? Math.PI : 0, a = (phi + Math.PI) % (2 * Math.PI), st = {};
       for (const g of sc.groups.filter((g) => g.team === t)) {
         const sh = sc.ships.slice(g.start, g.start + g.n), mean = (f) => sh.reduce((q, x) => q + f(x), 0) / sh.length;
         st[g.design] = { out: mean((x) => x.x * Math.cos(phi) + x.y * Math.sin(phi)), top: mean((x) => x.x * Math.sin(a) - x.y * Math.cos(a)) };
@@ -1536,23 +1537,56 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     }
   }
   console.log(`  enemies apart at the start (closest enemy pair, blocks): ${Object.entries(closest).map(([k, v]) => `${k}'s world ${v}`).join(', ')}`);
-  // Big fleets don't start further out than small ones (owner, 29 Nov 2026: at Fenudis II flamesoldier's 481
-  // ships started ~2,500 out, the 35-ship fleets ~600): every camp's front is the same distance from the world,
-  // and enemies still start well apart. With equal slices of the circle the big camp started 1,800+ out.
-  for (const nC of [3, 4, 6]) {
-    const groups = [];
-    for (let t = 0; t < nC; t++) groups.push({ team: t, side: t ? 0 : 1, owner: t, design: 'auto', n: t === 2 ? 450 : 30 });
-    const sc = makeBattleScenario(groups, (id) => pd[id], 11, { teams: nC, campOf: [...Array(nC).keys()], camps: nC });
-    const own = sc.groups.flatMap((g) => Array(g.n).fill(g.team)), front = Array(nC).fill(Infinity);
-    sc.ships.forEach((s, i) => { front[own[i]] = Math.min(front[own[i]], Math.hypot(s.x, s.y)); });
-    const spread = Math.max(...front) - Math.min(...front);
-    ok(spread < 80, `${nC} camps, one of 450 ships: every camp's front starts the same distance out (${front.map((f) => f.toFixed(0)).join(' / ')})`);
-    ok(front[2] < 1300, `${nC} camps: the 450-ship camp starts ${front[2].toFixed(0)} out, not thousands`);
-    const rad = sc.ships.map((s) => Math.hypot(sc.designs[s.design].w, sc.designs[s.design].h) / 2);
-    let gap = Infinity;
-    for (let i = 0; i < sc.ships.length; i++) for (let j = i + 1; j < sc.ships.length; j++)
-      if (own[i] !== own[j]) gap = Math.min(gap, Math.hypot(sc.ships[i].x - sc.ships[j].x, sc.ships[i].y - sc.ships[j].y) - rad[i] - rad[j]);
-    ok(gap > 120, `${nC} camps, one of 450 ships: enemies still start apart (closest hulls ${gap.toFixed(0)})`);
+  // The biggest attacker and the world's side face each other as in a 1v1 (owner, 2 Dec 2026: at Lyradis
+  // flamesoldier's fleet, there to help the defender, took a slot round the circle and BigDogSpaceBoiz came in
+  // at an angle, not the way the defences were built to be attacked). Allies on their friend's side, two camps
+  // at war on one side on opposite wings, players at war with both further out on the attackers' side.
+  {
+    const mid = (sc, t) => { const L = sc.ships.filter((s, i) => sc.groups.find((g) => i >= g.start && i < g.start + g.n).team === t && !s.fixed); return { x: L.reduce((q, s) => q + s.x, 0) / L.length, y: L.reduce((q, s) => q + s.y, 0) / L.length }; };
+    const deg = (m) => Math.atan2(m.y, m.x) * 180 / Math.PI;
+    const closestHulls = (sc, hostile) => {
+      const own = sc.groups.flatMap((g) => Array(g.n).fill(g.team)), rad = sc.ships.map((s) => Math.hypot(sc.designs[s.design].w, sc.designs[s.design].h) / 2);
+      let gap = Infinity;
+      for (let i = 0; i < sc.ships.length; i++) for (let j = i + 1; j < sc.ships.length; j++)
+        if (hostile(own[i], own[j])) gap = Math.min(gap, Math.hypot(sc.ships[i].x - sc.ships[j].x, sc.ships[i].y - sc.ships[j].y) - rad[i] - rad[j]);
+      return gap;
+    };
+    // Lyradis: the holder, its ally (a guest camp) and one big attacker.
+    const lyr = [{ team: 0, side: 1, owner: 0, design: 'auto', n: 40 }, { team: 1, side: 1, owner: 1, design: 'auto', n: 30 }, { team: 2, side: 0, owner: 2, design: 'auto', n: 300 }];
+    const sL = makeBattleScenario(lyr, (id) => pd[id], 5, { teams: 3, campOf: [0, 1, 2], camps: 3, guestCamps: [1], campHostile: [[0, 2], [1, 2]] });
+    ok(Math.abs(Math.abs(deg(mid(sL, 2))) - 180) < 5 && Math.abs(deg(mid(sL, 0))) < 5, `the attacker faces the holder head on with an ally there (attacker at ${deg(mid(sL, 2)).toFixed(0)}°, holder ${deg(mid(sL, 0)).toFixed(0)}°)`);
+    ok(mid(sL, 1).x > 150, `the holder's ally starts on the holder's side (${mid(sL, 1).x.toFixed(0)}, ${mid(sL, 1).y.toFixed(0)})`);
+    // Six camps: holder 0; its allies 1 and 2 at war with each other; attackers 3 (biggest), 4 (3's ally) and 5
+    // (at war with everyone); and 6, another ally of 3's at war with 4.
+    const g6 = [];
+    const n6 = [40, 30, 30, 250, 60, 60, 60];
+    n6.forEach((n, t) => g6.push({ team: t, side: t < 3 ? 1 : 0, owner: t, design: 'auto', n }));
+    const allies6 = [[0, 1], [0, 2], [3, 4], [3, 6]], war = (a, b) => a !== b && !allies6.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
+    const h6 = []; for (let a = 0; a < 7; a++) for (let b = a + 1; b < 7; b++) if (war(a, b)) h6.push([a, b]);
+    const s6 = makeBattleScenario(g6, (id) => pd[id], 9, { teams: 7, campOf: [...Array(7).keys()], camps: 7, guestCamps: [1, 2], campHostile: h6 });
+    const m6 = n6.map((_, t) => mid(s6, t));
+    ok([0, 1, 2].every((t) => m6[t].x > 150) && [3, 4, 5, 6].every((t) => m6[t].x < -150), `6 allies/enemies: the world's side right, every attacker left (${m6.map((m) => m.x.toFixed(0)).join(' / ')})`);
+    ok(Math.abs(m6[3].y) < 60 && Math.abs(m6[0].y) < 60, `the biggest attacker and the holder are in the middle of their sides (${m6[3].y.toFixed(0)}, ${m6[0].y.toFixed(0)})`);
+    ok(Math.sign(m6[1].y) !== Math.sign(m6[2].y), `the holder's two allies at war with each other start on opposite wings (${m6[1].y.toFixed(0)}, ${m6[2].y.toFixed(0)})`);
+    ok(Math.sign(m6[4].y) !== Math.sign(m6[6].y), `the big attacker's two allies at war with each other start on opposite wings (${m6[4].y.toFixed(0)}, ${m6[6].y.toFixed(0)})`);
+    ok(Math.abs(m6[5].y) > Math.max(Math.abs(m6[4].y), Math.abs(m6[6].y)), `the player at war with everyone starts further out than the big attacker's allies (${m6[5].y.toFixed(0)})`);
+    const g = closestHulls(s6, war);
+    ok(g > 120, `6 allies/enemies: no two enemies start within 120 blocks (closest hulls ${g.toFixed(0)})`);
+    // Big fleets don't start further out than small ones (owner, 29 Nov 2026: at Fenudis II flamesoldier's 481
+    // ships started ~2,500 out): the big attacker and the world's camp start 220 out; smaller attackers at war with
+    // the big one stand further back on its wings (so they come in mostly from the front), never more than 1,500 more.
+    for (const nC of [3, 4, 6]) {
+      const groups = [];
+      for (let t = 0; t < nC; t++) groups.push({ team: t, side: t ? 0 : 1, owner: t, design: 'auto', n: t === 2 ? 450 : 30 });
+      const sc = makeBattleScenario(groups, (id) => pd[id], 11, { teams: nC, campOf: [...Array(nC).keys()], camps: nC });
+      const own = sc.groups.flatMap((g) => Array(g.n).fill(g.team)), front = Array(nC).fill(Infinity);
+      sc.ships.forEach((s, i) => { front[own[i]] = Math.min(front[own[i]], Math.abs(s.x)); });
+      ok(front[0] < 300 && front[2] < 300 && Math.max(...front) < 1800, `${nC} camps, one of 450 ships: the big one and the world's camp start ~220 out, none past 1,800 (${front.map((f) => f.toFixed(0)).join(' / ')})`);
+      for (let t = 1; t < nC; t++) if (t !== 2) { const m = mid(sc, t); ok(Math.abs(Math.atan2(m.y, -m.x)) < (40 * Math.PI) / 180 || Math.hypot(m.x, m.y) > 1500, `${nC} camps: attacker ${t} comes in mostly from the front (${(Math.atan2(m.y, -m.x) * 180 / Math.PI).toFixed(0)}°)`); }
+      ok(Math.abs(mid(sc, 2).y) < 60, `${nC} camps: the 450-ship attacker is in the middle of the attackers' side (${mid(sc, 2).y.toFixed(0)})`);
+      const gap = closestHulls(sc, (a, b) => a !== b);
+      ok(gap > 120, `${nC} camps, one of 450 ships: enemies still start apart (closest hulls ${gap.toFixed(0)})`);
+    }
   }
   // The holder's defences start with its fleet (owner, 1 Dec 2026: at Yoraesca Prime a 455×577 defence was put
   // facing a 1-ship attacker, 3,500 blocks from its own fleet and next to another attacker's 150 Charge ships):
@@ -1574,13 +1608,15 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
       for (const f of fixedS) {
         const gap = Math.min(...fleet0.map((s) => Math.hypot(s.x - f.x, s.y - f.y) - half(s))) - half(f);
         worst = Math.max(worst, gap); best = Math.min(best, gap);
-        if (Math.abs(Math.cos(f.a) + 1) > 1e-6) facing = false; // camp 0 is at angle 0: facing the middle is angle π
+        if (Math.abs(Math.cos(f.a) + 1) > 1e-6) facing = false; // camp 0 is at angle 0: facing the attackers is angle π
         if (f.x + sc.designs[f.design].w / 2 > back) between = false;
-        sc.ships.forEach((s, i) => { if (own[i] !== 0) enemyGap = Math.min(enemyGap, Math.hypot(s.x - f.x, s.y - f.y) - half(s) - half(f)); });
+        // hull boxes (every ship and defence faces straight across, so boxes are w along x, h across)
+        const box = (s) => { const d = sc.designs[s.design]; return Math.max(Math.abs(s.x - f.x) - (d.w + sc.designs[f.design].w) / 2, Math.abs(s.y - f.y) - (d.h + sc.designs[f.design].h) / 2); };
+        sc.ships.forEach((s, i) => { if (own[i] !== 0) enemyGap = Math.min(enemyGap, box(s)); });
       }
-      ok(best < 150 && worst < rows + 150, `${nC} camps: the defence rows start right by their own fleet (nearest ${best.toFixed(0)}, furthest ${worst.toFixed(0)} blocks hull to hull, rows ${rows.toFixed(0)} deep)`);
-      ok(facing && between, `${nC} camps: the defences stand between the holder's fleet and the middle, facing the middle`);
-      ok(enemyGap > 150, `${nC} camps: no attacker starts on top of the defences (closest ${enemyGap.toFixed(0)})`);
+      ok(best < 150 && worst < rows + 300, `${nC} camps: the defence rows start right by their own fleet (nearest ${best.toFixed(0)}, furthest ${worst.toFixed(0)} blocks hull to hull, rows ${rows.toFixed(0)} deep)`);
+      ok(facing && between, `${nC} camps: the defences stand between the holder's fleet and the attackers, facing them`);
+      ok(enemyGap > 40, `${nC} camps: no attacker starts on top of the defences (closest ${enemyGap.toFixed(0)} blocks, hull boxes)`);
     }
     // Arranged defences (owner, 1 Dec 2026: "the owners fleet should start right behind the arranged defences"):
     // they stand at the world where they were put, so the world's fleet starts just behind them, not out on

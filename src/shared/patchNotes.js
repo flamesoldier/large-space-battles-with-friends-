@@ -8,10 +8,12 @@
 
 export const PATCH_NOTES = [
   {
-    id: '2026-12-02-fighters-fortress', date: '2 Dec 2026', title: 'Fighters no longer fly through fortresses',
+    id: '2026-12-02-fighters-fortress', date: '2 Dec 2026', title: 'Fighters no longer fly through fortresses; battles start head on',
     items: [
       "Fixed: since yesterday's fix, fighters circle close to big targets so they can shoot them, and some of them then flew straight through the armour of fortresses such as the Aegis. They now steer along the walls instead of into them, and any fighter that does end up inside takes the shortest way out.",
       "Fighters can no longer clip into a fortress's armour at all, even at tight corners: when a turn would take one into the wall, it slides along the wall instead.",
+      "Battles with three or more players now start like a one-on-one: the world's owner and the biggest attacker (by the value of their ships) face each other head on, so attackers come at the defences from the front, the way defences are built and arranged to be attacked. Before, every player had a spot round the world, so an ally's reinforcements could push the main attacker round to the side.",
+      "The owner's allies start beside the owner's fleet and the attackers' allies beside theirs. Two players on the same side who are at war with each other start on opposite wings, and a player at war with everyone comes in on the attackers' side, out on a wing: they'll often clash with the other attackers first, which gives defenders a little edge.",
     ],
   },
   {

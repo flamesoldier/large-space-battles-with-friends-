@@ -12,18 +12,18 @@
 
 import { mulberry32 } from '../shared/rng.js';
 import { assignSpots } from './defenceLayout.js';
+import { BLOCKS } from '../shared/blocks.js';
 
 /**
  * groups: [{ side: 0 | 1, team?, owner, design (world design id), n }]
  * designOf(id) → decoded design.
- * opts (free-for-all, optional): { teams, campOf: camp index per team, camps } where camp 0 holds
- * the world and the others are attackers coming in from round it (allies share a camp). Without
+ * opts (free-for-all, optional): { teams, campOf: camp index per team, camps, guestCamps, layout,
+ * campHostile: [[campA, campB], …] at war } where camp 0 holds the world, guestCamps are its owner's
+ * allies and the rest attackers. Without
  * opts, team = side and side 0 attacks side 1, as before.
  * Returns { designs, ships, groups (with start), seed, teams }.
  */
 const CAMP_GAP = 200; // blocks between neighbouring camps' nearest ships at the start (3+ camps)
-
-const HOLDER_ROW_GAP = 60; // 3+ camps: blocks between the holder's defence rows and its fleet (1 Dec 2026)
 
 export function makeBattleScenario(groups, designOf, seed, opts = null) {
   const r = mulberry32(seed * 7703 + 11);
@@ -42,7 +42,8 @@ export function makeBattleScenario(groups, designOf, seed, opts = null) {
     }
   }
   // Camps: where each team starts. Two sides: attackers (camp 1) on the left, defenders (camp 0)
-  // on the right. More: the attacking camps spread evenly round the world, at the same distance.
+  // on the right. More: still two sides, the world's and the attackers', each camp in a spot of its own
+  // (campSides / lineUp below).
   const nCamps = opts ? Math.max(1, opts.camps) : 2;
   const campOf = (team) => (opts ? opts.campOf[team] : team === 0 ? 1 : 0);
   // Defences (fixed) stand in rows at the world (owner, Nov 2026: rows, not a circle), facing
@@ -60,107 +61,47 @@ export function makeBattleScenario(groups, designOf, seed, opts = null) {
   // Defences the world's owner has arranged (opts.layout = layoutAt(world, P), owner, 20 Nov 2026) stand where
   // they were put; the rest go in the usual rows, outside the arranged ones.
   const { placed, loose } = assignSpots(fixedShips, (sh) => fixedInfo.get(sh), opts?.layout);
-  // Each camp's fleet layout first (it doesn't depend on where round the world the camp is), in the same
-  // order and with the same random draws as always: attackers first, the world's camp last.
+  // Each camp's fleet layout first, in the same order and with the same random draws as always:
+  // attackers first, the world's camp last.
   const order = [];
   for (let c = 1; c < nCamps; c++) order.push(c);
   order.push(0);
   const evenAngle = (camp) => (nCamps <= 1 ? 0 : (2 * Math.PI * camp) / nCamps);
-  const camps = new Map();
+  // Three or more camps: which side of the world each camp starts on (+1 the world's side, −1 the attackers'),
+  // worked out before the fleets are laid out (a camp's top wing depends on which way it faces).
+  const lists = new Map();
   for (const camp of order) {
     const list = ships.filter((s) => campOf(s.team) === camp && !s.fixed);
-    if (!list.length) continue;
+    if (list.length) lists.set(camp, list);
+  }
+  const sides = nCamps > 2 ? campSides(nCamps, lists, designs, guests, opts?.campHostile, fixedShips.length > 0) : null;
+  const camps = new Map();
+  for (const camp of order) {
+    const list = lists.get(camp);
+    if (!list) continue;
     // k: which way the fleet's random spread goes sideways (kept from the even layout, so two-sided
     // battles start exactly as before). Top / Bottom flank positions come out the same either way.
-    const k = Math.cos(evenAngle(camp)) < 0 ? -1 : 1;
+    const k = sides ? sides.side.get(camp) : Math.cos(evenAngle(camp)) < 0 ? -1 : 1;
     const spots = fleetSpots(list.map((s) => designs[s.design]), r, k);
-    let half = 0;
-    spots.forEach((sp, i) => { const d = designs[list[i].design]; half = Math.max(half, Math.abs(sp.across) + Math.hypot(d.w, d.h) / 2); });
-    camps.set(camp, { list, spots, k, half });
+    camps.set(camp, { list, spots, k });
   }
-  // Where each camp stands round the world and how far out. Two camps: head on, 220 out (as always).
-  // Three or more (owner, 29 Nov 2026: "bigger fleets seem to spawn too far away when fighting small
-  // fleets"): every camp used to get an equal slice of the circle and had to stand far enough out for its
-  // whole width to fit in it, so a 481-ship fleet started ~2,500 out while 35-ship ones started ~600 out
-  // (Fenudis II, b8154). Now each camp gets a slice as wide as it needs, CAMP_GAP clear of its neighbours
-  // (owner, 26 Nov 2026: enemy wings mustn't touch), and every camp's front stands the same distance out:
-  // the least that lets all the slices fit round the circle. Camps of equal size end up exactly where the
-  // equal slices put them. Defence rows facing a camp count toward its width, so they fit in its slice.
-  const angle = new Map(), halfAngle = new Map();
-  let campOut = 220;
-  // Three or more camps (owner, 1 Dec 2026: "my player complained his defence was too far from his fleet"):
-  // the defences used to be shared out one block of rows per attacking camp, each pushed out into that
-  // camp's slice, so a lone big defence could end up facing a 1-ship attacker, thousands of blocks from its
-  // own fleet and right beside another attacker's swarm (Yoraesca Prime, b15102). Now, as in two-sided
-  // battles, they make one block of rows standing just in front of the world's fleet, between it and the
-  // middle the attackers come in from, facing the middle; the block counts toward camp 0's slice.
-  const holderRows = nCamps > 2 && loose.length > 0;
-  if (nCamps > 2) {
-    const rowHalf = holderRows ? defenceBlockHalves(loose, designs, 1) : [];
-    const need = [];
-    for (let c = 0; c < nCamps; c++) need[c] = Math.max(camps.get(c)?.half || 0, c === 0 ? rowHalf[0] || 0 : 0);
-    const used = need.map((h) => h > 0);
-    const beta = (h, R) => (h > 0 ? Math.atan2(h, R) + Math.asin(Math.min(1, CAMP_GAP / 2 / Math.hypot(h, R))) : 0);
-    const total = (R) => need.reduce((t, h) => t + 2 * beta(h, R), 0);
-    let lo = 220, hi = 220;
-    if (total(lo) > 2 * Math.PI) {
-      while (total(hi) > 2 * Math.PI) hi *= 2;
-      for (let it = 0; it < 50; it++) { const mid = (lo + hi) / 2; if (total(mid) > 2 * Math.PI) lo = mid; else hi = mid; }
-      lo = hi;
-    }
-    campOut = lo;
-    // Spare room round the circle goes evenly into the gaps between camps; camp 0 (the world's) stays
-    // at angle 0 and the others follow round in order. A camp with nothing in it takes no room.
-    const nGaps = 1 + used.slice(1).filter(Boolean).length;
-    const extra = Math.max(0, 2 * Math.PI - total(campOut)) / nGaps;
-    let at = 0, prevHalf = beta(need[0], campOut);
-    angle.set(0, 0); halfAngle.set(0, prevHalf);
-    for (let c = 1; c < nCamps; c++) {
-      if (!used[c]) { angle.set(c, at); halfAngle.set(c, 0); continue; }
-      const b = beta(need[c], campOut);
-      at += prevHalf + extra + b;
-      angle.set(c, at); halfAngle.set(c, b);
-      prevHalf = b;
-    }
-  } else for (let c = 0; c < nCamps; c++) { angle.set(c, evenAngle(c)); halfAngle.set(c, Math.PI / Math.max(2, nCamps)); }
-  if (holderRows) {
-    // Laid out facing the middle (angle π from camp 0), back row by the fleet, front rows toward the middle:
-    // rows laid from the world toward −x, then moved out so their back edge stands HOLDER_ROW_GAP in front
-    // of camp 0's front (never closer to the middle than the owner's arranged defences reach).
-    layoutDefences(loose, designs, [Math.PI], 2, [], null);
-    let depth = 0;
-    for (const s of loose) { const d = designs[s.design]; depth = Math.max(depth, -s.x + d.w / 2); }
-    const inner = placed.length ? Math.max(0, defenceReach(placed, designs, 0)) + 40 : 0;
-    // The front row must stand far enough out for the rows' width to fit inside camp 0's slice (it narrows
-    // toward the middle); then the fleet starts behind them as usual (defenceReach below).
-    const reach = defenceBlockHalves(loose, designs, 1)[0] || 0, fits = reach / Math.tan(Math.max(0.05, halfAngle.get(0))) + 15;
-    // With arranged defences the rows go straight on from them (the fleet then starts behind both, below).
-    const shift = Math.max(placed.length ? 0 : campOut - HOLDER_ROW_GAP, Math.max(inner, fits) + depth);
-    const phi = angle.get(0), c = Math.cos(phi), sn = Math.sin(phi);
-    for (const s of loose) { const x = s.x + shift, y = s.y; s.x = c * x - sn * y; s.y = sn * x + c * y; s.a = (Math.PI + phi) % (2 * Math.PI); }
-  } else {
-    // Defences (fixed) stand in rows at the world, one block of rows facing each attacking camp.
-    const attackAngles = rowCamps.length ? rowCamps.map((c) => angle.get(c)) : [Math.PI];
-    layoutDefences(loose, designs, attackAngles, nCamps, placed, null);
+  if (sides) {
+    lineUp(sides, camps, designs, fixedShips, placed, loose);
+    return { designs, ships, groups: out, seed, teams: opts ? opts.teams : 2 };
   }
-  // Three or more camps with defences the owner arranged (owner, 1 Dec 2026: "the owners fleet should start
-  // right behind the arranged defences"): those stand at the world, so the world's fleet starts just behind
-  // them (and behind any extra rows), not out on the circle with the attackers; it's placed first, and every
-  // other camp then also starts CAMP_GAP clear of it in its own direction.
-  const behindArranged = nCamps > 2 && placed.length > 0 && camps.has(0);
-  const placeOrder = behindArranged ? [0, ...order.filter((c) => c !== 0)] : order;
-  for (const camp of placeOrder) {
+  // Two camps: head on, 220 out (as always).
+  const angle = new Map();
+  for (let c = 0; c < nCamps; c++) angle.set(c, evenAngle(c));
+  // Defences (fixed) stand in rows at the world, one block of rows facing each attacking camp.
+  const attackAngles = rowCamps.length ? rowCamps.map((c) => angle.get(c)) : [Math.PI];
+  layoutDefences(loose, designs, attackAngles, nCamps, placed, null);
+  for (const camp of order) {
     const C = camps.get(camp);
     if (!C) continue;
     const { list, spots, k } = C;
     const phi = angle.get(camp);
     const c = Math.cos(phi), sn = Math.sin(phi);
-    let clear = defenceReach(fixedShips, designs, phi) + 60;
-    if (behindArranged && camp === 0) clear = Math.max(clear, 60);
-    else {
-      clear = Math.max(campOut, clear);
-      if (behindArranged) clear = Math.max(clear, defenceReach(camps.get(0).list, designs, phi) + CAMP_GAP);
-    }
+    const clear = Math.max(220, defenceReach(fixedShips, designs, phi) + 60);
     list.forEach((s, i) => {
       const { depth, across } = spots[i];
       const along = clear + depth;
@@ -169,6 +110,108 @@ export function makeBattleScenario(groups, designOf, seed, opts = null) {
     });
   }
   return { designs, ships, groups: out, seed, teams: opts ? opts.teams : 2 };
+}
+
+// Three or more camps (owner, 2 Dec 2026: "the largest attacker (by cost) and world defender should always
+// face each other as they would in a 1v1 and allies and enemies put around them… if all enemies could be
+// placed as much as they can from the same angle"; his Lyradis battle b17006: flamesoldier's fleet, there
+// to help the defender, took a slot round the circle, so BigDogSpaceBoiz came in at an angle and missed the
+// way Ophelia's defences were built to be attacked). Before this every camp had its own slice of a circle
+// round the world (26 and 29 Nov 2026). Now the battle is laid out like a two-sided one: the world's side on
+// the right (the holder's fleet behind its defences, the holder's allies beside it), every attacker on the
+// left facing it, the biggest attacker by value in the middle, its allies beside it and players at war with
+// both further out to the sides, standing further back so they still come in mostly from the front. Two camps at war on the same side start on opposite sides of their middle
+// camp if they can, and always CAMP_GAP apart; allies ALLY_GAP apart.
+const ALLY_GAP = 80, FLANK_ANGLE = (35 * Math.PI) / 180, FLANK_BACK = 1500; // at most this much further back, so it still gets to the fight
+
+/** Which side each camp starts on: { side: Map camp → +1 (world's side) | −1, mid: { 1: camp, −1: camp }, hostile(a, b) }. */
+function campSides(nCamps, lists, designs, guests, campHostile, anyDefences) {
+  const pairs = new Set((campHostile || []).map(([a, b]) => (Math.min(a, b) << 8) | Math.max(a, b)));
+  // Without a list (tools, tests): everyone at war except the world's camp and its guests.
+  const hostile = campHostile ? (a, b) => a !== b && pairs.has((Math.min(a, b) << 8) | Math.max(a, b))
+    : (a, b) => a !== b && !((a === 0 || guests.has(a)) && (b === 0 || guests.has(b)));
+  const cost = new Map();
+  const valueOf = (camp) => {
+    let v = 0;
+    for (const s of lists.get(camp) || []) {
+      let c = cost.get(s.design);
+      if (c === undefined) { c = 0; const cells = designs[s.design].cells; for (let i = 0; i < cells.length; i++) if (cells[i]) c += BLOCKS[cells[i]].cost; cost.set(s.design, c); }
+      v += c;
+    }
+    return v;
+  };
+  const val = new Map([...lists.keys()].map((c) => [c, valueOf(c)]));
+  const byValue = (a, b) => val.get(b) - val.get(a) || a - b;
+  const side = new Map();
+  const home = [...lists.keys()].filter((c) => c === 0 || guests.has(c));
+  const away = [...lists.keys()].filter((c) => !(c === 0 || guests.has(c))).sort(byValue);
+  for (const c of home) side.set(c, 1);
+  for (const c of away) side.set(c, -1);
+  const mid = { 1: lists.has(0) ? 0 : home.sort(byValue)[0] ?? null, '-1': away[0] ?? null };
+  // Nobody defends the world at all (two attackers meeting at an empty world): the biggest player at war
+  // with the biggest attacker takes the world's side, with its allies.
+  if (mid[1] === null && !anyDefences && mid[-1] !== null) {
+    const foe = away.find((c) => hostile(c, mid[-1]));
+    if (foe !== undefined) {
+      mid[1] = foe;
+      for (const c of away) if (c === foe || (!hostile(c, foe) && hostile(c, mid[-1]))) side.set(c, 1);
+    }
+  }
+  return { side, mid, hostile, val };
+}
+
+/** Puts every camp's fleet in its spot (sets x, y, a) and lays out the defences, for campSides()'s layout. */
+function lineUp(S, camps, designs, fixedShips, placed, loose) {
+  // Every defence faces the attackers' side (as in a two-sided battle, and as the arranger shows it).
+  layoutDefences(loose, designs, [Math.PI], 2, placed, null);
+  // The world's fleet starts right behind its defences (owner, 1 Dec 2026), else 220 out as in a 1v1.
+  const clear = {
+    1: Math.max(placed.length ? 60 : 220, defenceReach(fixedShips, designs, 0) + 60),
+    '-1': Math.max(220, defenceReach(fixedShips, designs, Math.PI) + 60),
+  };
+  for (const sd of [1, -1]) {
+    const members = [...camps.keys()].filter((c) => S.side.get(c) === sd);
+    if (!members.length) continue;
+    const midC = members.includes(S.mid[sd]) ? S.mid[sd] : members.sort((a, b) => S.val.get(b) - S.val.get(a) || a - b)[0];
+    // Sideways extent of each camp as laid out (ships face ±x, so a hull reaches h/2 across).
+    const span = new Map();
+    for (const c of members) {
+      const { list, spots } = camps.get(c);
+      let lo = Infinity, hi = -Infinity;
+      spots.forEach((sp, i) => { const h = designs[list[i].design].h / 2; lo = Math.min(lo, sp.across - h); hi = Math.max(hi, sp.across + h); });
+      span.set(c, [lo, hi]);
+    }
+    // The middle camp first, then its allies, then the rest, biggest first.
+    const rest = members.filter((c) => c !== midC).sort((a, b) => S.hostile(a, midC) - S.hostile(b, midC) || S.val.get(b) - S.val.get(a) || a - b);
+    const shift = new Map([[midC, 0]]), wing = new Map([[midC, 0]]);
+    for (const c of rest) {
+      const [lo, hi] = span.get(c);
+      const gap = (j) => (S.hostile(c, j) ? CAMP_GAP : ALLY_GAP);
+      let up = -Infinity, down = Infinity, fUp = 0, fDown = 0;
+      for (const [j, dj] of shift) {
+        const [l, h] = span.get(j);
+        up = Math.max(up, h + dj + gap(j) - lo);
+        down = Math.min(down, l + dj - gap(j) - hi);
+        if (S.hostile(c, j) && wing.get(j) === 1) fUp++;
+        if (S.hostile(c, j) && wing.get(j) === -1) fDown++;
+      }
+      // The wing with fewer of its enemies, else the one that keeps it nearer the middle.
+      const goUp = fUp !== fDown ? fUp < fDown : Math.abs(up + (lo + hi) / 2) <= Math.abs(down + (lo + hi) / 2);
+      shift.set(c, goUp ? up : down); wing.set(c, goUp ? 1 : -1);
+    }
+    const phi = sd === 1 ? 0 : Math.PI, cx = Math.cos(phi);
+    for (const c of members) {
+      const { list, spots } = camps.get(c), dy = shift.get(c), [lo, hi] = span.get(c);
+      // Every other attacker stands further back out on the biggest one's wings, so it still comes in mostly
+      // from the front (its middle within FLANK_ANGLE of head on, as far as FLANK_BACK allows), not from the side.
+      const out = sd === -1 && c !== midC ? Math.max(clear[sd], Math.min(clear[sd] + FLANK_BACK, Math.abs(dy + (lo + hi) / 2) / Math.tan(FLANK_ANGLE))) : clear[sd];
+      list.forEach((s, i) => {
+        const { depth, across } = spots[i];
+        s.x = cx * (out + depth); s.y = across + dy;
+        s.a = (phi + Math.PI) % (2 * Math.PI); // facing the other side
+      });
+    }
+  }
 }
 
 /**

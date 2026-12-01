@@ -421,6 +421,30 @@ corner (pre-existing, legitimate). Peak memory 523 → 521 MB, replay size uncha
 for attackers, +7% replay, dropped). Test threshold now ≤ 0.05% (yesterday's code 0.16% fails it). Bench identical. Replays sent:
 "Fighters at the Aegis walls: BEFORE (live now) / AFTER".
 
+**Battles of 3+ players start head on (owner, 2 Dec 2026, replay b17006 "Battle of Lyradis": "because of flamesoldiers
+reinforcing fleet made bigdogs fleet get put at an angle… the largest attacker (by cost) and world defender should always face
+each other as they would in a 1v1… enemies don't attack defences from the angle that the defences were meant to be attacked
+from")**, on `v2-dev`, **not live: waiting for "make it live"** (goes with the fighter wall-slide above; patch note lines added to
+today's entry). Cause: since 26/29 Nov every camp had its own slice of a circle round the world; at Lyradis flamesoldier (Ophelia's
+ally, a guest camp) took the slot at 96°, so BigDog (2.08M cr) came in at ~220° instead of 180°, missing the way Ophelia's arranged
+defences faced. Now `makeBattleScenario` with 3+ camps (`campSides` + `lineUp` in `battleSetup.js`; the circle code, `holderRows`
+and `behindArranged` are gone) lays it out like a 1v1: the world's side on the right (camp 0 at y 0, guest camps beside it), the
+attackers on the left facing it, the **biggest attacker by block value** (`BLOCKS` costs) at y 0. Each side's other camps go
+beside, middle camp's allies first then the rest (biggest first), each on the wing with fewer of its enemies (so two camps at war
+on one side end up on opposite wings), else the wing nearer the middle; `CAMP_GAP` (200) from any camp it's at war with,
+`ALLY_GAP` 80 from allies. **Every attacker but the biggest stands further back** so its middle is within `FLANK_ANGLE` 35° of head
+on, at most `FLANK_BACK` 1,500 further back. Defences: `layoutDefences(loose, …, [π], 2, placed)` as in a 1v1; world's side starts at
+`defenceReach(0) + 60` (min 220, or 60 with arranged defences: owner's 1 Dec rule), attackers at `defenceReach(π) + 60` (min 220).
+Nobody defending (two attackers at an empty world): the biggest camp at war with the biggest attacker takes the right side with its
+allies. `planEvent` passes `campHostile` ([[campA, campB]] at war); without it everyone is at war except camp 0 and its guests. Two
+camps: identical (80/80 scenarios). Measured (60 random 3–7 camp battles, live → now): attacker camp middles off head on median 66°
+(max 153°) → 39° (max 67°; the biggest attacker always 0–6°), closest enemy hulls min 222 → 186, furthest camp front median 1,029 →
+2,447 (max 2,101 → 4,541: wing attackers start further back; the owner's trade-off "gives defender advantage"). Lyradis rebuilt from
+the replay (arranged spots from it): BigDog 218° → 179°, flamesoldier beside Ophelia; re-fought (seed 7): BigDog wins both, 787 → 585
+ships left. Tests in `tools/test-world.mjs` (Lyradis head on, 7 camps: sides, middles, warring allies on opposite wings, the
+everyone's-enemy further out, no enemies within 120; fail on the live code). Replays sent: "Lyradis re-fought: BEFORE / AFTER",
+"5 players: BEFORE / AFTER".
+
 **Defences and selling, 5 minutes (owner, 18 Nov 2026, after 2.0 went live):** "building defences will be much more important and should be able to be done reactively": `DEFENSE_BUILD_HOURS` and `SELL_HOURS` = 5/60 (were 15 h), **selling a shipyard gives back 65%** (`SHIPYARD_SELL_REFUND`, was 95%). Texts use `fmtHours()` ("5 min"). Test: defences ordered 10 min before a battle are ready for it, ones ordered 2 min before are lost with the world. Live 18 Nov 2026. **No patch notes for now** (owner: nobody is playing; he'll say when to start again).
 
 **Bots (owner, 18 Nov 2026: "they don't have to be good, just basic bots"):** `src/world/bots.js`. A bot is a player with `bot: true` (no password; sessions refused). Every `BOT_EVERY_MIN` (10) game minutes a world event `'bots'` (`dueEvent`, after anything else due then; `world.botNext`) runs `runBots()`: alliance proposals to it are declined; any of its worlds `pinned()` by an enemy gets defences (a generated cruiser with thrusters turned to armour, up to half its credits, ≤ 200, once per world per 3 h); then shipyards for its own generated frigate/destroyer/cruiser/battleship (random, weighted to mid sizes) on the cheapest world, keeping 2 h of income back. Works on the server and the hot-seat page alike (it's an ordinary event); the server saves bot turns once per catch-up. Admin page: **Bots** field when making a game (extra seats "Bot 1"…, after the people; 1+ person, 2–10 seats in all; `bots` in `/api/admin/new-game`, `--bots` on the command line) and **Make it a bot** per seat (`makeBot()` in `world.js`, `/api/admin/make-bot`: an open seat becomes "Bot N", a named one keeps its name; its password is deleted). Diplomacy window tags bots and hides Propose. Names "Bot N" are reserved. Tests in `tools/test-world.mjs` and `tools/test-server.mjs`. Live 18 Nov 2026.
