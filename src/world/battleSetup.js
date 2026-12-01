@@ -122,7 +122,7 @@ export function makeBattleScenario(groups, designOf, seed, opts = null) {
 // left facing it, the biggest attacker by value in the middle, its allies beside it and players at war with
 // both further out to the sides, standing further back so they still come in mostly from the front. Two camps at war on the same side start on opposite sides of their middle
 // camp if they can, and always CAMP_GAP apart; allies ALLY_GAP apart.
-const ALLY_GAP = 80, FLANK_ANGLE = (35 * Math.PI) / 180, FLANK_BACK = 1500; // at most this much further back, so it still gets to the fight
+const ALLY_GAP = 80, FLANK_ANGLE = (60 * Math.PI) / 180, FLANK_BACK = 500; // at most this much further back, so it still gets to the fight
 
 /** Which side each camp starts on: { side: Map camp → +1 (world's side) | −1, mid: { 1: camp, −1: camp }, hostile(a, b) }. */
 function campSides(nCamps, lists, designs, guests, campHostile, anyDefences) {
