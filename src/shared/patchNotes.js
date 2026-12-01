@@ -13,6 +13,7 @@ export const PATCH_NOTES = [
       "Fixed: fighters circled very big ships and defences (an Aegis fortress, for example) too far out to shoot them. They circled at a set distance from the target's middle, which round a huge or oddly shaped hull is far from its armour. Now they circle close to the hull itself, all the way round, so they can attack. They also do much better against long ships such as leviathans and dreadnoughts.",
       "Fixed: small ships could get pushed into a big solid defence or giant ship and then fly straight through its armour, shooting it from the inside. That's how the Doomsday engines in the middle of one defence were blown up. Ships that end up in the hull are now pushed back out the short way.",
       "In battles with three or more players, the world owner's defences now start just in front of the owner's own fleet, between it and the middle of the battle, facing the attackers. Before, each defence was sent out to face one of the attackers and could end up thousands of blocks from its own fleet, right beside an enemy swarm.",
+      "If you've arranged your defences, they still stand exactly where you put them, and in battles with three or more players your fleet now starts right behind them instead of out with the attackers.",
     ],
   },
   {

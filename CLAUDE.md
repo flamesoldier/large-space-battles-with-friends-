@@ -384,7 +384,14 @@ two-camp battles and the designer unchanged) they are one block laid with `layou
 edge stands `HOLDER_ROW_GAP` (60) in front of camp 0's front (front row at least `inner` = arranged defences' reach + 40 and `fits` = rows'
 half width / tan(camp 0's half-angle) + 15 out, so the block stays inside camp 0's slice), facing the middle; the block's half width counts
 toward camp 0's slice (`need[0]`), other camps no longer reserve room for rows. Arranged defences (`layoutAt`) still stand where the owner put
-them. Rebuilt b15102 start: Leigh's nearest ship to his defence 1,146 → 370 (the real battle: 2,182). Re-fought (allies guessed: Tiffinator
+them. **Then (owner, same evening: "the owners fleet should start right behind the arranged defences… make it live when your
+happy")**: with arranged defences (`placed`) in 3+ camps (`behindArranged`), camp 0 is placed first with its front at
+`defenceReach(all fixed, 0) + 60` (not `campOut`), extra rows go straight on from the arranged ones (no `campOut − 60` floor), and
+every other camp also starts `defenceReach(camp 0's ships, φ) + CAMP_GAP` out (a half-plane, so ≥ CAMP_GAP from the world's fleet).
+Rebuilt b15102 with Leigh's defence arranged at the world: Leigh's nearest ship 1,303 → 370. Layout checks (6 walls / a ring of 8 /
+a 300×400 fort + 3 extras, 3/4/6 camps): fleet 58–166 behind them (hull estimate), enemies ≥ 200 from it. Test in
+`tools/test-world.mjs` (fails on the old code: 408). Replays sent: "Arranged defence: BEFORE / AFTER". Patch note line added.
+Rebuilt b15102 start: Leigh's nearest ship to his defence 1,146 → 370 (the real battle: 2,182). Re-fought (allies guessed: Tiffinator
 with Rowans and Ophelia): live: rift blocks all lost; new: none lost, Leigh keeps 186/199. Tests: `tools/test-designer.mjs` (corvette 40 blocks
 inside a solid wall pushed out; ramming stays < 4 in; fighters at Aegis I ≥ 50% in reach: 75%) and `tools/test-world.mjs` (3/4/5 camps with a
 455×577 and four small defences: rows start by the fleet, between it and the middle, facing it, no attacker within 150); all three fail on the

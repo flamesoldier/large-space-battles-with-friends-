@@ -1582,6 +1582,24 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
       ok(facing && between, `${nC} camps: the defences stand between the holder's fleet and the middle, facing the middle`);
       ok(enemyGap > 150, `${nC} camps: no attacker starts on top of the defences (closest ${enemyGap.toFixed(0)})`);
     }
+    // Arranged defences (owner, 1 Dec 2026: "the owners fleet should start right behind the arranged defences"):
+    // they stand at the world where they were put, so the world's fleet starts just behind them, not out on
+    // the circle; attackers still start well clear of it. The old layout started it 500+ blocks away.
+    for (const nC of [3, 4, 6]) {
+      const spots = [0, 1, 2, 3, 4, 5].map((k) => ({ d: 'small', x: -100, y: (k - 2.5) * 45, a: Math.PI }));
+      const groups = [{ team: 0, side: 1, owner: 0, design: 'd', n: 120 }, { team: 0, side: 1, owner: 0, design: 'small', n: 6, fixed: true }];
+      for (let t = 1; t < nC; t++) groups.push({ team: t, side: 0, owner: t, design: t === 1 ? 'c' : 'd', n: t === 1 ? 1 : t === 2 ? 150 : 400 });
+      const sc = makeBattleScenario(groups, (id) => ds[id], 3, { teams: nC, campOf: [...Array(nC).keys()], camps: nC, layout: { owner: 0, spots } });
+      const own = sc.groups.flatMap((g) => Array(g.n).fill(g.team));
+      const half = (s) => Math.hypot(sc.designs[s.design].w, sc.designs[s.design].h) / 2;
+      const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) - half(a) - half(b);
+      const fleet0 = sc.ships.filter((s, i) => own[i] === 0 && !s.fixed), fixedS = sc.ships.filter((s) => s.fixed);
+      const onSpots = fixedS.every((f) => spots.some((p) => Math.abs(p.x - f.x) < 0.11 && Math.abs(p.y - f.y) < 0.11));
+      const behind = Math.min(...fleet0.flatMap((s) => fixedS.map((f) => gap(s, f))));
+      let enemy = Infinity; sc.ships.forEach((s, i) => { if (own[i] !== 0) for (const f of fleet0) enemy = Math.min(enemy, gap(s, f)); });
+      ok(onSpots && behind > 0 && behind < 200, `${nC} camps: arranged defences stay put and the world's fleet starts right behind them (${behind.toFixed(0)} blocks)`);
+      ok(enemy > 150, `${nC} camps: attackers start clear of the world's fleet (closest ${enemy.toFixed(0)})`);
+    }
   }
 }
 

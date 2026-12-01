@@ -134,7 +134,8 @@ export function makeBattleScenario(groups, designOf, seed, opts = null) {
     // The front row must stand far enough out for the rows' width to fit inside camp 0's slice (it narrows
     // toward the middle); then the fleet starts behind them as usual (defenceReach below).
     const reach = defenceBlockHalves(loose, designs, 1)[0] || 0, fits = reach / Math.tan(Math.max(0.05, halfAngle.get(0))) + 15;
-    const shift = Math.max(campOut - HOLDER_ROW_GAP, Math.max(inner, fits) + depth);
+    // With arranged defences the rows go straight on from them (the fleet then starts behind both, below).
+    const shift = Math.max(placed.length ? 0 : campOut - HOLDER_ROW_GAP, Math.max(inner, fits) + depth);
     const phi = angle.get(0), c = Math.cos(phi), sn = Math.sin(phi);
     for (const s of loose) { const x = s.x + shift, y = s.y; s.x = c * x - sn * y; s.y = sn * x + c * y; s.a = (Math.PI + phi) % (2 * Math.PI); }
   } else {
@@ -142,13 +143,24 @@ export function makeBattleScenario(groups, designOf, seed, opts = null) {
     const attackAngles = rowCamps.length ? rowCamps.map((c) => angle.get(c)) : [Math.PI];
     layoutDefences(loose, designs, attackAngles, nCamps, placed, null);
   }
-  for (const camp of order) {
+  // Three or more camps with defences the owner arranged (owner, 1 Dec 2026: "the owners fleet should start
+  // right behind the arranged defences"): those stand at the world, so the world's fleet starts just behind
+  // them (and behind any extra rows), not out on the circle with the attackers; it's placed first, and every
+  // other camp then also starts CAMP_GAP clear of it in its own direction.
+  const behindArranged = nCamps > 2 && placed.length > 0 && camps.has(0);
+  const placeOrder = behindArranged ? [0, ...order.filter((c) => c !== 0)] : order;
+  for (const camp of placeOrder) {
     const C = camps.get(camp);
     if (!C) continue;
     const { list, spots, k } = C;
     const phi = angle.get(camp);
     const c = Math.cos(phi), sn = Math.sin(phi);
-    const clear = Math.max(campOut, defenceReach(fixedShips, designs, phi) + 60);
+    let clear = defenceReach(fixedShips, designs, phi) + 60;
+    if (behindArranged && camp === 0) clear = Math.max(clear, 60);
+    else {
+      clear = Math.max(campOut, clear);
+      if (behindArranged) clear = Math.max(clear, defenceReach(camps.get(0).list, designs, phi) + CAMP_GAP);
+    }
     list.forEach((s, i) => {
       const { depth, across } = spots[i];
       const along = clear + depth;
