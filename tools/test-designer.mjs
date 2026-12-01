@@ -591,7 +591,8 @@ for (let k = 0; k < FORTRESSES.length; k++) {
 // Fighters don't fly through big hulls (owner, 2 Dec 2026, replay b16700: fighters circling close now flew through
 // an Aegis). Their hull dodging steered away from the hull's middle, which across a fortress can run along or into
 // a wall; now it slides along the real outline, and a fighter inside takes the short way out. Unkillable fighters
-// round Aegis II: on a live block 8–10% of their time inside its outline with the old dodging, ~0.3% now.
+// round Aegis II: on a live block 8–10% of their time inside its outline with the old dodging, 0.16% with the
+// outline dodging alone; none now that a step onto a block is refused (fighterWall).
 {
   const d = await loadFortress(1);
   const w = 13, h = 13, cells = new Uint8Array(w * h);
@@ -619,7 +620,7 @@ for (let k = 0; k < FORTRESSES.length; k++) {
       const c = gy * f.w + gx; if (f.types[c] && f.hp[c] > 0) onBlock++;
     }
   });
-  assert.ok(inOutline > 1000 && onBlock < inOutline * 0.02, `fighters stay out of a fortress's blocks (${onBlock} of ${inOutline} fighter-ticks inside its outline on a live block)`);
+  assert.ok(inOutline > 1000 && onBlock <= inOutline * 0.0005, `fighters stay out of a fortress's blocks (${onBlock} of ${inOutline} fighter-ticks inside its outline on a live block)`);
   console.log(`  fighters at Aegis II: ${(100 * onBlock / inOutline).toFixed(2)}% of their time inside its outline on a live block`);
 }
 

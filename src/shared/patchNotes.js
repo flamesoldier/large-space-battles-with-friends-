@@ -11,6 +11,7 @@ export const PATCH_NOTES = [
     id: '2026-12-02-fighters-fortress', date: '2 Dec 2026', title: 'Fighters no longer fly through fortresses',
     items: [
       "Fixed: since yesterday's fix, fighters circle close to big targets so they can shoot them, and some of them then flew straight through the armour of fortresses such as the Aegis. They now steer along the walls instead of into them, and any fighter that does end up inside takes the shortest way out.",
+      "Fighters can no longer clip into a fortress's armour at all, even at tight corners: when a turn would take one into the wall, it slides along the wall instead.",
     ],
   },
   {

@@ -2536,7 +2536,7 @@ export class Battle {
         continue;
       }
       if (Fi.rt[i] >= 0) { this.taxiFighter(i); this.fighterPoint(i, this.now); continue; } // every tick: corners stay sharp
-      if (Fi.ln[i] > 0) Fi.ln[i]--; else this.steerFighter(i);
+      if (Fi.ln[i] > 0) Fi.ln[i]--; else { this.steerFighter(i); this.fighterWall(i); }
       Fi.x[i] += Fi.vx[i] * DT; Fi.y[i] += Fi.vy[i] * DT;
       if ((this.now - Fi.t0[i]) % MISSILE_EVERY === 0) this.fighterPoint(i, this.now);
     }
@@ -2556,6 +2556,47 @@ export class Battle {
       if (Fi.cd[i] > 0 || Fi.rt[i] >= 0) continue; // no shooting while still inside its carrier
       Fi.cd[i] = this.fighterGun(i) ? FIGHTER.cooldown * (0.85 + 0.3 * this.rng()) : 0.2;
     }
+  }
+
+  /**
+   * Fighters never step onto a big hull's blocks (owner, 2 Dec 2026: "some still make it in a little"; steering alone
+   * sometimes can't turn in time at a corner). If this tick's step would end within a block of a live block of a
+   * tile-map hull, the part of its velocity going into the hull is taken out and the rest kept at full speed, so it
+   * slides along the wall; if even that lands on blocks it waits this tick (velocity zeroed for the step only).
+   */
+  fighterWall(i) {
+    const Fi = this.Fi, x = Fi.x[i], y = Fi.y[i];
+    let vx = Fi.vx[i], vy = Fi.vy[i];
+    const o = this.bigBlockNear(x + vx * DT, y + vy * DT);
+    if (!o) return;
+    this.hullGap(o, x, y);
+    const nx = this._hnx, ny = this._hny, into = vx * nx + vy * ny;
+    if (into < 0) { vx -= into * nx; vy -= into * ny; }
+    const sp = Math.hypot(vx, vy);
+    if (sp > 1e-6) { vx *= FIGHTER.speed / sp; vy *= FIGHTER.speed / sp; } else { vx = nx * FIGHTER.speed; vy = ny * FIGHTER.speed; }
+    if (this.bigBlockNear(x + vx * DT, y + vy * DT) && !this.bigBlockNear(x, y)) {
+      // Nowhere to slide this tick: hold here, still facing along the wall, and try again next tick.
+      Fi.vx[i] = vx * 1e-6; Fi.vy[i] = vy * 1e-6;
+      return;
+    }
+    Fi.vx[i] = vx; Fi.vy[i] = vy;
+  }
+
+  /** A tile-map (big) hull with a live block within a block of (x, y), or null. */
+  bigBlockNear(x, y) {
+    let hit = null;
+    this.grid.queryBox(x - 1, y - 1, x + 1, y + 1, (o) => {
+      if (hit || o.dead || !o.tiles) return;
+      const dx = x - o.x, dy = y - o.y;
+      const gx = Math.floor(dx * o.c + dy * o.s + o.w / 2), gy = Math.floor(-dx * o.s + dy * o.c + o.h / 2);
+      if (gx < -1 || gy < -1 || gx > o.w || gy > o.h) return;
+      for (let j = Math.max(0, gy - 1); j <= Math.min(o.h - 1, gy + 1) && !hit; j++)
+        for (let k = Math.max(0, gx - 1); k <= Math.min(o.w - 1, gx + 1); k++) {
+          const c = j * o.w + k;
+          if (o.types[c] && o.hp[c] > 0) { hit = o; break; }
+        }
+    });
+    return hit;
   }
 
   /**

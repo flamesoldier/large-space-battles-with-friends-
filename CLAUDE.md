@@ -410,7 +410,16 @@ unchanged. Measured (`/tmp`-style `fin.mjs`: 40 unkillable 4-bay carriers with u
 in gun range 95–99% → 98% (unchanged). Replay metric (`rp4.mjs`, recorded fighter points inside the outline on live blocks): b16700
 2.5%; re-fight of that fortress vs 400 of its "Chungus Swarm" carriers, live 3.5% (2,749 fighters) → 0.2% (349; depth p50 2, max 8).
 Test in `tools/test-designer.mjs` (Aegis II, < 2%; live code 10.8%, now 0.16%). Bench identical. Replays sent: "Fighters vs Doomsday
-Aegis: BEFORE / AFTER".
+Aegis: BEFORE / AFTER". **Then (owner, same morning: "some still make it in a little can you fix that, hopefully all this doesn't cost to much
+extra memory")**, **live 2 Dec 2026** (patch note line added): `fighterWall(i)` after `steerFighter` (free-flying fighters only, not
+taxiing or launching): if this tick's step would end within a block of a live block of a tile-map hull (`bigBlockNear`: one grid query,
+3×3 cells), the velocity into the hull (normal from `hullGap`) is removed and the rest kept at full speed (slide along the wall); if
+that still lands on blocks it holds for the tick. No new memory (reuses `tdist`/`odist`). Measured: `fin.mjs` 0.00% in all 10 runs
+(gun range 98%); swarm re-fight: recorded points on blocks 0.2% (536) → 0, drawn lines between points: attackers 0 (live ~980 of
+~1M samples); the ~1,350 left are the fortress's own fighters taxiing through hangar tunnels, where a 1-tick line cuts a tunnel
+corner (pre-existing, legitimate). Peak memory 523 → 521 MB, replay size unchanged (an every-tick point near walls was tried: no gain
+for attackers, +7% replay, dropped). Test threshold now ≤ 0.05% (yesterday's code 0.16% fails it). Bench identical. Replays sent:
+"Fighters at the Aegis walls: BEFORE (live now) / AFTER".
 
 **Defences and selling, 5 minutes (owner, 18 Nov 2026, after 2.0 went live):** "building defences will be much more important and should be able to be done reactively": `DEFENSE_BUILD_HOURS` and `SELL_HOURS` = 5/60 (were 15 h), **selling a shipyard gives back 65%** (`SHIPYARD_SELL_REFUND`, was 95%). Texts use `fmtHours()` ("5 min"). Test: defences ordered 10 min before a battle are ready for it, ones ordered 2 min before are lost with the world. Live 18 Nov 2026. **No patch notes for now** (owner: nobody is playing; he'll say when to start again).
 
