@@ -411,7 +411,7 @@ in gun range 95–99% → 98% (unchanged). Replay metric (`rp4.mjs`, recorded fi
 2.5%; re-fight of that fortress vs 400 of its "Chungus Swarm" carriers, live 3.5% (2,749 fighters) → 0.2% (349; depth p50 2, max 8).
 Test in `tools/test-designer.mjs` (Aegis II, < 2%; live code 10.8%, now 0.16%). Bench identical. Replays sent: "Fighters vs Doomsday
 Aegis: BEFORE / AFTER". **Then (owner, same morning: "some still make it in a little can you fix that, hopefully all this doesn't cost to much
-extra memory")**, on `v2-dev` (ee244f4), **not live: waiting for "make it live"** (patch note line already added to today's entry): `fighterWall(i)` after `steerFighter` (free-flying fighters only, not
+extra memory")**, **live 2 Dec 2026** (owner: "make this and the latest fighter change live"; patch note line in today's entry): `fighterWall(i)` after `steerFighter` (free-flying fighters only, not
 taxiing or launching): if this tick's step would end within a block of a live block of a tile-map hull (`bigBlockNear`: one grid query,
 3×3 cells), the velocity into the hull (normal from `hullGap`) is removed and the rest kept at full speed (slide along the wall); if
 that still lands on blocks it holds for the tick. No new memory (reuses `tdist`/`odist`). Measured: `fin.mjs` 0.00% in all 10 runs
@@ -424,7 +424,7 @@ for attackers, +7% replay, dropped). Test threshold now ≤ 0.05% (yesterday's c
 **Battles of 3+ players start head on (owner, 2 Dec 2026, replay b17006 "Battle of Lyradis": "because of flamesoldiers
 reinforcing fleet made bigdogs fleet get put at an angle… the largest attacker (by cost) and world defender should always face
 each other as they would in a 1v1… enemies don't attack defences from the angle that the defences were meant to be attacked
-from")**, on `v2-dev`, **not live: waiting for "make it live"** (goes with the fighter wall-slide above; patch note lines added to
+from")**, **live 2 Dec 2026** (owner: "make this and the latest fighter change live"; with the fighter wall-slide above; patch note lines in
 today's entry). Cause: since 26/29 Nov every camp had its own slice of a circle round the world; at Lyradis flamesoldier (Ophelia's
 ally, a guest camp) took the slot at 96°, so BigDog (2.08M cr) came in at ~220° instead of 180°, missing the way Ophelia's arranged
 defences faced. Now `makeBattleScenario` with 3+ camps (`campSides` + `lineUp` in `battleSetup.js`; the circle code, `holderRows`
