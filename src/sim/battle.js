@@ -76,6 +76,7 @@ const RIFT_PICKS = 40, RIFT_REACH = 70 * RIFT_SCALE, RIFT_OUTER = 110 * RIFT_SCA
 // Fighters (owner, Nov 2026): launched by fighter bays, kept in their own list (this.Fi), not P.
 const FIGHTER = WEAPON[BT.BAY].fighter;
 const FIGHTER_R = 2; // how close a shot must pass to hit one (blocks)
+const FIGHTER_BEND = 30; // circling: blocks off the wanted distance from the hull at which a fighter turns fully in or out (1 Dec 2026)
 // Spacing between ships (see Battle.spacing): hull gap they try to keep, how hard it bends
 // their heading and slides them sideways, and how often it's refreshed.
 const SPACING_GAP = 40, SPACING_TURN = 3, SPACING_SLIDE = 1, SPACING_EVERY = 5;
@@ -218,7 +219,7 @@ export class Battle {
     this.fFoe = new Int32Array(nT); // enemy fighters alive, per side: 0 means nobody needs to look for any
     this._fCount = new Int32Array(nT);
     this._ft = 0;
-    this._ax = 0; this._ay = 0; this._mx = 0; this._my = 0;
+    this._ax = 0; this._ay = 0; this._hnx = 0; this._hny = 0; this._tin = false; this._mx = 0; this._my = 0;
     this._near = []; // collision candidates, reused every call
     this._tbx = 0; this._tby = 0; // push direction from tileOverlap
     this._ntx = 0; this._nty = 0; // nearest block square from nearTile
@@ -337,7 +338,7 @@ export class Battle {
       bcx: 0, bcy: 0, bhw: w / 2, bhh: h / 2,
       tiles: null, tw: 0, th: 0, // big hulls: which TILE × TILE squares hold a live block (see buildTiles)
       gapTo: -1, gapT: -1000, gap: 0, // cached distance to the first real block of a big target (see gapTo)
-      tdist: null, tdistT: -1000, tdirty: false, // big hulls: distance from each tile to the nearest live one (see nearGap)
+      tdist: null, odist: null, tdistT: -1000, tdirty: false, // big hulls: distance from each tile to the nearest live one (see nearGap)
       mass: 1, maxSpeed: 0, turn: 0, agility: 0, prefRange: 60, reach: 60, ward: null, // reach: main gun range (flankers and raiders turn their guns on their goal within it)
       face: null, faceMax: 0, faceIn: null, faceInMax: 0, // faceIn: face with the arc edges trimmed (holdFacing); firepower that bears on a target at each of the 64 directions round the ship (see refit / holdFacing)
       worth: 0, // credit value of the ship's design (rout check)
@@ -1285,9 +1286,10 @@ export class Battle {
       }
       // A big hollow hull (a fortress with courtyards and lanes) collides by the squares that
       // really hold blocks, not its outline box: ships can fly into the open space inside it.
+      let embedded = false;
       if (!own && best > 0 && (e.tiles || o.tiles)) {
         best = this.tileOverlap(e, o, ex, ey);
-        bx = this._tbx; by = this._tby;
+        bx = this._tbx; by = this._tby; embedded = this._tin;
       }
       if (own) {
         if (best <= 0) { o.parent = -1; continue; }
@@ -1305,7 +1307,7 @@ export class Battle {
       }
       if (best <= 0) continue;
       // The lighter one gets shoved more; a defence (fixed) never moves, so the other takes it all.
-      const pen = Math.min(best, 4), share = e.fixed ? 0 : o.fixed ? 1 : o.mass / (o.mass + e.mass);
+      const pen = Math.min(best, embedded ? 12 : 4), share = e.fixed ? 0 : o.fixed ? 1 : o.mass / (o.mass + e.mass); // inside solid hull: out faster
       const push = pen * share;
       e.x += bx * push * 0.5; e.y += by * push * 0.5; // positional correction
       if (e.knife && o.kind === SHIP) {
@@ -1406,6 +1408,25 @@ export class Battle {
       }
       D[i] = v;
     }
+    // And the other way round (1 Dec 2026): distance from every tile holding blocks to the nearest open one
+    // (outside the grid counts as open), so a ship that ends up inside solid hull knows the short way out.
+    if (!e.odist || e.odist.length !== n) e.odist = new Float32Array(n);
+    const O = e.odist;
+    for (let i = 0; i < n; i++) O[i] = T[i] ? 1e9 : 0;
+    for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) {
+      const i = y * tw + x; let v = O[i];
+      if (!v) continue;
+      v = Math.min(v, x > 0 ? O[i - 1] + 1 : 1, y > 0 ? O[i - tw] + 1 : 1);
+      if (y > 0) { if (x > 0 && O[i - tw - 1] + R2 < v) v = O[i - tw - 1] + R2; if (x < tw - 1 && O[i - tw + 1] + R2 < v) v = O[i - tw + 1] + R2; }
+      O[i] = v;
+    }
+    for (let y = th - 1; y >= 0; y--) for (let x = tw - 1; x >= 0; x--) {
+      const i = y * tw + x; let v = O[i];
+      if (!v) continue;
+      v = Math.min(v, x < tw - 1 ? O[i + 1] + 1 : 1, y < th - 1 ? O[i + tw] + 1 : 1);
+      if (y < th - 1) { if (x < tw - 1 && O[i + tw + 1] + R2 < v) v = O[i + tw + 1] + R2; if (x > 0 && O[i + tw - 1] + R2 < v) v = O[i + tw - 1] + R2; }
+      O[i] = v;
+    }
     e.tdirty = false; e.tdistT = this.now;
   }
 
@@ -1452,6 +1473,7 @@ export class Battle {
     const tx0 = Math.max(0, Math.floor(gx0 / TILE)), tx1 = Math.min(B.tw - 1, Math.floor(gx1 / TILE));
     const ty0 = Math.max(0, Math.floor(gy0 / TILE)), ty1 = Math.min(B.th - 1, Math.floor(gy1 / TILE));
     let deepest = 0, sx = 0, sy = 0;
+    this._tin = false;
     const hT = TILE / 2;
     for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
       if (!B.tiles[ty * B.tw + tx]) continue;
@@ -1471,6 +1493,30 @@ export class Battle {
       if (best <= 0) continue;
       sx += ux0 * best; sy += uy0 * best;
       if (best > deepest) deepest = best;
+    }
+    // S's middle inside a square that holds blocks (owner, 1 Dec 2026: corvettes "bugged inside" a solid
+    // defence and blew up its rift engines from within): the squares behind it pushed it further in as hard as
+    // those in front pushed it out, so the sum cancelled and it drifted through solid armour. Push it the
+    // short way out instead, as deep as it is in.
+    if (deepest) {
+      const wx = scx - B.x, wy = scy - B.y;
+      const cx = Math.floor((wx * bc + wy * bs + B.w / 2) / TILE), cy = Math.floor((-wx * bs + wy * bc + B.h / 2) / TILE);
+      if (cx >= 0 && cy >= 0 && cx < B.tw && cy < B.th && B.tiles[cy * B.tw + cx]) {
+        if (!B.odist || (B.tdirty && this.now - B.tdistT >= 10)) this.buildTileDist(B);
+        const O = B.odist, ci = cy * B.tw + cx;
+        let bv = O[ci], gx = 0, gy = 0;
+        for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+          if (!ox && !oy) continue;
+          const nx = cx + ox, ny = cy + oy;
+          const v = nx < 0 || ny < 0 || nx >= B.tw || ny >= B.th ? 0 : O[ny * B.tw + nx];
+          if (v < bv) { bv = v; gx = ox; gy = oy; }
+        }
+        if (gx || gy) {
+          this._tin = true;
+          sx = gx * bc - gy * bs; sy = gx * bs + gy * bc;
+          deepest = Math.max(deepest, O[ci] * TILE + Math.min(shw, shh));
+        }
+      }
     }
     const l = Math.hypot(sx, sy);
     if (!deepest || l < 1e-9) { this._tbx = 0; this._tby = 0; return 0; }
@@ -2556,12 +2602,17 @@ export class Battle {
     let want;
     if (!tg) want = cur + dir; // nothing to fight: circle where it is
     else {
-      const dx = tg.x - x, dy = tg.y - y, d = Math.hypot(dx, dy), R = tg.radius + F.orbit;
-      if (d > R * 1.5 + 20) { // on the way in: lead the target a little
-        const t = Math.min(d / F.speed, 2);
-        want = Math.atan2(tg.y + tg.vy * t - y, tg.x + tg.vx * t - x);
-      } else { // circling: tangent, bent in or out to hold the distance
-        want = Math.atan2(dy, dx) + dir * (Math.PI / 2 - Math.max(-0.7, Math.min(0.7, (d - R) / R)));
+      // Distance to the target's real hull, not to a circle round its centre (owner, 1 Dec 2026: fighters
+      // circled Aegis fortresses out of gun range: the circle round a big square or hollow hull is up to
+      // ~100+ blocks from its nearest block along most of the way round).
+      const g = this.hullGap(tg, x, y);
+      if (g > F.orbit + 40) { // on the way in: lead the target a little
+        const d = Math.hypot(tg.x - x, tg.y - y), t = Math.min(d / F.speed, 2);
+        want = tg.tiles && g > 0 // a big hull: head for its nearest real block, not its (maybe hollow) middle
+          ? Math.atan2(-this._hny * g + tg.vy * t, -this._hnx * g + tg.vx * t)
+          : Math.atan2(tg.y + tg.vy * t - y, tg.x + tg.vx * t - x);
+      } else { // circling: along the hull, bent in or out to hold `orbit` blocks off it
+        want = Math.atan2(-this._hny, -this._hnx) + dir * (Math.PI / 2 - Math.max(-0.7, Math.min(0.7, (g - F.orbit) / FIGHTER_BEND)));
       }
     }
     // Keep out of hulls and wrecks (owner: no flying through ships and debris; real collisions would
@@ -2635,6 +2686,49 @@ export class Battle {
       for (let ty = ty0; ty <= ty1 && !hit; ty++) for (let tx = tx0; tx <= tx1; tx++) if (o.tiles[ty * o.tw + tx]) { hit = o; break; }
     });
     return hit;
+  }
+
+  /**
+   * Distance from (x, y) to the hull of ship o, and (in _hnx/_hny) the world direction pointing away from
+   * it there. Ordinary hulls: the box round their live blocks. Big hulls with a tile map: the distance map
+   * over their tiles (nearGap's), read smoothly between tile centres, so a fighter follows the real outline
+   * of a fortress, its arms and its courtyards. Used by fighters to circle `orbit` blocks off the hull.
+   */
+  hullGap(o, x, y) {
+    const dx = x - o.x, dy = y - o.y;
+    let nx, ny, g;
+    if (!o.tiles) {
+      const lx = dx * o.c + dy * o.s - o.bcx, ly = -dx * o.s + dy * o.c - o.bcy;
+      const ox = Math.abs(lx) - o.bhw, oy = Math.abs(ly) - o.bhh, sx = lx < 0 ? -1 : 1, sy = ly < 0 ? -1 : 1;
+      if (ox > 0 || oy > 0) {
+        nx = ox > 0 ? sx * ox : 0; ny = oy > 0 ? sy * oy : 0;
+        g = Math.hypot(nx, ny); nx /= g; ny /= g;
+      } else { g = 0; if (ox > oy) { nx = sx; ny = 0; } else { nx = 0; ny = sy; } }
+    } else {
+      if (!o.tdist || (o.tdirty && this.now - o.tdistT >= 10)) this.buildTileDist(o);
+      const gx = dx * o.c + dy * o.s + o.w / 2, gy = -dx * o.s + dy * o.c + o.h / 2;
+      g = this.tileGapAt(o, gx, gy);
+      nx = this.tileGapAt(o, gx + 2, gy) - this.tileGapAt(o, gx - 2, gy);
+      ny = this.tileGapAt(o, gx, gy + 2) - this.tileGapAt(o, gx, gy - 2);
+      let l = Math.hypot(nx, ny);
+      if (l < 1e-6) { nx = gx - o.w / 2; ny = gy - o.h / 2; l = Math.hypot(nx, ny) || 1; } // flat spot: away from the middle
+      nx /= l; ny /= l;
+    }
+    this._hnx = nx * o.c - ny * o.s; this._hny = nx * o.s + ny * o.c;
+    return g;
+  }
+
+  /** Big hull o: distance (blocks) from grid point (gx, gy) to its nearest tile holding a block, bilinear between tile centres. */
+  tileGapAt(o, gx, gy) {
+    const D = o.tdist, tw = o.tw, th = o.th;
+    const ox = gx < 0 ? -gx : gx > o.w ? gx - o.w : 0, oy = gy < 0 ? -gy : gy > o.h ? gy - o.h : 0;
+    let u = gx / TILE - 0.5, v = gy / TILE - 0.5;
+    u = u < 0 ? 0 : u > tw - 1 ? tw - 1 : u; v = v < 0 ? 0 : v > th - 1 ? th - 1 : v;
+    const i0 = Math.min(tw - 2, u | 0), j0 = Math.min(th - 2, v | 0);
+    if (i0 < 0 || j0 < 0) return Math.hypot(ox, oy) + D[(v | 0) * tw + (u | 0)] * TILE; // a 1-tile-wide map
+    const fu = u - i0, fv = v - j0, k = j0 * tw + i0;
+    const t = (D[k] * (1 - fu) + D[k + 1] * fu) * (1 - fv) + (D[k + tw] * (1 - fu) + D[k + tw + 1] * fu) * fv;
+    return Math.hypot(ox, oy) + Math.max(0, t * TILE - TILE / 2);
   }
 
   /** Fighter gun: an enemy fighter in reach first (dogfights), else the ship it is circling. */

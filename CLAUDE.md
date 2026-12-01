@@ -361,6 +361,36 @@ v 4,000 all-carrier mirror runs the full 15 min (fighters dogfight, carriers bar
 15), which would still be too much for a browser to simulate and then hold; and a real 4,000-carrier battle on the server makes a
 ~140 MB gzip replay each player downloads to watch (egress). Levers if needed: record fighter points less often or more compactly.
 
+**Fighters reach big hulls; ships pushed out of solid hulls; holder's defences with its fleet (owner, 1 Dec 2026: "an aegis
+fortress fighters will circle but they are out of range and cant attack it"; with a replay, Yoraesca Prime b15102: "his defence was to
+far from his fleet and enemy ships bugged inside the defence and killed the fragile doomsday engines"; "once your done, i trust you make
+it live")**, **live 1 Dec 2026**, patch notes `2026-12-01-fighters-defences`. (1) **Fighters**: `steerFighter` circled `tg.radius + orbit`
+from the target's centre, which round a big square/hollow/long hull is 50–150+ blocks from its nearest block. Now `hullGap(o, x, y)` (box
+round live blocks for ordinary hulls; for tile-map hulls the `tdist` map read bilinearly between tile centres by `tileGapAt`, gradient for
+the outward direction `_hnx/_hny`): circling holds `orbit` (14) off the real hull (bend scale `FIGHTER_BEND` 30), and on the way in to a big
+hull a fighter heads for its nearest block (switch at gap > orbit + 40). Measured (`/tmp`-style `fi.mjs`: 40 unkillable 4-bay carriers vs
+each Aegis, 2 seeds; share of fighter time within 100 blocks of the target that is within gun range 60 of a block): live: fighters never
+came within 100 of any Aegis block, 0 damage; now Aegis I/II/III/IV 70/50/52/83%; generated ships (30 carriers vs 2): battleship 69 → 80%,
+titan 89 → 91%, dreadnought 50 → 92%, leviathan 19 → 87%. 150 carriers vs Aegis I (150 s): 0 → 449k damage. (2) **Collisions**:
+`tileOverlap` summed the pushes of every overlapped tile, so once a small ship was ~half a tile into solid hull the tiles behind it cancelled
+the ones in front and it drifted through solid armour (b15102: corvettes 200+ blocks deep in a solid 455×577 defence, over 25/25 live blocks,
+shooting its 8 rift engines from inside: all 80,000 rift blocks lost at 39.2 s). Now `buildTileDist` also builds `odist` (distance from each
+solid tile to the nearest open one, outside the grid open); when S's centre is on a solid tile, the push goes toward the neighbour with the
+least `odist`, depth `odist × TILE + min half size`, and `collide` caps that push at 12 (`_tin`; else 4). Rebuilt b15102 (defence + Rowans
+saviour's 150 ships from the replay, 2 seeds): deepest 201–204 → 15–19 blocks (brief, craters), rift blocks lost 80,000 → 0. (3) **3+ camp
+start layout** (`makeBattleScenario`, `holderRows`): loose defences used to be one block of rows per attacking camp pushed out into its slice;
+at b15102 the lone defence faced a 1-ship attacker, 3,500 from Leigh's 199 ships and 770 from Rowans' Charge swarm. Now (3+ camps only;
+two-camp battles and the designer unchanged) they are one block laid with `layoutDefences(loose, designs, [π], 2)` and moved out so its back
+edge stands `HOLDER_ROW_GAP` (60) in front of camp 0's front (front row at least `inner` = arranged defences' reach + 40 and `fits` = rows'
+half width / tan(camp 0's half-angle) + 15 out, so the block stays inside camp 0's slice), facing the middle; the block's half width counts
+toward camp 0's slice (`need[0]`), other camps no longer reserve room for rows. Arranged defences (`layoutAt`) still stand where the owner put
+them. Rebuilt b15102 start: Leigh's nearest ship to his defence 1,146 → 370 (the real battle: 2,182). Re-fought (allies guessed: Tiffinator
+with Rowans and Ophelia): live: rift blocks all lost; new: none lost, Leigh keeps 186/199. Tests: `tools/test-designer.mjs` (corvette 40 blocks
+inside a solid wall pushed out; ramming stays < 4 in; fighters at Aegis I ≥ 50% in reach: 75%) and `tools/test-world.mjs` (3/4/5 camps with a
+455×577 and four small defences: rows start by the fleet, between it and the middle, facing it, no attacker within 150); all three fail on the
+live code. Bench 1,000 vs 1,000 identical shot for shot. Replays sent: "Fighters vs Aegis fortress: BEFORE / AFTER", "Yoraesca Prime
+re-fought: BEFORE / AFTER".
+
 **Defences and selling, 5 minutes (owner, 18 Nov 2026, after 2.0 went live):** "building defences will be much more important and should be able to be done reactively": `DEFENSE_BUILD_HOURS` and `SELL_HOURS` = 5/60 (were 15 h), **selling a shipyard gives back 65%** (`SHIPYARD_SELL_REFUND`, was 95%). Texts use `fmtHours()` ("5 min"). Test: defences ordered 10 min before a battle are ready for it, ones ordered 2 min before are lost with the world. Live 18 Nov 2026. **No patch notes for now** (owner: nobody is playing; he'll say when to start again).
 
 **Bots (owner, 18 Nov 2026: "they don't have to be good, just basic bots"):** `src/world/bots.js`. A bot is a player with `bot: true` (no password; sessions refused). Every `BOT_EVERY_MIN` (10) game minutes a world event `'bots'` (`dueEvent`, after anything else due then; `world.botNext`) runs `runBots()`: alliance proposals to it are declined; any of its worlds `pinned()` by an enemy gets defences (a generated cruiser with thrusters turned to armour, up to half its credits, ≤ 200, once per world per 3 h); then shipyards for its own generated frigate/destroyer/cruiser/battleship (random, weighted to mid sizes) on the cheapest world, keeping 2 h of income back. Works on the server and the hot-seat page alike (it's an ordinary event); the server saves bot turns once per catch-up. Admin page: **Bots** field when making a game (extra seats "Bot 1"…, after the people; 1+ person, 2–10 seats in all; `bots` in `/api/admin/new-game`, `--bots` on the command line) and **Make it a bot** per seat (`makeBot()` in `world.js`, `/api/admin/make-bot`: an open seat becomes "Bot N", a named one keeps its name; its password is deleted). Diplomacy window tags bots and hides Propose. Names "Bot N" are reserved. Tests in `tools/test-world.mjs` and `tools/test-server.mjs`. Live 18 Nov 2026.

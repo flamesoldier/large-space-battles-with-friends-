@@ -23,6 +23,8 @@ import { assignSpots } from './defenceLayout.js';
  */
 const CAMP_GAP = 200; // blocks between neighbouring camps' nearest ships at the start (3+ camps)
 
+const HOLDER_ROW_GAP = 60; // 3+ camps: blocks between the holder's defence rows and its fleet (1 Dec 2026)
+
 export function makeBattleScenario(groups, designOf, seed, opts = null) {
   const r = mulberry32(seed * 7703 + 11);
   const designs = [], index = new Map();
@@ -85,14 +87,18 @@ export function makeBattleScenario(groups, designOf, seed, opts = null) {
   // the least that lets all the slices fit round the circle. Camps of equal size end up exactly where the
   // equal slices put them. Defence rows facing a camp count toward its width, so they fit in its slice.
   const angle = new Map(), halfAngle = new Map();
-  let campOut = 220, slack = 0;
+  let campOut = 220;
+  // Three or more camps (owner, 1 Dec 2026: "my player complained his defence was too far from his fleet"):
+  // the defences used to be shared out one block of rows per attacking camp, each pushed out into that
+  // camp's slice, so a lone big defence could end up facing a 1-ship attacker, thousands of blocks from its
+  // own fleet and right beside another attacker's swarm (Yoraesca Prime, b15102). Now, as in two-sided
+  // battles, they make one block of rows standing just in front of the world's fleet, between it and the
+  // middle the attackers come in from, facing the middle; the block counts toward camp 0's slice.
+  const holderRows = nCamps > 2 && loose.length > 0;
   if (nCamps > 2) {
-    const rowHalf = defenceBlockHalves(loose, designs, rowCamps.length);
+    const rowHalf = holderRows ? defenceBlockHalves(loose, designs, 1) : [];
     const need = [];
-    for (let c = 0; c < nCamps; c++) {
-      const ri = rowCamps.indexOf(c);
-      need[c] = Math.max(camps.get(c)?.half || 0, ri >= 0 ? rowHalf[ri] || 0 : 0);
-    }
+    for (let c = 0; c < nCamps; c++) need[c] = Math.max(camps.get(c)?.half || 0, c === 0 ? rowHalf[0] || 0 : 0);
     const used = need.map((h) => h > 0);
     const beta = (h, R) => (h > 0 ? Math.atan2(h, R) + Math.asin(Math.min(1, CAMP_GAP / 2 / Math.hypot(h, R))) : 0);
     const total = (R) => need.reduce((t, h) => t + 2 * beta(h, R), 0);
@@ -106,7 +112,7 @@ export function makeBattleScenario(groups, designOf, seed, opts = null) {
     // Spare room round the circle goes evenly into the gaps between camps; camp 0 (the world's) stays
     // at angle 0 and the others follow round in order. A camp with nothing in it takes no room.
     const nGaps = 1 + used.slice(1).filter(Boolean).length;
-    const extra = (slack = Math.max(0, 2 * Math.PI - total(campOut)) / nGaps);
+    const extra = Math.max(0, 2 * Math.PI - total(campOut)) / nGaps;
     let at = 0, prevHalf = beta(need[0], campOut);
     angle.set(0, 0); halfAngle.set(0, prevHalf);
     for (let c = 1; c < nCamps; c++) {
@@ -117,10 +123,25 @@ export function makeBattleScenario(groups, designOf, seed, opts = null) {
       prevHalf = b;
     }
   } else for (let c = 0; c < nCamps; c++) { angle.set(c, evenAngle(c)); halfAngle.set(c, Math.PI / Math.max(2, nCamps)); }
-  // Defences (fixed) stand in rows at the world, one block of rows facing each attacking camp.
-  const attackAngles = rowCamps.length ? rowCamps.map((c) => angle.get(c)) : [Math.PI];
-  const rowHalfAngles = rowCamps.length && nCamps > 2 ? rowCamps.map((c) => halfAngle.get(c) + slack / 2) : null;
-  layoutDefences(loose, designs, attackAngles, nCamps, placed, rowHalfAngles);
+  if (holderRows) {
+    // Laid out facing the middle (angle π from camp 0), back row by the fleet, front rows toward the middle:
+    // rows laid from the world toward −x, then moved out so their back edge stands HOLDER_ROW_GAP in front
+    // of camp 0's front (never closer to the middle than the owner's arranged defences reach).
+    layoutDefences(loose, designs, [Math.PI], 2, [], null);
+    let depth = 0;
+    for (const s of loose) { const d = designs[s.design]; depth = Math.max(depth, -s.x + d.w / 2); }
+    const inner = placed.length ? Math.max(0, defenceReach(placed, designs, 0)) + 40 : 0;
+    // The front row must stand far enough out for the rows' width to fit inside camp 0's slice (it narrows
+    // toward the middle); then the fleet starts behind them as usual (defenceReach below).
+    const reach = defenceBlockHalves(loose, designs, 1)[0] || 0, fits = reach / Math.tan(Math.max(0.05, halfAngle.get(0))) + 15;
+    const shift = Math.max(campOut - HOLDER_ROW_GAP, Math.max(inner, fits) + depth);
+    const phi = angle.get(0), c = Math.cos(phi), sn = Math.sin(phi);
+    for (const s of loose) { const x = s.x + shift, y = s.y; s.x = c * x - sn * y; s.y = sn * x + c * y; s.a = (Math.PI + phi) % (2 * Math.PI); }
+  } else {
+    // Defences (fixed) stand in rows at the world, one block of rows facing each attacking camp.
+    const attackAngles = rowCamps.length ? rowCamps.map((c) => angle.get(c)) : [Math.PI];
+    layoutDefences(loose, designs, attackAngles, nCamps, placed, null);
+  }
   for (const camp of order) {
     const C = camps.get(camp);
     if (!C) continue;

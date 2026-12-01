@@ -1554,6 +1554,35 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
       if (own[i] !== own[j]) gap = Math.min(gap, Math.hypot(sc.ships[i].x - sc.ships[j].x, sc.ships[i].y - sc.ships[j].y) - rad[i] - rad[j]);
     ok(gap > 120, `${nC} camps, one of 450 ships: enemies still start apart (closest hulls ${gap.toFixed(0)})`);
   }
+  // The holder's defences start with its fleet (owner, 1 Dec 2026: at Yoraesca Prime a 455×577 defence was put
+  // facing a 1-ship attacker, 3,500 blocks from its own fleet and next to another attacker's 150 Charge ships):
+  // in 3+ camp battles they stand in rows just in front of the holder's fleet, facing the middle, clear of
+  // every attacker. The old layout put the big one 1,000+ blocks from the holder's ships.
+  {
+    const wall = (w, h) => { const cells = new Uint8Array(w * h).fill(BT.HEAVY); return { name: `Wall ${w}x${h}`, w, h, cells, hub: (h >> 1) * w + (w >> 1), fixed: true }; };
+    const ds = { big: wall(455, 577), small: wall(40, 30), d: makeDesign('destroyer', 4), c: makeDesign('corvette', 2) };
+    for (const nC of [3, 4, 5]) {
+      const groups = [{ team: 0, side: 1, owner: 0, design: 'd', n: 120 }, { team: 0, side: 1, owner: 0, design: 'big', n: 1, fixed: true }, { team: 0, side: 1, owner: 0, design: 'small', n: 4, fixed: true }];
+      for (let t = 1; t < nC; t++) groups.push({ team: t, side: 0, owner: t, design: t === 1 ? 'c' : 'd', n: t === 1 ? 1 : t === 2 ? 150 : 400 });
+      const sc = makeBattleScenario(groups, (id) => ds[id], 3, { teams: nC, campOf: [...Array(nC).keys()], camps: nC });
+      const own = sc.groups.flatMap((g) => Array(g.n).fill(g.team));
+      const half = (s) => Math.hypot(sc.designs[s.design].w, sc.designs[s.design].h) / 2;
+      const fleet0 = sc.ships.filter((s, i) => own[i] === 0 && !s.fixed), fixedS = sc.ships.filter((s) => s.fixed);
+      const back = Math.min(...fleet0.map((s) => s.x));
+      let worst = 0, best = Infinity, facing = true, between = true, enemyGap = Infinity;
+      const rows = Math.max(...fixedS.map((f) => f.x + sc.designs[f.design].w / 2)) - Math.min(...fixedS.map((f) => f.x - sc.designs[f.design].w / 2));
+      for (const f of fixedS) {
+        const gap = Math.min(...fleet0.map((s) => Math.hypot(s.x - f.x, s.y - f.y) - half(s))) - half(f);
+        worst = Math.max(worst, gap); best = Math.min(best, gap);
+        if (Math.abs(Math.cos(f.a) + 1) > 1e-6) facing = false; // camp 0 is at angle 0: facing the middle is angle π
+        if (f.x + sc.designs[f.design].w / 2 > back) between = false;
+        sc.ships.forEach((s, i) => { if (own[i] !== 0) enemyGap = Math.min(enemyGap, Math.hypot(s.x - f.x, s.y - f.y) - half(s) - half(f)); });
+      }
+      ok(best < 150 && worst < rows + 150, `${nC} camps: the defence rows start right by their own fleet (nearest ${best.toFixed(0)}, furthest ${worst.toFixed(0)} blocks hull to hull, rows ${rows.toFixed(0)} deep)`);
+      ok(facing && between, `${nC} camps: the defences stand between the holder's fleet and the middle, facing the middle`);
+      ok(enemyGap > 150, `${nC} camps: no attacker starts on top of the defences (closest ${enemyGap.toFixed(0)})`);
+    }
+  }
 }
 
 // ---- 2.0 with allies (owner, 22 Nov 2026: "does that work with allies?"): two allies against two

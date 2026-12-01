@@ -8,6 +8,14 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-01-fighters-defences', date: '1 Dec 2026', title: 'Fighters can hit big targets; ships no longer get inside solid defences',
+    items: [
+      "Fixed: fighters circled very big ships and defences (an Aegis fortress, for example) too far out to shoot them. They circled at a set distance from the target's middle, which round a huge or oddly shaped hull is far from its armour. Now they circle close to the hull itself, all the way round, so they can attack. They also do much better against long ships such as leviathans and dreadnoughts.",
+      "Fixed: small ships could get pushed into a big solid defence or giant ship and then fly straight through its armour, shooting it from the inside. That's how the Doomsday engines in the middle of one defence were blown up. Ships that end up in the hull are now pushed back out the short way.",
+      "In battles with three or more players, the world owner's defences now start just in front of the owner's own fleet, between it and the middle of the battle, facing the attackers. Before, each defence was sent out to face one of the attackers and could end up thousands of blocks from its own fleet, right beside an enemy swarm.",
+    ],
+  },
+  {
     id: '2026-11-30-fighter-replays', date: '30 Nov 2026', title: 'Replays with huge numbers of fighters open again',
     items: [
       'Fixed: replays of battles with huge carrier fleets could crash the browser tab instead of playing. With 4,000 four-bay carriers there can be close to 100,000 fighters in the air, and the replay viewer used up all the memory a browser tab is allowed while loading them.',

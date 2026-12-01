@@ -534,6 +534,60 @@ for (let k = 0; k < FORTRESSES.length; k++) {
   assert.equal(bt.ownHullInWay(e, e.weapons[0] || { cell: 0, cells: null }, e.x, e.y, 0, 300), false);
 }
 
+// A small ship inside a solid big hull is pushed out the short way (owner, 1 Dec 2026, Yoraesca Prime b15102:
+// corvettes "bugged inside" a solid 455×577 defence and blew up its rift engines from within). The tile pushes
+// from the squares behind it used to cancel the ones in front, so once half a square in it could drive through
+// solid armour. Here a corvette starts 40 blocks inside a solid wall and keeps flying inward.
+{
+  const W = 160, H = 200, cells = new Uint8Array(W * H).fill(BT.HEAVY);
+  const wall = { name: 'Solid wall', w: W, h: H, cells, hub: (H >> 1) * W + (W >> 1), fixed: true };
+  const cv = makeDesign('corvette', 3);
+  const bt = new Battle({ designs: [wall, cv], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0, fixed: true }, { design: 1, team: 1, x: -W / 2 + 40, y: 10, a: 0 }], seed: 1, maxTime: 30 });
+  const f = bt.byId[0], e = bt.byId[1];
+  assert.ok(f.tiles, 'the wall is big enough to collide by its tiles');
+  const depth = () => Math.min(e.x + W / 2, W / 2 - e.x, e.y + H / 2, H / 2 - e.y); // how far inside the wall's outline
+  const d0 = depth();
+  for (let k = 0; k < 60; k++) { e.vx = 15; e.vy = 0; e.x += e.vx * 0.1; bt.collide(e); } // keeps driving inward
+  assert.ok(depth() < 3, `a corvette inside solid armour is pushed out (${d0.toFixed(0)} → ${depth().toFixed(1)} blocks in)`);
+  // And one flying at the wall from outside doesn't get in.
+  e.x = -W / 2 - 10; e.y = -30; let worst = 0;
+  for (let k = 0; k < 200; k++) { e.vx = 20; e.vy = 3; e.x += e.vx * 0.1; e.y += e.vy * 0.1; bt.collide(e); worst = Math.max(worst, depth()); }
+  assert.ok(worst < 4, `a corvette ramming the wall stays outside it (deepest ${worst.toFixed(1)} blocks)`);
+  console.log(`  ships inside solid hulls: pushed out from ${d0.toFixed(0)} blocks in; ramming gets at most ${worst.toFixed(1)} in`);
+}
+
+// Fighters circle big targets close enough to shoot them (owner, 1 Dec 2026: "for instance an aegis fortress
+// fighters will circle but they are out of range and can't attack it"). They used to circle `orbit` off a
+// circle round the target's centre, which round a big square or hollow hull is far from its blocks: against
+// an Aegis no fighter ever came within 100 blocks of a block. Now they hold `orbit` off the real hull.
+{
+  const d = await loadFortress(0);
+  const w = 13, h = 13, cells = new Uint8Array(w * h);
+  const bay = (x0, y0) => { for (let y = y0; y < y0 + 6; y++) for (let x = x0; x < x0 + 6; x++) cells[y * w + x] = BT.BAY; };
+  bay(0, 0); bay(7, 0); bay(0, 7); bay(7, 7);
+  for (let x = 0; x < w; x++) cells[6 * w + x] = BT.THRUSTER;
+  for (let y = 0; y < h; y++) if (y !== 6) cells[y * w + 6] = BT.FRAME;
+  cells[6 * w + 6] = BT.HUB;
+  const carrier = { name: 'Carrier', w, h, cells, hub: 6 * w + 6, stance: 'standoff' };
+  const scen = makeTestScenario(d, 1, carrier, 2, true);
+  const ships = [scen.ships.find((s) => s.team === 0), ...scen.ships.filter((s) => s.team === 1).slice(0, 24)];
+  const bt = new Battle({ designs: scen.designs, ships, seed: 2, maxTime: 70 });
+  for (const e of bt.ents) if (e.team === 1) e.hp.fill(1e7); // carriers can't die: this is about where fighters fly
+  const f = bt.ents.find((e) => e.team === 0), R = WEAPON[BT.BAY].fighter.range;
+  let near = 0, reach = 0;
+  bt.run((b) => {
+    if (b.tick % 10) return;
+    for (let i = 0; i < b.Fi.n; i++) {
+      if (b.Fi.team[i] !== 1 || b.Fi.rt[i] >= 0 || b.Fi.target[i] !== f.id) continue;
+      if (b.nearTile(f, b.Fi.x[i], b.Fi.y[i], 100) < 0) continue; // still on the way in
+      near++;
+      if (b.nearTile(f, b.Fi.x[i], b.Fi.y[i], R - 2) >= 0) reach++;
+    }
+  });
+  assert.ok(near > 100 && reach > near * 0.5, `fighters near the Aegis are mostly within gun range of it (${reach} of ${near} samples)`);
+  console.log(`  fighters at an Aegis fortress: ${(100 * reach / near).toFixed(0)}% of their time near it within gun range of a block`);
+}
+
 // Cannon explosion (owner, 20 Nov 2026): 500 damage into the blocks nearest the impact: 2 heavy
 // armour or 11 frame. And the auto gun: a whole 2x2 unit fires bullets; touching units are refused.
 {
