@@ -438,7 +438,11 @@ the primary attacker or defender they can spawn at an angle… side 4 and side 5
 attackers' side is placed ship by ship (`SpatialHash` of placed ships: the world's side, defences with 60, then each attacker camp),
 each wing camp at the smallest distance out (from the biggest's 220-line, ×1.1 steps), then the smallest angle (0.5° steps, at
 most `FLANK_MAX` 80° off head on) where every ship keeps `CAMP_GAP` / `ALLY_GAP` and its middle is out to the side of the camps
-already on that wing (at least half its width), never behind them. Defences: `layoutDefences(loose, …, [π], 2, placed)` as in a 1v1; world's side starts at
+already on that wing (at least half its width), never behind them. **Attackers are placed before the holder's allies**
+(owner, same morning: "side 5 should spawn where side 4 spawns but on its own side"; Bo, Ann's ally, sat on Ed's wing and pushed
+him out to 145° while Di got 102° on the other): only the holder's camp and the defences go in first, then every attacker, then
+each of the holder's allies steps straight back (+x, 20 at a time) until it keeps its gaps. 5-player test: Di −102°, Ed 100°, Bo
+300 further back; Lyradis: flamesoldier 100 further back. Defences: `layoutDefences(loose, …, [π], 2, placed)` as in a 1v1; world's side starts at
 `defenceReach(0) + 60` (min 220, or 60 with arranged defences: owner's 1 Dec rule), attackers at `defenceReach(π) + 60` (min 220).
 Nobody defending (two attackers at an empty world): the biggest camp at war with the biggest attacker takes the right side with its
 allies. `planEvent` passes `campHostile` ([[campA, campB]] at war); without it everyone is at war except camp 0 and its guests. Two
@@ -449,7 +453,7 @@ the world itself (2,000 blocks across at 220 out spans ~±78°), so its allies b
 the replay (arranged spots from it): BigDog 218° → 179°, flamesoldier beside Ophelia; re-fought (seed 7): BigDog wins both, 787 → 585
 ships left. Tests in `tools/test-world.mjs` (Lyradis head on, 7 camps: sides, middles, warring allies on opposite wings, the
 everyone's-enemy further out, no enemies within 120; fail on the live code). Replays sent: "Lyradis re-fought: BEFORE / AFTER",
-"5 players: BEFORE / AFTER", "5 players: AFTER, closer", "5 players: wings forward, at an angle".
+"5 players: BEFORE / AFTER", "5 players: AFTER, closer", "5 players: wings forward, at an angle", "5 players: both wings the same".
 
 **Defences and selling, 5 minutes (owner, 18 Nov 2026, after 2.0 went live):** "building defences will be much more important and should be able to be done reactively": `DEFENSE_BUILD_HOURS` and `SELL_HOURS` = 5/60 (were 15 h), **selling a shipyard gives back 65%** (`SHIPYARD_SELL_REFUND`, was 95%). Texts use `fmtHours()` ("5 min"). Test: defences ordered 10 min before a battle are ready for it, ones ordered 2 min before are lost with the world. Live 18 Nov 2026. **No patch notes for now** (owner: nobody is playing; he'll say when to start again).
 

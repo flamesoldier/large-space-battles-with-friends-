@@ -162,6 +162,9 @@ function campSides(nCamps, lists, designs, guests, campHostile, anyDefences) {
 
 /** Puts every camp's fleet in its spot (sets x, y, a) and lays out the defences, for campSides()'s layout. */
 function lineUp(S, camps, designs, fixedShips, placed, loose) {
+  const placedShips = new SpatialHash();
+  for (const sh of fixedShips) placedShips.add(sh, designs, -1);
+  let homeMid = null, homeRest = [];
   // Every defence faces the attackers' side (as in a two-sided battle, and as the arranger shows it).
   layoutDefences(loose, designs, [Math.PI], 2, placed, null);
   // The world's fleet starts right behind its defences (owner, 1 Dec 2026), else 220 out as in a 1v1.
@@ -200,7 +203,10 @@ function lineUp(S, camps, designs, fixedShips, placed, loose) {
       shift.set(c, goUp ? up : down); wing.set(c, goUp ? 1 : -1);
     }
     if (sd === 1) {
-      // The world's side: one straight line, everyone facing the attackers.
+      // The world's side: one straight line, everyone facing the attackers. The holder's allies are only placed
+      // for now: once the attackers stand (below) they step back if they're in the way (owner, 2 Dec 2026: the
+      // attackers on the wings should start where they'd want to, the same way round on both wings).
+      homeMid = midC; homeRest = rest;
       for (const c of members) {
         const { list, spots } = camps.get(c), dy = shift.get(c);
         list.forEach((s, i) => {
@@ -216,9 +222,7 @@ function lineUp(S, camps, designs, fixedShips, placed, loose) {
     // above), as close in as the biggest, turned to face the world, CAMP_GAP from camps it's at war with and
     // ALLY_GAP from allies (ship by ship), as near head on as there's room for, at most FLANK_MAX off it
     // (further out if there isn't room). Defences and the world's side's fleets are kept clear too.
-    const placedShips = new SpatialHash();
-    for (const c of camps.keys()) if (S.side.get(c) === 1) for (const sh of camps.get(c).list) placedShips.add(sh, designs, c);
-    for (const sh of fixedShips) placedShips.add(sh, designs, -1);
+    if (homeMid !== null && camps.has(homeMid)) for (const sh of camps.get(homeMid).list) placedShips.add(sh, designs, homeMid);
     const put = (c, R, a) => {
       const { list, spots, k } = camps.get(c), phi = Math.PI - a, cs = Math.cos(phi), sn = Math.sin(phi);
       list.forEach((s, i) => {
@@ -249,6 +253,12 @@ function lineUp(S, camps, designs, fixedShips, placed, loose) {
       if (w === 0) { outY[1] = edgeY(c, 1); outY[-1] = edgeY(c, -1); } else outY[w] = Math.max(outY[w], edgeY(c, w));
       for (const sh of list) placedShips.add(sh, designs, c);
     }
+  }
+  // The holder's allies step straight back (away from the attackers) until every ship keeps its distance.
+  for (const c of homeRest) {
+    const list = camps.get(c).list, gap = (j) => (j < 0 ? 60 : S.hostile(c, j) ? CAMP_GAP : ALLY_GAP);
+    for (let k = 0; k < 400 && !list.every((sh) => placedShips.clear(sh, designs, gap)); k++) for (const sh of list) sh.x += 20;
+    for (const sh of list) placedShips.add(sh, designs, c);
   }
 }
 
