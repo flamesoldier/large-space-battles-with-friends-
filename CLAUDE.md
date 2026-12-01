@@ -455,6 +455,19 @@ ships left. Tests in `tools/test-world.mjs` (Lyradis head on, 7 camps: sides, mi
 everyone's-enemy further out, no enemies within 120; fail on the live code). Replays sent: "Lyradis re-fought: BEFORE / AFTER",
 "5 players: BEFORE / AFTER", "5 players: AFTER, closer", "5 players: wings forward, at an angle", "5 players: both wings the same".
 
+**Fleet arrows sized by value (owner, 2 Dec 2026: "hard to spot the really big fleets on the galaxy map can you make the arrow
+size represent fleet value… taking into account relative fleet value so an expensive fleet at the start of the game looks as big
+as an expensive fleet at the end")**, on `v2-dev`, not live (shown to the owner first). Display only (`galaxy/app.js`): `fleetSizes()`
+runs once per frame: every fleet's screen position, `fleetValue`, and the total of the fleets stacked with it (within `STACK_PX`,
+bucketed by screen cell so it stays O(fleets); same idea as the stack tooltip, so an army that left a world as several fleets counts
+as one); reference = the largest stack total on the map now; chevron size `ARROW_MIN` 6 + (`ARROW_MAX` 19 − 6) × √(value ÷ reference)
+(area ∝ value; was 7–12 px by log of ship count). Drawn biggest first (small fleets stay visible on top); `pick` reach grows with the
+arrow (`fsLast`); hover tooltip adds "Worth X cr" and "Arrow size: N% of the most valuable fleet on the map (Y)" / "The most valuable
+fleet on the map"; map key line "Fleets: bigger = more valuable" (`.legend b.fleets`, hidden on phones like the rest of the key).
+Early game (stand-in bot galaxy, 14 h) fleets are 15–21k, so all near full size; day 5 the top fleet is 579k and the median 24k, so
+the few big armies stand out. Tutorial (fleets page) line and patch notes `2026-12-02-fleet-arrows` written. Checked in headless
+Chrome on `dist/galaxy.html` with saved 6-player galaxies (no errors). Image sent: "Fleet arrows: BEFORE / AFTER".
+
 **Defences and selling, 5 minutes (owner, 18 Nov 2026, after 2.0 went live):** "building defences will be much more important and should be able to be done reactively": `DEFENSE_BUILD_HOURS` and `SELL_HOURS` = 5/60 (were 15 h), **selling a shipyard gives back 65%** (`SHIPYARD_SELL_REFUND`, was 95%). Texts use `fmtHours()` ("5 min"). Test: defences ordered 10 min before a battle are ready for it, ones ordered 2 min before are lost with the world. Live 18 Nov 2026. **No patch notes for now** (owner: nobody is playing; he'll say when to start again).
 
 **Bots (owner, 18 Nov 2026: "they don't have to be good, just basic bots"):** `src/world/bots.js`. A bot is a player with `bot: true` (no password; sessions refused). Every `BOT_EVERY_MIN` (10) game minutes a world event `'bots'` (`dueEvent`, after anything else due then; `world.botNext`) runs `runBots()`: alliance proposals to it are declined; any of its worlds `pinned()` by an enemy gets defences (a generated cruiser with thrusters turned to armour, up to half its credits, ≤ 200, once per world per 3 h); then shipyards for its own generated frigate/destroyer/cruiser/battleship (random, weighted to mid sizes) on the cheapest world, keeping 2 h of income back. Works on the server and the hot-seat page alike (it's an ordinary event); the server saves bot turns once per catch-up. Admin page: **Bots** field when making a game (extra seats "Bot 1"…, after the people; 1+ person, 2–10 seats in all; `bots` in `/api/admin/new-game`, `--bots` on the command line) and **Make it a bot** per seat (`makeBot()` in `world.js`, `/api/admin/make-bot`: an open seat becomes "Bot N", a named one keeps its name; its password is deleted). Diplomacy window tags bots and hides Propose. Names "Bot N" are reserved. Tests in `tools/test-world.mjs` and `tools/test-server.mjs`. Live 18 Nov 2026.

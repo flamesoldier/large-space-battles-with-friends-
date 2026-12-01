@@ -8,6 +8,14 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-02-fleet-arrows', date: '2 Dec 2026', title: 'Big fleets stand out on the map',
+    items: [
+      "Fleet arrows on the galaxy map are now sized by how much the fleet is worth, not how many ships it has. The size is compared with the most valuable fleet on the map right now, so the biggest armies always stand out, whether it's day one and fleets are worth 20k or late in the game and they're worth millions.",
+      "Fleets flying together on top of each other count as one: every arrow in the pile is sized by their total.",
+      "Hover over a fleet to see what it's worth and how it compares with the most valuable fleet on the map. Big arrows are easier to click, and small fleets are drawn on top of big ones so they don't disappear.",
+    ],
+  },
+  {
     id: '2026-12-02-fighters-fortress', date: '2 Dec 2026', title: 'Fighters no longer fly through fortresses; battles start head on',
     items: [
       "Fixed: since yesterday's fix, fighters circle close to big targets so they can shoot them, and some of them then flew straight through the armour of fortresses such as the Aegis. They now steer along the walls instead of into them, and any fighter that does end up inside takes the shortest way out.",

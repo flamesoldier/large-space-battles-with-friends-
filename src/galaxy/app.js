@@ -252,6 +252,39 @@ function siegeSummary(sg) {
   })));
 }
 
+// Fleet arrow size by credit value (owner, 2 Dec 2026: "hard to spot the really big fleets… the arrow size
+// represent fleet value… relative fleet value so an expensive fleet at the start of the game looks as big as an
+// expensive fleet at the end"). Each arrow is measured against the most valuable fleet on the map right now,
+// so the scale follows the game: the arrow's area grows with value (size ∝ √(value ÷ biggest)), from ARROW_MIN
+// to ARROW_MAX px. Fleets drawn on top of each other (STACK_PX, as in the tooltip) count as one: every arrow in
+// a stack is sized by the stack's total, so an army that left a world as several fleets still looks big.
+// Display only. Worked out once per frame: positions bucketed by screen cell, so it stays O(fleets).
+const ARROW_MIN = 6, ARROW_MAX = 19;
+let fsLast = { sizes: new Map(), ref: 0 };
+function fleetSizes() {
+  const items = world.fleets.map((f) => {
+    const pos = fleetWorldPos(f), [x, y] = toScreen(pos.x, pos.y);
+    return { f, pos, x, y, v: fleetValue(world, f.ships), cx: Math.floor(x / STACK_PX), cy: Math.floor(y / STACK_PX) };
+  });
+  const cells = new Map();
+  for (const it of items) { const k = `${it.cx},${it.cy}`; (cells.get(k) || cells.set(k, []).get(k)).push(it); }
+  let ref = 0;
+  for (const it of items) {
+    let sum = 0;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      for (const o of cells.get(`${it.cx + i},${it.cy + j}`) || []) if (Math.hypot(o.x - it.x, o.y - it.y) < STACK_PX) sum += o.v;
+    }
+    it.sv = sum; if (sum > ref) ref = sum;
+  }
+  const sizes = new Map();
+  for (const it of items) {
+    const share = ref > 0 ? Math.min(1, it.sv / ref) : 1;
+    sizes.set(it.f.id, { x: it.x, y: it.y, pos: it.pos, s: ARROW_MIN + (ARROW_MAX - ARROW_MIN) * Math.sqrt(share), share, v: it.sv });
+  }
+  fsLast = { sizes, ref };
+  return sizes;
+}
+
 // ------------------------------------------------------------ drawing
 function draw(now) {
   g.setTransform(1, 0, 0, 1, 0, 0);
@@ -417,11 +450,11 @@ function draw(now) {
     label(`Battle in ${inText(sg.startsAt - world.clock)}`, x, y - ro - 30, '#ffb35c');
   }
 
-  // Fleets: a chevron in the owner's colour (in flight, or holding round a world).
-  for (const f of world.fleets) {
-    const pos = fleetWorldPos(f);
-    const [x, y] = toScreen(pos.x, pos.y);
-    const s = 7 + Math.min(5, Math.log10(1 + countShips(f.ships)) * 2);
+  // Fleets: a chevron in the owner's colour (in flight, or holding round a world), sized by value.
+  const FS = fleetSizes();
+  // Biggest first, so a small fleet passing a big one is drawn on top and stays visible.
+  for (const f of [...world.fleets].sort((a, b) => FS.get(b.id).s - FS.get(a.id).s)) {
+    const { x, y, pos, s } = FS.get(f.id);
     g.save(); g.translate(x, y); g.rotate(pos.angle);
     g.fillStyle = colorOf(f.owner); g.strokeStyle = '#05070c'; g.lineWidth = 1.5;
     g.beginPath(); g.moveTo(s, 0); g.lineTo(-s * 0.7, s * 0.6); g.lineTo(-s * 0.35, 0); g.lineTo(-s * 0.7, -s * 0.6); g.closePath(); g.stroke(); g.fill();
@@ -464,7 +497,8 @@ function pick(sx, sy) {
   let best = null, bd = Infinity;
   for (const f of world.fleets) {
     const p = fleetWorldPos(f), [x, y] = toScreen(p.x, p.y), d = Math.hypot(x - sx, y - sy);
-    if (d < 11 && d < bd) { bd = d; best = { kind: 'fleet', id: f.id }; }
+    const reach = Math.max(11, (fsLast.sizes.get(f.id)?.s ?? 0) * 0.9); // big arrows are easier to hit
+    if (d < reach && d < bd) { bd = d; best = { kind: 'fleet', id: f.id }; }
   }
   if (best) return best;
   for (const P of world.planets) {
@@ -639,6 +673,9 @@ function showTip(sx, sy) {
     html = `<b>Fleet</b> ${f.retreat ? '<span class="tag">retreating</span>' : ''}${holdAt ? '<span class="tag">in a siege</span>' : ''}<br>${who(f.owner)}<br><span class="m">${countShips(f.ships)} ship${countShips(f.ships) === 1 ? '' : 's'}${holdAt ? ` at ${esc(holdAt.name)}, battle in ${inText(sg.startsAt - world.clock)}` : ` → ${esc(world.planets[f.to].name)} in ${inText(f.arrive - world.clock)}`}</span>`;
     const stack = fleetsStackedWith(f);
     if (stack.length > 1) { const S = stackSummary(stack); html += `<br><span class="m" style="color:var(--azure)">${stack.length} fleets here · ${forceText(S.n, S.v)} in all</span>${S.each ? `<br><span class="m">${forceLines(S)}</span>` : ''}`; }
+    else html += `<br><span class="m">Worth ${fmtCr(fleetValue(world, f.ships))}</span>`;
+    const fs = fsLast.sizes.get(f.id);
+    if (fs && world.fleets.length > 1) html += `<br><span class="m">${fs.share >= 0.999 ? 'The most valuable fleet on the map' : `Arrow size: ${Math.max(1, Math.round(fs.share * 100))}% of the most valuable fleet on the map (${fmtCr(fsLast.ref)})`}</span>`;
   }
   tip.innerHTML = html; tip.hidden = false;
   const r = tip.getBoundingClientRect(), mr = canvas.getBoundingClientRect();

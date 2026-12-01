@@ -95,6 +95,7 @@ export function tutorialPages(click = 'Click') {
       <p>New fleets launch on their own and fly <b>along the hyperlanes, one world at a time</b>, deciding again at every world they reach. Fleets don't sit and wait: <b>they fight until they die</b>.</p>
       <ul><li>With no orders, a fleet goes for the <b>nearest enemy</b>: a world of a player you're at war with, a <b>militia</b> world (grey), or one of your or your allies' worlds that an enemy fleet is heading for.</li>
       <li>A small arrow on the map shows where each of your worlds' next fleet will go.</li>
+      <li>Fleets on the map are arrows in their owner's colour. <b>The bigger the arrow, the more valuable the fleet</b>, compared with the most valuable fleet on the map right now, so the really big armies stand out at any stage of the game.</li>
       <li>Lanes between players at war glow <b style="color:var(--bad)">red</b>: that's the front line.</li>
       <li>If an enemy fleet is heading for one of your worlds, <b>your ships there stay to defend it</b>.</li>
       <li>A fleet won't set off for a battle it would arrive too late for. It picks one it can make, or moves up and waits.</li></ul>` },
