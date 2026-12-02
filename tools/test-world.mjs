@@ -9,7 +9,7 @@ import {
   shipsAt, incomeOf, allied, YARD_MS, HOLD_MS, designOf, upgradeWorld,
   proposeAlliance, acceptAlliance, breakAlliance, proposalsFor, dueEvent, siegeAt, renameDesign, renamePlanet,
   buildDefense, setLayout, saveBlueprint, deleteBlueprint, planEvent, applyEvent, registerDesign, cancelSale, jobsAt, payBounties, payKillBounties, giveCredits, worthOf, fleetValue, stopFleet, setRally, rallyAll,
-  checkWin, nextHop, pinned, togetherDraw, setDesignOrders, dispatchAll, holdReason, addShips, setDestination, destinationAll, countShips, makeBot, fleetSpeed, retreatPlan, addLane, addLatePlayer, lateSpotProblem, MAX_SEATS,
+  checkWin, nextHop, isLocked, pinned, togetherDraw, setDesignOrders, dispatchAll, holdReason, addShips, setDestination, destinationAll, countShips, makeBot, fleetSpeed, retreatPlan, addLane, addLatePlayer, lateSpotProblem, MAX_SEATS,
 } from '../src/world/world.js';
 import { writeFileSync } from 'node:fs';
 import { packReplay } from '../src/shared/replayFormat.js';
@@ -23,7 +23,7 @@ import { makeTestScenario } from '../src/designer/testBattle.js';
 import { BT } from '../src/shared/blocks.js';
 import { designCost, encodeDesign, decodeDesign } from '../src/shared/shipStats.js';
 import { STARTING_CREDITS, HOME_INCOME, SHIPYARD_SELL_REFUND, SHIPYARD_CROWDING_VALUE, SHIPS_PER_BUILD, BOUNTY_SHARE, shipyardPrice, defensePrice, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS } from '../src/shared/economy.js';
-import { HOUR_MS, HYPERLANE_SPEEDUP, MAX_PLAYERS, PLANET_SPACING, CHOOSABLE_COLORS, RECOLOR, recolor } from '../src/world/rules.js';
+import { HOUR_MS, LOCK_HOURS, HYPERLANE_SPEEDUP, MAX_PLAYERS, PLANET_SPACING, CHOOSABLE_COLORS, RECOLOR, recolor } from '../src/world/rules.js';
 
 // The 1.0 tests below drive fleets by hand (sieges, captures, bounties and so on all still apply in
 // 2.0), so they use a world with the fleet brain off. The 2.0 tests at the end use createAutoWorld.
@@ -1387,7 +1387,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   {
     const g = createAutoWorld({ players: [1, 2, 3, 4].map((k) => ({ name: `Bot ${k}`, bot: true })), seed: 8 });
     const res = fake(g);
-    let bad = 0, locksMade = 0, lifted = 0, prevLocks = [];
+    let bad = 0, locksMade = 0, lifted = 0, prevLocks = [], tooOld = 0;
     for (let t = 0; t <= 72 * HOUR_MS; t += HOUR_MS / 12) {
       runWorld(g, t, res);
       for (const f of g.fleets) {
@@ -1402,7 +1402,9 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
       for (const k of now) if (!was.has(k)) locksMade++;
       for (const l of prevLocks) if (!now.has(key(l)) && g.planets[l.from].owner === l.by && g.planets[l.to].owner === l.def) lifted++;
       prevLocks = g.locks.map((l) => ({ ...l }));
+      for (const l of g.locks) if (g.clock - l.at > LOCK_HOURS * HOUR_MS) tooOld++;
     }
+    ok(!tooOld, `no lock lasts longer than ${LOCK_HOURS} hours (${tooOld} seen)`);
     ok(locksMade > 5, `beaten-off attacks lock the lane (${locksMade} locks in 3 days)`);
     ok(!bad, `no fleet sets off along a locked lane (${bad})`);
     ok(lifted > 0, `a lock lifts when the defender strikes back (${lifted} times)`);
@@ -1415,6 +1417,21 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     h.locks.push({ from: a, to: first.hop, by: 0, def: h.planets[first.hop].owner, at: 0 });
     const second = nextHop(h, a, 0);
     ok(!second || second.hop !== first.hop, 'a locked neighbour is not attacked');
+    // Locks run out (owner, 2 Dec 2026: a world that never struck back stayed safe for good).
+    h.locks = [];
+    const t0 = h.clock, until = t0 + 2 * HOUR_MS;
+    h.locks.push({ from: a, to: first.hop, by: 0, def: h.planets[first.hop].owner, at: t0, until });
+    ok(dueEvent(h, until)?.kind === 'unlock' || dueEvent(h, until)?.at < until, 'the lock running out is an event');
+    runWorld(h, until - 1, () => { throw new Error('no battle expected'); });
+    ok(isLocked(h, a, first.hop, 0), 'the lock holds until its time is up');
+    runWorld(h, until, () => { throw new Error('no battle expected'); });
+    ok(!h.locks.length && !isLocked(h, a, first.hop, 0), 'then it is gone');
+    const again = nextHop(h, a, 0);
+    ok(again && again.hop === first.hop, 'and the world may attack its neighbour again');
+    // A lock saved before this change gets its time from when it was made.
+    h.locks.push({ from: a, to: first.hop, by: 0, def: h.planets[first.hop].owner, at: h.clock - HOUR_MS });
+    upgradeWorld(h);
+    ok(h.locks[0].until === h.locks[0].at + LOCK_HOURS * HOUR_MS, 'old saves: locks get a time limit from when they were made');
   }
 
   // Bots (owner, 18 Nov 2026): the server spends their credits; they expand, defend and refuse alliances.

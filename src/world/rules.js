@@ -38,6 +38,13 @@ export const BATTLE_MAX_TIME = 900;
 // reinforcements and fleets a few hyperlane hops away still make it.
 export const BATTLE_HOLD_MIN = 180;
 
+// Turn-taking locks run out (owner, 2 Dec 2026: "the safe from rule is permanently locking out planets if
+// players don't choose to attack back… give it a time it cant attack for"). A world beaten off at
+// another can't attack it again until it's attacked back from there, or this many game hours pass,
+// whichever comes first. Measured (bot games, stand-in battles, 4/6/8 players, 5 days): locks were
+// lifted by a strike back after a median 3–4 h, 90% within 7–12 h, but some lasted 40–88 h.
+export const LOCK_HOURS = 12;
+
 // Allies arriving together (owner, 25 Nov 2026): when allied attackers' fleets reach a world within
 // this many game minutes of the siege opening, the world they take goes to one of them by lot,
 // each one's chance = the credit value of the ships they arrived with (70k vs 30k: 70% / 30%).

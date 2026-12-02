@@ -8,6 +8,13 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-02-turns-run-out', date: '2 Dec 2026', title: 'Taking turns no longer makes a world safe for good',
+    items: [
+      "After a world beats off an attack, the world that attacked still can't attack it again until it's attacked back from there. But that now lasts 12 hours at most. Before, a world that never struck back stayed safe from that neighbour for the rest of the game.",
+      "The world panel's Can't attack and Safe from lines now show how long is left at most. As soon as the time runs out, ships that were held back set off.",
+    ],
+  },
+  {
     id: '2026-12-02-fleet-arrows', date: '2 Dec 2026', title: 'Big fleets stand out on the map',
     items: [
       "Fleet arrows on the galaxy map are now sized by how much the fleet is worth, not how many ships it has. The size is compared with the most valuable fleet on the map right now, so the biggest armies always stand out, whether it's day one and fleets are worth 20k or late in the game and they're worth millions.",

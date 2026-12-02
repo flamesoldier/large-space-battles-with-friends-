@@ -36,7 +36,7 @@ import { tutorialPages } from './tutorial.js';
 import { endReport } from '../world/stats.js';
 import { endCardHTML, reportArt, savePicture, END_CARD_CSS } from './endCard.js';
 import { leaderboardHTML } from './leaderboard.js';
-import { HOUR_MS, PLAYER_COLORS, NEUTRAL_COLOR, MIN_PLAYERS, MAX_PLAYERS, HYPERLANE_SPEEDUP, MIN_FLEET_SPEED } from '../world/rules.js';
+import { HOUR_MS, PLAYER_COLORS, NEUTRAL_COLOR, MIN_PLAYERS, MAX_PLAYERS, HYPERLANE_SPEEDUP, MIN_FLEET_SPEED, LOCK_HOURS } from '../world/rules.js';
 
 /* global __ONLINE__ */
 const ONLINE = typeof __ONLINE__ !== 'undefined' && __ONLINE__;
@@ -770,11 +770,14 @@ function planetPanel(P) {
       ${(() => { // 2.0 turn-taking: who can't attack whom from here until attacked back
         if (!world.auto || !world.locks?.length || P.owner === null) return '';
         const name = (id) => esc(world.planets[id].name);
-        const out = world.locks.filter((l) => l.from === P.id && l.by === P.owner).map((l) => name(l.to));
-        const safe = world.locks.filter((l) => l.to === P.id && l.def === P.owner).map((l) => name(l.from));
+        // Each with a countdown: a lock runs out after LOCK_HOURS (2 Dec 2026) if nobody strikes back first.
+        const on = world.locks.filter((l) => !(l.until <= world.clock));
+        const item = (id, l) => `${name(id)}${l.until != null ? ` <span class="hint">(up to <span data-arrive="${l.until}"></span> more)</span>` : ''}`;
+        const out = on.filter((l) => l.from === P.id && l.by === P.owner).map((l) => item(l.to, l));
+        const safe = on.filter((l) => l.to === P.id && l.def === P.owner).map((l) => item(l.from, l));
         let h = '';
-        if (out.length) h += `<dt>Can't attack</dt><dd title="It was beaten off there. It can attack again once that world attacks it, or when either world changes hands.">${out.join(', ')} <span class="hint">until attacked from there</span></dd>`;
-        if (safe.length) h += `<dt>Safe from</dt><dd title="It beat off an attack from there. That world can't attack it again until this world attacks it, or when either world changes hands.">${safe.join(', ')} <span class="hint">until it attacks there</span></dd>`;
+        if (out.length) h += `<dt>Can't attack</dt><dd title="It was beaten off there. It can attack again once that world attacks it, when either world changes hands, or after ${LOCK_HOURS} hours, whichever comes first.">${out.join(', ')} <span class="hint">· sooner if attacked from there</span></dd>`;
+        if (safe.length) h += `<dt>Safe from</dt><dd title="It beat off an attack from there. That world can't attack it again until this world attacks it, either world changes hands, or ${LOCK_HOURS} hours pass, whichever comes first.">${safe.join(', ')} <span class="hint">· less if it attacks there</span></dd>`;
         return h;
       })()}
     </dl>`;

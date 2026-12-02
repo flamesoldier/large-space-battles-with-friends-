@@ -30,7 +30,7 @@ import { makeBattleScenario } from './battleSetup.js';
 import { cleanLayout, shapeOf } from './defenceLayout.js';
 import { botsDue, runBots } from './bots.js';
 import { backfillStats, finalize, noteIncome, noteBuilt, noteCapture, noteBattle, playerStats } from './stats.js';
-import { HOUR_MS, MIN_FLEET_SPEED, NEUTRAL_COLOR, PLAYER_COLORS, CHOOSABLE_COLORS, RECOLOR, COLOR_SWAP, COLOR_SWAP2, MIN_PLAYERS, MAX_PLAYERS, BATTLE_MAX_TIME, BATTLE_HOLD_MIN, SPACE_VS_LANE, PLANET_SPACING, ARRIVE_TOGETHER_MIN } from './rules.js';
+import { HOUR_MS, MIN_FLEET_SPEED, NEUTRAL_COLOR, PLAYER_COLORS, CHOOSABLE_COLORS, RECOLOR, COLOR_SWAP, COLOR_SWAP2, MIN_PLAYERS, MAX_PLAYERS, BATTLE_MAX_TIME, BATTLE_HOLD_MIN, LOCK_HOURS, SPACE_VS_LANE, PLANET_SPACING, ARRIVE_TOGETHER_MIN } from './rules.js';
 
 export const YARD_MS = SHIPYARD_INTERVAL_MIN * 60 * 1000;
 export const HOLD_MS = BATTLE_HOLD_MIN * 60 * 1000;
@@ -600,6 +600,11 @@ export function dueEvent(world, t) {
     if (s.startsAt > t) continue;
     if (!ev || s.startsAt < ev.at || (s.startsAt === ev.at && ev.kind === 'siege' && s.id < ev.siege.id)) ev = { kind: 'siege', siege: s, at: s.startsAt };
   }
+  // A turn-taking lock running out (2 Dec 2026): ships it held set off at once (dispatch after every event).
+  if (world.auto) {
+    const ut = nextUnlock(world);
+    if (ut <= t && (!ev || ut < ev.at)) ev = { kind: 'unlock', at: ut };
+  }
   // Bot players take a turn every BOT_EVERY_MIN (bots.js), after anything else due at that moment.
   const bt = botsDue(world);
   if (bt <= t && (!ev || bt < ev.at)) ev = { kind: 'bots', at: bt };
@@ -779,6 +784,8 @@ export function upgradeWorld(world) {
   for (const f of world.fleets) if (f.wait === undefined) f.wait = null;
   world.sieges ??= [];
   world.locks ??= [];
+  // Locks run out after LOCK_HOURS (2 Dec 2026); older ones get theirs from when they were made.
+  for (const l of world.locks) l.until ??= l.at + LOCK_HOURS * HOUR_MS;
   // One siege per world (Nov 2026, free-for-all battles): merge any extra sieges at a world into
   // the one that started first.
   world.sieges.sort((a, b) => a.startsAt - b.startsAt || a.id - b.id);
@@ -881,14 +888,16 @@ const underThreat = (world, P, who) => allied(world, P.owner, who) && pinned(wor
 // planet 3 can still attack planet 2, and if either world changes hands the lock is gone (capture).
 // Without it a neighbour launching every 90 minutes kept the defender pinned for good, so it never
 // struck back. Not against militia (it never attacks, so a lock would never lift).
-// world.locks: [{ from, to, by, def, at }]: `by`'s fleets at world `from` may not attack world `to` (held by `def`).
+// Since 2 Dec 2026 a lock also runs out after LOCK_HOURS (owner: a world that never struck back stayed
+// safe for good); the 'unlock' event drops it then, and fleets held by it set off at once.
+// world.locks: [{ from, to, by, def, at, until }]: `by`'s fleets at world `from` may not attack world `to` (held by `def`) before `until`.
 
 /** Record the lock after `f` (owner `by`) was beaten off at P. */
 function addLock(world, f, P) {
   const from = f.legs[f.leg]?.from;
   if (from == null || from === P.id || P.owner === null || f.owner === null) return;
   world.locks ??= [];
-  if (!world.locks.some((l) => l.from === from && l.to === P.id && l.by === f.owner)) world.locks.push({ from, to: P.id, by: f.owner, def: P.owner, at: world.clock });
+  if (!world.locks.some((l) => l.from === from && l.to === P.id && l.by === f.owner)) world.locks.push({ from, to: P.id, by: f.owner, def: P.owner, at: world.clock, until: world.clock + LOCK_HOURS * HOUR_MS });
 }
 
 /** A fleet of `who` from world `from` attacks P: that's planet 2 striking back, so planet 1 may attack it again. */
@@ -897,10 +906,19 @@ function liftLocks(world, from, P, who) {
 }
 
 /** May `who`'s fleets at world `from` not attack world `to`? */
-export const isLocked = (world, from, to, who) => !!world.locks?.some((l) => l.from === from && l.to === to && l.by === who);
+const lockOn = (world, l) => !(l.until <= world.clock);
+export const isLocked = (world, from, to, who) => !!world.locks?.some((l) => l.from === from && l.to === to && l.by === who && lockOn(world, l));
 
 /** The locks on `who`'s fleets: [{ from, to }]. */
-export const locksOf = (world, who) => (world.locks || []).filter((l) => l.by === who);
+export const locksOf = (world, who) => (world.locks || []).filter((l) => l.by === who && lockOn(world, l));
+
+/** When the next turn-taking lock runs out (Infinity if none). */
+export const nextUnlock = (world) => (world.locks || []).reduce((m, l) => Math.min(m, l.until ?? Infinity), Infinity);
+
+/** Drop the locks that have run out. */
+function dropExpiredLocks(world) {
+  if (world.locks?.length) world.locks = world.locks.filter((l) => lockOn(world, l));
+}
 
 /**
  * Where a fleet of `who` at world `from` goes next: { hop, target } or null (nothing to do).
@@ -1289,6 +1307,7 @@ export function planEvent(world, ev) {
   if (ev.kind === 'job') return { kind: 'job' };
   if (ev.kind === 'build') return { kind: 'build' };
   if (ev.kind === 'bots') return { kind: 'bots' };
+  if (ev.kind === 'unlock') return { kind: 'unlock' };
   if (ev.kind === 'fleet') {
     const f = ev.fleet, L = f.legs[f.leg], final = f.leg >= f.legs.length - 1, P = world.planets[L.to];
     if (allied(world, f.owner, P.owner)) return { kind: final ? 'join' : 'pass' };
@@ -1360,6 +1379,7 @@ export function applyEvent(world, ev, plan, result) {
   if (ev.kind === 'job') entry = finishJob(world, ev.job);
   else if (ev.kind === 'build') entry = null; // advanceTo built the ships; dispatch sends them below
   else if (ev.kind === 'bots') { runBots(world); entry = null; }
+  else if (ev.kind === 'unlock') { dropExpiredLocks(world); entry = null; }
   else if (ev.kind === 'fleet') entry = fleetArrives(world, ev.fleet, plan);
   else entry = siegeEnds(world, ev.siege, plan, result);
   // 2.0 (owner): after a battle, whoever holds that world moves first (a successful defender gets

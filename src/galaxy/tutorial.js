@@ -8,7 +8,7 @@ import {
   BOUNTY_SHARE, SHIPYARD_SELL_REFUND, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS, HOME_INCOME, PLANET_INCOME_BASE,
   PLANET_INCOME_PER_LANE, STARTING_CREDITS, NEUTRAL_GARRISON_BASE, NEUTRAL_GARRISON_HOURS,
 } from '../shared/economy.js';
-import { BATTLE_HOLD_MIN, BATTLE_MAX_TIME } from '../world/rules.js';
+import { BATTLE_HOLD_MIN, BATTLE_MAX_TIME, LOCK_HOURS } from '../world/rules.js';
 
 const n = (v) => Math.round(v).toLocaleString('en-AU');
 const pct = (v) => `${Math.round(v * 100)}%`;
@@ -112,7 +112,7 @@ export function tutorialPages(click = 'Click') {
       <ul><li>When it starts, <b>everyone there fights everyone they're at war with</b>, in one battle that lasts up to ${n(BATTLE_MAX_TIME / 60)} minutes. The server fights it out by itself.</li>
       <li>If the attackers win, they take the world. Its shipyards and defences are destroyed and its income goes to the winner. Beaten fleets fall back.</li>
       <li>You earn a <b>bounty</b> of ${pct(BOUNTY_SHARE)} of the value of the enemy ships and defences <b>you</b> destroy. A ship several players shot at is shared out by how much damage each did to it, so allies each earn their own.</li>
-      <li><b>Taking turns:</b> once a world beats off an attack, the world that attacked can't attack it again until it gets attacked back from there. The world panel shows this as <b>Can't attack</b> and <b>Safe from</b>.</li>
+      <li><b>Taking turns:</b> once a world beats off an attack, the world that attacked can't attack it again until it gets attacked back from there, or for <b>${LOCK_HOURS} hours</b> at most, so no world stays safe for good by never striking back. The world panel shows this as <b>Can't attack</b> and <b>Safe from</b>, with how long is left.</li>
       <li><b>Militia</b> worlds are how everyone grows at the start. They're well defended (${n(NEUTRAL_GARRISON_BASE)} cr of ships plus ${NEUTRAL_GARRISON_HOURS} hours of the world's income), so the first attack often needs a second wave.</li></ul>` },
 
     { title: 'Defences', art: ART.defence, html: `
