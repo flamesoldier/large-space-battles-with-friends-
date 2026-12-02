@@ -2005,6 +2005,12 @@ designer's numbers against the sim.
   totals and the fight used 1,000). Now `SIM_MAX` 20,000 per row (the biggest battles tested), `simCount()`; leaving a
   box puts the number really used back in it, with a toast if it was cut. Checked in headless Chrome (1,500 counts
   1,500; 25,000 → 20,000 shown). A huge fight runs in the player's own browser, so it can take minutes (Stop works).
+  **Thrusterless ships are ships (owner, 2 Dec 2026: a friend's shipyard ship had no thrusters "to save money" and couldn't be
+  found in the simulator; "make a fix so it shows up as a ship… then make it live")**, **live 2 Dec 2026**, patch notes
+  `2026-12-02-sim-thrusterless`: `buildSimChoices` put any in-game design with no thruster block under "Defences in this game"
+  (side 2 only); now an in-game design is a defence only if `fixed`/`defence` (built as one). Library designs with no
+  thrusters still count as saved defences (no other way to tell). Checked in headless Chrome (a thrusterless Bot 1 design
+  found on both sides as a destroyer, no errors).
   The owner thought the log card's text line was "the battle number and the ships, redundant": that was the
   made-up text in the preview's fake battles; real entries carry the battle's story there, unchanged.
 - **Start positions** (owner, Nov 2026: "giving the player more strategy is always better"): a

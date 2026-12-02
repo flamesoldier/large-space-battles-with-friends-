@@ -8,6 +8,12 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-02-sim-thrusterless', date: '2 Dec 2026', title: 'Battle simulator: ships with no thrusters',
+    items: [
+      "Ships built in a shipyard with no thrusters (to save credits) now show up as ships in the Battle simulator, on either side. Before, they were listed as defences, only on the defending side.",
+    ],
+  },
+  {
     id: '2026-12-02-turns-run-out', date: '2 Dec 2026', title: 'Taking turns no longer makes a world safe for good',
     items: [
       "After a world beats off an attack, the world that attacked still can't attack it again until it's attacked back from there. But that now lasts 12 hours at most. Before, a world that never struck back stayed safe from that neighbour for the rest of the game.",

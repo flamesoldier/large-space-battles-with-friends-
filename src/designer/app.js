@@ -1239,7 +1239,9 @@ function buildSimChoices() {
   (embed?.designs || []).forEach((o) => {
     try {
       const d = { ...decodeDesign(o.data), name: o.name };
-      if (o.fixed || o.defence || !d.cells.some(isThruster)) defs.push(simChoice('Defences in this game', o.name, o.mine ? 'yours' : o.owner, d, strHash(String(o.data.cells ?? '')), true));
+      // A design in play is a defence only if it was built as one (owner, 2 Dec 2026: a friend's shipyard ship with no
+      // thrusters, to save money, was listed as a defence and couldn't be found on side 1).
+      if (o.fixed || o.defence) defs.push(simChoice('Defences in this game', o.name, o.mine ? 'yours' : o.owner, d, strHash(String(o.data.cells ?? '')), true));
       else simChoices.push(simChoice('In this game', o.name, o.mine ? 'yours' : o.owner, d, strHash(String(o.data.cells ?? ''))));
     } catch { /* skip */ }
   });
