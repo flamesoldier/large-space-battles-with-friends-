@@ -480,7 +480,9 @@ export class Battle {
     // Point defence doesn't drive positioning. "Direct" range is the main gun: cannons if fitted, else lasers.
     let shortest = Infinity, longest = 0, cannon = 0, laser = 0, far = 0, near = Infinity;
     for (const w of e.weapons) {
-      if (w.type === BT.RIFT) continue; // no range: it doesn't decide where the ship stands
+      // The rift engine has no range (it opens among the enemy wherever they are). Owner, 3 Dec 2026: ships with
+      // one sit back as far as a 900-range weapon would put them, so it counts in `far` (Artillery, Skirmisher) only.
+      if (w.type === BT.RIFT) { far = Math.max(far, WEAPON[BT.RIFT].stand); continue; }
       const W = WEAPON[w.type], wr = W.range;
       far = Math.max(far, wr); near = Math.min(near, wr);
       if (w.type === BT.PD || w.type === BT.LANCE || w.type === BT.FLAK) continue;

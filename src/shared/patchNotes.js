@@ -8,6 +8,12 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-03-rift-range', date: '3 Dec 2026', title: 'Doomsday Rift Engine ships hang back',
+    items: [
+      "The Doomsday Interdimensional Rift Engine has no range: its rifts open among the enemy wherever they are. Ships on Artillery or Skirmisher used to set their distance from their other guns only, so a rift ship with short guns, or none, flew right up to the enemy. Now the rift engine counts as a 900-range weapon for those two stances, so these ships sit back at 540, out of reach of most guns. Other stances are unchanged.",
+    ],
+  },
+  {
     id: '2026-12-03-replay-loading', date: '3 Dec 2026', title: 'See big replays loading, step by step',
     items: [
       "Big battles can take a while to open after you press Watch. The replay window now opens straight away and shows each step with its own progress bar: downloading the battle (with how many MB have arrived), unpacking it, building the ships, wrecks and damage, shots and explosions, aiming the turrets, and drawing the first frame. If it's still moving, it's still loading.",
