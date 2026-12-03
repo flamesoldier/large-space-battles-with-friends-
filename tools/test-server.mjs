@@ -396,6 +396,25 @@ try {
     const bad = await (await anon.req('GET', `/watch/${bid}/${wrong}`)).text();
     ok(!bad.includes('og:title'), "a wrong link's page doesn't name the battle");
   }
+  // ---- balance data (owner, 3 Dec 2026): every battle and hourly snapshots, downloaded from /admin
+  {
+    ok((await ann.req('GET', '/api/admin/balance')).status === 401, 'players can\'t download the balance data');
+    const boss = client();
+    ok((await boss.json('POST', '/api/admin/login', { password: 'admin-test-password' })).status === 200, 'admin logs in');
+    const info = (await boss.json('GET', '/api/admin/state')).body.game.balance;
+    ok(info && info.battles >= 1 && info.snapshots >= 1 && !info.error, `the admin page counts what is recorded: ${info?.battles} battles, ${info?.snapshots} snapshots`);
+    const r = await boss.req('GET', '/api/admin/balance');
+    const data = await r.json();
+    ok(r.status === 200 && /attachment; filename="balance-data-\d{4}-\d\d-\d\d\.json"/.test(r.headers.get('content-disposition')), 'it downloads as a file');
+    const rec = data.records.find((x) => x.kind === 'battle' && x.id === battle.battle.id);
+    ok(rec && rec.groups.length && rec.groups.every((g) => g.design && g.n >= g.survived && typeof g.dealt === 'number' && typeof g.taken === 'number'), 'the battle is recorded, design by design');
+    ok(rec.weapons.length && rec.weapons.some((w) => w.ship > 0 && w.cost > 0), 'with the damage each weapon type did and what those guns cost');
+    const lost = rec.groups.reduce((n, g) => n + g.n - g.survived, 0), lostTo = rec.groups.reduce((n, g) => n + Object.values(g.lostTo || {}).reduce((a, b) => a + b, 0), 0);
+    ok(lost === 0 || (lostTo > 0 && lostTo <= lost + 0.01), `lost ships are put down to the weapons that destroyed them (${lostTo.toFixed(1)} of ${lost})`);
+    ok(data.records.some((x) => x.kind === 'snapshot' && x.players.length === 2 && x.players.every((p) => typeof p.credits === 'number')), 'hourly economy snapshots are recorded');
+    ok(data.designs[rec.groups[0].design]?.blockCounts && data.summary.weapons.length && data.summary.designs.length, 'with a catalogue of every design and summary tables');
+    ok(!JSON.stringify((await ann.state()).body).includes('lostTo'), 'none of it is sent to players');
+  }
 
   // ---- sessions: logout, password reset
   const ben2 = client();

@@ -53,20 +53,41 @@ export function watchPage(viewerDoc) {
 <script id="lsb-viewer" type="application/json">${safe(viewerDoc)}</script>
 <script>
 const msg = document.getElementById('msg'), frame = document.getElementById('v');
-const say = (t) => { msg.textContent = t; msg.style.pointerEvents = 'auto'; frame.hidden = true; };
+const say = (t) => { msg.textContent = t; msg.style.display = ''; msg.style.pointerEvents = 'auto'; frame.hidden = true; };
 const m = location.pathname.match(/^\\/watch\\/(b\\d+)\\/([A-Za-z0-9_-]+)\\/?$/);
+// Download progress goes to the viewer, which shows it as the first of its loading steps (3 Dec 2026).
+let ready = false, prog = null;
+const tell = () => { if (ready && prog) frame.contentWindow.postMessage(prog, '*'); };
+async function body(res, title) {
+  const total = Number(res.headers.get('X-Replay-Size')) || 0;
+  if (!res.body || !res.body.getReader) return res.arrayBuffer();
+  const reader = res.body.getReader(), parts = [];
+  let n = 0, last = 0;
+  prog = { type: 'lsb-progress', got: 0, total, title }; tell();
+  for (;;) {
+    const r = await reader.read();
+    if (r.done) break;
+    parts.push(r.value); n += r.value.length;
+    if (Date.now() - last > 100) { last = Date.now(); prog = { type: 'lsb-progress', got: n, total, title }; tell(); }
+  }
+  const out = new Uint8Array(n);
+  let o = 0;
+  for (const p of parts) { out.set(p, o); o += p.length; }
+  return out.buffer;
+}
 const got = !m ? Promise.reject(new Error('link')) : fetch('/api/watch/' + m[1] + '/' + m[2]).then(async (res) => {
   if (res.status === 404) throw new Error('gone');
   if (!res.ok) throw new Error('bad');
   let meta = {};
   try { meta = JSON.parse(decodeURIComponent(res.headers.get('X-Replay-Meta') || '{}')); } catch (e) { /* no meta */ }
-  return { meta, bytes: await res.arrayBuffer() };
+  return { meta, bytes: await body(res, meta.title || '') };
 });
 got.catch((e) => say(e.message === 'gone'
   ? 'This replay isn\\'t available. The link may not have been copied in full, the game keeps only its newest battles, or a new game has started.'
   : e.message === 'link' ? 'This link isn\\'t a replay link. Check it was copied in full.' : 'Couldn\\'t load the replay. Check your connection and try again.'));
 addEventListener('message', async (e) => {
   if (e.source !== frame.contentWindow || !e.data || e.data.type !== 'lsb-viewer-ready') return;
+  ready = true; msg.style.display = 'none'; tell(); // the viewer shows the progress from here on
   let r; try { r = await got; } catch (err) { return; }
   if (r.meta.title) document.title = r.meta.title;
   frame.contentWindow.postMessage({ type: 'lsb-replay', bytes: r.bytes, computeMs: r.meta.computeMs, sides: r.meta.sides, teams: r.meta.teams, title: r.meta.title, sideColors: r.meta.sideColors }, '*', [r.bytes]);

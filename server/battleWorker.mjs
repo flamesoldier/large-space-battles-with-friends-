@@ -6,6 +6,7 @@ import { parentPort } from 'node:worker_threads';
 import { Battle, DT } from '../src/sim/battle.js';
 import { readBattle, shipColors, battleOptions } from '../src/world/battleSetup.js';
 import { packReplay } from '../src/shared/replayFormat.js';
+import { battleBalance } from '../src/world/balance.js';
 
 // Ships left on each side of the summary (0 attackers, 1 the world's side), for the progress bar.
 function sideAlive(b, scen) {
@@ -30,10 +31,12 @@ parentPort.on('message', ({ scenario }) => {
       }
     }
     const result = readBattle(b, scenario);
+    let balance = null;
+    try { balance = battleBalance(b, scenario); } catch {} // balance data must never cost a battle
     const rep = b.toReplay();
     rep.meta.colors = shipColors(scenario);
     const bytes = packReplay(rep.meta, rep.cols);
-    parentPort.postMessage({ type: 'done', result, bytes, computeMs: Math.round(performance.now() - t0) }, [bytes.buffer]);
+    parentPort.postMessage({ type: 'done', result, balance, bytes, computeMs: Math.round(performance.now() - t0) }, [bytes.buffer]);
   } catch (err) {
     parentPort.postMessage({ type: 'error', error: String(err?.stack || err) });
   }

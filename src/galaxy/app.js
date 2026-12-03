@@ -1447,27 +1447,56 @@ addEventListener('message', (e) => {
 
 // ------------------------------------------------------------ replays
 async function watch(id) {
-  if (ONLINE) toast('Loading the replay…');
-  const rep = ONLINE ? await net.replay(id) : await replays.get(id);
-  if (!rep) return toast(ONLINE ? 'Couldn\'t load that replay from the server.' : 'That replay isn\'t saved any more: this browser keeps the last 80 battles.', true);
   if (!VIEWER_PAGE) return toast('This build has no replay viewer. Run npm run build.', true);
-  const frame = $('replay-frame');
-  const send = (e) => {
-    if (e.source !== frame.contentWindow || e.data?.type !== 'lsb-viewer-ready') return;
-    removeEventListener('message', send);
+  // Open the viewer at once and let it show the download and every loading step with its own bar
+  // (owner, 3 Dec 2026: friends thought big replays wouldn't load, there was nothing to see for so long).
+  const my = ++watchSeq, frame = $('replay-frame');
+  watchAbort?.abort();
+  const abort = (watchAbort = typeof AbortController !== 'undefined' ? new AbortController() : null);
+  let ready = false, rep = null, prog = null;
+  const LB = world.log.find((x) => x.battle?.id === id)?.battle, LP = LB ? world.planets[LB.target] : null;
+  const title = LP ? `${LB.passing ? 'Ambush' : 'Battle'} of ${LP.name}` : '';
+  const post = (msg, tr) => { if (my === watchSeq && ready) frame.contentWindow?.postMessage(msg, '*', tr); };
+  const deliver = () => {
+    if (!ready || !rep) return;
     const copy = rep.bytes.slice();
     // Side colours for replays recorded before ships carried their owner's colour.
     const B = world.log.find((x) => x.battle?.id === id)?.battle;
     const sideColors = B ? [colorOf(B.attacker), colorOf(B.defender)] : null;
-    frame.contentWindow.postMessage({ type: 'lsb-replay', bytes: copy.buffer, computeMs: rep.computeMs, sides: rep.sides, teams: rep.teams, title: rep.title, sideColors }, '*', [copy.buffer]);
+    post({ type: 'lsb-replay', bytes: copy.buffer, computeMs: rep.computeMs, sides: rep.sides, teams: rep.teams, title: rep.title, sideColors }, [copy.buffer]);
+    rep = null;
   };
-  addEventListener('message', send);
+  const onReady = (e) => {
+    if (e.source !== frame.contentWindow || e.data?.type !== 'lsb-viewer-ready') return;
+    removeEventListener('message', onReady);
+    if (my !== watchSeq) return;
+    ready = true;
+    if (prog) post(prog);
+    deliver();
+  };
+  addEventListener('message', onReady);
   // Dialogs sit above everything, so step out of the combat log while the replay plays.
   backToCombat = $('combat').open;
   if (backToCombat) $('combat').close();
   $('replay-overlay').hidden = false;
   frame.srcdoc = pageDoc(VIEWER_PAGE);
+  let got = null;
+  try {
+    got = ONLINE ? await net.replay(id, (n, total) => { prog = { type: 'lsb-progress', got: n, total, title }; post(prog); }, abort?.signal) : await replays.get(id);
+  } catch (err) {
+    if (err?.name === 'AbortError' || my !== watchSeq) return; // closed (or another replay opened) while downloading
+    got = null;
+  }
+  if (my !== watchSeq) return;
+  if (!got) {
+    removeEventListener('message', onReady);
+    closeReplay();
+    return toast(ONLINE ? 'Couldn\'t load that replay from the server. Check your connection and try again.' : 'That replay isn\'t saved any more: this browser keeps the last 80 battles.', true);
+  }
+  rep = got;
+  deliver();
 }
+let watchSeq = 0, watchAbort = null;
 let backToCombat = false;
 
 /**
@@ -1524,10 +1553,12 @@ async function shareReplay(id) {
   try { await navigator.clipboard.writeText(url); toast('Link copied. Paste it anywhere: anyone with it can watch this battle, no login needed.'); }
   catch { window.prompt('Copy this link to share the replay:', url); }
 }
-$('replay-close').addEventListener('click', () => {
+function closeReplay() {
+  watchSeq++; watchAbort?.abort(); watchAbort = null; // stop a download still going
   $('replay-overlay').hidden = true; $('replay-frame').srcdoc = '';
   if (backToCombat) { backToCombat = false; renderCombat(); $('combat').showModal(); }
-});
+}
+$('replay-close').addEventListener('click', closeReplay);
 
 // ------------------------------------------------------------ events list
 function renderEvents() {

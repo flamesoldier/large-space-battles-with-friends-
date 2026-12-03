@@ -8,6 +8,14 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-03-replay-loading', date: '3 Dec 2026', title: 'See big replays loading, step by step',
+    items: [
+      "Big battles can take a while to open after you press Watch. The replay window now opens straight away and shows each step with its own progress bar: downloading the battle (with how many MB have arrived), unpacking it, building the ships, wrecks and damage, shots and explosions, aiming the turrets, and drawing the first frame. If it's still moving, it's still loading.",
+      "Share links show the same steps when a friend opens one.",
+      "Behind the scenes, the game now keeps statistics on every battle (which ship designs and weapons are used, and how well each does) so the next game can be balanced better. Nothing changes in how battles play.",
+    ],
+  },
+  {
     id: '2026-12-02-sim-thrusterless', date: '2 Dec 2026', title: 'Battle simulator: ships with no thrusters',
     items: [
       "Ships built in a shipyard with no thrusters (to save credits) now show up as ships in the Battle simulator, on either side. Before, they were listed as defences, only on the defending side.",

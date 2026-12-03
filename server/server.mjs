@@ -162,6 +162,8 @@ function send(req, res, status, body, headers = {}) {
   res.writeHead(status, h);
   res.end(buf);
 }
+/** Unzipped size of a stored replay (gzip's last 4 bytes), so the page can show download progress (3 Dec 2026). */
+const rawSize = (gz) => String(gz.length >= 4 ? gz.readUInt32LE(gz.length - 4) : 0);
 const fail = (req, res, status, error, headers) => send(req, res, status, { ok: false, error }, headers);
 
 function readJson(req) {
@@ -265,6 +267,7 @@ function adminState() {
       disk: { ...game.disk(), replayBytes: [...game.replayBytes.values()].reduce((a, b) => a + b, 0), replayCap: game.replayCap, saveError: game.saveError },
       map: { radius: W.radius, reach: LATE_REACH, clearance: LATE_CLEARANCE, laneGap: LATE_LANE_GAP, planets: W.planets.map((p) => ({ id: p.id, name: p.name, x: p.x, y: p.y, owner: p.owner ?? null, home: p.home >= 0, ...(p.late ? { late: true } : {}) })), lanes: W.lanes },
       maxSeats: MAX_SEATS, startCredits: STARTING_CREDITS,
+      balance: { ...game.balanceInfo },
       players: W.players.map((p) => ({ id: p.id, name: p.name, color: p.color, team: p.team, eliminated: p.eliminated, bot: !!p.bot, joined: p.claimed !== false, password: !!accounts.get(p.id), worlds: W.planets.filter((x) => x.owner === p.id).length, income: Math.round(incomeOf(W, p.id)), credits: Math.floor(p.credits) })),
     },
   };
@@ -307,6 +310,15 @@ async function handleAdmin(req, res, path, body) {
   }
   if (!isAdmin(req)) return fail(req, res, 401, 'Please log in as admin.');
   if (path === '/api/admin/state') return send(req, res, 200, adminState());
+  if (path === '/api/admin/balance') {
+    // Owner, 3 Dec 2026: everything recorded for balancing, as one file to download (src/world/balance.js).
+    if (!game) return fail(req, res, 400, 'There is no game yet.');
+    let text;
+    try { text = await game.balanceExport(); } catch (e) { return fail(req, res, 500, `Couldn't prepare the balance data: ${e?.message || e}`); }
+    const day = new Date().toISOString().slice(0, 10);
+    console.log(`${stamp()} Admin downloaded the balance data (${(text.length / 1e6).toFixed(1)} MB)`);
+    return send(req, res, 200, text, { 'Content-Disposition': `attachment; filename="balance-data-${day}.json"` });
+  }
   if (path === '/api/admin/new-game') {
     if (game && body.replace !== true) return fail(req, res, 409, 'There is already a game. Tick the box to replace it.');
     let made;
@@ -394,7 +406,7 @@ async function handle(req, res) {
   if (wm) return watchHtml(req, res, wm[1], wm[2]);
   if (!path.startsWith('/api/')) return fail(req, res, 404, 'Not found.');
 
-  if (req.method === 'POST' || (req.method === 'GET' && path === '/api/admin/state')) {
+  if (req.method === 'POST' || (req.method === 'GET' && (path === '/api/admin/state' || path === '/api/admin/balance'))) {
     if (req.method === 'POST' && !sameOrigin(req)) return fail(req, res, 403, 'Wrong origin.');
     let body = {};
     if (req.method === 'POST') { try { body = await readJson(req); } catch (e) { return fail(req, res, e.status || 400, e.message); } }
@@ -444,7 +456,7 @@ async function handle(req, res) {
     const info = shareInfo(g, sw[1]);
     return send(req, res, 200, r.gz, {
       'Content-Type': 'application/octet-stream', 'Content-Encoding': 'gzip', 'Cache-Control': 'public, max-age=86400',
-      'X-Replay-Meta': encodeURIComponent(JSON.stringify({ title: info.title, ...r.meta, sideColors: info.sideColors })),
+      'X-Replay-Meta': encodeURIComponent(JSON.stringify({ title: info.title, ...r.meta, sideColors: info.sideColors })), 'X-Replay-Size': rawSize(r.gz),
     });
   }
   const pid = sessionPlayer(req);
@@ -481,7 +493,7 @@ async function handle(req, res) {
     // The replay is stored gzipped; browsers unzip it for us.
     return send(req, res, 200, r.gz, {
       'Content-Type': 'application/octet-stream', 'Content-Encoding': 'gzip',
-      'X-Replay-Meta': encodeURIComponent(JSON.stringify(r.meta)), 'Cache-Control': 'private, max-age=31536000, immutable',
+      'X-Replay-Meta': encodeURIComponent(JSON.stringify(r.meta)), 'Cache-Control': 'private, max-age=31536000, immutable', 'X-Replay-Size': rawSize(r.gz),
     });
   }
   return fail(req, res, 404, 'Not found.');

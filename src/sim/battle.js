@@ -59,6 +59,7 @@ const NAV_GOAL = 24; // a distance map's goal is the square of this many map squ
 const NAV_SECTORS = 16; // a goal outside the map: which of these stretches of its edge faces it
 const NAV_DX = [-1, 0, 1, -1, 1, -1, 0, 1], NAV_DY = [-1, -1, -1, 0, 0, 1, 1, 1];
 export const FACE_MARGIN = 4; // holdFacing keeps the target this many arc slices (5.6° each) inside a gun's arc
+export const W_TYPES = 18; // block types (BT.*) a damage tally is kept for (balance data)
 export const MAX_TEAMS = 16; // sides in one battle (players plus militia); fr[] is indexed (a << 4) | b
 // Debris stays hittable and solid for the whole battle (owner: debris is part of the fight).
 // The retire mechanism is kept as a cap that can be set if very long battles ever get slow.
@@ -180,6 +181,16 @@ export class Battle {
     // dmgBy is the side whose weapon is dealing damage right now (-1: nobody's, e.g. a cook-off).
     this.hitBy = new Float32Array(ships.length * MAX_TEAMS);
     this.dmgBy = -1;
+    // Balance data (owner, 3 Dec 2026: record which weapons and designs do the work). Bookkeeping only:
+    // nothing here changes how a battle plays. dmgW is the block type of the weapon dealing damage now,
+    // dmgSrc the ship that fired it (-1 unknown). dealt[ship]: damage it did to enemy ships (hull and
+    // shield); hitW[ship * W_TYPES + type]: damage it took from enemy weapons of that type;
+    // wStat[(side * W_TYPES + type) * 3 + k]: k 0 damage to enemy ships, 1 damage to enemy fighters,
+    // 2 missiles shot down.
+    this.dmgW = 0; this.dmgSrc = -1;
+    this.dealt = new Float32Array(ships.length);
+    this.hitW = new Float32Array(ships.length * W_TYPES);
+    this.wStat = new Float64Array(MAX_TEAMS * W_TYPES * 3);
     // Sides. fr[(a << 4) | b] is 1 when a and b are friends (the same side, or allies).
     this.nT = Math.max(2, Math.min(MAX_TEAMS, teams | 0));
     for (const sp of ships) if (sp.team >= this.nT) this.nT = Math.min(MAX_TEAMS, sp.team + 1);
@@ -1629,6 +1640,7 @@ export class Battle {
       w.cd -= DT;
       if (w.cd > 0) continue;
       const W = WEAPON[w.type];
+      this.dmgW = w.type; this.dmgSrc = e.id;
       if (W.kind === 'rift') { this.fireRift(e, w, W); continue; }
       const wx = e.x + w.lx * e.c - w.ly * e.s, wy = e.y + w.lx * e.s + w.ly * e.c;
       if (W.kind === 'pd') {
@@ -1818,6 +1830,7 @@ export class Battle {
     const p = this._rp, R = this.R;
     for (const r of this.rifts) {
       const a = (this.now - r.t0) * DT, team = r.e.team;
+      this.dmgW = BT.RIFT; this.dmgSrc = r.e.id;
       for (let k = 0; k < r.n; k++) {
         if (!riftParticle(k, r.n, r.seed, a, p)) break; // they appear in order
         if (!r.alive[k]) continue;
@@ -2029,7 +2042,7 @@ export class Battle {
         const j = o.i;
         if (Fi.hp[j] <= 0 || !this.fighterFoe(j, team)) return;
         const d = Math.hypot(Fi.x[j] - x, Fi.y[j] - y);
-        if (d < R) Fi.hp[j] -= W.fighterDamage ?? peak;
+        if (d < R) this.hurtFighter(j, W.fighterDamage ?? peak);
       });
     }
   }
@@ -2117,7 +2130,9 @@ export class Battle {
         if (this.canDamage(this.hitE, e.team)) this.damageCell(this.hitE, this.hitCell, W.damage);
         this.recBeam(wx, wy, wx + (tx - wx) * this.hitT, wy + (ty - wy) * this.hitT, e.team, 1, 1, e, this.hitE);
       } else {
+        const was = P.hp[best];
         P.hp[best] -= W.missileDamage;
+        if (was > 0 && P.hp[best] <= 0) this.wStat[(e.team * W_TYPES + BT.PD) * 3 + 2]++;
         this.recBeam(wx, wy, tx, ty, e.team, 1, 1, e, null);
       }
       return true;
@@ -2128,7 +2143,7 @@ export class Battle {
     // needed"), so no own-hull check here or for missiles above; only bursts at ships are checked.
     if (j >= 0) {
       const Fi = this.Fi;
-      Fi.hp[j] -= W.fighterDamage ?? W.damage; // point defence is the fighter counter (rework, Nov 2026)
+      this.hurtFighter(j, W.fighterDamage ?? W.damage); // point defence is the fighter counter (rework, Nov 2026)
       this.recBeam(wx, wy, Fi.x[j], Fi.y[j], e.team, 1, 1, e, null);
       return true;
     }
@@ -2188,7 +2203,7 @@ export class Battle {
     // empty space at a fixed world point. (It used to be pinned to the shooter there, so the far
     // end swung round with the shooter's turn: lasers looked as if they retargeted wildly.)
     // Enemy fighters on the beam's path are burnt out of the sky (a 400-damage beam kills any).
-    if (this.fFoe[e.team]) this.fightersOnSegment(x0, y0, ex, ey, (j) => { if (this.fighterFoe(j, e.team)) this.Fi.hp[j] -= W.damage; });
+    if (this.fFoe[e.team]) this.fightersOnSegment(x0, y0, ex, ey, (j) => { if (this.fighterFoe(j, e.team)) this.hurtFighter(j, W.damage); });
     this.recBeam(x0, y0, ex, ey, e.team, 0, last ? 1 : 0, e, budget <= 0 && last ? last : null);
     return true;
   }
@@ -2234,7 +2249,7 @@ export class Battle {
         continue;
       }
       if (kind === K_MISSILE && WEAPON[P.wtype[i]].guided) this.steerMissile(i);
-      this.dmgBy = P.team[i];
+      this.dmgBy = P.team[i]; this.dmgW = P.wtype[i]; this.dmgSrc = P.owner[i];
       const x0 = P.x[i], y0 = P.y[i], x1 = x0 + P.vx[i] * DT, y1 = y0 + P.vy[i] * DT;
       if (kind === K_FLAK) {
         // Proximity fuse: the shell flies through every ship and wreck, friend or foe (owner, 15 Nov
@@ -2269,7 +2284,7 @@ export class Battle {
         if (this.fFoe[P.team[i]]) {
           const j = this.fighterOnSegment(x0, y0, x1, y1, P.team[i], hit ? this.hitT : 1);
           if (j >= 0) {
-            this.Fi.hp[j] -= P.dmg[i];
+            this.hurtFighter(j, P.dmg[i]);
             this.shotEnd(rec, this.now - 1 + this._ft, 1);
             this.removeProjectile(i--);
             continue;
@@ -2309,7 +2324,7 @@ export class Battle {
         const j = this.fighterOnSegment(x0, y0, x1, y1, P.team[i], hit ? this.hitT : 1);
         if (j >= 0) {
           const t = this._ft, hx = x0 + (x1 - x0) * t, hy = y0 + (y1 - y0) * t;
-          this.Fi.hp[j] -= P.dmg[i];
+          this.hurtFighter(j, P.dmg[i]);
           this.shotEnd(rec, this.now - 1 + t, 1);
           if (kind === K_SHELL) this.recExplosion(hx, hy, WEAPON[P.wtype[i]].budget ? 8 : 1);
           this.removeProjectile(i--);
@@ -2455,10 +2470,11 @@ export class Battle {
       t0: new Int32Array(cap), cd: new Float32Array(cap), ln: new Int32Array(cap),
       // Taxiing out of its carrier along a bay route: route index (-1 = flying free), next point, local position.
       rt: new Int32Array(cap), rs: new Int32Array(cap), lx: new Float32Array(cap), ly: new Float32Array(cap),
+      own: new Int32Array(cap), // the carrier that launched it (balance data)
     };
   }
 
-  addFighter(x, y, ang, team, target, ln) {
+  addFighter(x, y, ang, team, target, ln, own = -1) {
     let Fi = this.Fi;
     if (Fi.n === Fi.cap) {
       const old = Fi;
@@ -2470,7 +2486,7 @@ export class Battle {
     const i = Fi.n++;
     Fi.x[i] = x; Fi.y[i] = y; Fi.vx[i] = Math.cos(ang) * FIGHTER.speed; Fi.vy[i] = Math.sin(ang) * FIGHTER.speed;
     Fi.hp[i] = FIGHTER.hp; Fi.team[i] = team; Fi.target[i] = target; Fi.t0[i] = this.now;
-    Fi.cd[i] = 0.5 + this.rng() * 0.5; Fi.ln[i] = ln; Fi.rt[i] = -1;
+    Fi.cd[i] = 0.5 + this.rng() * 0.5; Fi.ln[i] = ln; Fi.rt[i] = -1; Fi.own[i] = own;
     Fi.rec[i] = this.shotStart(K_FIGHTER, team, x, y, ang);
   }
 
@@ -2509,7 +2525,7 @@ export class Battle {
       if (w.route < 0) return false;
       const pts = this.fRoutes[w.route].pts;
       const ax = pts[2] - pts[0], ay = pts[3] - pts[1];
-      this.addFighter(wx, wy, Math.atan2(ax * e.s + ay * e.c, ax * e.c - ay * e.s), e.team, tg.id, 0);
+      this.addFighter(wx, wy, Math.atan2(ax * e.s + ay * e.c, ax * e.c - ay * e.s), e.team, tg.id, 0, e.id);
       const i = this.Fi.n - 1;
       this.Fi.rt[i] = w.route; this.Fi.rs[i] = 1; this.Fi.lx[i] = pts[0]; this.Fi.ly[i] = pts[1];
       return true;
@@ -2517,7 +2533,7 @@ export class Battle {
     // Along the middle of the open slice: that's the line the arc check proved is clear.
     const ang = binAngle(k) + e.a;
     const ln = Math.ceil((e.radius + Math.hypot(w.lx, w.ly)) / (FIGHTER.speed * DT)) + 1;
-    this.addFighter(wx, wy, ang, e.team, tg.id, ln);
+    this.addFighter(wx, wy, ang, e.team, tg.id, ln, e.id);
     return true;
   }
 
@@ -2801,11 +2817,11 @@ export class Battle {
 
   /** Fighter gun: an enemy fighter in reach first (dogfights), else the ship it is circling. */
   fighterGun(i) {
-    this.dmgBy = this.Fi.team[i];
+    this.dmgBy = this.Fi.team[i]; this.dmgW = BT.BAY; this.dmgSrc = this.Fi.own[i];
     const Fi = this.Fi, F = FIGHTER, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i], r = F.range;
     const j = this.nearestFighter(x, y, r, team);
     if (j >= 0) {
-      Fi.hp[j] -= F.damage;
+      this.hurtFighter(j, F.damage);
       this.recBeam(x, y, Fi.x[j], Fi.y[j], team, 3, 1);
       return true;
     }
@@ -3031,10 +3047,10 @@ export class Battle {
     if (e.shield > 0) {
       const d0 = dmg;
       dmg = this.shieldAbsorb(e, dmg, m);
-      if (tally) this.hitBy[e.id * MAX_TEAMS + by] += d0 - Math.max(0, dmg);
+      if (tally) this.tally(e, by, d0 - Math.max(0, dmg));
       if (dmg <= 0) return;
     }
-    if (tally) this.hitBy[e.id * MAX_TEAMS + by] += dmg < before ? dmg : before;
+    if (tally) this.tally(e, by, dmg < before ? dmg : before);
     e.hp[i] = before - dmg;
     this.lastDamage = this.now;
     if (e.hp[i] > 0) return;
@@ -3049,6 +3065,22 @@ export class Battle {
       const lx = (i % e.w) + 0.5 - e.w / 2, ly = ((i / e.w) | 0) + 0.5 - e.h / 2;
       this.cookoffs.push(e.x + lx * e.c - ly * e.s, e.y + lx * e.s + ly * e.c);
     } else if ((e.types[i] === BT.FLAK || e.types[i] === BT.SHIELD || e.types[i] === BT.RIFT) && e.kind === SHIP) this.flakPops.push(e, i);
+  }
+
+  /** Damage done to enemy ship e by side `by` (who destroyed what, and the balance data). */
+  tally(e, by, d) {
+    this.hitBy[e.id * MAX_TEAMS + by] += d;
+    const w = this.dmgW, src = this.dmgSrc;
+    this.hitW[e.id * W_TYPES + w] += d;
+    this.wStat[(by * W_TYPES + w) * 3] += d;
+    if (src >= 0 && src < this.shipCount) this.dealt[src] += d;
+  }
+
+  /** Fighter j takes d. The damage it really loses is tallied for whoever is firing (balance data). */
+  hurtFighter(j, d) {
+    const Fi = this.Fi, h = Fi.hp[j];
+    if (h > 0 && this.dmgBy >= 0) this.wStat[(this.dmgBy * W_TYPES + this.dmgW) * 3 + 1] += d < h ? d : h;
+    Fi.hp[j] = h - d;
   }
 
   /** Destroy the rest of a unit outright (it blew up): its own ship's shield doesn't stop that. */
@@ -3164,7 +3196,7 @@ export class Battle {
         const j = o.i;
         if (Fi.hp[j] <= 0 || (!anyone && !this.fighterFoe(j, team))) return;
         const d = Math.hypot(Fi.x[j] - x, Fi.y[j] - y);
-        if (d < R) { const f = 1 - d / R; Fi.hp[j] -= peak * f * f; }
+        if (d < R) { const f = 1 - d / R; this.hurtFighter(j, peak * f * f); }
       });
     }
   }

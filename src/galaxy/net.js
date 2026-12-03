@@ -111,11 +111,41 @@ export class Net {
     } catch { return { ok: false, error: 'Can\'t reach the server. Check your connection and try again.' }; }
   }
 
-  async replay(id) {
-    const res = await fetch(`/api/replay/${encodeURIComponent(id)}`, { credentials: 'same-origin' });
+  /** A replay: { bytes, ...meta } or null. onProgress(got, total) as it downloads (total 0 if unknown). */
+  async replay(id, onProgress = null, signal = undefined) {
+    const res = await fetch(`/api/replay/${encodeURIComponent(id)}`, { credentials: 'same-origin', signal });
     if (!res.ok) return null;
     let meta = {};
     try { meta = JSON.parse(decodeURIComponent(res.headers.get('X-Replay-Meta') || '{}')); } catch { /* no meta */ }
-    return { bytes: new Uint8Array(await res.arrayBuffer()), ...meta };
+    return { bytes: await readWithProgress(res, onProgress), ...meta };
   }
+}
+
+/**
+ * The body of a replay download, reporting progress (owner, 3 Dec 2026: big replays took so long after
+ * Watch that friends thought they were broken). The server sends the replay gzipped and the browser
+ * unzips it as it arrives, so progress is counted in unzipped bytes against X-Replay-Size.
+ */
+export async function readWithProgress(res, onProgress) {
+  const total = Number(res.headers.get('X-Replay-Size')) || 0;
+  if (!onProgress || !res.body?.getReader) return new Uint8Array(await res.arrayBuffer());
+  const reader = res.body.getReader();
+  let buf = total ? new Uint8Array(total) : null, got = 0, last = 0;
+  const parts = [];
+  onProgress(0, total);
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (buf && got + value.length <= buf.length) buf.set(value, got);
+    else { if (buf) { parts.push(buf.subarray(0, got)); buf = null; } parts.push(value); }
+    got += value.length;
+    const now = performance.now();
+    if (now - last > 100) { last = now; onProgress(got, total); }
+  }
+  onProgress(got, total);
+  if (buf) return got === buf.length ? buf : buf.slice(0, got);
+  const out = new Uint8Array(got);
+  let o = 0;
+  for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
 }
