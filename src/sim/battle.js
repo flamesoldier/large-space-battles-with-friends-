@@ -74,6 +74,7 @@ const RIFT_W = WEAPON[BT.RIFT];
 // Reach, spread and shift scale with the swirl (they were set for radius 60; owner made it 120 on 28 Nov 2026).
 const RIFT_SCALE = WEAPON[BT.RIFT].radius / 60;
 const RIFT_PICKS = 40, RIFT_REACH = 70 * RIFT_SCALE, RIFT_OUTER = 110 * RIFT_SCALE, RIFT_CLEAR = 15, RIFT_SHIFT = 40 * RIFT_SCALE, RIFT_APART = 160 * RIFT_SCALE;
+const RIFT_FAR = 1500; // furthest from the crowd's middle a rift looks for open space before giving up for a second (4 Dec 2026)
 // Fighters (owner, Nov 2026): launched by fighter bays, kept in their own list (this.Fi), not P.
 const FIGHTER = WEAPON[BT.BAY].fighter;
 const FIGHTER_R = 2; // how close a shot must pass to hit one (blocks)
@@ -1729,7 +1730,7 @@ export class Battle {
    */
   fireRift(e, w, W) {
     if (w.sq === 0) {
-      if (!this.riftSpot(e)) { w.cd = 1; return; } // no enemy left to aim at: look again in a second
+      if (!this.riftSpot(e)) { w.cd = 1; return; } // no enemy left to aim at, or no open space near them: look again in a second
       const q = this.evQ, x = Math.round(this._ax * q) / q, y = Math.round(this._ay * q) / q; // on the replay's grid, so sim and viewer swirl round the same point
       const seed = (this.rng() * 65536) | 0, n = W.count, R = this.R;
       const rec = R.rfT0.push(this.now);
@@ -1774,15 +1775,20 @@ export class Battle {
       if (!this.riftCrowd(e.team, cx, cy, true)) break;
       cx = this._mx; cy = this._my;
     }
-    for (let ring = 0; ring * 8 <= RIFT_SHIFT; ring++) {
-      const rad = ring * 8, k = ring ? ring * 6 : 1, a0 = this.rng() * TWO_PI;
+    // Owner, 4 Dec 2026: "rifts should never open up inside ships, even those with closed up holes inside the ship"
+    // (packed rift ships: it opened inside one and set off its engine). It used to open in the middle anyway when
+    // nothing within RIFT_SHIFT was clear; now the rings carry on outward (8 apart to RIFT_SHIFT, then 16) to
+    // RIFT_FAR, and if nowhere is clear it doesn't open: the engine looks again in a second (fireRift).
+    // riftClear measures to each hull's box round its live blocks, so holes inside a hull never count as open.
+    for (let rad = 0, step = 8; rad <= RIFT_FAR; rad += step) {
+      if (rad > RIFT_SHIFT) step = 16;
+      const k = rad === 0 ? 1 : rad <= RIFT_SHIFT ? (rad / 8) * 6 : Math.ceil((TWO_PI * rad) / 8), a0 = this.rng() * TWO_PI; // inner rings as before 4 Dec
       for (let j = 0; j < k; j++) {
         const a = a0 + (j * TWO_PI) / k, x = cx + Math.cos(a) * rad, y = cy + Math.sin(a) * rad;
         if (this.riftClear(x, y)) { this._ax = x; this._ay = y; return true; }
       }
     }
-    this._ax = cx; this._ay = cy; // packed solid: open it in the middle anyway
-    return true;
+    return false;
   }
 
   /** Enemy ships of `team` round (x, y): 1 each within RIFT_REACH, ½ out to RIFT_OUTER. With mean, their middle (counted the same way) goes in _mx/_my. */

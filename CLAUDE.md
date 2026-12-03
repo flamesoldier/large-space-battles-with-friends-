@@ -1460,6 +1460,18 @@ Weapons (numbers in `blocks.js`):
     unchanged, as for flak (900, also only in `far`). Fighter bays keep their 600 (they have a range in the code). Designer stance
     hints say "a Doomsday Rift Engine counts as 900". Bench identical (no rifts). Test in `tools/test-designer.mjs`. Replays sent:
     "Rift ship on Artillery: BEFORE / AFTER" (2 of the test's rift ships vs the equal-value mixed fleet).
+  - **Rifts never open inside ships (owner, 4 Dec 2026: "players are making doomsday engine ships but the rifts are opening up
+    inside ships killing other rift ships instantly; rifts should never open up inside ships even those with closed up holes inside
+    the ship… make it live")**, **live 4 Dec 2026**, patch notes `2026-12-04-rift-spots`. Cause: `riftSpot` looked for a spot
+    `RIFT_CLEAR` (15) clear of every hull's box (`riftClear` → `boxGap`, the box round live blocks, so holes inside a hull already
+    count as hull) only within `RIFT_SHIFT` (80) of the crowd's middle, and otherwise "opened in the middle anyway", i.e. inside a
+    ship of a packed fleet of 132×124 rift ships. Now the rings carry on outward (8 apart to `RIFT_SHIFT` exactly as before, so
+    every rift that found a spot opens in the same place; then 16 apart) to `RIFT_FAR` 1,500, and if nothing is clear `riftSpot`
+    returns false and `fireRift` looks again in a second. Worst case (nothing clear) ~20 ms per engine per second. Measured
+    (`/tmp`-style `rift2/run.mjs`: a fixed 5×5 pack of the test's rift ships 6/12/20 blocks apart vs a lone rift ship, 3 seeds):
+    3 of 126 rifts inside a hull → 0 of 124, closest hull 15 blocks. Normal rift battle identical byte for byte, bench identical.
+    Test in `tools/test-designer.mjs` (fails on the old code). Replays sent: "Rifts in a packed fleet: BEFORE / AFTER" (6 rift
+    ships vs the pack: 4 rifts inside and 6 detonations → none inside, 3).
 - **Mega thruster** (`BT.MEGA` = 17; owner, 22 Nov 2026: "it's difficult to fit so many thrusters on a big ship… same size,
   10 times as powerful, 10 times as expensive, 5 times the HP"; "no need to send me replays… make it live"), **live 22 Nov
   2026**, no patch notes: one block, thrust **100**, **200 cr**, **300 hp**, mass **15** (owner, same night: "should weigh 10
