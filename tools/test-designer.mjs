@@ -1177,5 +1177,32 @@ for (let k = 0; k < FORTRESSES.length; k++) {
   assert.ok(dying > 20, `shot-down fighters drawn tumbling (${dying})`);
   console.log(`  fighters in the viewer: ${F.n} fighters, ${shown} drawn positions over the battle identical to the old viewer (${dying} shot down)`);
 }
+// ---- balance data (owner, 3 Dec 2026) and opening a replay step by step. The tallies are bookkeeping: every
+// damage the sim counts for "who destroyed what" (hitBy) is also put down to a weapon type and, where known,
+// to the ship that fired it. And ReplayModel.load builds exactly what the constructor builds.
+{
+  const w = 13, h = 13, cells = new Uint8Array(w * h);
+  const bay = (x0, y0) => { for (let y = y0; y < y0 + 6; y++) for (let x = x0; x < x0 + 6; x++) cells[y * w + x] = BT.BAY; };
+  bay(0, 0); bay(7, 0); bay(0, 7); bay(7, 7);
+  for (let x = 0; x < w; x++) cells[6 * w + x] = BT.THRUSTER;
+  for (let y = 0; y < h; y++) if (y !== 6) cells[y * w + 6] = BT.FRAME;
+  cells[6 * w + 6] = BT.HUB;
+  const scen = makeTestScenario({ name: 'Carrier', w, h, cells, hub: 6 * w + 6, stance: 'standoff' }, 10, null, 3);
+  const b = new Battle({ designs: scen.designs, ships: scen.ships, seed: 4, maxTime: 120 });
+  b.run();
+  const sum = (a) => a.reduce((x, y) => x + y, 0);
+  const hit = sum(b.hitBy), byW = sum(b.hitW), dealt = sum(b.dealt);
+  let wShip = 0, wFighter = 0, downed = 0;
+  for (let i = 0; i < b.wStat.length; i += 3) { wShip += b.wStat[i]; wFighter += b.wStat[i + 1]; downed += b.wStat[i + 2]; }
+  assert.ok(hit > 1000 && Math.abs(byW - hit) < hit * 1e-4 && Math.abs(wShip - hit) < hit * 1e-4, `every bit of damage is put down to a weapon type (${hit.toFixed(0)} / ${byW.toFixed(0)} / ${wShip.toFixed(0)})`);
+  assert.ok(dealt <= hit * 1.0001 && dealt > hit * 0.9, `and nearly all of it to the ship that fired (${(dealt / hit * 100).toFixed(1)}%)`);
+  const bayDmg = [0, 1].reduce((n, t) => n + b.wStat[(t * 18 + BT.BAY) * 3], 0);
+  assert.ok(bayDmg > 0 && wFighter > 0, `fighters' damage counts for the bay (${bayDmg.toFixed(0)}), and damage to fighters is counted (${wFighter.toFixed(0)})`);
+  const rep = b.toReplay(), bytes = packReplay(rep.meta, rep.cols);
+  const order = [], a = new ReplayModel(bytes), m = await ReplayModel.load(bytes, async (id) => { order.push(id); }, (id, ms) => assert.ok(ms >= 0 && order.at(-1) === id));
+  assert.deepEqual(order, ['unpack', 'ships', 'wrecks', 'shots', 'aims', 'overview'], 'a replay opens in named steps');
+  assert.ok(m.ticks === a.ticks && m.ents.length === a.ents.length && m.fighter.n === a.fighter.n && JSON.stringify(m.bounds) === JSON.stringify(a.bounds) && JSON.stringify(m.strength) === JSON.stringify(a.strength), 'step by step builds the same model');
+  console.log(`  balance data: ${hit.toFixed(0)} damage put down to weapons and ships, ${downed} missiles shot down; a replay opens in ${order.length} steps`);
+}
 console.log(`designer stats match the sim for ${checked} generated designs; validation ok`);
 console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);

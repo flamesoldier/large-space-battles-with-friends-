@@ -13,7 +13,7 @@
 // the battle started (as the page did), and actions sent meanwhile simply wait their turn.
 
 import { Worker } from 'node:worker_threads';
-import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSync, statfsSync, unlinkSync } from 'node:fs';
+import { readFileSync, writeFileSync, appendFileSync, mkdirSync, existsSync, readdirSync, statSync, statfsSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import {
@@ -23,8 +23,11 @@ import {
 import { decodeDesign } from '../src/shared/shipStats.js';
 import { writeJsonAtomic } from './accounts.mjs';
 import { WorldSync } from './worldSync.mjs';
+import { battleRecord, snapshotRecord } from '../src/world/balance.js';
+import { HOUR_MS } from '../src/world/rules.js';
 
 const WORKER = new URL('./battleWorker.mjs', import.meta.url);
+const BALANCE_WORKER = new URL('./balanceWorker.mjs', import.meta.url);
 
 // Disk (owner, 15 Nov 2026: the Railway volume filled up with replays, every save failed with ENOSPC
 // and players saw "Server error." on every order). The oldest replays are deleted whenever free space
@@ -56,6 +59,17 @@ export class Game {
     this.replayCap = REPLAY_CAP; // replays kept in all, in bytes
     this.replayVer = 1; // bumped when a replay is added or deleted, so clients know to fetch the list
     this.saveError = null; // { at, message } while saving fails
+    // Balance data (owner, 3 Dec 2026; src/world/balance.js): one JSON line per battle and per game hour,
+    // in a file of its own named after the galaxy's seed, so a replaced game starts a new one and the
+    // old one stays on the volume. Never part of the world, never sent to players.
+    this.balanceFile = join(dir, `balance-${this.world.seed}.jsonl`);
+    this.balanceInfo = { battles: 0, snapshots: 0, bytes: this.fileSizeAt(this.balanceFile), lastSnap: null, error: null };
+    try {
+      if (this.balanceInfo.bytes) for (const line of readFileSync(this.balanceFile, 'utf8').split('\n')) {
+        if (line.startsWith('{"kind":"battle"')) this.balanceInfo.battles++;
+        else if (line.startsWith('{"kind":"snapshot"')) { this.balanceInfo.snapshots++; const m = line.match(/"t":(\d+)/); if (m) this.balanceInfo.lastSnap = +m[1]; }
+      }
+    } catch {}
     this.lastSaveLog = 0;
     try { unlinkSync(`${this.file}.tmp`); } catch {} // a half-written save from a full disk
     this.version = 1; // any change worth telling clients about (world or status)
@@ -121,6 +135,41 @@ export class Game {
     }
   }
 
+  fileSizeAt(f) { try { return statSync(f).size; } catch { return 0; } }
+
+  /** Append one balance record. Never throws: losing a line of statistics must not stop the game. */
+  recordBalance(rec) {
+    if (!rec || this.retired) return;
+    try {
+      const line = `${JSON.stringify(rec)}\n`;
+      appendFileSync(this.balanceFile, line);
+      this.balanceInfo.bytes += Buffer.byteLength(line);
+      if (rec.kind === 'battle') this.balanceInfo.battles++; else { this.balanceInfo.snapshots++; this.balanceInfo.lastSnap = rec.t; }
+      this.balanceInfo.error = null;
+    } catch (e) {
+      if (!this.balanceInfo.error) this.log(`[${new Date().toISOString()}] Couldn't record balance data: ${e?.message || e}`);
+      this.balanceInfo.error = String(e?.message || e);
+    }
+  }
+
+  /** An economy snapshot once every game hour (taken at the first event of the hour). */
+  snapshotIfDue() {
+    const last = this.balanceInfo.lastSnap;
+    if (last !== null && Math.floor(this.world.clock / HOUR_MS) <= Math.floor(last / HOUR_MS)) return;
+    try { this.recordBalance(snapshotRecord(this.world)); } catch (e) { this.log(`Balance snapshot failed: ${e?.message || e}`); }
+  }
+
+  /** Everything recorded for this galaxy, ready to download (admin page): a promise of the file's text. Built in a worker. */
+  balanceExport() {
+    const extra = { speed: this.speed, replaysKept: this.replays.size };
+    return new Promise((resolve, reject) => {
+      const w = new Worker(BALANCE_WORKER, { workerData: { world: this.world, file: this.balanceFile, extra } });
+      w.once('message', (text) => { resolve(text); w.terminate().catch(() => {}); });
+      w.once('error', reject);
+      w.once('exit', (code) => { if (code) reject(new Error(`balance export stopped (${code})`)); });
+    });
+  }
+
   fileSize(name) { try { return statSync(join(this.replayDir, name)).size; } catch { return 0; } }
 
   /** { total, free } bytes of the disk the game is saved on, or null if unknown. */
@@ -182,7 +231,13 @@ export class Game {
         result = replay.result;
       }
       const entry = applyEvent(this.world, ev, plan, result);
-      if (entry?.battle && replay) this.storeReplay(entry, plan.battle, replay);
+      if (entry?.battle && replay) {
+        this.storeReplay(entry, plan.battle, replay);
+        try {
+          this.recordBalance(battleRecord(this.world, plan.battle, result, replay.balance, entry, { computeMs: replay.computeMs, replayBytes: replay.bytes?.byteLength ?? null }));
+        } catch (e) { this.log(`Balance record failed: ${e?.stack || e}`); }
+      }
+      this.snapshotIfDue();
       if (entry) this.log(`[${new Date().toISOString()}] ${entry.text}`);
       n++;
       // Tell everyone after each event, so a long string of battles shows up as it happens
@@ -190,6 +245,7 @@ export class Game {
       if (ev.kind === 'bots') dirty = true; else { this.save(); this.changed(); dirty = false; }
     }
     if (dirty) { this.save(); this.changed(); }
+    this.snapshotIfDue(); // hours with no events still get their snapshot
     // New ships leaving for a rally point change the world: tell everyone.
     if (advanceTo(this.world, Math.max(this.world.clock, target))) { this.save(); this.changed(); }
     return n;
@@ -216,7 +272,7 @@ export class Game {
       };
       w.on('message', (m) => {
         if (m.type === 'progress' && this.status) { Object.assign(this.status.battle, { seconds: m.seconds, frac: m.frac, alive: m.alive }); this.changed(false); }
-        else if (m.type === 'done') { this.failures = 0; end({ result: m.result, bytes: m.bytes, computeMs: m.computeMs }); }
+        else if (m.type === 'done') { this.failures = 0; end({ result: m.result, balance: m.balance, bytes: m.bytes, computeMs: m.computeMs }); }
         else if (m.type === 'error') { this.failures++; this.log(`Battle at ${P.name} failed: ${m.error}`); end(null); }
       });
       w.on('error', (err) => { this.failures++; this.log(`Battle worker crashed at ${P.name}: ${err?.stack || err}`); end(null); });

@@ -17,20 +17,44 @@ export function lowerBound(arr, v, n = arr.length) {
   return lo;
 }
 
+const LATER = Symbol('later');
+
 export class ReplayModel {
   constructor(input) {
-    const { meta, cols } = input instanceof Uint8Array || input instanceof ArrayBuffer ? unpackReplay(input) : input;
-    this.meta = meta;
-    this.dt = meta.dt;
-    this.ticks = meta.ticks;
-    this.designs = meta.designs;
-    this.decodeShips(meta, cols);
-    this.decodeChunks(meta, cols);
-    this.applyBlockDeaths(cols);
-    this.decodeEffects(meta, cols);
-    this.matchAims();
-    this.computeBounds();
-    this.computeStrength();
+    if (input === LATER) return; // ReplayModel.load builds it step by step
+    for (const [, run] of ReplayModel.steps(this, input)) run();
+  }
+
+  /**
+   * The work of opening a replay, in named steps (owner, 3 Dec 2026: big replays took long enough after
+   * Watch that friends thought they wouldn't load, so the viewer shows a progress bar for each step).
+   * Each step is [id, run]; the constructor runs them all at once, load() lets the page paint between.
+   */
+  static steps(m, input) {
+    let meta, cols;
+    return [
+      ['unpack', () => {
+        ({ meta, cols } = input instanceof Uint8Array || input instanceof ArrayBuffer ? unpackReplay(input) : input);
+        m.meta = meta; m.dt = meta.dt; m.ticks = meta.ticks; m.designs = meta.designs;
+      }],
+      ['ships', () => m.decodeShips(meta, cols)],
+      ['wrecks', () => { m.decodeChunks(meta, cols); m.applyBlockDeaths(cols); }],
+      ['shots', () => m.decodeEffects(meta, cols)],
+      ['aims', () => m.matchAims()],
+      ['overview', () => { m.computeBounds(); m.computeStrength(); }],
+    ];
+  }
+
+  /** Build a model the same way as `new ReplayModel(input)`, awaiting before(id) ahead of each step and calling after(id, ms) when it's done. */
+  static async load(input, before = async () => {}, after = () => {}) {
+    const m = new ReplayModel(LATER);
+    for (const [id, run] of ReplayModel.steps(m, input)) {
+      await before(id);
+      const t0 = performance.now();
+      run();
+      after(id, performance.now() - t0);
+    }
+    return m;
   }
 
   decodeShips(meta, c) {

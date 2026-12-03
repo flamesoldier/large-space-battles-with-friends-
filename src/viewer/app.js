@@ -54,7 +54,7 @@ async function resolve() {
   $('progress-detail').textContent = 'Packing replay';
   await frame();
   const rep = b.toReplay();
-  show(packReplay(rep.meta, rep.cols));
+  await show(packReplay(rep.meta, rep.cols));
   $('resolve').disabled = false;
 }
 
@@ -70,12 +70,78 @@ function buildSides(n, names) {
   box.innerHTML = Array.from({ length: n }, (_, k) => `<div class="side"><small></small><strong id="alive${k}">0</strong><em>ships</em><div class="meter"><i id="meter${k}"></i></div></div>`).join('');
   box.querySelectorAll('.side small').forEach((el, k) => { el.textContent = names?.[k] ?? old[k] ?? `Side ${k + 1}`; });
 }
-function show(bytes) {
+// ------------------------------------------------------------ opening a replay, step by step
+// Owner, 3 Dec 2026: friends thought big replays wouldn't load ("it's just taking a long time after
+// clicking watch"). Each step of opening one gets a row with its own bar: the download (when the page
+// that hosts the viewer reports it, see 'lsb-progress'), then ReplayModel's steps, then the first frame.
+const STEPS = [
+  ['download', 'Downloading the battle'],
+  ['unpack', 'Unpacking'],
+  ['ships', 'Building the ships'],
+  ['wrecks', 'Wrecks and damage'],
+  ['shots', 'Shots and explosions'],
+  ['aims', 'Aiming the turrets'],
+  ['overview', 'Battle overview'],
+  ['draw', 'Drawing the first frame'],
+];
+// Share of the work after the download, measured on a 3,000-ship replay (wrecks and shots are most of it).
+const WEIGHT = { unpack: 2, ships: 15, wrecks: 45, shots: 28, aims: 5, overview: 2, draw: 3 };
+const steps = { on: false, dl: null, state: {}, ms: {}, t0: 0 };
+const mbs = (n) => `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`;
+function stepsShow() {
+  if (!steps.on) {
+    steps.on = true;
+    $('steps').innerHTML = STEPS.map(([id, label]) => `<li data-step="${id}"><span class="ic" aria-hidden="true">○</span><span>${label}</span><span class="sd"></span><span class="sb"><i></i></span></li>`).join('');
+    $('steps').hidden = false;
+  }
+  const list = STEPS.filter(([id]) => id !== 'download' || steps.dl);
+  let doneW = 0, allW = 0, k = 0, cur = null;
+  list.forEach(([id], i) => {
+    const li = $('steps').querySelector(`[data-step="${id}"]`), st = steps.state[id] || 'todo';
+    li.hidden = false;
+    li.className = st === 'now' ? `now${id === 'download' && steps.dl?.total ? '' : ' busy'}` : st;
+    li.querySelector('.ic').textContent = st === 'done' ? '✓' : st === 'now' ? '▸' : '○';
+    let d = '';
+    if (id === 'download' && steps.dl) {
+      const { got, total } = steps.dl;
+      d = total ? `${mbs(got)} of ${mbs(total)}` : mbs(got);
+      li.querySelector('.sb i').style.width = st === 'done' ? '100%' : total ? `${Math.min(100, (got / total) * 100)}%` : '';
+    } else if (st === 'done' && steps.ms[id] >= 100) d = `${(steps.ms[id] / 1000).toFixed(1)} s`;
+    li.querySelector('.sd').textContent = d;
+    if (st === 'now') { cur = i; k = i; }
+    if (id !== 'download') { allW += WEIGHT[id]; if (st === 'done') doneW += WEIGHT[id]; }
+  });
+  $('steps').querySelector('[data-step="download"]').hidden = !steps.dl;
+  // Overall bar: the download is half of it when there is one (on a phone it's usually the slow part).
+  const dl = steps.dl ? (steps.state.download === 'done' ? 1 : steps.dl.total ? Math.min(1, steps.dl.got / steps.dl.total) : 0) : null;
+  const rest = allW ? doneW / allW : 0;
+  $('progress-bar').style.width = `${(dl === null ? rest : dl * 0.5 + rest * 0.5) * 100}%`;
+  if (cur !== null) $('progress-detail').textContent = `Step ${k + 1} of ${list.length} · ${list[k][1]}`;
+}
+function stepNow(id) {
+  for (const [s2] of STEPS) if (s2 === id) break; else if (steps.state[s2] !== 'done' && (s2 !== 'download' || steps.dl)) steps.state[s2] = 'done';
+  steps.state[id] = 'now';
+  stepsShow();
+}
+function stepDone(id, ms) { steps.state[id] = 'done'; steps.ms[id] = ms; stepsShow(); }
+/** Let the browser paint the progress card before the next (busy) step. Not rAF alone: a hidden tab never runs it. */
+const paint = () => new Promise((r) => { let go = false; const f = () => { if (!go) { go = true; setTimeout(r, 0); } }; requestAnimationFrame(f); setTimeout(f, 120); });
+
+async function show(bytes) {
   info.raw = bytes.length;
   info.gz = 0;
   gzipSize(bytes).then((n) => { info.gz = n; });
-  model = new ReplayModel(bytes); // load from the packed bytes, exactly like a downloaded replay
+  $('progress').hidden = false;
+  $('progress-title').textContent = 'Loading the replay';
+  if (bytes.length > 30e6) $('progress-note').textContent = `A big battle (${mbs(bytes.length)}): this can take a minute, longer on a phone.`;
+  // Load from the packed bytes, exactly like a downloaded replay, painting the progress card between steps.
+  const m = await ReplayModel.load(bytes, async (id) => { stepNow(id); await paint(); }, stepDone);
+  stepNow('draw');
+  await paint();
+  const d0 = performance.now();
+  model = m;
   buildSides(model.teams, pendingNames);
+  document.querySelector('.sides').style.visibility = '';
   sideCol = applyColors(model, pendingSides);
   for (let k = 0; k < model.teams; k++) { $(`meter${k}`).style.background = sideCol[k]; $(`alive${k}`).style.color = sideCol[k]; }
   $('scrub').max = model.ticks;
@@ -87,6 +153,8 @@ function show(bytes) {
   const phone = canvas.clientWidth < 760 || matchMedia('(pointer: coarse) and (max-height: 500px)').matches;
   if (!phone) cam.zoom = Math.max(cam.zoom, 2.2);
   t = 0; playing = true; setPlayIcon();
+  renderer.draw(model, 0, cam); // the first frame builds what the renderer caches, so it's a step of its own
+  stepDone('draw', performance.now() - d0);
   $('progress').hidden = true;
 }
 
@@ -260,8 +328,17 @@ if (host) {
   document.querySelector('.brand b').textContent = 'Test battle';
   $('progress').hidden = false;
   $('progress-title').textContent = 'Loading the replay';
+  document.querySelector('.sides').style.visibility = 'hidden'; // no made-up side names while it loads
   addEventListener('message', (e) => {
+    // The page hosting the viewer reports the download (owner, 3 Dec 2026): { got, total } bytes, total 0 if unknown.
+    if (e.data?.type === 'lsb-progress' && !model) {
+      steps.dl = { got: +e.data.got || 0, total: +e.data.total || 0 };
+      if (typeof e.data.title === 'string' && e.data.title) document.querySelector('.brand b').textContent = e.data.title;
+      if (steps.state.download !== 'done') stepNow('download'); else stepsShow();
+      return;
+    }
     if (!e.data || e.data.type !== 'lsb-replay') return;
+    if (steps.dl) { steps.dl.got = steps.dl.total || steps.dl.got; stepDone('download', 0); }
     document.querySelectorAll('.side small').forEach((el, k) => { if (e.data.sides?.[k]) el.textContent = e.data.sides[k]; });
     if (e.data.title) document.querySelector('.brand b').textContent = e.data.title;
     info.computeMs = e.data.computeMs || 0;
@@ -275,8 +352,8 @@ if (host) {
       $('progress-detail').textContent = `Please send this to the game's owner: ${err?.message || err}`;
     };
     // The designer sends a Blob (30 Nov 2026), the galaxy page the bytes.
-    if (e.data.blob) e.data.blob.arrayBuffer().then((buf) => { try { show(new Uint8Array(buf)); } catch (err) { fail(err); } }, fail);
-    else try { show(new Uint8Array(e.data.bytes)); } catch (err) { fail(err); }
+    if (e.data.blob) e.data.blob.arrayBuffer().then((buf) => show(new Uint8Array(buf))).catch(fail);
+    else show(new Uint8Array(e.data.bytes)).catch(fail);
   });
   host.postMessage({ type: 'lsb-viewer-ready' }, '*');
 } else resolve();
