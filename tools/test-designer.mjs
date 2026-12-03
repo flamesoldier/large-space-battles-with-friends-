@@ -970,6 +970,26 @@ for (let k = 0; k < FORTRESSES.length; k++) {
     assert.equal(stands(onlyRift, 'standoff'), RW.stand * 0.6, 'even with no other gun');
     assert.equal(stands(d, 'line'), WEAPON[BT.CANNON].range * 0.45, 'Front line still goes by its cannons');
   }
+  // Never inside a hull (owner, 4 Dec 2026: rifts opened inside packed rift ships and set them off). A 5×5 block of
+  // enemy rift ships 6 blocks apart: the crowd's middle is deep inside the pack, nothing near it is clear, and the
+  // old code opened the rift there anyway. Every rift must open clear of every hull's box (holes inside included).
+  {
+    const ships = [{ design: 0, team: 0, x: -1400, y: 0, a: 0 }];
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) ships.push({ design: 0, team: 1, x: (i - 2) * (W + 6), y: (j - 2) * (H + 6), a: Math.PI, fixed: true });
+    const b = new Battle({ designs: [d], ships, seed: 1, maxTime: 70 });
+    const open = b.fireRift.bind(b);
+    let opened = 0, worst = Infinity;
+    b.fireRift = function (e, w, Wp) {
+      const n = this.rifts.length;
+      open(e, w, Wp);
+      if (this.rifts.length > n) {
+        const r = this.rifts[n]; opened++;
+        for (const s of this.ents) if (!s.dead && !s.retired) worst = Math.min(worst, this.boxGap(s, r.x, r.y));
+      }
+    };
+    b.run();
+    assert.ok(opened >= 8 && worst >= 14, `rifts open clear of every hull (${opened} opened, closest ${worst.toFixed(1)} blocks; was 0 = inside)`);
+  }
   // In battle: charges ~30 s, opens a rift among the enemy, swirls 30 s, releases every projectile from where
   // the swirl has it (the viewer draws the swirl from the same function), and point defence never touches them.
   const fr = makeDesign('frigate', 21), ships = [{ design: 0, team: 0, x: -300, y: 0, a: 0 }];

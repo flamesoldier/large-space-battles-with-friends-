@@ -8,6 +8,12 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-04-rift-spots', date: '4 Dec 2026', title: 'Rifts never open inside ships',
+    items: [
+      "A Doomsday Rift Engine aimed at a tightly packed fleet could open its rift inside an enemy ship, where the first green projectiles set off that ship's own rift engine at once. Rifts now only open in open space, at least 15 blocks clear of every hull. Space enclosed inside a ship's outline counts as part of the ship, so a rift never opens there either. If nowhere near the enemy is open, the engine waits a second and looks again.",
+    ],
+  },
+  {
     id: '2026-12-03-rift-range', date: '3 Dec 2026', title: 'Doomsday Rift Engine ships hang back',
     items: [
       "The Doomsday Interdimensional Rift Engine has no range: its rifts open among the enemy wherever they are. Ships on Artillery or Skirmisher used to set their distance from their other guns only, so a rift ship with short guns, or none, flew right up to the enemy. Now the rift engine counts as a 900-range weapon for those two stances, so these ships sit back at 540, out of reach of most guns. Other stances are unchanged.",
