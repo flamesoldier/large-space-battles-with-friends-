@@ -470,6 +470,53 @@ Early game (stand-in bot galaxy, 14 h) fleets are 15–21k, so all near full siz
 the few big armies stand out. Tutorial (fleets page) line and patch notes `2026-12-02-fleet-arrows` written. Checked in headless
 Chrome on `dist/galaxy.html` with saved 6-player galaxies (no errors). Image sent: "Fleet arrows: BEFORE / AFTER".
 
+**Balance data recorded for download (owner, 3 Dec 2026: "its getting to the very late game… there is a lot of data in what ship
+designs are being used what weapons are being used how effective each weapon is… record all of that and when the game is over I could
+download all that recorded information in the admin page and give it to you")**, **live 3 Dec 2026** (owner: "Once you've done all that
+make it live"), patch notes `2026-12-03-replay-loading` (last line). **Never part of the world or sent to players** (egress): the server
+appends JSON lines to `DATA/balance-<world seed>.jsonl` (a replaced game starts a new file; old ones stay on the volume).
+(1) **Sim tallies (bookkeeping only, bench 1,000 vs 1,000 identical shot for shot, compute the same: 13.9 / 14.5 → 13.8 / 14.3 s)**: next to `dmgBy`, `this.dmgW` (block type of the
+weapon dealing damage) and `this.dmgSrc` (ship that fired, −1 unknown) are set in `fire()` (per weapon), the projectile loop
+(`P.wtype`/`P.owner`), `fighterGun` (`BT.BAY`, `Fi.own` = new fighter field, the carrier) and `stepRifts`; `damageCell`'s tally goes
+through `tally(e, by, d)`: `hitBy` as before plus `hitW[ship × W_TYPES + type]` (damage taken per weapon type), `dealt[ship]`, and
+`wStat[(side × W_TYPES + type) × 3]` (0 damage to enemy ships, 1 to enemy fighters via `hurtFighter(j, d)` which replaced every
+`Fi.hp[j] -= d`, 2 missiles shot down by PD). `W_TYPES` 18. Memory: 76 bytes a ship (1.5 MB at 20,000 ships). (2) **Worker**:
+`battleBalance(b, scen)` (`src/world/balance.js`) → per group `dealt`, `taken`, `takenBy {type: dmg}`, `lostTo {type: ships}` (each lost
+ship shared by the damage each weapon type did to it) and per side × weapon `ship/fighter/missiles`; posted as `balance` beside `result`
+(wrapped in try: never costs a battle). (3) **Server** (`server/game.mjs`): after each battle `battleRecord(world, B, result, balance,
+entry, { computeMs, replayBytes })` (players with value/lost/destroyed/kills/bounty, groups per player × design incl. killedBy, weapons
+with `units`/`cost` of those guns present from the designs), and `snapshotRecord(world)` once per game hour (`snapshotIfDue`, after
+events and at the end of every `catchUp`): per player credits, income, worlds, and per design ships alive / yards / `built` of current
+yards. `recordBalance` never throws (`balanceInfo.error`, logged once). (4) **Admin**: **Balance data** section (counts, MB) and a
+**Download balance data** link → `GET /api/admin/balance` (admin cookie) → `server/balanceWorker.mjs` builds `exportBalance(world,
+lines)` off the main thread (analysing fortress designs takes ~0.2 s each): `about`, `weaponNames`, players with `world.stats`,
+`summary` (per weapon: fielded units/cost, ship/fighter damage, missiles shot down, ships and value destroyed, per credit fielded; per
+design: battles, fielded, lost, kills and value destroyed (its side's kills shared by its share of the side's damage), damage dealt/taken,
+per credit, survival), `designs` (every design: owner, cost, blocks by name, guns, `analyzeDesign` stats, the design data), the battle
+log entries and every record. Data starts when this went live: earlier battles have only what the log keeps. Tests:
+`tools/test-designer.mjs` (all damage put down to a weapon type, ≥ 90% to the firing ship, bay/fighter damage counted) and
+`tools/test-server.mjs` (players refused, file download, a battle per design with weapons, lost ships put down to weapons, snapshots,
+catalogue, nothing in the players' state). Checked in headless Chrome (admin section, download).
+
+**Replays open with a progress bar for each step (owner, 3 Dec 2026: "I'm getting complaints that replays won't load I think they are
+loading it's just taking a long time after clicking watch… can you make some sort of progress bar for each step")**, **live 3 Dec 2026**,
+patch notes `2026-12-03-replay-loading`. Before: Watch showed a toast, downloaded the whole replay with nothing on screen, then opened the
+viewer, which built the model in one blocking call. Now `watch()` (`galaxy/app.js`) opens the overlay and viewer at once and downloads with
+`net.replay(id, onProgress, signal)` → `readWithProgress(res, onProgress)` (`net.js`: streams the body into a buffer sized from
+**`X-Replay-Size`**, the unzipped size the server now sends from the stored gzip's last 4 bytes, `rawSize()` in `server.mjs`, on
+`/api/replay` and `/api/watch`); progress goes to the viewer as `{ type: 'lsb-progress', got, total, title }` (latest one re-sent when the
+viewer says ready); Back aborts the download (`closeReplay()`, `watchSeq`/`watchAbort` so a stale download never feeds a newer viewer).
+The share-link page (`watchPage` in `replayFile.js`) does the same. Viewer (`viewer/app.js`): `#steps` list in the progress card,
+`STEPS` download / unpack / ships / wrecks / shots / aims / overview / draw, each row with its own bar (download: MB of MB; the others a
+moving stripe while working, a CSS transform animation so it keeps moving while the page is busy; a ✓ and the time when done), overall bar
+weighted by `WEIGHT` (measured on a 3,000-ship replay: wrecks ~45%, shots ~28%, ships ~15%) with the download as half when there is one,
+"Step k of n", a note for replays over 30 MB. `ReplayModel.steps(m, input)` / `static async load(input, before, after)` in `model.js`
+build exactly what the constructor builds (it now runs the same steps), awaiting `paint()` (rAF + timeout fallback for hidden tabs) before
+each. `show()` is async (callers `.catch(fail)`); the side names stay hidden while loading. Designer test battles and downloaded replay
+pages get the steps without the download row. Test in `tools/test-designer.mjs` (steps in order, same model). Checked in headless Chrome
+with a 15 MB replay over a throttled 1–1.5 MB/s connection (1300×850 and 412×915, game page and share link; Back during the download, then
+Watch again).
+
 **Defences and selling, 5 minutes (owner, 18 Nov 2026, after 2.0 went live):** "building defences will be much more important and should be able to be done reactively": `DEFENSE_BUILD_HOURS` and `SELL_HOURS` = 5/60 (were 15 h), **selling a shipyard gives back 65%** (`SHIPYARD_SELL_REFUND`, was 95%). Texts use `fmtHours()` ("5 min"). Test: defences ordered 10 min before a battle are ready for it, ones ordered 2 min before are lost with the world. Live 18 Nov 2026. **No patch notes for now** (owner: nobody is playing; he'll say when to start again).
 
 **Bots (owner, 18 Nov 2026: "they don't have to be good, just basic bots"):** `src/world/bots.js`. A bot is a player with `bot: true` (no password; sessions refused). Every `BOT_EVERY_MIN` (10) game minutes a world event `'bots'` (`dueEvent`, after anything else due then; `world.botNext`) runs `runBots()`: alliance proposals to it are declined; any of its worlds `pinned()` by an enemy gets defences (a generated cruiser with thrusters turned to armour, up to half its credits, ≤ 200, once per world per 3 h); then shipyards for its own generated frigate/destroyer/cruiser/battleship (random, weighted to mid sizes) on the cheapest world, keeping 2 h of income back. Works on the server and the hot-seat page alike (it's an ordinary event); the server saves bot turns once per catch-up. Admin page: **Bots** field when making a game (extra seats "Bot 1"…, after the people; 1+ person, 2–10 seats in all; `bots` in `/api/admin/new-game`, `--bots` on the command line) and **Make it a bot** per seat (`makeBot()` in `world.js`, `/api/admin/make-bot`: an open seat becomes "Bot N", a named one keeps its name; its password is deleted). Diplomacy window tags bots and hides Propose. Names "Bot N" are reserved. Tests in `tools/test-world.mjs` and `tools/test-server.mjs`. Live 18 Nov 2026.
@@ -2476,7 +2523,7 @@ game: identical apart from animation. **Keep new phone styling inside these quer
 The game is **live on Railway** and the owner and friends play it. Railway redeploys
 automatically on every push to `main` (about 2–3 minutes, roughly a minute of downtime); the
 game in progress carries on because it lives on the volume (`/data`: `game.json`,
-`accounts.json`, `sessions.json`, `replays/`).
+`accounts.json`, `sessions.json`, `replays/`, `balance-<seed>.jsonl`).
 
 - **The owner isn't a programmer and doesn't use a command line.** Give him exact click-by-click
   steps (Railway dashboard, the `/admin` page, the game), never terminal commands. He is in
