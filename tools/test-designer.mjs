@@ -943,6 +943,7 @@ for (let k = 0; k < FORTRESSES.length; k++) {
 
 // ---- Doomsday Interdimensional Rift Engine (owner, 22 Nov 2026)
 {
+  const fr0 = () => makeDesign('frigate', 21);
   const W = 132, H = 124, cells = new Uint8Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const edge = Math.min(x, y, W - 1 - x, H - 1 - y);
@@ -959,6 +960,16 @@ for (let k = 0; k < FORTRESSES.length; k++) {
   assert.ok(a.warnings.some((x) => x.startsWith('EXPLOSIVE')), 'designer warns the rift engine is explosive');
   assert.equal(a.fire[BT.RIFT].count, 1);
   const RW = WEAPON[BT.RIFT];
+  // Where it stands (owner, 3 Dec 2026): the rift engine has no range, so Artillery and Skirmisher keep back as if
+  // it were a 900-range weapon; other stances still go by the ship's guns.
+  {
+    const onlyRift = { ...d, name: 'rift only', cells: d.cells.map((c) => (c === BT.CANNON ? BT.HEAVY : c)) };
+    const stands = (des, stance) => new Battle({ designs: [{ ...des, stance }, fr0()], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0 }, { design: 1, team: 1, x: 3000, y: 0, a: Math.PI }], seed: 1, maxTime: 1 }).byId[0].prefRange;
+    assert.equal(stands(d, 'standoff'), RW.stand * 0.6, 'Artillery with a rift engine keeps back 60% of 900');
+    assert.equal(stands(d, 'skirmish'), RW.stand * 0.6, 'so does a Skirmisher');
+    assert.equal(stands(onlyRift, 'standoff'), RW.stand * 0.6, 'even with no other gun');
+    assert.equal(stands(d, 'line'), WEAPON[BT.CANNON].range * 0.45, 'Front line still goes by its cannons');
+  }
   // In battle: charges ~30 s, opens a rift among the enemy, swirls 30 s, releases every projectile from where
   // the swirl has it (the viewer draws the swirl from the same function), and point defence never touches them.
   const fr = makeDesign('frigate', 21), ships = [{ design: 0, team: 0, x: -300, y: 0, a: 0 }];

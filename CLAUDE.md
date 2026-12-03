@@ -1454,6 +1454,14 @@ Weapons (numbers in `blocks.js`):
     at 132–188 s; 3,000 tried: rout ~100 s, viewer frame 3.3 → 11.8 ms (software GL, one full rift; 2,000: 3.3), so 2,000 chosen.
     Compute and replay size unchanged. Bench identical. Test in `tools/test-designer.mjs` (the viewer uses the recorded shape;
     an old replay without it draws radius 60). Replays sent: "Doomsday rift: BEFORE / AFTER". Patch notes `2026-11-28-bigger-rifts`.
+  - **Rift ships hang back (owner, 3 Dec 2026: "designs with weapons that have no range sit back as far as they would if they
+    had a 900 range weapon (for stances that sit back based on weapon range) and make it live")**, **live 3 Dec 2026**, patch notes
+    `2026-12-03-rift-range`. The rift engine (range 0) was skipped when `refit()` works out stance ranges, so a rift ship stood by
+    its other guns (the test ship's cannons: Artillery 216) or, with none, at 60 × 0.6. Now `WEAPON[BT.RIFT].stand` **900** goes into
+    `far` only, the range Artillery and Skirmisher use (×0.6 = **540**); Front line (`direct`), Charge, Flanker, Raider and `e.reach`
+    unchanged, as for flak (900, also only in `far`). Fighter bays keep their 600 (they have a range in the code). Designer stance
+    hints say "a Doomsday Rift Engine counts as 900". Bench identical (no rifts). Test in `tools/test-designer.mjs`. Replays sent:
+    "Rift ship on Artillery: BEFORE / AFTER" (2 of the test's rift ships vs the equal-value mixed fleet).
 - **Mega thruster** (`BT.MEGA` = 17; owner, 22 Nov 2026: "it's difficult to fit so many thrusters on a big ship… same size,
   10 times as powerful, 10 times as expensive, 5 times the HP"; "no need to send me replays… make it live"), **live 22 Nov
   2026**, no patch notes: one block, thrust **100**, **200 cr**, **300 hp**, mass **15** (owner, same night: "should weigh 10
