@@ -1267,7 +1267,7 @@ export function siegeParties(world, s) {
 /**
  * Allies who arrived together (owner, 25 Nov 2026): if two or more of `cands` reached the world
  * within ARRIVE_TOGETHER_MIN of the siege opening, one of them is drawn, weighted by the credit
- * value of the ships each arrived with. The draw is seeded by the world and siege, so asking again
+ * value of every ship each brought to the siege before its battle (later fleets of theirs count too). The draw is seeded by the world and siege, so asking again
  * gives the same answer (the page and the server agree). Returns { winner, odds: [[id, value]] } or null.
  */
 export function togetherDraw(world, s, cands) {
@@ -1411,9 +1411,13 @@ function fleetArrives(world, f, plan) {
     f.wait = s.id; f.next = Infinity;
     const joining = allied(world, f.owner, s.leader);
     // Arrived together with the siege's leader (same side): counts for the draw (togetherDraw).
-    if (s.together && (joining || f.owner === s.leader) && world.clock - s.opened <= ARRIVE_TOGETHER_MIN * 60000) {
+    // Owner, 3 Dec 2026: who is in the draw is still decided by the first minute, but everything
+    // each of them brings before the battle counts toward their odds (Chungus #17: Ophelia's 20k
+    // scout came in the first minute and her 5.6M main force later, so the lot only counted 20k).
+    if (s.together && (joining || f.owner === s.leader)) {
       const row = s.together.find(([o]) => o === f.owner), v = fleetValue(world, f.ships);
-      if (row) row[1] += v; else s.together.push([f.owner, v]);
+      if (row) row[1] += v;
+      else if (world.clock - s.opened <= ARRIVE_TOGETHER_MIN * 60000) s.together.push([f.owner, v]);
     }
     // 2.0 (owner, 19 Nov 2026): fleets join attacks all the time, so that isn't logged. A new
     // enemy turning up at a siege still is.
