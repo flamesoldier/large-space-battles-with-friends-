@@ -1831,6 +1831,44 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   let boWins = 0;
   for (let seed = 1; seed <= 30; seed++) { const r = play(seed, 7, 3, true, HOUR_MS); if (r.owner === 1 && !/by lot/.test(r.text)) boWins++; }
   ok(boWins === 30, `an ally who arrives first still takes the world (${boWins} of 30)`);
+  // 3 Dec 2026 (owner, Chungus #17): an ally in the draw who brings more ships later in the hold
+  // gets them counted too. Ann 7 and Bo 1 arrive together; Bo's 9 more arrive 30 min later.
+  {
+    const w = createWorld({ players: [{ name: 'Ann', team: 'A' }, { name: 'Bo', team: 'A' }, { name: 'Cy' }], seed: 3 });
+    const did = registerDesign(w, 0, { ...makeDesign('destroyer', 4), name: 'Runner' });
+    const bid = registerDesign(w, 1, { ...makeDesign('destroyer', 4), name: 'Runner' });
+    const home = w.players[0].home, H = w.planets[home];
+    const T = w.planets.filter((p) => p.owner === null).sort((a, b) => Math.hypot(a.x - H.x, a.y - H.y) - Math.hypot(b.x - H.x, b.y - H.y))[0];
+    T.garrison = [];
+    addShips(H, 0, did, 7); addShips(H, 1, bid, 10);
+    const fa = sendFleet(w, 0, home, T.id, { [did]: 7 }), fb = sendFleet(w, 1, home, T.id, { [bid]: 1 });
+    advanceTo(w, w.clock + 30 * 60000);
+    const fc = sendFleet(w, 1, home, T.id, { [bid]: 9 });
+    ok(fa.ok && fb.ok && fc.ok, 'three fleets sent');
+    runWorld(w, fc.fleet.arrive - 1, () => { throw new Error('no battle yet'); });
+    const s = w.sieges.find((x) => x.planet === T.id);
+    const v = Object.fromEntries(s?.together || []), one = w.designs[did].worth;
+    ok(Math.abs(v[0] - 7 * one) < 1 && Math.abs(v[1] - one) < 1, `before Bo's main fleet: Ann 7 ships, Bo 1 (${v[0]}, ${v[1]})`);
+    runWorld(w, fc.fleet.arrive + 1, () => { throw new Error('no battle yet'); });
+    const v2 = Object.fromEntries(s.together);
+    ok(Math.abs(v2[1] - 10 * one) < 1 && Math.abs(v2[0] - 7 * one) < 1, `Bo's later fleet counts toward Bo's odds (${v2[0]}, ${v2[1]})`);
+  }
+  // Someone not in the draw (arrived after the first minute) stays out of it.
+  {
+    const w = createWorld({ players: [{ name: 'Ann', team: 'A' }, { name: 'Bo', team: 'A' }, { name: 'Cy' }], seed: 3 });
+    const did = registerDesign(w, 0, { ...makeDesign('destroyer', 4), name: 'Runner' });
+    const bid = registerDesign(w, 1, { ...makeDesign('destroyer', 4), name: 'Runner' });
+    const home = w.players[0].home, H = w.planets[home];
+    const T = w.planets.filter((p) => p.owner === null).sort((a, b) => Math.hypot(a.x - H.x, a.y - H.y) - Math.hypot(b.x - H.x, b.y - H.y))[0];
+    T.garrison = [];
+    addShips(H, 0, did, 7); addShips(H, 1, bid, 10);
+    sendFleet(w, 0, home, T.id, { [did]: 7 });
+    advanceTo(w, w.clock + 30 * 60000);
+    const fc = sendFleet(w, 1, home, T.id, { [bid]: 10 });
+    runWorld(w, fc.fleet.arrive + 1, () => { throw new Error('no battle yet'); });
+    const s = w.sieges.find((x) => x.planet === T.id);
+    ok(s && s.together.length === 1 && s.together[0][0] === 0, 'an ally who arrives later is not in the draw');
+  }
 }
 
 // ---- 25 Nov 2026 (owner, a player's request): fleet stances. A design's stance and start position
