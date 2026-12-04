@@ -8,6 +8,12 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-04-lot-counts-all', date: '4 Dec 2026', title: 'Allies sharing a world: the lot counts your whole fleet',
+    items: [
+      "When allies arrive at a world together, it goes to one of them by lot, weighted by fleet value. Until now only the ships that arrived in the first minute counted, so a player whose small fleet got there first and whose main fleet came later in the wait had almost no chance. Now every fleet you bring before the battle starts counts toward your odds. Arriving in the first minute still decides who is in the draw.",
+    ],
+  },
+  {
     id: '2026-12-04-rift-spots', date: '4 Dec 2026', title: 'Rifts never open inside ships',
     items: [
       "A Doomsday Rift Engine aimed at a tightly packed fleet could open its rift inside an enemy ship, where the first green projectiles set off that ship's own rift engine at once. Rifts now only open in open space, at least 15 blocks clear of every hull. Space enclosed inside a ship's outline counts as part of the ship, so a rift never opens there either. If nowhere near the enemy is open, the engine waits a second and looks again.",
