@@ -40,6 +40,18 @@ to it.
 **Plan for 3.0:** not decided yet. Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
+**Missiles: speed 44, health 90, live (owner, 6 Dec 2026: "lets go 44 speed double that of the fastest ship but pd is weak now so
+can you change the health of missiles so 69% still get shot down like the old version 2 but at 44 speed, then make it live")**,
+**live 6 Dec 2026**. Missile and guided `speed` 46 → **44**, `hp` 150 → **90** (PD does 45 a burst, so 2 bursts instead of 4). Measured
+first (`mis.mjs`, env `MHP`, speed 44, 2 seeds; overall share shot down = guided + unguided): version 2 (speed 23, hp 150) vs 164 Scarabs
+was **54%**, not 69% (told the owner). At 44: hp 150 → 44% shot down by Scarabs, mmw vs 12 Craven Cubes 1 win / 1 both broke; hp 135 →
+52%, Cravens win both; **hp 90 → 65%**, Cravens win both (Craven Cubes carry 8 PD, so weaker missiles help them too), Scarabs still lose
+to mmw (296–309 of 357 left, 167–190 s); hp 45 → 73%. Told the owner the trade-off (AskUserQuestion); **he chose hp 90.** So missiles no
+longer beat Craven Cubes 1-on-1 and Scarabs still don't beat missile boats (they can't catch kiting Skirmishers). Bench 1,000 vs 1,000:
+battle 172 s, compute 7.9 s, heavy missiles shot down 51% (1,786 of 3,486), hit 47%. Tests pass. Patch notes line rewritten (44, 90
+health). Replays sent: "Missiles (speed 44, 90 hp) vs Scarab Berserkers", "… vs Craven Cubes". The two entries below (69, then 46) were
+steps on the way, never live.
+
 **Missiles twice as fast again (owner, 6 Dec 2026: "missiles were very slow and the issue was that leigh built cravencubes on
 skirmisher stance and they could run away from missiles. they are faster now but missiles still seem slow make them faster")**,
 on `v3-dev`, **not live**. `blocks.js` missile and guided `speed` 34.5 → **69** (3× 2.0's 23); guided `turn` left at 0.6, so its
