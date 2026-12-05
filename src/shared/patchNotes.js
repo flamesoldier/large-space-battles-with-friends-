@@ -16,7 +16,7 @@ export const PATCH_NOTES = [
       "Weapons: flak barely touches shields now (1% of its damage drains a shield, was 10%), so shields are the answer to enemy flak.",
       "Weapons: point defence does 45 damage a burst (was 30) to missiles, fighters and ships.",
       "Weapons: lasers never miss fighters any more (they used to miss a third of the time).",
-      "Weapons: missiles and guided missiles fly 50% faster.",
+      "Weapons: missiles and guided missiles fly three times as fast as in version 2, so fast ships can't outrun them.",
       "Fighters: fighters now hunt enemy fighters. Any enemy fighter within about 400 blocks gets chased down (with a burst of speed until it's in gun range) and dogfought; with none about, fighters go for ships as before.",
     ],
   },

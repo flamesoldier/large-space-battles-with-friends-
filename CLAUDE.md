@@ -40,6 +40,19 @@ to it.
 **Plan for 3.0:** not decided yet. Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
+**Missiles twice as fast again (owner, 6 Dec 2026: "missiles were very slow and the issue was that leigh built cravencubes on
+skirmisher stance and they could run away from missiles. they are faster now but missiles still seem slow make them faster")**,
+on `v3-dev`, **not live**. `blocks.js` missile and guided `speed` 34.5 → **69** (3× 2.0's 23); guided `turn` left at 0.6, so its
+turning circle is now ~115 blocks (scaling `turn` to keep 58 made no difference to hits: 0.85–0.88 both). Craven Cube (Leigh,
+d7126, 29,232 cr titan, top speed 21.9, Skirmisher, flak/lasers/plasma/bays/auto guns, 2 shields; 935 fielded, 4 lost in 2.0)
+added to `/tmp/work/designs.json`. Measured (`/tmp`-style `mis.mjs`: 40 magic missile wizards vs 12 Craven Cubes, ~360k a side,
+2 seeds; 34.5 / 46 / 69): guided missiles hitting 0.81–0.82 / 0.85–0.86 / 0.88, shot down 0.18–0.19 / 0.14–0.15 / 0.12, mean
+flight to a hit 28–31 / 16–20 / 13–14 s, battle 72–81 / 49–59 / 38–48 s (wizards win all of them, the Cravens rout). vs 15
+Bifurcators: hits 0.88 → 0.94, battle 35 → 24 s; vs 12 Razgriz (PD): 0.65 → 0.79, battle 83 → 44 s. Faster missiles spend less
+time in point-defence range, so missiles get stronger against PD too (told the owner). Bench 1,000 vs 1,000: battle 174 → 175 s,
+compute 13.1 → 13.3 s, heavy missiles shot down 43% → 33%, missed everything 40 → 12. Tests pass unchanged. Patch notes line
+reworded ("three times as fast as in version 2"). Replays sent: "Missiles vs Craven Cubes: BEFORE / AFTER".
+
 **2.0's balance data (owner sent `balance-data-2026-12-05.json`, 6 Dec 2026)**: covers only the last ~45 game hours
 (recording started 3 Dec; 103 of 802 battles, BigDog in 78). Findings shown to him: flak 55% of ships destroyed and the
 biggest weapon spend (27%); rift engines 16.5% of losses from 712 units, spend 8% → 19% in two days; fighter bays 31% of
