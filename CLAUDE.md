@@ -53,6 +53,23 @@ time in point-defence range, so missiles get stronger against PD too (told the o
 compute 13.1 → 13.3 s, heavy missiles shot down 43% → 33%, missed everything 40 → 12. Tests pass unchanged. Patch notes line
 reworded ("three times as fast as in version 2"). Replays sent: "Missiles vs Craven Cubes: BEFORE / AFTER".
 
+**Missile speed set to 46 (owner, same day: "the missiles now beat the craven cube comfortably as they should counter the craven
+cube. but maybe they are to fast now. the scarab berserker was a mostly point defence ship it should counter missile ships can you
+test it against the magic missile design until we find the perfect speed")**, on `v3-dev`, **not live**: missile and guided `speed`
+69 → **46** (2× 2.0's 23). Designs added to `/tmp/work/designs.json`: `mmw` = magic missile wizard (d723, flamesoldier, 1,009 cr, 3
+missile + 4 guided launchers, Skirmisher), `scarab` = Scarab Beserker (d697, 2,191 cr, 10 PD only, Raider), `rogue` = Anti Fighter
+Cube Rogue; NB the earlier `wizard` key is "magic missile level 9 wizard" (d16167, 8,895 cr, 33 guided + 6 PD). Measured (`mis.mjs`,
+~360k a side, 2 seeds, speeds 34.5 / 46 / 57.5 / 69): 357 mmw vs 12 Craven Cubes: 34.5 both sides break (mmw 63–74 left, Cravens 4–5)
+→ **46 mmw win (118–166 left)** → 211–281 → 285–291; Craven 70% + Scarab 30%: same pattern (34.5 even, 46+ mmw win). 357 mmw vs 164
+Scarabs: **mmw win at every speed, even 2.0's 23** (Scarabs rout with 18–32 left; mmw lose 1–40 of 357 at 34.5+, ~180–260 at 23,
+battles 500–755 s); guided shot down 59% at 23, 41% at 34.5, 32% at 46, 24% at 69. Why: Scarabs (Raider, PD range 80, top speed 22)
+can't catch Skirmisher missile boats (also 22, holding ~420 out and running when pressed), so they deal ~nothing; PD only slows the
+losing. Also tried at 46, PD `missileDamage` 45 → 90 / 150 (env `PDM` in `mis.mjs`): guided shot down 55% / 70–85%, Scarabs still
+lose (mmw 198–299 left), but then the Craven Cubes (8 PD) beat the mmw. **Told the owner no missile speed makes a pure-PD Raider beat
+kiting missile boats; asked him how he wants PD ships to counter them.** Bench 1,000 vs 1,000 at 46: battle 157 s, compute 9.4 s,
+heavy missiles shot down 41%, missed 28. Tests pass. Patch notes line: "twice as fast as in version 2". Replays sent: "Missile wizards
+vs Scarab Berserkers (speed 46)", "Missile wizards vs Craven Cubes (speed 46)".
+
 **2.0's balance data (owner sent `balance-data-2026-12-05.json`, 6 Dec 2026)**: covers only the last ~45 game hours
 (recording started 3 Dec; 103 of 802 battles, BigDog in 78). Findings shown to him: flak 55% of ships destroyed and the
 biggest weapon spend (27%); rift engines 16.5% of losses from 712 units, spend 8% → 19% in two days; fighter bays 31% of
