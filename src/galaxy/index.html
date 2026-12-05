@@ -193,7 +193,22 @@ td input[type=number] { width: 64px; padding: 3px 5px; text-align: right; }
 table.grid td, table.grid th { text-align: center; padding: 3px 6px; }
 table.grid td:first-child { text-align: left; white-space: nowrap; }
 .ally-dot { color: var(--azure); } .enemy-dot { color: var(--bad); opacity: 0.7; }
-@media (max-width: 640px) { .dip { grid-template-columns: minmax(0, 1fr); } .dip .acts { justify-content: flex-start; } }
+.wars { border: 1px solid var(--bad); padding: 8px 10px; margin: 6px 0 10px; display: grid; gap: 6px; }
+.wars.peace { border-color: var(--azure); }
+.war-pair { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.war-pair .vs { font-size: 11px; color: var(--dim); }
+.rels { display: grid; gap: 6px; }
+.rel-row { border: 1px solid var(--line); padding: 7px 10px; display: grid; grid-template-columns: minmax(11em, 0.8fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: start; }
+.rel-row.mine { border-color: var(--azure); }
+.rel-who { font-weight: 600; min-width: 0; overflow: hidden; }
+.rel-who .who { white-space: normal; overflow-wrap: anywhere; }
+.rel-line { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
+.rel-lab { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 700; margin-right: 2px; }
+.rel-lab.good { color: var(--azure); } .rel-lab.bad { color: var(--bad); }
+.rel-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 2px; font-size: 12px; white-space: nowrap; max-width: 14em; overflow: hidden; text-overflow: ellipsis; }
+.rel-chip.ally { border-color: color-mix(in srgb, var(--azure) 55%, transparent); }
+.rel-chip.foe { border-color: color-mix(in srgb, var(--bad) 60%, transparent); }
+@media (max-width: 640px) { .dip { grid-template-columns: minmax(0, 1fr); } .dip .acts { justify-content: flex-start; } .rel-row { grid-template-columns: minmax(0, 1fr); gap: 5px; } }
 
 /* combat log */
 #combat { width: min(860px, calc(100% - 24px)); }
@@ -512,7 +527,7 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
     </div>
     <p class="sub" id="dip-who"></p>
     <div id="dip-list" class="dips"></div>
-    <h2>Who is allied with whom</h2>
+    <h2>Everyone's allies and enemies</h2>
     <div id="dip-grid" class="grid-wrap"></div>
     <p class="hint">Allies can station ships on each other's worlds, defend them together and join each other's attacks. Everyone else is an enemy. An alliance needs both players to agree; either one can break it, which sends their ships on each other's worlds home.</p>
   </dialog>

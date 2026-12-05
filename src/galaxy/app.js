@@ -1603,7 +1603,7 @@ $('ev-toggle').addEventListener('click', () => { ui.evOpen = !ui.evOpen; syncEve
 // attacks. Anyone else is an enemy. An alliance needs both players to agree; either can end it.
 let armedBreak = null, giftTo = null;
 function renderDiplomacy() {
-  const meP = me(), others = world.players.filter((p) => p.id !== ui.me);
+  const meP = me(), others = world.players.filter((p) => p.id !== ui.me && !p.eliminated);
   $('dip-who').innerHTML = `${who(ui.me)} · ${alliesText(ui.me)}`;
   $('dip-list').innerHTML = others.map((p) => {
     const al = allied(world, ui.me, p.id), theyAsked = hasProposed(world, p.id, ui.me), iAsked = hasProposed(world, ui.me, p.id);
@@ -1627,9 +1627,24 @@ function renderDiplomacy() {
       : '';
     return `<div class="dip ${p.eliminated ? 'out' : ''}"><div class="who-col">${who(p.id)}<span class="hint">${worlds} world${worlds === 1 ? '' : 's'} · ${fmt(incomeOf(world, p.id))} cr/h</span></div><div>${status}</div><div class="acts">${acts}</div>${gift}</div>`;
   }).join('');
-  // Everyone's relations at a glance.
-  const ps = world.players;
-  $('dip-grid').innerHTML = `<table class="grid"><thead><tr><th></th>${ps.map((p) => `<th title="${esc(p.name)}"><span class="swatch" style="background:${p.color}"></span></th>`).join('')}</tr></thead><tbody>${ps.map((a) => `<tr><td class="who">${who(a.id)}</td>${ps.map((b) => `<td>${a.id === b.id ? '·' : allied(world, a.id, b.id) ? '<span class="ally-dot" title="Allied">●</span>' : '<span class="enemy-dot" title="Enemies">×</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  // Everyone's relations at a glance (owner, 5 Dec 2026: the grid was hard to read near the end of
+  // a game): who is still at war with whom first, then each player still in with their allies and
+  // enemies as name chips. Players knocked out are left out of both.
+  const ps = world.players.filter((p) => !p.eliminated);
+  const chip = (id, cls) => `<span class="rel-chip ${cls}" title="${esc(playerName(world, id))}"><span class="swatch" style="background:${colorOf(id)}"></span>${esc(playerName(world, id))}</span>`;
+  const wars = [];
+  for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) if (!allied(world, ps[i].id, ps[j].id)) wars.push([ps[i].id, ps[j].id]);
+  const warHtml = wars.length
+    ? `<div class="wars"><b class="res bad">Still at war (${wars.length} pair${wars.length === 1 ? '' : 's'})</b>${wars.map(([a, b]) => `<div class="war-pair">${chip(a, 'foe')}<span class="vs">at war with</span>${chip(b, 'foe')}</div>`).join('')}</div>`
+    : `<div class="wars peace"><b class="res good">Everyone still in the game is allied</b></div>`;
+  const rows = ps.map((a) => {
+    const fr = ps.filter((b) => b.id !== a.id && allied(world, a.id, b.id)), en = ps.filter((b) => b.id !== a.id && !allied(world, a.id, b.id));
+    return `<div class="rel-row ${a.id === ui.me ? 'mine' : ''}"><div class="rel-who">${who(a.id)}</div>`
+      + `<div class="rel-line"><span class="rel-lab good">Allies</span>${fr.length ? fr.map((b) => chip(b.id, 'ally')).join('') : '<span class="hint">none</span>'}</div>`
+      + `<div class="rel-line"><span class="rel-lab bad">Enemies</span>${en.length ? en.map((b) => chip(b.id, 'foe')).join('') : '<span class="hint">none</span>'}</div></div>`;
+  }).join('');
+  const gone = world.players.filter((p) => p.eliminated);
+  $('dip-grid').innerHTML = warHtml + `<div class="rels">${rows}</div>` + (gone.length ? `<p class="hint">Out of the game (not shown): ${gone.map((p) => esc(p.name)).join(', ')}</p>` : '');
 }
 function syncDipBadge() {
   const n = proposalsFor(world, ui.me).length, b = $('dip-badge');
