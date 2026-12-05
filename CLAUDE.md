@@ -90,6 +90,20 @@ the speed burst gave the last few points. Bench 1,000 vs 1,000 identical (no fig
 "fighters hunt fighters" (two enemy fighters 300 apart close to 2 blocks; 299 with hunting off); the Aegis hull-circling
 test switches hunting off (its fighters are unkillable, so attackers chased the fortress's fighters forever). Patch notes
 line in the Version 3.0 entry. Replays sent: "Carriers vs carriers: BEFORE / AFTER".
+**Fair dogfights (same day, owner: "what does pure carrier no flak vs pure carrier no flak look like")**, on `v3-dev`, not
+live. A mirror (294 Chungus Swarm vs 294, `fight.mjs` scenario `swarmVsSwarm`) showed the side that wins the opening dogfight
+then sweeps: its fighters run out of prey and strip the loser's 45-hp bays (rout with ~290 ships left, all disarmed), while
+the loser's fighters keep chasing and do ~0 to ships. The same side won every seed, and it flipped with the code, so two
+biases were found and fixed: (1) the near search stopped after `FIGHTER_SCAN` 40 fighters, and the grid is scanned left to
+right, so one side found enemies first: the cap is gone (every fighter within `FIGHTER_NEAR` 80 is looked at; profile:
+the hunt is ~15% of a carrier battle); (2) fighters later in the list saw prey that had already moved this tick: the chase
+now steers by the prey's start-of-tick position (`prey < i` → minus one tick of its velocity). Check: with the ship list
+reversed (same positions) the same side now wins (before the fix the winner flipped). Side 0 still wins the mirror (the old
+code also gave it a small edge, 1.43M vs 1.12M ship damage), so the start layout favours it slightly and the dogfight
+amplifies that. Mirror, alone, old → new: dogfight 35.7% → 48.6%, battle 136 → 185 s, compute 12.5 → 17.3 s (same per battle
+second), replay 9.0 → 9.4 MB gzip. Swarm vs 774 Hive wizards (1-bay corvettes): Swarm wins either way, dogfight 20.7% →
+26.9%. Swarm vs Brood 4.8 s alone (4.6 before hunting). Bench identical. Replays sent: "Pure carriers, no flak: Chungus Swarm
+mirror" and "Chungus Swarm vs Hive wizard".
 
 ## Version 2.0 (18 Nov – 5 Dec 2026, finished; frozen on `v2.0-stable`)
 

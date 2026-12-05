@@ -85,7 +85,7 @@ const FIGHTER_R = 2; // how close a shot must pass to hit one (blocks)
 // Fighters hunt enemy fighters (owner, 6 Dec 2026, 3.0: "fighters should really target other fighters"): every
 // FIGHTER_LOOK ticks a fighter looks for an enemy fighter near it (see huntFighter) and chases it, leading it a little;
 // with none about it goes for ships as before.
-const FIGHTER_HUNT = 400, FIGHTER_NEAR = 80, FIGHTER_SCAN = 40, FIGHTER_SAMPLE = 16, FIGHTER_LOOK = 20, FIGHTER_IDLE = 15;
+const FIGHTER_HUNT = 400, FIGHTER_NEAR = 80, FIGHTER_SAMPLE = 16, FIGHTER_LOOK = 20, FIGHTER_IDLE = 15;
 const FIGHTER_BURN = 1.3; // a fighter chasing an enemy fighter out of its gun range flies this much faster (catches up, then dogfights)
 const FIGHTER_BEND = 30; // circling: blocks off the wanted distance from the hull at which a fighter turns fully in or out (1 Dec 2026)
 // Spacing between ships (see Battle.spacing): hull gap they try to keep, how hard it bends
@@ -2716,7 +2716,10 @@ export class Battle {
     const dir = Fi.rec[i] & 1 ? 1 : -1, cur = Math.atan2(Fi.vy[i], Fi.vx[i]);
     let want, speed = F.speed;
     if (prey >= 0) { // dogfight: chase the enemy fighter, leading it a little; out of gun range, afterburner
-      const px = Fi.x[prey], py = Fi.y[prey], pd = Math.hypot(px - x, py - y), t = Math.min(pd / F.speed, 1.5) * 0.5;
+      // Where the prey was at the start of this tick: fighters earlier in the list have already moved, later ones not,
+      // and steering by the newer position gave whichever side's fighters come later in the list the better aim.
+      const back = prey < i ? DT : 0, px = Fi.x[prey] - Fi.vx[prey] * back, py = Fi.y[prey] - Fi.vy[prey] * back;
+      const pd = Math.hypot(px - x, py - y), t = Math.min(pd / F.speed, 1.5) * 0.5;
       if (pd > F.range * 0.8) speed *= FIGHTER_BURN;
       want = Math.atan2(py + Fi.vy[prey] * t - y, px + Fi.vx[prey] * t - x);
     } else if (!tg) want = cur + dir; // nothing to fight: circle where it is
@@ -2765,8 +2768,8 @@ export class Battle {
   /**
    * The enemy fighter fighter i is hunting (its index now), or -1. Keeps its prey while it lives and stays within
    * FIGHTER_HUNT × 1.5, looking again every FIGHTER_LOOK ticks; with none, every FIGHTER_IDLE ticks. A look is
-   * bounded so dense swarms stay cheap: the fighters within FIGHTER_NEAR (at most FIGHTER_SCAN of them, nearest enemy
-   * wins), else FIGHTER_SAMPLE random fighters, the nearest enemy within FIGHTER_HUNT. Fighters still taxiing out of a
+   * bounded so dense swarms stay cheap: the nearest enemy within FIGHTER_NEAR (every fighter there looked at: stopping
+   * after the first few favoured one side, since the grid is scanned left to right), else FIGHTER_SAMPLE random fighters, the nearest enemy within FIGHTER_HUNT. Fighters still taxiing out of a
    * carrier aren't hunted.
    */
   huntFighter(i) {
@@ -2776,13 +2779,12 @@ export class Battle {
     if (j >= 0 && (Fi.hp[j] <= 0 || (Fi.x[j] - x) ** 2 + (Fi.y[j] - y) ** 2 > (FIGHTER_HUNT * 1.5) ** 2)) j = -1;
     if (j >= 0 && phase % FIGHTER_LOOK !== 0) return j;
     if (j < 0 && Fi.ft[i] === -2 && phase % FIGHTER_IDLE !== 0) return -1; // looked lately, none about
-    let best = -1, bd = Infinity, seen = 0;
+    let best = -1, bd = Infinity;
     const ok = (k) => k < Fi.n && Fi.hp[k] > 0 && Fi.rt[k] < 0 && this.fighterFoe(k, team);
     const r = FIGHTER_NEAR;
     this.fgrid.queryBox(x - r, y - r, x + r, y + r, (o) => {
       const k = o.i;
       if (ok(k)) { const d = (Fi.x[k] - x) ** 2 + (Fi.y[k] - y) ** 2; if (d < bd && d <= r * r) { bd = d; best = k; } }
-      return ++seen >= FIGHTER_SCAN;
     });
     if (best < 0) {
       bd = FIGHTER_HUNT * FIGHTER_HUNT;
