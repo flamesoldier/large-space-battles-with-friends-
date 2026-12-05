@@ -1,11 +1,33 @@
 # Large Space Battles with Friends: project context
 
 Read this first, then `docs/ARCHITECTURE.md` for how the battle engine works and
-`docs/SERVER.md` for the online game. **Current phase: version 2.0 is live (18 Nov 2026); bug fixing and balance** (see "Version 2.0"
-just below; where it disagrees with anything later in this file, 2.0 wins). "Working on the live
-game" at the end still applies.
+`docs/SERVER.md` for the online game. **Current phase: version 3.0 is being made (started 5 Dec 2026)**:
+see "Version 3.0" just below. Version 2.0's rules (the section after it) are the starting point for 3.0;
+where anything later in this file disagrees with "Version 3.0", 3.0 wins. "Working on the live game" at
+the end still applies.
 
-## Version 2.0 (started 18 Nov 2026)
+## Version 3.0 (started 5 Dec 2026)
+
+**Version 2.0 is finished** (owner, 5 Dec 2026: "my friends and i have just finished playing version 2
+of the game it was great fun… now it's back to testing and improving the game and making version 3").
+Its code is frozen on **`v2.0-stable` (commit 7ddd91c, the last live 2.0 build): never change that
+branch**, just like `v1.0-stable` (65fcad7).
+
+**Branches.** Work for 3.0 goes on **`v3-dev`** (made from 7ddd91c). `main` is still the 2.0 build
+until the owner says otherwise. Nobody is playing, so a push to `main` hurts no one, but the owner's
+rules still hold: **show him first, push to `main` only when he says "make it live"** (merge `v3-dev`
+into `main` then), and after any big change to how battles play send him a replay page. When 3.0 is
+ready he starts a fresh game from `/admin` ("Replace the current game"), so 3.0 only has to load the
+2.0 save without crashing, not keep it playable. Keep `v3-dev` in step with anything pushed to `main`.
+
+**Before the 2.0 game is replaced**: its balance data (designs, weapons, battles; "Balance data" on
+`/admin` → Download balance data) is the best evidence for 3.0's balance. Ask the owner for that file
+when balance comes up; a replaced game starts a new file but old ones stay on the volume.
+
+**Plan for 3.0:** not decided yet. Record the owner's decisions here as they are made, the way the
+2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
+
+## Version 2.0 (18 Nov – 5 Dec 2026, finished; frozen on `v2.0-stable`)
 
 **Branches.** Version 1.0 is finished (the owner and friends completed their game). Its code is
 frozen on **`v1.0-stable` (commit 65fcad7): never change that branch.** `main` is now 2.0. Nobody
