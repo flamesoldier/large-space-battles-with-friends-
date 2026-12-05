@@ -32,6 +32,11 @@ updates a short line in it (merge or reword lines so it stays a readable summary
 Weapons / Ships / Galaxy / Screens). Don't add separate dated entries during 3.0. Set its date when 3.0
 goes live. This replaces the "every update adds an entry" rule in "Working on the live game" until then.
 
+**First 3.0 changes live 6 Dec 2026** (owner: "all great changes make it live"): `v3-dev` fast-forwarded onto `main`
+(the weapon changes, fighters hunting fighters, fair dogfights below); the running 2.0 save keeps going on the new rules
+until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
+to it.
+
 **Plan for 3.0:** not decided yet. Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
@@ -48,7 +53,7 @@ too lets make flak even better against swarms of fighters more aoe damage… fla
 through fighters and lower the damage to 1% against shields and point defence damage up from 30-45 damage. lasers no longer
 have miss chance against fighters either. missile speed increased by 50%"; asked how to make flak better vs fighters (it
 already hit every fighter in a blast; blocks hide blocks, fighters never): "Make the aoe for flak up to 35 blocks for
-everything which buffs them against ships to but make them prefer to target fighters aswell")**, on `v3-dev`, **not live**.
+everything which buffs them against ships to but make them prefer to target fighters aswell")**, **live 6 Dec 2026** (owner: "all great changes make it live").
 In `blocks.js`: flak `radius` 20 → **35** (ships and fighters), `shieldMult` 0.1 → **0.01**; PD `damage`/`missileDamage`/
 `fighterDamage` 30 → **45**; laser `fighterHit` 0.65 → **1**; missile and guided `speed` 23 → **34.5** (guided `turn` still 0.6,
 so its turning circle grows 38 → 58 blocks). `flakBurstValue` factor 0.67 → **0.58** (keeps designer firepower at the same
@@ -70,7 +75,7 @@ too (the fortress's flak shot its fighters down). Patch notes: first lines of th
 Replays sent: "Fighter swarm vs flak titans: BEFORE / AFTER", "Brood Mother carriers vs Razgriz: BEFORE / AFTER".
 
 **Fighters hunt fighters (owner, 6 Dec 2026: "now fighters should really target other fighters i think that would look
-really cool too")**, on `v3-dev`, **not live**. Before, a fighter always steered for a ship and only shot an enemy fighter
+really cool too")**, **live 6 Dec 2026**. Before, a fighter always steered for a ship and only shot an enemy fighter
 that came within its 60 gun range (`fighterGun`, unchanged). Now `steerFighter` first calls **`huntFighter(i)`** (when last
 tick had enemy fighters: `fFoeLast`, a copy of `fFoe` taken before it's rebuilt): keeps its prey while alive and within
 `FIGHTER_HUNT` (400) × 1.5, looks again every `FIGHTER_LOOK` (20) ticks, with none every `FIGHTER_IDLE` (15); a look is
@@ -90,8 +95,7 @@ the speed burst gave the last few points. Bench 1,000 vs 1,000 identical (no fig
 "fighters hunt fighters" (two enemy fighters 300 apart close to 2 blocks; 299 with hunting off); the Aegis hull-circling
 test switches hunting off (its fighters are unkillable, so attackers chased the fortress's fighters forever). Patch notes
 line in the Version 3.0 entry. Replays sent: "Carriers vs carriers: BEFORE / AFTER".
-**Fair dogfights (same day, owner: "what does pure carrier no flak vs pure carrier no flak look like")**, on `v3-dev`, not
-live. A mirror (294 Chungus Swarm vs 294, `fight.mjs` scenario `swarmVsSwarm`) showed the side that wins the opening dogfight
+**Fair dogfights (same day, owner: "what does pure carrier no flak vs pure carrier no flak look like")**, **live 6 Dec 2026**. A mirror (294 Chungus Swarm vs 294, `fight.mjs` scenario `swarmVsSwarm`) showed the side that wins the opening dogfight
 then sweeps: its fighters run out of prey and strip the loser's 45-hp bays (rout with ~290 ships left, all disarmed), while
 the loser's fighters keep chasing and do ~0 to ships. The same side won every seed, and it flipped with the code, so two
 biases were found and fixed: (1) the near search stopped after `FIGHTER_SCAN` 40 fighters, and the grid is scanned left to

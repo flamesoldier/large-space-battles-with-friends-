@@ -10,7 +10,7 @@ export const PATCH_NOTES = [
   {
     // Version 3.0 (owner, 5 Dec 2026): ONE entry for everything in 3.0. Add or reword lines here for each change;
     // don't add separate dated entries. Set the date when 3.0 goes live.
-    id: '2026-v3', date: 'Version 3.0', title: 'Version 3.0',
+    id: '2026-v3', date: '6 Dec 2026', title: 'Version 3.0',
     items: [
       "Weapons: flak blasts now reach 35 blocks (was 20), against ships and fighters alike, and flak goes for swarms of fighters first: if three or more enemy fighters are bunched together in range, the blast goes off in the middle of them. With no swarm about it goes for lightly armoured ships as before.",
       "Weapons: flak barely touches shields now (1% of its damage drains a shield, was 10%), so shields are the answer to enemy flak.",
