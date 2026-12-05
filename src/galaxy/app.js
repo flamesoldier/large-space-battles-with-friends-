@@ -1628,15 +1628,10 @@ function renderDiplomacy() {
     return `<div class="dip ${p.eliminated ? 'out' : ''}"><div class="who-col">${who(p.id)}<span class="hint">${worlds} world${worlds === 1 ? '' : 's'} · ${fmt(incomeOf(world, p.id))} cr/h</span></div><div>${status}</div><div class="acts">${acts}</div>${gift}</div>`;
   }).join('');
   // Everyone's relations at a glance (owner, 5 Dec 2026: the grid was hard to read near the end of
-  // a game): who is still at war with whom first, then each player still in with their allies and
+  // a game; he then dropped the "still at war" list): each player still in with their allies and
   // enemies as name chips. Players knocked out are left out of both.
   const ps = world.players.filter((p) => !p.eliminated);
   const chip = (id, cls) => `<span class="rel-chip ${cls}" title="${esc(playerName(world, id))}"><span class="swatch" style="background:${colorOf(id)}"></span>${esc(playerName(world, id))}</span>`;
-  const wars = [];
-  for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) if (!allied(world, ps[i].id, ps[j].id)) wars.push([ps[i].id, ps[j].id]);
-  const warHtml = wars.length
-    ? `<div class="wars"><b class="res bad">Still at war (${wars.length} pair${wars.length === 1 ? '' : 's'})</b>${wars.map(([a, b]) => `<div class="war-pair">${chip(a, 'foe')}<span class="vs">at war with</span>${chip(b, 'foe')}</div>`).join('')}</div>`
-    : `<div class="wars peace"><b class="res good">Everyone still in the game is allied</b></div>`;
   const rows = ps.map((a) => {
     const fr = ps.filter((b) => b.id !== a.id && allied(world, a.id, b.id)), en = ps.filter((b) => b.id !== a.id && !allied(world, a.id, b.id));
     return `<div class="rel-row ${a.id === ui.me ? 'mine' : ''}"><div class="rel-who">${who(a.id)}</div>`
@@ -1644,7 +1639,7 @@ function renderDiplomacy() {
       + `<div class="rel-line"><span class="rel-lab bad">Enemies</span>${en.length ? en.map((b) => chip(b.id, 'foe')).join('') : '<span class="hint">none</span>'}</div></div>`;
   }).join('');
   const gone = world.players.filter((p) => p.eliminated);
-  $('dip-grid').innerHTML = warHtml + `<div class="rels">${rows}</div>` + (gone.length ? `<p class="hint">Out of the game (not shown): ${gone.map((p) => esc(p.name)).join(', ')}</p>` : '');
+  $('dip-grid').innerHTML = `<div class="rels">${rows}</div>` + (gone.length ? `<p class="hint">Out of the game (not shown): ${gone.map((p) => esc(p.name)).join(', ')}</p>` : '');
 }
 function syncDipBadge() {
   const n = proposalsFor(world, ui.me).length, b = $('dip-badge');
