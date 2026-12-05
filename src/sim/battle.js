@@ -82,6 +82,11 @@ const RIFT_FAR = 1500; // furthest from the crowd's middle a rift looks for open
 // Fighters (owner, Nov 2026): launched by fighter bays, kept in their own list (this.Fi), not P.
 const FIGHTER = WEAPON[BT.BAY].fighter;
 const FIGHTER_R = 2; // how close a shot must pass to hit one (blocks)
+// Fighters hunt enemy fighters (owner, 6 Dec 2026, 3.0: "fighters should really target other fighters"): every
+// FIGHTER_LOOK ticks a fighter looks for an enemy fighter near it (see huntFighter) and chases it, leading it a little;
+// with none about it goes for ships as before.
+const FIGHTER_HUNT = 400, FIGHTER_NEAR = 80, FIGHTER_SCAN = 40, FIGHTER_SAMPLE = 16, FIGHTER_LOOK = 20, FIGHTER_IDLE = 15;
+const FIGHTER_BURN = 1.3; // a fighter chasing an enemy fighter out of its gun range flies this much faster (catches up, then dogfights)
 const FIGHTER_BEND = 30; // circling: blocks off the wanted distance from the hull at which a fighter turns fully in or out (1 Dec 2026)
 // Spacing between ships (see Battle.spacing): hull gap they try to keep, how hard it bends
 // their heading and slides them sideways, and how often it's refreshed.
@@ -232,7 +237,7 @@ export class Battle {
     for (let t = 0; t < nT; t++) { this.tgrid.push(null); this.tlist.push([]); }
     this.fobjs = []; this._fpool = [];
     this.fragQ = []; // flak shrapnel made during updateProjectiles, added once the loop is done (see flakBurst)
-    this.fFoe = new Int32Array(nT); // enemy fighters alive, per side: 0 means nobody needs to look for any
+    this.fFoe = new Int32Array(nT); this.fFoeLast = new Int32Array(nT); // enemy fighters alive, per side: 0 means nobody needs to look for any
     this._fCount = new Int32Array(nT);
     this._ft = 0;
     this._ax = 0; this._ay = 0; this._hnx = 0; this._hny = 0; this._tin = false; this._mx = 0; this._my = 0; this._sx = 0; this._sy = 0;
@@ -251,6 +256,7 @@ export class Battle {
     this.stampGen = 1;
     this.queue = new Int32Array(8192);
     this.initProjectiles(8192);
+    this.fUid = 0; // fighters' ids for hunting (an index can change when a fighter is removed)
     this.initFighters(256);
     this.fRoutes = []; // fighter bay routes out of their ships: { e, pts } (see bayExit)
     this.initRecorder();
@@ -2519,6 +2525,7 @@ export class Battle {
       // Taxiing out of its carrier along a bay route: route index (-1 = flying free), next point, local position.
       rt: new Int32Array(cap), rs: new Int32Array(cap), lx: new Float32Array(cap), ly: new Float32Array(cap),
       own: new Int32Array(cap), // the carrier that launched it (balance data)
+      uid: new Int32Array(cap), ft: new Int32Array(cap), fi: new Int32Array(cap), // its id; the enemy fighter it hunts (id, last index)
     };
   }
 
@@ -2535,6 +2542,7 @@ export class Battle {
     Fi.x[i] = x; Fi.y[i] = y; Fi.vx[i] = Math.cos(ang) * FIGHTER.speed; Fi.vy[i] = Math.sin(ang) * FIGHTER.speed;
     Fi.hp[i] = FIGHTER.hp; Fi.team[i] = team; Fi.target[i] = target; Fi.t0[i] = this.now;
     Fi.cd[i] = 0.5 + this.rng() * 0.5; Fi.ln[i] = ln; Fi.rt[i] = -1; Fi.own[i] = own;
+    Fi.uid[i] = ++this.fUid; Fi.ft[i] = -1; Fi.fi[i] = -1;
     Fi.rec[i] = this.shotStart(K_FIGHTER, team, x, y, ang);
   }
 
@@ -2588,9 +2596,9 @@ export class Battle {
   /** Steer, fly, then shoot. Runs before other shots move, so they see where fighters are now. */
   updateFighters() {
     const Fi = this.Fi, objs = this.fobjs, pool = this._fpool;
-    objs.length = 0;
+    this.fFoeLast.set(this.fFoe); // steering (below) reads last tick's count: fFoe is rebuilt after it
     this.fFoe.fill(0);
-    if (!Fi.n) return;
+    if (!Fi.n) { objs.length = 0; return; }
     for (let i = 0; i < Fi.n; i++) {
       if (Fi.hp[i] <= 0) { // shot down
         this.fighterPoint(i, this.now);
@@ -2606,6 +2614,7 @@ export class Battle {
     }
     const cnt = this._fCount;
     cnt.fill(0);
+    objs.length = 0; // emptied only now: steering (above) looks enemy fighters up in last tick's fgrid
     for (let i = 0; i < Fi.n; i++) {
       const o = pool[i] || (pool[i] = { x: 0, y: 0, radius: FIGHTER_R, i: 0, _q: 0, _gx0: 0, _gx1: 0, _gy0: 0, _gy1: 0 });
       o.x = Fi.x[i]; o.y = Fi.y[i]; o.i = i;
@@ -2691,8 +2700,9 @@ export class Battle {
    */
   steerFighter(i) {
     const Fi = this.Fi, F = FIGHTER, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i];
-    let tg = this.byId[Fi.target[i]];
-    if (!tg || tg.dead || tg.kind !== SHIP || !tg.weapons.length || this.fr[(team << 4) | tg.team]) {
+    const prey = this.fFoeLast[team] ? this.huntFighter(i) : -1;
+    let tg = prey >= 0 ? null : this.byId[Fi.target[i]];
+    if (prey < 0 && (!tg || tg.dead || tg.kind !== SHIP || !tg.weapons.length || this.fr[(team << 4) | tg.team])) {
       tg = null;
       if ((this.now + Fi.rec[i]) % 5 === 0) {
         const pool = this.foeArmed[team] || [];
@@ -2704,8 +2714,12 @@ export class Battle {
       }
     }
     const dir = Fi.rec[i] & 1 ? 1 : -1, cur = Math.atan2(Fi.vy[i], Fi.vx[i]);
-    let want;
-    if (!tg) want = cur + dir; // nothing to fight: circle where it is
+    let want, speed = F.speed;
+    if (prey >= 0) { // dogfight: chase the enemy fighter, leading it a little; out of gun range, afterburner
+      const px = Fi.x[prey], py = Fi.y[prey], pd = Math.hypot(px - x, py - y), t = Math.min(pd / F.speed, 1.5) * 0.5;
+      if (pd > F.range * 0.8) speed *= FIGHTER_BURN;
+      want = Math.atan2(py + Fi.vy[prey] * t - y, px + Fi.vx[prey] * t - x);
+    } else if (!tg) want = cur + dir; // nothing to fight: circle where it is
     else {
       // Distance to the target's real hull, not to a circle round its centre (owner, 1 Dec 2026: fighters
       // circled Aegis fortresses out of gun range: the circle round a big square or hollow hull is up to
@@ -2745,7 +2759,44 @@ export class Battle {
     let da = want - cur;
     da -= Math.round(da / (2 * Math.PI)) * 2 * Math.PI;
     const step = (o ? F.turn * boost : F.turn) * DT, a = cur + Math.max(-step, Math.min(step, da));
-    Fi.vx[i] = Math.cos(a) * F.speed; Fi.vy[i] = Math.sin(a) * F.speed;
+    Fi.vx[i] = Math.cos(a) * speed; Fi.vy[i] = Math.sin(a) * speed;
+  }
+
+  /**
+   * The enemy fighter fighter i is hunting (its index now), or -1. Keeps its prey while it lives and stays within
+   * FIGHTER_HUNT × 1.5, looking again every FIGHTER_LOOK ticks; with none, every FIGHTER_IDLE ticks. A look is
+   * bounded so dense swarms stay cheap: the fighters within FIGHTER_NEAR (at most FIGHTER_SCAN of them, nearest enemy
+   * wins), else FIGHTER_SAMPLE random fighters, the nearest enemy within FIGHTER_HUNT. Fighters still taxiing out of a
+   * carrier aren't hunted.
+   */
+  huntFighter(i) {
+    const Fi = this.Fi, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i], phase = this.now + Fi.rec[i];
+    let j = Fi.fi[i];
+    if (j >= 0 && (j >= Fi.n || Fi.uid[j] !== Fi.ft[i])) j = -1; // its slot moved (a fighter was removed): look again
+    if (j >= 0 && (Fi.hp[j] <= 0 || (Fi.x[j] - x) ** 2 + (Fi.y[j] - y) ** 2 > (FIGHTER_HUNT * 1.5) ** 2)) j = -1;
+    if (j >= 0 && phase % FIGHTER_LOOK !== 0) return j;
+    if (j < 0 && Fi.ft[i] === -2 && phase % FIGHTER_IDLE !== 0) return -1; // looked lately, none about
+    let best = -1, bd = Infinity, seen = 0;
+    const ok = (k) => k < Fi.n && Fi.hp[k] > 0 && Fi.rt[k] < 0 && this.fighterFoe(k, team);
+    const r = FIGHTER_NEAR;
+    this.fgrid.queryBox(x - r, y - r, x + r, y + r, (o) => {
+      const k = o.i;
+      if (ok(k)) { const d = (Fi.x[k] - x) ** 2 + (Fi.y[k] - y) ** 2; if (d < bd && d <= r * r) { bd = d; best = k; } }
+      return ++seen >= FIGHTER_SCAN;
+    });
+    if (best < 0) {
+      bd = FIGHTER_HUNT * FIGHTER_HUNT;
+      for (let s = 0; s < FIGHTER_SAMPLE; s++) {
+        const k = (this.rng() * Fi.n) | 0;
+        if (!ok(k)) continue;
+        const d = (Fi.x[k] - x) ** 2 + (Fi.y[k] - y) ** 2;
+        if (d < bd) { bd = d; best = k; }
+      }
+    }
+    if (best >= 0) j = best;
+    if (j < 0) { Fi.ft[i] = -2; Fi.fi[i] = -1; return -1; }
+    Fi.ft[i] = Fi.uid[j]; Fi.fi[i] = j;
+    return j;
   }
 
   /** True if (x, y) lies on a live block of any ship or wreck. */

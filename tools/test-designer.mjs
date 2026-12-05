@@ -382,6 +382,20 @@ assert.ok(Math.abs(sc.enemyCost - sc.budget) / sc.budget < 0.1, `budgets ${sc.en
   };
   { const h = swarmTest(9); assert.ok(h.length >= 3 && h.every((p) => p.n >= 3), `flak bursts go off in the fighter swarm (${h.map((p) => p.n).join(', ')} fighters in each)`); }
   { const h = swarmTest(2); assert.ok(h.length >= 1 && h[0].y < 0, 'with only two fighters about, flak goes for the gunboat'); }
+  // Fighters hunt enemy fighters (owner, 6 Dec 2026, 3.0: "fighters should really target other fighters"): two
+  // enemy fighters 300 apart, each launched at the other side's ship, close to gun range of each other; with hunting
+  // switched off they fly apart to their ships.
+  const dogfight = (hunt) => {
+    const db = new Battle({ designs: [plat, boat], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0, fixed: true }, { design: 1, team: 1, x: 420, y: -150, a: Math.PI, fixed: true }], seed: 5, maxTime: 30 });
+    db.hurtFighter = () => {};
+    if (!hunt) db.huntFighter = () => -1;
+    db.addFighter(200, 200, -1, 0, db.ents[1].id, 0);
+    db.addFighter(200, 500, -2, 1, db.ents[0].id, 0);
+    let closest = Infinity;
+    while (db.tick < 80) { db.step(); const F = db.Fi; if (F.n >= 2) closest = Math.min(closest, Math.hypot(F.x[0] - F.x[1], F.y[0] - F.y[1])); }
+    return closest;
+  };
+  { const on = dogfight(true), off = dogfight(false); assert.ok(on < WEAPON[BT.BAY].fighter.range && off > WEAPON[BT.BAY].fighter.range, `fighters close in on each other (${on.toFixed(0)} blocks; ${off.toFixed(0)} without hunting)`); console.log(`fighters hunt fighters: closest ${on.toFixed(0)} blocks (without hunting ${off.toFixed(0)})`); }
   console.log(`flak: picks the gunboat (light ${light0[0].toFixed(1)}) over the brick (${light0[1].toFixed(2)}), ${bursts} bursts, first bursts of 4 platforms at ${tg.size} different ships`);
 }
 
@@ -590,6 +604,7 @@ for (let k = 0; k < FORTRESSES.length; k++) {
   const bt = new Battle({ designs: scen.designs, ships, seed: 2, maxTime: 70 });
   for (const e of bt.ents) if (e.team === 1) e.hp.fill(1e7); // carriers can't die: this is about where fighters fly
   bt.hurtFighter = () => {}; // nor fighters (since 6 Dec 2026 the fortress's flak goes for fighter swarms first)
+  bt.huntFighter = () => -1; // and no dogfights with the fortress's own (unkillable) fighters: this is about circling its hull
   const f = bt.ents.find((e) => e.team === 0), R = WEAPON[BT.BAY].fighter.range;
   let near = 0, reach = 0;
   bt.run((b) => {

@@ -69,6 +69,28 @@ among ≥ 3 fighters; 2 fighters: the gunboat; fails on the old code); the Aegis
 too (the fortress's flak shot its fighters down). Patch notes: first lines of the **Version 3.0** entry (`2026-v3`).
 Replays sent: "Fighter swarm vs flak titans: BEFORE / AFTER", "Brood Mother carriers vs Razgriz: BEFORE / AFTER".
 
+**Fighters hunt fighters (owner, 6 Dec 2026: "now fighters should really target other fighters i think that would look
+really cool too")**, on `v3-dev`, **not live**. Before, a fighter always steered for a ship and only shot an enemy fighter
+that came within its 60 gun range (`fighterGun`, unchanged). Now `steerFighter` first calls **`huntFighter(i)`** (when last
+tick had enemy fighters: `fFoeLast`, a copy of `fFoe` taken before it's rebuilt): keeps its prey while alive and within
+`FIGHTER_HUNT` (400) × 1.5, looks again every `FIGHTER_LOOK` (20) ticks, with none every `FIGHTER_IDLE` (15); a look is
+bounded: enemy fighters within `FIGHTER_NEAR` (80) of it, at most `FIGHTER_SCAN` (40) fighters visited, else
+`FIGHTER_SAMPLE` (16) random fighters, nearest enemy within 400 (taxiing ones skipped). Prey is kept by id: new Fi fields
+`uid` (from `this.fUid`), `ft` (prey id, −1 none, −2 looked lately and none), `fi` (its last index; a removal that moves it
+means look again). Chasing: head for the prey led by half its time-to-reach (≤ 0.75 s), at **`FIGHTER_BURN` 1.3× speed while
+it's more than 0.8 × gun range away** (equal speeds never closed a tail chase); hull avoidance as before. With no prey,
+ships as before. Also fixed with it: `objs` (the fgrid's list) was emptied at the top of `updateFighters`, so the grid
+couldn't be used during steering; it's now emptied just before being rebuilt. Measured (`/tmp`-style `fight.mjs` battles from
+the 2.0 designs, ~360k a side): share of fighter time within 60 of an enemy fighter, counting only moments with one within
+400: 294 Chungus Swarm vs 84 Brood Mothers 21.9% → 29.7%, Swarm vs 6 Ark Birds 15.9% → 21.6%; the Swarm's fighters now
+put all their damage into fighters (ships 58–73k → 0); outcomes unchanged (Brood Mothers / Ark Birds win). Compute
+4.6–4.8 → 5.4 s (swarm v brood), 5.6–6.4 → 5.6 (v Ark), 3.5 → 3.2 (brood v Ark); a first version (3 ring searches to 400
+every 5 ticks) took 15.6 s, 67% of it in the search. Search settings (hunt 800, near 150, look 10) made no difference;
+the speed burst gave the last few points. Bench 1,000 vs 1,000 identical (no fighters). Tests: `tools/test-designer.mjs`
+"fighters hunt fighters" (two enemy fighters 300 apart close to 2 blocks; 299 with hunting off); the Aegis hull-circling
+test switches hunting off (its fighters are unkillable, so attackers chased the fortress's fighters forever). Patch notes
+line in the Version 3.0 entry. Replays sent: "Carriers vs carriers: BEFORE / AFTER".
+
 ## Version 2.0 (18 Nov – 5 Dec 2026, finished; frozen on `v2.0-stable`)
 
 **Branches.** Version 1.0 is finished (the owner and friends completed their game). Its code is
