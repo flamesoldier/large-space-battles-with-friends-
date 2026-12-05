@@ -1314,7 +1314,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     dispatchAll(t);
     ok(!t.fleets.length && holdReason(t, t.planets[a], 0, { [sh]: 5 }) === 'siege', 'with nothing else in reach it waits too');
   }
-  // 2.0 retreats through normal space go at half lane speed (owner, 19 Nov 2026; was 10× slower).
+  // 2.0 retreats through normal space go at lane speed (owner, 5 Dec 2026; half until then, 10× slower before 19 Nov).
   {
     const t = createAutoWorld({ players: [{ name: 'A' }, { name: 'B' }], seed: 26 });
     const lm = lanes(t);
@@ -1323,7 +1323,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     const r = retreatPlan(t, 0, a, far, { [sh]: 5 });
     const dist = Math.hypot(t.planets[far].x - t.planets[a].x, t.planets[far].y - t.planets[a].y);
     const lane = laneSpeed(travelSpeed(fleetSpeed(t, { [sh]: 5 })));
-    ok(r.ok && r.legs.length === 1 && !r.legs[0].lane && Math.abs(r.hours - dist / (lane * 0.5)) < 1e-9, 'a retreat through normal space takes twice the hyperlane time for that distance');
+    ok(r.ok && r.legs.length === 1 && !r.legs[0].lane && Math.abs(r.hours - dist / lane) < 1e-9, 'a retreat through normal space takes the hyperlane time for that distance');
   }
   // Waiting for a battle, it first moves up to the friendly world next to it (owner, 19 Nov 2026).
   {

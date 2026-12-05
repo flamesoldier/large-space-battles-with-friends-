@@ -1149,7 +1149,7 @@ export function retreatPlan(world, who, from, back, ships) {
   if (!ids.length || ids.some((d) => !canFly(world, d))) return { ok: false };
   if ((lanesOf(world).get(from) || new Set()).has(back)) return lanePlan(world, from, back, ships);
   const base = travelSpeed(fleetSpeed(world, ships));
-  const speed = world.auto ? laneSpeed(base) * SPACE_VS_LANE : base; // 2.0: normal space at half lane speed
+  const speed = world.auto ? laneSpeed(base) * SPACE_VS_LANE : base; // 2.0: normal space at lane speed (SPACE_VS_LANE)
   return { ok: true, speed, ...planRoute(world.planets, lanesOf(world), from, back, speed, false), stops: [] };
 }
 

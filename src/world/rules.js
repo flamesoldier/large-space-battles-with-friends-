@@ -22,7 +22,8 @@ export const HYPERLANE_SPEEDUP = 10;
 // 10× slower). Only beaten fleets with no friendly lane neighbour fly through normal space in 2.0; at
 // 10× a retreat could take a day or more, and a fleet heading for a world that fell meanwhile kept
 // that world pinned the whole time.
-export const SPACE_VS_LANE = 0.5;
+// Owner, 5 Dec 2026: retreats through normal space are as fast as hyperlane travel (was half).
+export const SPACE_VS_LANE = 1;
 export const LANE_REF_SPEED = 7.7; // a typical destroyer: its lane time is exactly 10× faster than space
 export const LANE_SPEED_EXP = Math.log2(1.4);
 // Ships slower than this (no real engines) can't leave their world: they are fixed defences.
