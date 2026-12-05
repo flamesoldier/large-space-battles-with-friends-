@@ -8,6 +8,12 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-05-fast-retreats', date: '5 Dec 2026', title: 'Faster retreats through normal space',
+    items: [
+      "A beaten fleet with no friendly world to fall back to along the hyperlanes flies straight home through normal space. It used to go at half its hyperlane speed; now it goes just as fast as it would on a hyperlane, so it gets home (and stops tying up the world it's heading for) twice as quickly.",
+    ],
+  },
+  {
     id: '2026-12-04-lot-counts-all', date: '4 Dec 2026', title: 'Allies sharing a world: the lot counts your whole fleet',
     items: [
       "When allies arrive at a world together, it goes to one of them by lot, weighted by fleet value. Until now only the ships that arrived in the first minute counted, so a player whose small fleet got there first and whose main fleet came later in the wait had almost no chance. Now every fleet you bring before the battle starts counts toward your odds. Arriving in the first minute still decides who is in the draw.",
