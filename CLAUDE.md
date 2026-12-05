@@ -24,6 +24,14 @@ ready he starts a fresh game from `/admin` ("Replace the current game"), so 3.0 
 `/admin` → Download balance data) is the best evidence for 3.0's balance. Ask the owner for that file
 when balance comes up; a replaced game starts a new file but old ones stay on the volume.
 
+**Patch notes for 3.0: one entry, not one per change** (owner, 5 Dec 2026: "the latest patch note will be
+version 3 and have a short summary of everything we have done in one entry"). Players last played 2.0, so
+everything done on `v3-dev` goes into a single **Version 3.0** entry in `src/shared/patchNotes.js` (id
+`2026-v3`, newest first, written for players): the first change of 3.0 creates it, every later change adds or
+updates a short line in it (merge or reword lines so it stays a readable summary, grouped e.g. Battles /
+Weapons / Ships / Galaxy / Screens). Don't add separate dated entries during 3.0. Set its date when 3.0
+goes live. This replaces the "every update adds an entry" rule in "Working on the live game" until then.
+
 **Plan for 3.0:** not decided yet. Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
