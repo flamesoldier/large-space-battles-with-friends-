@@ -8,6 +8,18 @@
 
 export const PATCH_NOTES = [
   {
+    // Version 3.0 (owner, 5 Dec 2026): ONE entry for everything in 3.0. Add or reword lines here for each change;
+    // don't add separate dated entries. Set the date when 3.0 goes live.
+    id: '2026-v3', date: 'Version 3.0', title: 'Version 3.0',
+    items: [
+      "Weapons: flak blasts now reach 35 blocks (was 20), against ships and fighters alike, and flak goes for swarms of fighters first: if three or more enemy fighters are bunched together in range, the blast goes off in the middle of them. With no swarm about it goes for lightly armoured ships as before.",
+      "Weapons: flak barely touches shields now (1% of its damage drains a shield, was 10%), so shields are the answer to enemy flak.",
+      "Weapons: point defence does 45 damage a burst (was 30) to missiles, fighters and ships.",
+      "Weapons: lasers never miss fighters any more (they used to miss a third of the time).",
+      "Weapons: missiles and guided missiles fly 50% faster.",
+    ],
+  },
+  {
     id: '2026-12-05-diplomacy', date: '5 Dec 2026', title: 'Diplomacy window easier to read',
     items: [
       "The grid of dots and crosses in the Diplomacy window is gone. Instead each player still in the game has a row listing their allies and their enemies by name, in their colours, so you can see at a glance who is still at war with whom. Your own row is outlined.",

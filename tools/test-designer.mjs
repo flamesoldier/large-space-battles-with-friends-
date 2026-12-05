@@ -366,6 +366,22 @@ assert.ok(Math.abs(sc.enemyCost - sc.budget) / sc.budget < 0.1, `budgets ${sc.en
     assert.ok(skin >= 5 && inside === 0, `a heavy armour skin takes the burst and nothing inside is touched (${skin} skin blocks hit, ${inside} inside)`);
     assert.ok(e.hp.every((v, k) => cells[k] !== BT.HEAVY || v > 0), 'and the skin holds');
   }
+  // Fighter swarms first (owner, 6 Dec 2026, 3.0: "make them prefer to target fighters"): with a swarm of enemy
+  // fighters and a gunboat both in range the bursts go off among the fighters; with only two fighters, at the gunboat.
+  const swarmTest = (nF) => {
+    const fb2 = new Battle({ designs: [plat, boat], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0, fixed: true }, { design: 1, team: 1, x: 420, y: -150, a: Math.PI, fixed: true }], seed: 3, maxTime: 30 });
+    const tgt = fb2.ents[0].id;
+    for (let k = 0; k < nF; k++) fb2.addFighter(420 + (k % 3) * 4, 150 + ((k / 3) | 0) * 4, Math.PI, 1, tgt, 0);
+    const R = WEAPON[BT.FLAK].radius, hits = [], orig = fb2.flakBurst.bind(fb2);
+    fb2.flakBurst = (x, y, ...rest) => {
+      let n = 0; for (let i = 0; i < fb2.Fi.n; i++) if (fb2.Fi.team[i] === 1 && fb2.Fi.hp[i] > 0 && Math.hypot(fb2.Fi.x[i] - x, fb2.Fi.y[i] - y) < R) n++;
+      hits.push({ n, y }); return orig(x, y, ...rest);
+    };
+    while (fb2.tick < 300 && hits.length < 3) fb2.step();
+    return hits;
+  };
+  { const h = swarmTest(9); assert.ok(h.length >= 3 && h.every((p) => p.n >= 3), `flak bursts go off in the fighter swarm (${h.map((p) => p.n).join(', ')} fighters in each)`); }
+  { const h = swarmTest(2); assert.ok(h.length >= 1 && h[0].y < 0, 'with only two fighters about, flak goes for the gunboat'); }
   console.log(`flak: picks the gunboat (light ${light0[0].toFixed(1)}) over the brick (${light0[1].toFixed(2)}), ${bursts} bursts, first bursts of 4 platforms at ${tg.size} different ships`);
 }
 
@@ -573,6 +589,7 @@ for (let k = 0; k < FORTRESSES.length; k++) {
   const ships = [scen.ships.find((s) => s.team === 0), ...scen.ships.filter((s) => s.team === 1).slice(0, 24)];
   const bt = new Battle({ designs: scen.designs, ships, seed: 2, maxTime: 70 });
   for (const e of bt.ents) if (e.team === 1) e.hp.fill(1e7); // carriers can't die: this is about where fighters fly
+  bt.hurtFighter = () => {}; // nor fighters (since 6 Dec 2026 the fortress's flak goes for fighter swarms first)
   const f = bt.ents.find((e) => e.team === 0), R = WEAPON[BT.BAY].fighter.range;
   let near = 0, reach = 0;
   bt.run((b) => {

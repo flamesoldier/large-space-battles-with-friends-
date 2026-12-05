@@ -42,7 +42,7 @@ export const MULTIBLOCK = {
  * block, radius 16, against a swarm of small boats), for firepower figures: the designer's damage/s
  * and the way ships turn to bring their guns to bear.
  */
-export const flakBurstValue = (W) => W.damage * W.radius * 0.67; // 0.67 since 28 Nov 2026 (30 a block, bursts 4-16 off the hull): still ~400
+export const flakBurstValue = (W) => W.damage * W.radius * 0.58; // 0.58 since 6 Dec 2026 (radius 35: measured ~770 a burst vs 506 at radius 20, same 0.79 ratio as before); 0.67 since 28 Nov 2026 (30 a block, bursts 4-16 off the hull): ~400
 
 export const BLOCKS = {
   [BT.HUB]: { name: 'Hub', hp: 60, mass: 4, cost: 40 }, // fragile on purpose (owner): a hit hub and the ship falls apart
@@ -103,7 +103,7 @@ export const WEAPON = {
   // Instant beam, never misses what it's aimed at, slow to recharge. Like a small heavy laser,
   // the beam carries a damage budget and burns through block after block until it's spent
   // (about three armour blocks, or a heavy armour block and the one behind it).
-  [BT.LASER]: { kind: 'laser', range: 340, damage: 400, cooldown: 15, fighterHit: 0.65 }, // owner, 13 Nov 2026: 0.3 -> 0.65 (fighters too strong). fighterHit: chance a laser aimed at a fighter hits it (fighter rework)
+  [BT.LASER]: { kind: 'laser', range: 340, damage: 400, cooldown: 15, fighterHit: 1 }, // owner, 6 Dec 2026 (3.0): always hits fighters (was 0.65; 13 Nov 2026: 0.3 -> 0.65, fighters too strong). fighterHit: chance a laser aimed at a fighter hits it (fighter rework)
   // Slow shell that flies dead straight (aimed with lead at firing), small blast on impact.
   // life: owner (Nov 2026) doesn't want misses to vanish mid-battle, so a shell flies on for 30 s
   // (1,350 blocks, well past the fight) and can still hit something far behind its target.
@@ -125,14 +125,14 @@ export const WEAPON = {
   // Blast damage falls off with distance: peak * (1 - d / splash)^2, applied to every ship
   // (and wreck) in the radius. One missile cratres a hull; a volley tears it apart.
   // All launchers on a ship fire together as a rippling volley at the same target.
-  [BT.MISSILE]: { kind: 'missile', range: 700, damage: 150, cooldown: 30, speed: 23, life: 90, splash: 9, hp: 150, spread: 0.02, maxLead: 3 }, // life was 45: misses fly on; speed was 20 (owner, Nov 2026: +15%, too slow); hp 100 -> 150 when point defence went to range 80, a burst every 0.8 s (Nov 2026)
+  [BT.MISSILE]: { kind: 'missile', range: 700, damage: 150, cooldown: 30, speed: 34.5, life: 90, splash: 9, hp: 150, spread: 0.02, maxLead: 3 }, // speed 23 -> 34.5 (owner, 6 Dec 2026, 3.0: +50%); life was 45: misses fly on; speed was 20 (owner, Nov 2026: +15%, too slow); hp 100 -> 150 when point defence went to range 80, a burst every 0.8 s (Nov 2026)
   // Guided missile (owner, Nov 2026): exactly the heavy missile, but in flight it turns toward its
   // target (leading it, up to `turn` rad/s), and picks the nearest enemy within `seek` if that dies.
-  [BT.GUIDED]: { kind: 'missile', guided: true, range: 700, damage: 150, cooldown: 30, speed: 23, life: 90, splash: 9, hp: 150, spread: 0.02, maxLead: 3, turn: 0.6, seek: 300 }, // seek 150 → 300 (owner, 25 Nov 2026: missiles whose target died flew on unguided)
+  [BT.GUIDED]: { kind: 'missile', guided: true, range: 700, damage: 150, cooldown: 30, speed: 34.5, life: 90, splash: 9, hp: 150, spread: 0.02, maxLead: 3, turn: 0.6, seek: 300 }, // seek 150 → 300 (owner, 25 Nov 2026: missiles whose target died flew on unguided)
   // Point defence: shoots the nearest enemy missile in range, otherwise any enemy ship that close.
   // Owner, Nov 2026: range 80 against everything (was 30: it must outrange fighters), 15 damage a
   // burst every 0.2 s, to ships, fighters and missiles alike (was 32 / 25 to missiles).
-  [BT.PD]: { kind: 'pd', range: 80, damage: 30, missileDamage: 30, fighterDamage: 30, cooldown: 0.2 }, // owner, 13 Nov 2026: 25 -> 30 to everything (fighters too strong); owner, 12 Nov 2026: 15 -> 25 to everything (weapon buff). fighterDamage: owner, Nov 2026: 15 like everything else (40 was tried: too good); 40 bursts, 8 s, a fighter // damage was 6, then 24, then 32; missileDamage was 10, then 25
+  [BT.PD]: { kind: 'pd', range: 80, damage: 45, missileDamage: 45, fighterDamage: 45, cooldown: 0.2 }, // owner, 6 Dec 2026 (3.0): 30 -> 45 to everything (fighter bays overused); owner, 13 Nov 2026: 25 -> 30 to everything (fighters too strong); owner, 12 Nov 2026: 15 -> 25 to everything (weapon buff). fighterDamage: owner, Nov 2026: 15 like everything else (40 was tried: too good); 40 bursts, 8 s, a fighter // damage was 6, then 24, then 32; missileDamage was 10, then 25
   // Heavy laser: a 10x10 gun that fires wherever its unit can see past the rest of the ship. The beam carries a damage budget and
   // burns through block after block (and ship after ship) until the budget is spent.
   // It holds fire if a friendly ship is the first thing in the line of fire.
@@ -174,8 +174,8 @@ export const WEAPON = {
   // (see fireFlak), within `scatter` of the spot picked. The burst does `damage` to every enemy block
   // within `radius` that it can see: the first block on each line from it, no drop-off (see flakBurst).
   // Old replays still have flak shells (shot kind 5) and shrapnel shots (kind 6).
-  [BT.FLAK]: { kind: 'flak', range: 900, damage: 30, fighterDamage: 40, radius: 20, fragSpeed: 90, scatter: 4, cooldown: 1, fuse: 6, speed: 75, life: 14, maxLead: 4, spread: 0,
-    vs: { [4]: 1, [2]: 1, [3]: 1 }, shieldMult: 0.1 }, // damage 40 → 30 (28 Nov 2026) when bursts moved 4-16 blocks off the hull: further out a burst sees more of the hull, so the same damage per burst needed less per block; fighters keep 40. Shields take 10% (owner, 21 Nov 2026: was 30%); damage share against frame (4), armour (2), heavy armour (3); owner, 15 Nov 2026
+  [BT.FLAK]: { kind: 'flak', range: 900, damage: 30, fighterDamage: 40, radius: 35, fragSpeed: 90, scatter: 4, cooldown: 1, fuse: 6, speed: 75, life: 14, maxLead: 4, spread: 0,
+    vs: { [4]: 1, [2]: 1, [3]: 1 }, shieldMult: 0.01 }, // owner, 6 Dec 2026 (3.0): radius 20 -> 35 (ships and fighters), shields take 1% (was 10%); damage 40 → 30 (28 Nov 2026) when bursts moved 4-16 blocks off the hull: further out a burst sees more of the hull, so the same damage per burst needed less per block; fighters keep 40. Shields take 10% (owner, 21 Nov 2026: was 30%); damage share against frame (4), armour (2), heavy armour (3); owner, 15 Nov 2026
   // Doomsday Interdimensional Rift Engine (owner, 22 Nov 2026, inspired by guided missiles that swirled in
   // circles in the Elenris Minor replay): needs no line of sight and has no range limit. It charges for
   // `charge` s, then opens a rift in an empty space in the middle of the enemy's ships; over `swirl` s

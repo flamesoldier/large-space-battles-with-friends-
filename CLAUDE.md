@@ -35,6 +35,40 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 **Plan for 3.0:** not decided yet. Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
+**2.0's balance data (owner sent `balance-data-2026-12-05.json`, 6 Dec 2026)**: covers only the last ~45 game hours
+(recording started 3 Dec; 103 of 802 battles, BigDog in 78). Findings shown to him: flak 55% of ships destroyed and the
+biggest weapon spend (27%); rift engines 16.5% of losses from 712 units, spend 8% → 19% in two days; fighter bays 31% of
+damage but 10% of kills, best value destroyed per credit (0.42); PD, lasers, missiles, guided, auto guns ≤ 0.13 per credit;
+big shielded ships almost never died (flagship sorcerer lost 35 of 4,647 appearances); BigDog built 94,251 defences (mostly
+"Chungus Carrier", a 526 cr defence of two bays), behind the 10–14.7k-ship battles (Xanarvex III 40 min compute, 604 MB
+replay); bounty ~3× world income for the top players. Analysis scripts were throwaway (`/tmp`), the file is the owner's.
+
+**Weapon changes against fighter spam (owner, 6 Dec 2026: "fighter bays were way overused which was hard on the server
+too lets make flak even better against swarms of fighters more aoe damage… flak damage only stops on blocks but piercers
+through fighters and lower the damage to 1% against shields and point defence damage up from 30-45 damage. lasers no longer
+have miss chance against fighters either. missile speed increased by 50%"; asked how to make flak better vs fighters (it
+already hit every fighter in a blast; blocks hide blocks, fighters never): "Make the aoe for flak up to 35 blocks for
+everything which buffs them against ships to but make them prefer to target fighters aswell")**, on `v3-dev`, **not live**.
+In `blocks.js`: flak `radius` 20 → **35** (ships and fighters), `shieldMult` 0.1 → **0.01**; PD `damage`/`missileDamage`/
+`fighterDamage` 30 → **45**; laser `fighterHit` 0.65 → **1**; missile and guided `speed` 23 → **34.5** (guided `turn` still 0.6,
+so its turning circle grows 38 → 58 blocks). `flakBurstValue` factor 0.67 → **0.58** (keeps designer firepower at the same
+0.79 of measured damage per burst: 492–520 → 754–781 vs ships). `battle.js`: **`flakSwarm()`**, called first in `fireFlak`
+when enemy fighters are alive: up to `FLAK_FPICKS` (12) random enemy fighters in range, each scored by enemy fighters within
+0.6 × radius (× random 0.8–1.2), the best group whose middle the gun bears on; if it has ≥ `FLAK_SWARM_MIN` (3) the burst goes
+off at its middle (`_sx/_sy`), else the old ship pick (and fighters only as the no-ship fallback). Designer flak tooltips say
+it. Measured (`/tmp`-style `fight.mjs`: real 2.0 designs from the balance file, ~360k cr a side, `makeVersusScenario`, 15-min
+limit, 2 seeds, before → after): 294 Chungus Swarm (4 bays) vs 22 flagship sorcerer (flak titan): titans routed with 5–12
+left, swarm 248–251 left → **swarm routs, titans 22/22**, swarm 117–133 left; bay damage 1.43M → 0.11M; flak to fighters
+0.27M → 2.4M; compute 4.2–5.1 → 2.6 s, replay 2.6 → 1.9–2.0 MB gzip. 294 Swarm vs 60 Anti Fighter Cube Rogue (48 PD): cubes
+win both ways, 127–149 → 83–88 s. 84 Chungus Brood Mother vs 12 Razgriz: Brood won (8 Razgriz left) → **Razgriz wins**, 11–12
+left; replay 1.7–1.9 → 1.0 MB. 40 magic missile wizards vs 15 Bifurcators: missiles win both, 40–54 → 32–35 s. 9 FlakBattery
+vs 12 Razgriz (both shielded): FlakBattery won (4–5 left) → **FlakBattery routs, Razgriz 12/12** (its flak no longer drains
+shields; told the owner). Bench 1,000 vs 1,000: compute 13.04 → 13.06 s, battle 184 → 174 s, missiles shot down 43% both,
+missed everything 75 → 40. Tests: `tools/test-designer.mjs` "fighter swarms first" (9 fighters + a gunboat: every burst
+among ≥ 3 fighters; 2 fighters: the gunboat; fails on the old code); the Aegis fighter-path test now makes fighters unkillable
+too (the fortress's flak shot its fighters down). Patch notes: first lines of the **Version 3.0** entry (`2026-v3`).
+Replays sent: "Fighter swarm vs flak titans: BEFORE / AFTER", "Brood Mother carriers vs Razgriz: BEFORE / AFTER".
+
 ## Version 2.0 (18 Nov – 5 Dec 2026, finished; frozen on `v2.0-stable`)
 
 **Branches.** Version 1.0 is finished (the owner and friends completed their game). Its code is

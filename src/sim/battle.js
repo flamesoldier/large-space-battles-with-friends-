@@ -65,6 +65,10 @@ export const MAX_TEAMS = 16; // sides in one battle (players plus militia); fr[]
 // The retire mechanism is kept as a cap that can be set if very long battles ever get slow.
 const CHUNK_RETIRE_TICKS = Infinity;
 const FLAK_STAND = [4, 16]; // a burst goes off this many blocks short of the hull it was walked to (fireFlak; owner, 28 Nov 2026: in the gaps round ships, not touching them; was 2-6)
+// Flak prefers fighter swarms (owner, 6 Dec 2026, 3.0: "make them prefer to target fighters"): up to FLAK_FPICKS random enemy
+// fighters in range are looked at; if the best one has FLAK_SWARM_MIN or more enemy fighters within 0.6 × radius of it, the burst
+// goes off in the middle of them instead of near a ship.
+const FLAK_FPICKS = 12, FLAK_SWARM_MIN = 3;
 const FLAK_PICKS = 16, FLAK_RECENT = 30, FLAK_CROWD_R = 40, FLAK_CROWD_EVERY = 10; // flak: ships looked at per burst, ticks a target counts as just hit, crowd radius beyond its hull, crowd recount (ticks)
 const K_KINETIC = 0, K_SHELL = 1, K_MISSILE = 2, K_PLASMA = 3, K_FIGHTER = 4, K_FLAK = 5, K_FRAG = 6, K_AUTO = 7, K_RIFT = 8; // K_AUTO: auto gun bullets (20 Nov 2026), handled like shells; K_RIFT: the rift engine's green projectiles (22 Nov 2026)
 const RIFT_W = WEAPON[BT.RIFT];
@@ -231,7 +235,7 @@ export class Battle {
     this.fFoe = new Int32Array(nT); // enemy fighters alive, per side: 0 means nobody needs to look for any
     this._fCount = new Int32Array(nT);
     this._ft = 0;
-    this._ax = 0; this._ay = 0; this._hnx = 0; this._hny = 0; this._tin = false; this._mx = 0; this._my = 0;
+    this._ax = 0; this._ay = 0; this._hnx = 0; this._hny = 0; this._tin = false; this._mx = 0; this._my = 0; this._sx = 0; this._sy = 0;
     this._near = []; // collision candidates, reused every call
     this._tbx = 0; this._tby = 0; // push direction from tileOverlap
     this._ntx = 0; this._nty = 0; // nearest block square from nearTile
@@ -1899,6 +1903,8 @@ export class Battle {
   fireFlak(e, w, wx, wy, W) {
     const pool = this.foeArmed[e.team], r2 = W.range * W.range, n = pool.length;
     let tg = null, bs = 0, ax = 0, ay = 0;
+    if (this.fFoe[e.team] && this.flakSwarm(e, w, wx, wy, W)) { ax = this._sx; ay = this._sy; } // a fighter swarm first
+    else {
     for (let k = 0, tries = 0; k < FLAK_PICKS && tries < FLAK_PICKS * 3 && n; tries++) {
       const o = pool[(this.rng() * n) | 0];
       if (o.dead) continue;
@@ -1957,6 +1963,7 @@ export class Battle {
       if (j < 0) return false;
       ax = this.Fi.x[j]; ay = this.Fi.y[j];
     }
+    }
     const ang = Math.atan2(ay - wy, ax - wx);
     if (this.ownHullInWay(e, w, wx, wy, ang, W.range)) return false;
     // Never inside a hull: try a few spots round it, then walk back toward the gun.
@@ -1974,6 +1981,39 @@ export class Battle {
     this.recExplosion(wx, wy, 10); // 10: muzzle flash at the gun
     this.flakBurst(ax, ay, e.team, e.id, W);
     this.recExplosion(ax, ay, 6); // 6: flak burst
+    return true;
+  }
+
+  /**
+   * Flak's fighter-swarm pick (owner, 6 Dec 2026, 3.0): looks at up to FLAK_FPICKS random enemy fighters within
+   * range, counts the enemy fighters within 0.6 × W.radius of each, and takes the biggest group whose middle the
+   * gun bears on. If that group has FLAK_SWARM_MIN or more, sets _sx/_sy (its middle) and returns true.
+   */
+  flakSwarm(e, w, wx, wy, W) {
+    const Fi = this.Fi, n = Fi.n, r2 = W.range * W.range, team = e.team, q = W.radius * 0.6, q2 = q * q;
+    let best = 0, bc = 0, bx = 0, by = 0;
+    for (let k = 0, tries = 0; k < FLAK_FPICKS && tries < FLAK_FPICKS * 4 && n; tries++) {
+      const j = (this.rng() * n) | 0;
+      if (Fi.hp[j] <= 0 || !this.fighterFoe(j, team)) continue;
+      const x = Fi.x[j], y = Fi.y[j];
+      if ((x - wx) ** 2 + (y - wy) ** 2 > r2) continue;
+      k++;
+      let c = 0, sx = 0, sy = 0;
+      this.fgrid.queryBox(x - q, y - q, x + q, y + q, (o) => {
+        const i = o.i;
+        if (Fi.hp[i] <= 0 || !this.fighterFoe(i, team)) return;
+        const dx = Fi.x[i] - x, dy = Fi.y[i] - y;
+        if (dx * dx + dy * dy > q2) return;
+        c++; sx += Fi.x[i]; sy += Fi.y[i];
+      });
+      const sc = c * (0.8 + 0.4 * this.rng());
+      if (!c || sc <= best) continue;
+      const cx = sx / c, cy = sy / c;
+      if (!this.bears(e, w, wx, wy, cx, cy)) continue;
+      best = sc; bc = c; bx = cx; by = cy;
+    }
+    if (bc < FLAK_SWARM_MIN) return false;
+    this._sx = bx; this._sy = by;
     return true;
   }
 
