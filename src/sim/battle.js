@@ -172,7 +172,9 @@ const MISSILE_PASSES = 3;
 // enemy with the fewest dancers. Defences never dance: a ship with only defences left to fight uses its stance as before.
 // Rows by stance: Charge / Flanker / Raider in front, passing closest; Front line in the middle; Artillery / Skirmisher behind,
 // passing wide at their longer range and a little slower.
-export const DANCE = { on: true };
+// Switched off (owner, 6 Dec 2026: "just use the old movement i don't like the dance at the moment"); the code stays, the
+// test in tools/test-designer.mjs switches it on to keep it working.
+export const DANCE = { on: false };
 const DANCE_ROW = { charge: 0, flank: 0, raid: 0, brawl: 0, line: 1, escort: 1, standoff: 2, skirmish: 2 };
 const DANCE_PASS_SPEED = [1, 1, 0.8]; // share of top speed on the opening pass, by row
 const DANCE_PASS_WIDE = 240; // widest pass (blocks to the side of its partner): Artillery's 420 sent the back row far off to the side

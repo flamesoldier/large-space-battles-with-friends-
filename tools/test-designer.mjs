@@ -418,7 +418,10 @@ assert.ok(Math.abs(sc.enemyCost - sc.budget) / sc.budget < 0.1, `budgets ${sc.en
   for (let y = 0; y < h; y++) for (let x = 0; x < 30; x++) wide.cells[y * 44 + x] = two[y * w + x];
   for (let y = 2; y < 12; y++) for (let x = 21; x < 31; x++) wide.cells[y * 44 + x] = BT.SHIELD;
   wide.hub = 7 * 44 + 2;
-  assert.ok(analyzeDesign(wide).warnings.some((t) => t.startsWith('Shield generators too close')), 'generators close together are warned about');
+  { // version 3.0 health x3: a generator's blast (200 peak) only kills 135-hp blocks ~3.6 from its centre, so neighbours never chain
+    const kill = SHIELD.radius * (1 - Math.sqrt(BLOCKS[BT.SHIELD].hp / SHIELD.damage));
+    assert.equal(analyzeDesign(wide).warnings.some((t) => t.startsWith('Shield generators too close')), kill > 6.5, 'generators close together are warned about when they would chain');
+  }
   // In battle: blocks take no damage while the shield holds; it refills; a generator that loses a block explodes.
   const b = new Battle({ designs: [sd], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0, fixed: true }], seed: 1, maxTime: 60 });
   const e = b.ents[0], alive0 = e.alive;
@@ -431,7 +434,7 @@ assert.ok(Math.abs(sc.enemyCost - sc.budget) / sc.budget < 0.1, `budgets ${sc.en
   b.damageCell(e, 0, 1e6);
   assert.equal(e.shield, 0, 'a huge hit takes the shield down');
   assert.ok(e.alive < alive0, 'and what is left goes through to the blocks');
-  b.damageCell(e, 2 * w + 10, 100);
+  b.damageCell(e, 2 * w + 10, BLOCKS[BT.SHIELD].hp);
   b.step(); b.step();
   assert.equal(cells.reduce((n, t, i) => n + (t === BT.SHIELD && e.hp[i] > 0 ? 1 : 0), 0), 0, 'one generator block lost: the whole unit is gone');
   assert.equal(e.shieldMax, 0, 'and so is its shield');
@@ -467,8 +470,8 @@ assert.ok(Math.abs(sc.enemyCost - sc.budget) / sc.budget < 0.1, `budgets ${sc.en
   // Pool and refill both add up less with each generator, but never stop growing (owner, 21 Nov 2026):
   // the designer and the sim agree; losing a generator drops to the values for the ones left.
   {
-    assert.deepEqual([1, 2, 3, 10, 100].map(shieldCap), [11250, 17653, 22976, 50252, 224467], 'shield pool (version 3.0: +50%) for 1, 2, 3, 10, 100 generators');
-    assert.deepEqual([1, 2, 3, 10, 100].map(shieldRegen), [225, 341, 435, 896, 3566], 'refill rates for 1, 2, 3, 10, 100 generators');
+    assert.deepEqual([1, 2, 3, 10, 100].map(shieldCap), [13125, 20595, 26806, 58627, 261878], 'shield pool (version 3.0: +75%) for 1, 2, 3, 10, 100 generators');
+    assert.deepEqual([1, 2, 3, 10, 100].map(shieldRegen), [263, 398, 507, 1045, 4160], 'refill rates for 1, 2, 3, 10, 100 generators');
     for (let n = 1; n < 300; n++) {
       assert.ok(shieldCap(n + 1) > shieldCap(n) && shieldRegen(n + 1) > shieldRegen(n), `generator ${n + 1} still adds something`);
       if (n > 1) assert.ok(shieldCap(n + 1) - shieldCap(n) <= shieldCap(n) - shieldCap(n - 1) + 1, `generator ${n + 1} adds no more pool than the one before`);
@@ -1279,7 +1282,8 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
 // The dance (owner, 6 Dec 2026, version 3.0: "make two opposing sides do a literal Victorian era line dance like a waltz";
 // chose "lines, then couples"): each ship gets the enemy opposite it as its partner, the lines pass through each other
 // (every ship goes past its partner), then the couples waltz round the point between them, all turning the same way.
-// Ships are unkillable so this tests movement only.
+// Ships are unkillable so this tests movement only. Switched off in play since 6 Dec 2026 (owner: health x3 with the
+// old movement); the test switches it on to keep the code working.
 {
   DANCE.on = true;
   const d = makeDesign('frigate', 21); d.stance = 'line';
@@ -1308,5 +1312,6 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   assert.ok(passed.size === 12, `every ship goes past its partner on the opening pass (${passed.size} of 12)`);
   const turns = [...turn.values()];
   assert.ok(turns.length >= 4 && turns.every((t) => t > Math.PI * 2), `couples waltz round each other, all the same way (turned ${turns.map((t) => (t / Math.PI / 2).toFixed(1)).join(', ')} times)`);
-  console.log(`  dance: all 12 passed their partners; couples went round ${turns.map((t) => (t / Math.PI / 2).toFixed(1)).join(', ')} times`);
+  DANCE.on = false;
+  console.log(`  dance (switched off in play, code kept): all 12 passed their partners; couples went round ${turns.map((t) => (t / Math.PI / 2).toFixed(1)).join(', ')} times`);
 }

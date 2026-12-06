@@ -40,13 +40,32 @@ to it.
 **Plan for 3.0:** not decided yet. Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
+**Live 6 Dec 2026: block health ×3, battle speed ×1.5, shields +75%, the dance switched off (owner, 6 Dec 2026: after
+replays of his real battle Moriophe Minor b21848 re-fought at ×3 health / ×1.5 speed / old movement ("the 3 times health battle…
+actually looked a lot better perhaps the dance mechanic is not needed"), an even custom fight, then mixed fleets with plasma, flak,
+carriers, flankers and raiders: "unfortunately just use the old movement i don't like the dance at the moment"; then "ok lets do
+health times 3, speed times 1.5 (missiles double that), shields + 75% both recharge and total and make it live")**, **live 6 Dec
+2026**. Supersedes the numbers in the entry below: `BLOCK_HP_MULT` **3** (hub 180, armour 330, heavy 810 (9 cr), frame 135,
+thruster 180, guns 900, plasma 2,250, flak 600, bay/shield 135, rift 60); `BATTLE_SPEED_MULT` 1.5 and missiles 66 unchanged;
+`SHIELD.capacity` **13,125**, `regen` **262.5** (version 2 × 1.75: pool 13,125 / 20,595 / 58,627 / 261,878 at 1 / 2 / 10 / 100,
+refill 263 / 398 / 1,045 / 4,160); **`DANCE.on` false** (code kept; the dance test switches it on). Side effect: a generator's blast
+(200 peak) now kills 135-hp blocks only ~3.6 from its centre, so generators never chain and the "too close" warning can't fire
+(test now checks it follows the numbers). Stance hints, tutorial line and designer speed tooltip back to version 2 wording (no
+dancing). Measured (`/tmp/work/rebuild.mjs`, old movement, ×3): Moriophe Minor flamesoldier won all 3 (Rowans 0 of 124 left),
+306–428 s, 32–38 s compute (real: Rowans won, 9.5 s compute); even custom fight 223k vs 218k flamesoldier won 3/3, 191–408 s; mixed
+fleets 552k vs 473k: two 15-min time limits (6 v 10, 8 v 9 left) and a rout at 695 s (7 v 7); most deaths in the first ~3 min, then a
+long tail, so expect more battles to end on the time limit. Bench 1,000 vs 1,000: 244 s (the bench's limit), 15.0 s compute, 6.05
+ms a tick, missiles shot down 57%, replay 4.30 MB gzip. Patch notes: dance lines removed, health ×3, heavy armour 810, shields +75%.
+Replays sent: "Moriophe Minor re-fought - health x3 speed x1.5 old movement", the even fight with and without the dance, "Mixed fleets
+- plasma flak carriers flankers raiders - health x3 speed x1.5".
+
 **Battles are a dance; block health ×2; heavy armour 9 cr / 270; shields +50%; battle speed ×1.5 (owner, 6 Dec 2026: "the number 1
 complaint I had about version 2 was how the ships moved not elegant at all just like a big blob of ships crashing into one another…
 Can you make two opposing sides do a literal Victorian era line dance like a waltz… start both sides in their normal positions. I want
 it to look closer to a dance than a mash of ships. To survive the new combat system change all ship blocks to double the health thats
 everything but not rockets or fighters. Blocks might need more than double and you may need to increase ship speed. also heavy armour
 made normal armour not worth it so make it cost 9 and have 270 health (before increasing it with all other blocks)")**, on `v3-dev`,
-**not live**. Asked first (AskUserQuestion): dance = **"Lines, then couples"** (offered: passing lines / waltz couples / promenade /
+**not live; see the entry above for what went live**. Asked first (AskUserQuestion): dance = **"Lines, then couples"** (offered: passing lines / waltz couples / promenade /
 lines then couples); stances = **"Stances set where you dance"** (offered: that / replace all / only close-in stances dance);
 shields = **"Give shields a 50 % bonus"** (his own answer; offered blocks only / double); speed = **"Missiles stay double"** the
 fastest ship if the cap goes up.

@@ -12,12 +12,10 @@ export const PATCH_NOTES = [
     // don't add separate dated entries. Set the date when 3.0 goes live.
     id: '2026-v3', date: '6 Dec 2026', title: 'Version 3.0',
     items: [
-      "Battles: fleets now dance instead of crashing into one big blob. Every ship is paired with the enemy ship opposite it. The two lines advance and pass through each other, each ship sliding past its partner on its right and firing as it goes by; then they turn away and come back to waltz, each couple circling round the point between them while all the couples drift slowly round the battle. A ship whose partner is destroyed takes the nearest free enemy.",
-      "Battles: your stance decides where your ships dance: Charge, Flanker and Raider in the front row, passing closest; Front line in the middle row; Artillery and Skirmisher in the back row, passing wide and waltzing further out. Ships with only defences left to fight move the way their stance always did.",
-      "Ships: every block has twice the health it had (missiles and fighters are unchanged), so ships last long enough to dance.",
-      "Ships: heavy armour costs 9 (was 7) and has 540 health (twice 270; it was 240), so plain armour is worth using again.",
+      "Ships: every block has three times the health it had (missiles and fighters are unchanged), so battles last longer and there is more time to see the fighting.",
+      "Ships: heavy armour costs 9 (was 7) and has 810 health (three times 270; it was 240), so plain armour is worth using again.",
       "Ships: ships fly one and a half times as fast in battle and turn faster. Speed on the galaxy map is unchanged; the ship designer shows both.",
-      "Shields: shield generators give 50% more shield and refill 50% faster.",
+      "Shields: shield generators give 75% more shield and refill 75% faster.",
       "Weapons: flak blasts now reach 35 blocks (was 20), against ships and fighters alike, and flak goes for swarms of fighters first: if three or more enemy fighters are bunched together in range, the blast goes off in the middle of them. With no swarm about it goes for lightly armoured ships as before.",
       "Weapons: flak barely touches shields now (1% of its damage drains a shield, was 10%), so shields are the answer to enemy flak.",
       "Weapons: point defence does 45 damage a burst (was 30) to missiles, fighters and ships.",

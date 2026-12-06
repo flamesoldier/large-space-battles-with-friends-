@@ -66,7 +66,8 @@ export const BLOCKS = {
 // Version 3.0 (owner, 6 Dec 2026: "To survive the new combat system change all ship blocks to double the health thats
 // everything but not rockets or fighters"): the hp above are the version 2 numbers (heavy armour's new 270 included),
 // every block's hit points are multiplied by this. Missiles and fighters keep theirs (they live in WEAPON, not here).
-export const BLOCK_HP_MULT = 2;
+// ×3 since 6 Dec 2026 (owner: "lets do health times 3", after replays of real battles at ×2 and ×3); live 6 Dec 2026.
+export const BLOCK_HP_MULT = 3;
 
 // Battle speed (owner, 6 Dec 2026, version 3.0, with the dance: "you may need to increase ship speed"). A design's speed
 // from thrust and mass is worked out as in version 2 (2.5 to 22) and is still what the galaxy map travels at; in battle it
@@ -101,9 +102,10 @@ export const RIFT_POP = { after: 50, radius: 70, damage: 900 };
 // absorbed goes through. Flak shrapnel drains it at WEAPON[BT.FLAK].shieldMult. If any block of a
 // generator dies the whole unit explodes (a blast of `radius` / peak `damage` from its centre, hurting
 // anyone, own ship included: less than a plasma cook-off, but enough to set off a generator close by).
-export const SHIELD = { capacity: 11250, capExp: 0.65, regen: 225, regenExp: 0.6, restart: 0.25, radius: 20, damage: 200 };
-// capacity 7,500 → 11,250 and regen 150 → 225 (owner, 6 Dec 2026, version 3.0: shields get a 50% bonus while every block's
-// health doubles). restart (owner, 21 Nov 2026: "it looks a little weird with the shield continually popping on and off"): a shield
+export const SHIELD = { capacity: 13125, capExp: 0.65, regen: 262.5, regenExp: 0.6, restart: 0.25, radius: 20, damage: 200 };
+// capacity 7,500 → 13,125 and regen 150 → 262.5 (owner, 6 Dec 2026, version 3.0: "shields + 75% both recharge and total",
+// with block health ×3; a 50% bonus with ×2 came first). NB at 135 hp a generator's blast no longer sets off another one.
+// restart (owner, 21 Nov 2026: "it looks a little weird with the shield continually popping on and off"): a shield
 // knocked down to 0 stays off, refilling out of sight, until it has `restart` (25%) of its full pool, then comes
 // back with that much.
 // Shield pool and refill of a ship with n working generators (owner, 21 Nov 2026: "start with a bigger shield

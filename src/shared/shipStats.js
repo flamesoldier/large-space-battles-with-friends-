@@ -13,15 +13,13 @@ import { lineOfFire, openDegrees } from './arcs.js';
 // Escort and Brawler were taken out (owner, Nov 2026). A design saved with either loads as Front
 // line (decodeDesign, the editor), so ships already in play fight as Front line too. The sim
 // still knows both stances (STANCES in battle.js).
-// Version 3.0 (owner, 6 Dec 2026): battles are a dance, and the stance sets where a ship dances. The old movement below each
-// "Dance:" line is what a ship does when only defences are left to fight.
 export const STANCE_INFO = {
-  standoff: { label: 'Artillery', hint: 'Dance: back row. Passes its partner wide (up to 240 blocks off) and a little slower, then waltzes at up to 60% of its longest weapon\'s range. Against defences only: moves up to 60% of its longest weapon\'s range (a Doomsday Rift Engine counts as 900) and holds there, guns facing the enemy.' },
-  skirmish: { label: 'Skirmisher', hint: 'Dance: back row, like Artillery. Against defences only: keeps at 60% of its longest weapon\'s range (a Doomsday Rift Engine counts as 900), and turns and runs when enemies close in (kiting).' },
-  line: { label: 'Front line', hint: 'Dance: middle row. Passes and waltzes at 45% of its main gun range, where all its guns reach. Against defences only: moves up to 45% of its main gun range and holds the front.' },
-  flank: { label: 'Flanker', hint: 'Dance: front row, passing and waltzing close in. Against defences only: charges through to their biggest piece and circles it at full speed.' },
-  raid: { label: 'Raider', hint: 'Dance: front row, passing and waltzing close in. Against defences only: attack runs straight through, out the far side, and back.' },
-  charge: { label: 'Charge', hint: 'Dance: front row, passing and waltzing point blank. Against defences only: dives straight at the nearest to point blank.' },
+  standoff: { label: 'Artillery', hint: 'Moves up to 60% of its longest weapon\'s range (a Doomsday Rift Engine counts as 900), then holds there, turned so its guns face the enemy. If enemies get very close it backs away slowly, still facing them.' },
+  skirmish: { label: 'Skirmisher', hint: 'Keeps at 60% of its longest weapon\'s range like Artillery (a Doomsday Rift Engine counts as 900), but when enemies close in it turns and runs to open the range again (kiting). Its guns only fire while they still face the enemy, so put some guns on the back or sides.' },
+  line: { label: 'Front line', hint: 'Moves up to 45% of its main gun range, where all its guns reach, then holds the front, turned so its guns face the enemy.' },
+  flank: { label: 'Flanker', hint: 'Charges through the enemy line to their biggest ship and circles it close in at full speed. Point defence shreds hulls up close.' },
+  raid: { label: 'Raider', hint: 'Attack runs: flies straight through the enemy at full speed skimming a big ship, out the far side, turns and comes back.' },
+  charge: { label: 'Charge', hint: 'Dives straight at the nearest enemy to point blank. For small, fast, cheap ships.' },
 };
 
 // Where a ship or defence starts a battle within its own side (owner, Nov 2026: more strategy).
