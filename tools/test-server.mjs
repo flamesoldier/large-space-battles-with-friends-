@@ -420,6 +420,52 @@ try {
     ok(!JSON.stringify((await ann.state()).body).includes('lostTo'), 'none of it is sent to players');
   }
 
+  // ---- 3.0: citizens, species names and pictures (owner, 7 Dec 2026)
+  {
+    const W0 = (await ann.state()).body.world;
+    ok(W0.citizens && W0.species.p0 && W0.species.p1, 'a new game has citizens and a species for each player');
+    const home = W0.players[0].home, d0 = W0.citizens[home].d;
+    const bd = await ann.act({ type: 'buy', planet: home, kind: 'dome', count: 2 });
+    ok(bd.body.ok && bd.body.state?.world?.citizens[home].d >= d0 + 2, 'Ann buys 2 housing domes at home');
+    ok(!(await ann.act({ type: 'buy', planet: W0.players[1].home, kind: 'vat', count: 1 })).body.ok, 'not on Ben\'s world');
+    ok(!(await ann.act({ type: 'buy', planet: home, kind: 'castle', count: 1 })).body.ok && !(await ann.act({ type: 'buy', planet: 'x', kind: 'dome' })).body.ok, 'bad orders refused');
+    ok((await ann.act({ type: 'speciesName', name: 'Glorbs' })).body.ok, 'Ann names her species');
+    const W1 = (await ben.state()).body.world;
+    ok(W1.species.p0.name === 'Glorbs' && W1.species.p1.name !== 'Glorbs', 'everyone sees it; Ben\'s is untouched');
+    ok(!(await ben.act({ type: 'speciesName', name: 'glorbs' })).body.ok, 'no two species with one name');
+    ok(!(await ann.act({ type: 'home', planet: W1.planets.find((P) => P.owner === null).id })).body.ok, 'a militia world is no starting world');
+    // A picture: a real 1×1 PNG goes through; it's served back as an image, inert, to players and the admin only.
+    const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    const up = await ann.json('POST', '/api/portrait', { data: PNG });
+    ok(up.status === 200 && /^[0-9a-f]{12}\.png$/.test(up.body.img), `a PNG is accepted (${up.body.img})`);
+    const W2 = (await ben.state()).body.world;
+    ok(W2.species.p0.img === up.body.img, 'everyone gets the picture\'s name in the world');
+    const url = `/api/portrait/p0/${up.body.img}`, got = await ben.req('GET', url), bytes = Buffer.from(await got.arrayBuffer());
+    ok(got.status === 200 && got.headers.get('content-type') === 'image/png' && got.headers.get('x-content-type-options') === 'nosniff' && /sandbox/.test(got.headers.get('content-security-policy')) && bytes.equals(Buffer.from(PNG, 'base64')), 'Ben gets the same bytes back as image/png, nosniff, sandboxed');
+    ok((await client().req('GET', url)).status === 401, 'nobody logged out can see it');
+    ok((await ben.req('GET', '/api/portrait/p0/000000000000.png')).status === 404 && (await ben.req('GET', '/api/portrait/p0/../../game.json')).status === 404, 'only the picture the world names');
+    ok((await ann.json('POST', '/api/portrait', { data: PNG })).status === 429, 'one upload every few seconds');
+    await sleep(3100);
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(1)</script></svg>').toString('base64');
+    ok((await ben.json('POST', '/api/portrait', { data: svg })).status === 415, 'an SVG (which can carry scripts) is refused');
+    await sleep(3100);
+    const head = Buffer.from(PNG, 'base64'); head.writeUInt32BE(5000, 16);
+    ok((await ben.json('POST', '/api/portrait', { data: head.toString('base64') })).status === 400, 'a picture bigger than 512×512 is refused');
+    await sleep(3100);
+    ok((await ben.json('POST', '/api/portrait', { data: Buffer.alloc(70000, 1).toString('base64') })).status === 413, 'a file over 64 KB is refused');
+    await sleep(3100);
+    ok((await ben.json('POST', '/api/portrait', { data: Buffer.from('MZ this is not a picture at all, it is an exe').toString('base64') })).status === 415, 'anything that isn\'t a PNG, JPEG or WebP is refused');
+    // The organiser takes a picture down.
+    const boss2 = client();
+    await boss2.json('POST', '/api/admin/login', { password: 'admin-test-password' });
+    const st = (await boss2.json('GET', '/api/admin/state')).body.game.players;
+    ok(st[0].species === 'Glorbs' && st[0].portrait === up.body.img, 'the admin page lists species and pictures');
+    ok((await boss2.req('GET', url)).status === 200, 'and the admin can see them');
+    const rm = await boss2.json('POST', '/api/admin/remove-portrait', { player: 0 });
+    ok(rm.body.ok && !rm.body.game.players[0].portrait, 'the admin removes Ann\'s picture');
+    ok(!(await ben.state()).body.world.species.p0.img && (await ben.req('GET', url)).status === 404, 'it\'s gone for everyone');
+  }
+
   // ---- sessions: logout, password reset
   const ben2 = client();
   await ben2.json('POST', '/api/login', { password: pw.Ben });

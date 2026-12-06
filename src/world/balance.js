@@ -24,6 +24,7 @@
 import { BT, BLOCKS, MULTIBLOCK } from '../shared/blocks.js';
 import { W_TYPES } from '../sim/battle.js';
 import { analyzeDesign, decodeDesign } from '../shared/shipStats.js';
+import { citizenRates } from './citizens.js';
 
 export const BALANCE_VERSION = 1;
 
@@ -133,10 +134,10 @@ export function snapshotRecord(world) {
   const players = world.players.map((pl, id) => {
     const designs = {};
     const d = (k) => (designs[k] ||= { ships: 0, yards: 0, built: 0 });
-    let worlds = 0, income = 0;
+    let worlds = 0, income = world.citizens ? citizenRates(world).get(id) || 0 : 0; // 3.0: tax + royalties
     for (const P of world.planets) {
       if (P.owner === id) {
-        worlds++; income += P.income;
+        worlds++; if (!world.citizens) income += P.income;
         for (const y of P.yards) { const o = d(y.design); o.yards++; o.built += y.built || 0; }
       }
       for (const s of P.garrison) if (s.owner === id && s.n > 0) d(s.design).ships += s.n;

@@ -5,8 +5,10 @@
 
 import {
   SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, DEFENSE_PRICE_SHARE,
-  BOUNTY_SHARE, EDIT_HOURS, DEFENSE_BUILD_HOURS, HOME_INCOME, PLANET_INCOME_BASE,
+  EDIT_HOURS, DEFENSE_BUILD_HOURS, PLANET_INCOME_BASE,
   PLANET_INCOME_PER_LANE, STARTING_CREDITS, NEUTRAL_GARRISON_BASE, NEUTRAL_GARRISON_HOURS,
+  HOME_CITIZENS, CITIZEN_TAX, CITIZEN_ROYALTY, DOME_CAPACITY, DOME_PRICE, VAT_PRICE, VAT_RATE, AUTO_DOME_HOURS, POP_GROWTH,
+  BUILDING_PAYBACK_HOURS, BOUNTY_MIN, BOUNTY_EVEN, BOUNTY_MAX, BOUNTY_SPAN,
 } from '../shared/economy.js';
 import { BATTLE_HOLD_MIN, BATTLE_MAX_TIME, LOCK_HOURS } from '../world/rules.js';
 import { ADMIRAL_SHIP_VALUE, ADMIRAL_FIRST_LEVEL } from '../shared/flagship.js';
@@ -33,7 +35,7 @@ const ART = {
     ${arrow(118, 34, 165, 50, MINE)}${label(40, 88, 'you', MINE)}${label(270, 63, 'an enemy', THEM)}${label(190, 80, 'militia')}`),
   income: W(`${lane(70, 55, 160, 55)}${lane(160, 55, 250, 25)}${lane(160, 55, 250, 85)}${lane(160, 55, 160, 100)}${lane(160, 55, 160, 10)}
     ${world(70, 55, 15, MINE)}${world(160, 55, 11, MINE)}${world(250, 25, 6, MILITIA)}${world(250, 85, 6, MILITIA)}
-    ${label(70, 88, `home ${n(HOME_INCOME)}/h`, MINE)}${label(205, 52, `4 lanes: ${lanes(4)}/h`, 'var(--ink)', 'start')}`),
+    ${label(70, 88, `home ${n(HOME_CITIZENS * (CITIZEN_TAX + CITIZEN_ROYALTY))}/h`, MINE)}${label(205, 52, `4 lanes: ${lanes(4)}/h`, 'var(--ink)', 'start')}`),
   yards: W(`<rect x="30" y="25" width="70" height="60" rx="4" fill="none" stroke="var(--azure)" stroke-width="2"/>${label(65, 50, 'shipyard', MINE)}${label(65, 66, '×3', 'var(--ink)')}
     <circle cx="160" cy="55" r="26" fill="none" stroke="var(--line)" stroke-width="5"/><path d="M160 29 A26 26 0 1 1 134 55" fill="none" stroke="var(--azure)" stroke-width="5"/>${label(160, 59, buildText.replace(' minutes', ' min'), 'var(--ink)')}
     ${[0, 1, 2].map((r) => [0, 1, 2, 3, 4].map((c) => `<rect x="${215 + c * 15}" y="${30 + r * 18}" width="10" height="7" fill="var(--azure)" opacity="0.85"/>`).join('')).join('')}${label(250, 100, `${SHIPS_PER_BUILD * 3} ships, one fleet`, 'var(--ink)')}`),
@@ -70,10 +72,18 @@ export function tutorialPages(click = 'Click') {
 
     { title: 'Worlds and credits', art: ART.income, html: `
       <p>The map is a galaxy of worlds joined by <b>hyperlanes</b> (the bright lines). Each world you hold pays credits every hour into one shared pot. Your <b>Credits</b> and <b>Income</b> are at the top of the screen.</p>
-      <ul><li>Your <b>home world</b> pays ${n(HOME_INCOME)} cr an hour.</li>
-      <li>Every other world pays ${n(PLANET_INCOME_BASE)} cr, plus ${n(PLANET_INCOME_PER_LANE)} for each hyperlane it has: ${lanes(1)} cr/h with 1 lane, ${lanes(3)} with 3, ${lanes(5)} with 5. Crossroads are worth more, but they're harder to hold because enemies can come from more directions.</li>
-      <li>You start with ${n(STARTING_CREDITS)} cr.</li></ul>
+      <ul><li>A world's income comes from its <b>citizens</b> (next page). Your <b>home world</b> starts with ${n(HOME_CITIZENS)} of your own species, paying you ${n(HOME_CITIZENS * (CITIZEN_TAX + CITIZEN_ROYALTY))} cr an hour.</li>
+      <li>Every other world starts with ${n(PLANET_INCOME_BASE)} citizens, plus ${n(PLANET_INCOME_PER_LANE)} for each hyperlane it has, so it pays whoever holds it ${lanes(1)} cr/h with 1 lane, ${lanes(3)} with 3, ${lanes(5)} with 5. Crossroads are worth more, but they're harder to hold because enemies can come from more directions.</li>
+      <li>You start with ${n(STARTING_CREDITS)} cr.</li>
+      <li>Before you build anything you can <b>move to another starting world</b> nobody has settled on yet: the game offers it when you first log in.</li></ul>
       <p>${click} any world to see its panel on the right: who holds it, its income, its ships and its shipyards. ${click} empty space to go back to your overview.</p>` },
+
+    { title: 'Citizens and species', art: ART.income, html: `
+      <p>Every player is their own <b>species</b>. You get a random species name and a blank portrait: press <b>Species</b> at the top to rename them and upload a picture of what they look like. Everyone can see it.</p>
+      <ul><li>Every citizen pays <b>${n(CITIZEN_TAX)} cr/h tax</b> to whoever holds its world, and <b>${n(CITIZEN_ROYALTY)} cr/h royalties</b> to the player whose species it is, <b>wherever it lives</b>. So your own citizens on your own worlds pay you double, and if someone takes a world full of your citizens, they get the tax but you keep the royalties.</li>
+      <li>Only your home world starts with your species. Every militia world has its own native species, who pay no royalties to anyone.</li>
+      <li>Citizens live in <b>housing domes</b> (${n(DOME_CAPACITY)} each). Every world gets a new dome by itself every ${AUTO_DOME_HOURS} hours, and ${pct(POP_GROWTH)} of the empty housing fills each hour, in the same mix of species already there.</li>
+      <li>On your world's panel you can buy more <b>housing domes</b> (${n(DOME_PRICE)} cr) and <b>cloning vats</b> (${n(VAT_PRICE)} cr). A vat makes ${n(VAT_RATE)} of <b>your own</b> species an hour while there's room: it's how you bring your species to a world you took. Both pay for themselves in about ${BUILDING_PAYBACK_HOURS} hours. If the world is taken, its vats are destroyed but its domes and citizens stay.</li></ul>` },
 
     { title: 'Shipyards: where ships come from', art: ART.yards, html: `
       <p>You don't buy ships one at a time. You buy a <b>shipyard</b> for one design, and it builds that ship <b>for free, forever</b>.</p>
@@ -116,7 +126,7 @@ export function tutorialPages(click = 'Click') {
       <p>When a fleet reaches a world it attacks, it starts a <b>siege</b>. The battle waits <b>${holdText}</b>, so both sides can send more ships. A ring round the world counts down.</p>
       <ul><li>When it starts, <b>everyone there fights everyone they're at war with</b>, in one battle that lasts up to ${n(BATTLE_MAX_TIME / 60)} minutes. The server fights it out by itself.</li>
       <li>If the attackers win, they take the world. Its shipyards and defences are destroyed and its income goes to the winner. Beaten fleets fall back.</li>
-      <li>You earn a <b>bounty</b> of ${pct(BOUNTY_SHARE)} of the value of the enemy ships and defences <b>you</b> destroy. A ship several players shot at is shared out by how much damage each did to it, so allies each earn their own.</li>
+      <li>You earn a <b>bounty</b> on the value of the enemy ships and defences <b>you</b> destroy: ${pct(BOUNTY_EVEN)} against a player with as many worlds as you, up to ${pct(BOUNTY_MAX)} against one with ${BOUNTY_SPAN}× as many, down to ${pct(BOUNTY_MIN)} against one with ${BOUNTY_SPAN}× fewer (militia counts as 1 world). Picking on smaller players pays less. A ship several players shot at is shared out by how much damage each did to it, so allies each earn their own.</li>
       <li><b>Taking turns:</b> once a world beats off an attack, the world that attacked can't attack it again until it gets attacked back from there, or for <b>${LOCK_HOURS} hours</b> at most, so no world stays safe for good by never striking back. The world panel shows this as <b>Can't attack</b> and <b>Safe from</b>, with how long is left.</li>
       <li><b>Militia</b> worlds are how everyone grows at the start. They're well defended (${n(NEUTRAL_GARRISON_BASE)} cr of ships plus ${NEUTRAL_GARRISON_HOURS} hours of the world's income), so the first attack often needs a second wave.</li></ul>` },
 

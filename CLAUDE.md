@@ -37,8 +37,85 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; fleet bonuses per admiral level come later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; fleet bonuses per admiral level come later (owner). Citizens and species (7 Dec 2026, below) are the economy; a trade system and an immigration system come later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
+
+**Citizens, species, dynamic bounty, 40,000 start, choose your starting world (owner, 7 Dec 2026: "can you make it so when a
+player joins the game they can choose their own planet out of the starting planets. my players asked to make their own alien
+species when they spawn in they get a portrait that will just be blank and a random aliens species name they can rename the species
+and upload a picture for what the alien looks like that other players could see or would that risk getting viruses on our server?
+also i want to do more of an economy, my players complained that big players can too easily kill smaller players so i want to
+introduce a dynamic bounty… starting at 20% for having 1 world and reducing down to 10%… (a 5 planet player versus a 10 planet
+player would be similar to a 25 planet player versus a 50 planet player)… players should start with 40,000 credits. for the income
+of a planet it should be based off its citizens, worlds will automatically make a housing dome every 6 hours and these increase max
+pop the population will always increase by 1% of empty pop space per hour. players will be able to buy housing domes… cloning vats
+which can make population at a flat rate… the costs of both these buildings should pay for themselves in 30 hours. citizens of a
+players species produce normal tax plus an equal amount as royalties (so double tax)… if player 1 takes player 2's world player 1
+will get the same amount of tax as player 2 would… only a players home world starts with a players species all militia owned worlds
+come with their own species. when a world is conquered… to introduce his own species… they have to build cloning vats and even then
+new citizens (the 1% of empty space are created at the ratio that already exists on the planet) later ill introduce a trade system and
+a immigration system")**, on `v3-dev`, **not live**. Asked first (AskUserQuestion): bounty = **"Compare to the victim"** (offered:
+killer's worlds on a log scale reaching 10% at 16/32/64 worlds, or killer ÷ victim); world size = **"Lanes still count"**; portraits =
+**"Safe uploads + admin remove"**; militia = **his own words: "militia were actually too strong some players with good designs got a
+fast start and other players with bad designs were crippled to handle this the double starting money and admiral ship should help can
+you also make the starting planet income 4000 worth of citizens so taking planets makes less of a difference"** (militia unchanged:
+20,000 + 12 h of the world's starting income). Supersedes the 2.0 decisions "income from hyperlanes", "home 850", "bounty 10%" and
+"start 20,000" for new games; 2.0 saves keep them.
+- **Mode**: `createWorld` calls `setupCitizens` (`src/world/citizens.js`); a world with `world.citizens` uses citizen income, the
+  dynamic bounty and home choice; 2.0 saves have none and keep fixed incomes and the flat 10% (tests for older rules strip them with
+  `noCitizens` in `tools/test-world.mjs`).
+- **Numbers** (`economy.js`): `STARTING_CREDITS` **40,000**; `CITIZEN_TAX` 1 + `CITIZEN_ROYALTY` 1 cr/h per citizen; `HOME_CITIZENS`
+  **2,000** (= 4,000 cr/h); other worlds start with `planetIncome(lanes)` natives (so a 3-lane world still pays its holder 420);
+  `DOME_CAPACITY` 100 (worlds start with just enough domes), `AUTO_DOME_HOURS` 6, `POP_GROWTH` 0.01 of empty housing an hour,
+  `VAT_RATE` 10 an hour; `BUILDING_PAYBACK_HOURS` **30** sets both prices: `DOME_PRICE` **820** (own species, tax + royalty, filling
+  at 1%/h: 2 × 100 × (30 − (1 − e^(−30K))/K)), `VAT_PRICE` **8,100** (2 × 10 × (30²/2 − K·30³/6): the vat's citizens take housing
+  natural growth would have filled; 9,000 without that term measured 8,130 of 9,000 back in 30 h); `MAX_BUILDING_ORDER` 100.
+  Bounty `bountyRate(killerWorlds, victimWorlds)`: `BOUNTY_EVEN` 15% at equal worlds, `BOUNTY_MIN` 10% at ≥ `BOUNTY_SPAN` (4)× as many,
+  `BOUNTY_MAX` 20% at ≤ ¼, log scale between (only the ratio matters: 5 v 10 = 25 v 50 = 17.5%), militia = 1 world, worlds counted when
+  the bounty is paid (before the capture). My defaults, told to him: equal = 15%, span 4×.
+- **Data**: `world.citizens[planetId] = { d domes, v vats, p { speciesKey: n } }` at the **top level** (worldSync re-sends a planet
+  whenever it changes; this way only the small citizens entries change at each count: ~1.8 KB, 300 B gzipped, for 45 worlds);
+  `world.species[key] = { name, owner, img? }` (`p<id>` a player's, `n<planetId>` natives, owner null, no royalties); `world.popTick`;
+  `pl.homeSet` (false for people at the start, absent for bots and late players).
+- **Rules** (`citizens.js`): population is counted on a **fixed grid** of game time (`POP_STEP_HOURS` 0.1, `census(world, tick)`): vats
+  first (holder's species, while there's room), then 1% of the empty housing fills at the species ratio, numbers rounded to 0.001;
+  every 60th count (6 h) every world gets a dome. `advanceTo` → `accrueCitizens`: income constant between counts (`citizenRates`:
+  holder's tax + species owners' royalties, × bot multiplier, nothing for knocked-out players), so one 30-hour jump and hundreds of
+  small steps give the same citizens and credits (test). `incomeOf` / `worldIncome(world, P)` (holder's tax) / standings, balance
+  snapshots, map tooltip, panels, capture log "+N cr/h" use it. Natives grow on militia worlds too. `capture`: vats destroyed (logged
+  "N cloning vats destroyed"), domes and citizens stay. `buyBuildings(world, pid, planet, 'dome'|'vat', n)` (instant, holder only),
+  `renameSpecies` (1–30 chars, unique), `setSpeciesPortrait`, `chooseHome`/`homeChoices`/`mayChooseHome`: a person who hasn't built
+  anything swaps starting worlds with an untouched seat whose player hasn't either (open or named, never a bot); the citizens record
+  (domes + own species) goes with each player; keeping your own or building a shipyard / defence / dome settles you.
+  `payKillBounties` multiplies each killer → victim amount by `bountyRate` (unclaimed/razed shares too); log "Bounty (10–20% of what
+  each destroyed, by worlds held)". Late players get a species and 2,000 citizens (`addLateCitizens`). Species names: syllable
+  generator (`speciesName`), seeded.
+- **Server**: actions `buy {planet, kind, count}`, `home {planet}`, `speciesName {name}`. **Portraits** (`server.mjs` "species
+  portraits"): the page crops to a square, redraws at 256×256 and re-saves as WebP (JPEG fallback) ≤ 60 KB (`src/galaxy/species.js`
+  `shrinkPicture`), so only pixels leave the browser; `POST /api/portrait {data: base64}` (session, same origin, one per 3 s) keeps it
+  only if its own bytes are a PNG/JPEG/WebP (`sniffImage`, header + size parsed), ≤ 64 KB, ≤ 512×512; SVG and anything else refused;
+  stored as `DATA/portraits/<seed>-p<id>-<sha1 12>.<ext>` (old one deleted), `species.img` = that name. `GET /api/portrait/p<id>/<img>`
+  (players or admin; only the file the world names) with its image type, nosniff, `default-src 'none'; sandbox`, private 1-year cache.
+  Nothing on the server opens or runs it. `/admin` **Species pictures** section (`remove-portrait {player}`).
+- **Page**: world panel **Citizens** section under the facts (species rows with portraits and shares, housing, next dome, growth,
+  tax/royalty line; your worlds: Housing dome / ×10 / Cloning vat buttons); Income row says "tax"; **Species** button in the top bar →
+  `#species` (your species: portrait, Rename, Upload/Change picture; every player's species; a clicked species first);
+  **Choose your home world** dialog (`#homepick`: SVG map of free starting worlds + list, Move to / Keep) after the name/colour dialog
+  online, at start / Playing-as change in the hot-seat page. Tutorial: "Worlds and credits" rewritten, new "Citizens and species" page,
+  bounty line. Patch notes: six Citizens/Species/Bounty/Starting out lines in Version 3.0.
+- Measured (`/tmp`-style `econ/run.mjs`: bots, stand-in battles, 5 days, per normal player; bots buy no domes or vats): 4 bots seed 5:
+  income day 0 4,000 → day 5 8,363–21,051 (old fixed rules: 850 → 3,350–5,470), galaxy citizens 20,440 → 46,839 (auto domes alone),
+  own species at home 2,000 → 2,803; 6 bots seed 9: 4,000 → 6,984–19,394 (old 2,310–4,930). Hourly world update to a page ~1.6× bigger
+  (31–75 KB vs 18–41 KB ungzipped), mostly because richer players field more ships; the citizens part is ~300 B gzipped. Told the owner:
+  incomes roughly double over 5 days from automatic domes alone, and domes/vats keep paying after their 30 h, so they compound.
+- Tests: `tools/test-world.mjs` "3.0: citizens…" (start, 4,000 income, natives by lanes, unique names, exact hour, jump = small steps,
+  dome every 6 h, 1% growth, royalties to the species' player when another holds the world, dome/vat buys and refusals, vats make own
+  species and new citizens follow the mix, dome and vat pay back in 30 h, capture destroys vats keeps domes/citizens, bounty 20/10/15%,
+  2.0 save flat 10%, home choice swap/refusals/settling, species rename/portrait, late player, 2.0 save fixed income);
+  `tools/test-server.mjs` (buy, refusals, species name, real PNG round trip with headers, logged-out 401, wrong name 404, rate limit,
+  SVG/oversize/over 64 KB/exe refused, admin lists and removes). Checked in headless Chrome on `dist/galaxy.html` (1300×850 and 412×915:
+  home picker and moving, dome buy, mixed world panel, picture upload → WebP 2.4 KB, rename, native species card, tutorial; no errors).
+  No battle code changed (bench not needed).
 
 **Admirals: one fleet per world, levels, orders; no crowding tax; Edit replaces Sell (owner, 7 Dec 2026: "version 2 was good but
 there were too many fleets late game and my players wanted special ships that give fleet wide bonuses and experience gain… each planet

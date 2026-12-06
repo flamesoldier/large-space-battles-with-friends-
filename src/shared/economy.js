@@ -89,7 +89,64 @@ export const BOT_INCOME_MULT = 2;
 export const PLANET_INCOME_BASE = 120;
 export const PLANET_INCOME_PER_LANE = 100;
 export function planetIncome(lanes) { return PLANET_INCOME_BASE + PLANET_INCOME_PER_LANE * lanes; }
-export const STARTING_CREDITS = 20000;
+// 3.0 (owner, 7 Dec 2026: "players did start with enough credits players should start with 40,000 credits"). Was 20,000.
+export const STARTING_CREDITS = 40000;
+
+// ---------------------------------------------------------------- 3.0: citizens (owner, 7 Dec 2026)
+// "for the income of a planet it should be based off its citizens, worlds will automatically make a housing dome
+// every 6 hours and these increase max pop the population will always increase by 1% of empty pop space per hour.
+// players will be able to buy housing domes themselves players will also be able to buy cloning vats which can make
+// population at a flat rate… the costs of both these buildings should pay for themselves in 30 hours. citizens of a
+// players species produce normal tax plus an equal amount as royalties (so double tax)… only a players home world
+// starts with a players species all militia owned worlds come with their own species… new citizens are created at the
+// ratio that already exists on the planet"; "make the starting planet income 4000 worth of citizens".
+// Every citizen pays its world's holder CITIZEN_TAX cr/h, and the player whose species it is CITIZEN_ROYALTY cr/h on
+// top (wherever it lives, whoever holds the world). Militia species pay no royalties to anyone.
+export const CITIZEN_TAX = 1;
+export const CITIZEN_ROYALTY = 1;
+// A home world starts with this many of its player's own citizens: 2,000 × (tax + royalty) = 4,000 cr/h.
+export const HOME_CITIZENS = 2000;
+// Each housing dome houses this many citizens. Other worlds start with planetIncome(lanes) citizens of their own
+// species (owner chose "lanes still count": a 3-lane world pays its holder 420 cr/h as before) and enough domes for them.
+export const DOME_CAPACITY = 100;
+export const AUTO_DOME_HOURS = 6;
+// Natural growth: this share of the empty housing fills each hour, at the ratio of species already there.
+export const POP_GROWTH = 0.01;
+// A cloning vat makes this many of its world holder's own species an hour, while there is empty housing.
+export const VAT_RATE = 10;
+// Population is counted on a fixed grid of game time (every 6 minutes), so the server and the page agree exactly
+// however they split time up; income is constant between counts.
+export const POP_STEP_HOURS = 0.1;
+// Housing domes and cloning vats are priced to pay for themselves in this many hours when the new citizens are the
+// buyer's own species on the buyer's world (tax + royalty). Change this one number to make both dearer or cheaper.
+export const BUILDING_PAYBACK_HOURS = 30;
+const OWN = CITIZEN_TAX + CITIZEN_ROYALTY;
+const K = -Math.log(1 - POP_GROWTH); // continuous fill rate per hour
+// A dome adds DOME_CAPACITY empty housing; after h hours it holds cap × (1 − e^(−Kh)) more citizens, so it has earned
+// OWN × cap × (h − (1 − e^(−Kh)) / K). Rounded to 10 cr. 820 cr at 30 h.
+export const DOME_PRICE = Math.round((OWN * DOME_CAPACITY * (BUILDING_PAYBACK_HOURS - (1 - Math.exp(-K * BUILDING_PAYBACK_HOURS)) / K)) / 10) * 10;
+// A vat adds VAT_RATE citizens an hour, but they take housing natural growth would have filled (K of it an hour), so
+// after h hours it has earned about OWN × rate × (h²/2 − K h³/6). Rounded to 10 cr. 8,100 cr at 30 h.
+const T = BUILDING_PAYBACK_HOURS;
+export const VAT_PRICE = Math.round((OWN * VAT_RATE * (T * T / 2 - (K * T * T * T) / 6)) / 10) * 10;
+// Most domes or vats one order can buy (a guard against typos).
+export const MAX_BUILDING_ORDER = 100;
+
+// 3.0 bounty (owner, 7 Dec 2026: "big players can too easily kill smaller players so i want to introduce a dynamic
+// bounty… 20%… down to 10%… a 5 planet player versus a 10 planet player would be similar to a 25 planet player versus
+// a 50 planet player"; chose "compare to the victim"). The share of what a player destroys that they're paid is set by
+// their worlds ÷ the victim's worlds: equal → BOUNTY_EVEN; BOUNTY_SPAN times as many or more → BOUNTY_MIN; BOUNTY_SPAN
+// times fewer or less → BOUNTY_MAX; in between on a log scale, so only the ratio matters. Militia counts as 1 world.
+export const BOUNTY_MIN = 0.10;
+export const BOUNTY_EVEN = 0.15;
+export const BOUNTY_MAX = 0.20;
+export const BOUNTY_SPAN = 4;
+export function bountyRate(killerWorlds, victimWorlds) {
+  const r = Math.max(1, killerWorlds) / Math.max(1, victimWorlds);
+  const x = Math.log(r) / Math.log(BOUNTY_SPAN); // −1 … +1 across the span
+  const v = x >= 0 ? BOUNTY_EVEN - (BOUNTY_EVEN - BOUNTY_MIN) * x : BOUNTY_EVEN + (BOUNTY_MAX - BOUNTY_EVEN) * -x;
+  return Math.min(BOUNTY_MAX, Math.max(BOUNTY_MIN, v));
+}
 
 // Unclaimed worlds are held by militia ships worth NEUTRAL_GARRISON_BASE credits plus this many
 // hours of the world's income (both 0 = undefended: the first fleet to arrive takes it). 2.0: 12 h

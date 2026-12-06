@@ -72,6 +72,10 @@ td:last-child, th:last-child { text-align: right; }
 .kv { display: flex; gap: 22px; flex-wrap: wrap; font-family: var(--mono); font-size: 13px; color: var(--dim); margin-bottom: 14px; }
 .kv b { color: var(--ink); font-weight: 500; }
 a { color: var(--azure); }
+.species { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.sp { display: flex; gap: 12px; align-items: center; }
+.sp .pic { width: 84px; height: 84px; flex: none; border-radius: 10px; overflow: hidden; background: #0d1422; border: 1px solid #2a3550; display: grid; place-items: center; font-size: 12px; color: #7d8aa5; }
+.sp .pic img { width: 100%; height: 100%; object-fit: cover; }
 </style>
 </head>
 <body>
@@ -106,6 +110,12 @@ a { color: var(--azure); }
       <tbody id="players"></tbody>
     </table>
     <p style="margin-top:14px">"New password" logs that player out everywhere and shows their new password above.</p>
+  </section>
+
+  <section id="species" hidden>
+    <h2>Species pictures</h2>
+    <p>Each player's species and the picture they uploaded for it, which everyone in the game can see. If a picture isn't suitable, <b>Remove picture</b> takes it down (the player can upload another).</p>
+    <div id="species-list" class="species"></div>
   </section>
 
   <section id="lanes" hidden>
@@ -230,7 +240,7 @@ let armed = null, armedBot = null;
 function render(st) {
   $('login').hidden = true; $('logout').hidden = false; $('create').hidden = false;
   const G = st.game;
-  $('game').hidden = !G; $('time').hidden = !G; $('lanes').hidden = !G?.map; $('late').hidden = !G?.map; if (!G) { $('traffic').hidden = true; $('storage').hidden = true; $('balance').hidden = true; }
+  $('game').hidden = !G; $('time').hidden = !G; $('species').hidden = !G?.players?.some((p) => p.species); $('lanes').hidden = !G?.map; $('late').hidden = !G?.map; if (!G) { $('traffic').hidden = true; $('storage').hidden = true; $('balance').hidden = true; }
   $('replace-row').hidden = !G;
   $('create-title').textContent = G ? 'Start a new game instead' : 'Create the game';
   $('create-go').textContent = G ? 'Replace with a new game' : 'Create the game';
@@ -264,11 +274,21 @@ function render(st) {
     const NAMES = { updates: 'Galaxy updates', actions: 'Answers to orders', replays: 'Battle replays', pages: 'Opening the game page', other: 'Other' };
     $('traffic-rows').innerHTML = Object.keys(NAMES).map((k) => `<tr><td>${NAMES[k]}</td><td class="num">${mb(T.bytes[k])}</td><td class="num">${T.count[k].toLocaleString('en')}</td></tr>`).join('');
   }
+  $('species-list').innerHTML = G.players.filter((p) => p.species).map((p) => `<div class="sp"><div class="pic">${p.portrait ? `<img alt="" src="/api/portrait/p${p.id}/${esc(p.portrait)}">` : '<span>no picture</span>'}</div><div><b>${esc(p.species)}</b><br><span class="num"><span class="dot" style="background:${esc(p.color)}"></span>${esc(p.name)}</span><br>${p.portrait ? `<button class="small" data-unpic="${p.id}">Remove picture</button>` : ''}</div></div>`).join('');
   $('speeds').innerHTML = SPEEDS.map(([v, l]) => `<button data-speed="${v}" aria-pressed="${v === G.speed}">${l}</button>`).join('');
   $('jumps').innerHTML = JUMPS.map(([v, l]) => `<button data-jump="${v}">+${l}</button>`).join('');
   $('players').innerHTML = G.players.map((p) => `<tr class="${p.eliminated ? 'out' : ''}"><td><span class="dot" style="background:${esc(p.color)}"></span>${esc(p.name)}${p.bot ? ' <span class="num">(bot)</span>' : p.joined ? '' : ' <span class="num">(not joined yet)</span>'}${p.team ? ` <span class="num">team ${esc(p.team)}</span>` : ''}${p.eliminated ? ' <span class="num">(out)</span>' : ''}</td><td class="num">${p.worlds}</td>
     <td>${p.bot ? '' : `<button class="small" data-reset="${p.id}">${armed === p.id ? 'Click again to confirm' : 'New password'}</button> ${p.eliminated ? '' : `<button class="small" data-bot="${p.id}" title="The server plays this seat from now on: it buys shipyards and builds defences. Nobody can log in as it any more.">${armedBot === p.id ? 'Click again to confirm' : 'Make it a bot'}</button>`}`}</td></tr>`).join('');
 }
+$('species-list').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-unpic]');
+  if (!b) return;
+  if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Click again to remove'; setTimeout(() => { b.dataset.armed = ''; b.textContent = 'Remove picture'; }, 4000); return; }
+  b.disabled = true;
+  const r = await api('/api/admin/remove-portrait', { player: Number(b.dataset.unpic) });
+  if (!r.ok) { alert(r.error); return load(); }
+  render(r);
+});
 $('players').addEventListener('click', async (e) => {
   const bb = e.target.closest('[data-bot]');
   if (bb) {

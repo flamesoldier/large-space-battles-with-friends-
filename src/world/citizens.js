@@ -1,0 +1,145 @@
+// 3.0: citizens and species (owner, 7 Dec 2026). Pure functions on the world object, no world.js import.
+//
+// Income comes from citizens instead of a fixed number per world (economy.js has the owner's words and every number):
+//  - world.citizens[planetId] = { d: housing domes, v: cloning vats, p: { speciesKey: citizens } }, kept at the top
+//    level (not on the planet) because it changes every count and worldSync re-sends a planet whenever it changes.
+//  - world.species[key] = { name, owner (player id | null), img? }: 'p<id>' is a player's own species, 'n<planetId>'
+//    the natives a militia world starts with (they pay no royalties). img: the portrait's version (server file) or, in
+//    the hot-seat page, a data: URL.
+//  - world.popTick: the last population count done (index on a fixed POP_STEP grid of game time).
+// Every citizen pays the world's holder CITIZEN_TAX, and its species' player CITIZEN_ROYALTY, per hour.
+
+import {
+  CITIZEN_TAX, CITIZEN_ROYALTY, HOME_CITIZENS, DOME_CAPACITY, AUTO_DOME_HOURS, POP_GROWTH, VAT_RATE, POP_STEP_HOURS,
+} from '../shared/economy.js';
+import { mulberry32 } from '../shared/rng.js';
+import { HOUR_MS } from './rules.js';
+
+export const POP_STEP_MS = Math.round(POP_STEP_HOURS * HOUR_MS);
+const AUTO_DOME_STEPS = Math.round(AUTO_DOME_HOURS / POP_STEP_HOURS);
+const STEP_GROWTH = 1 - Math.pow(1 - POP_GROWTH, POP_STEP_HOURS);
+
+export const hasCitizens = (world) => !!world.citizens;
+export const playerSpecies = (pid) => `p${pid}`;
+export const nativeSpecies = (planetId) => `n${planetId}`;
+/** The player a species pays royalties to, or null (natives). */
+export const speciesOwner = (world, key) => world.species?.[key]?.owner ?? null;
+
+export const popOf = (C) => (C ? Object.values(C.p).reduce((s, n) => s + n, 0) : 0);
+export const housingOf = (C) => (C ? C.d * DOME_CAPACITY : 0);
+
+// ---------------------------------------------------------------- names
+
+const SYL_A = ['ka', 'vo', 'zer', 'thu', 'mi', 'quo', 'sha', 'ix', 'dra', 'lu', 'gor', 'ne', 'xa', 'ru', 'vel', 'om', 'tri', 'yss', 'ba', 'kel', 'fen', 'zu', 'ar', 'cho'];
+const SYL_B = ['rath', 'lith', 'mox', 'dar', 'nix', 'vash', 'tor', 'zel', 'quin', 'mar', 'oth', 'rix', 'lun', 'gal', 'sev', 'phor', 'drel', 'kai', 'zan', 'thel'];
+const ENDS = ['i', 'ani', 'ites', 'oids', 'ari', 'en', 'ax', 'ul', 'eth', 'ons', 'ae', 'ish'];
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+
+/** A random species name ("Vorathi", "Zelmoxites"), different from every name in `taken` (lower case). */
+export function speciesName(rng, taken = new Set()) {
+  for (let k = 0; k < 200; k++) {
+    const pick = (a) => a[(rng() * a.length) | 0];
+    let s = pick(SYL_A) + pick(SYL_B);
+    if (rng() < 0.35) s = pick(SYL_A) + s;
+    s = cap(s + pick(ENDS));
+    if (rng() < 0.12) { const i = 2 + ((rng() * (s.length - 4)) | 0); s = s.slice(0, i) + "'" + s.slice(i); }
+    if (!taken.has(s.toLowerCase())) { taken.add(s.toLowerCase()); return s; }
+  }
+  const s = `Species ${taken.size + 1}`; taken.add(s.toLowerCase()); return s;
+}
+
+// ---------------------------------------------------------------- setting up a galaxy
+
+/**
+ * Give every world its housing and first citizens (createWorld, after the galaxy exists). Home worlds: HOME_CITIZENS
+ * of their player's own species. Every other world: its old fixed income (planetIncome by lanes, P.income) as
+ * citizens of a species of its own, with just enough domes to house them.
+ */
+export function setupCitizens(world) {
+  const rng = mulberry32((world.seed * 7717 + 31) >>> 0);
+  const taken = new Set();
+  world.species = {};
+  world.citizens = {};
+  for (const pl of world.players) world.species[playerSpecies(pl.id)] = { name: speciesName(rng, taken), owner: pl.id };
+  for (const P of world.planets) {
+    if (P.home >= 0) {
+      world.citizens[P.id] = { d: Math.ceil(HOME_CITIZENS / DOME_CAPACITY), v: 0, p: { [playerSpecies(P.home)]: HOME_CITIZENS } };
+    } else {
+      const n = Math.max(1, Math.round(P.income / CITIZEN_TAX));
+      world.species[nativeSpecies(P.id)] = { name: speciesName(rng, taken), owner: null };
+      world.citizens[P.id] = { d: Math.ceil(n / DOME_CAPACITY), v: 0, p: { [nativeSpecies(P.id)]: n } };
+    }
+  }
+  world.popTick = Math.floor(world.clock / POP_STEP_MS);
+}
+
+/** A late player's species and home world citizens (addLatePlayer). */
+export function addLateCitizens(world, pid, planetId) {
+  if (!world.citizens) return;
+  const taken = new Set(Object.values(world.species).map((s) => s.name.toLowerCase()));
+  world.species[playerSpecies(pid)] = { name: speciesName(mulberry32((world.seed * 7717 + pid * 131 + 7) >>> 0), taken), owner: pid };
+  world.citizens[planetId] = { d: Math.ceil(HOME_CITIZENS / DOME_CAPACITY), v: 0, p: { [playerSpecies(pid)]: HOME_CITIZENS } };
+}
+
+// ---------------------------------------------------------------- income
+
+/**
+ * Credits per hour each player gets from citizens right now: tax from the worlds they hold plus royalties from their
+ * own species wherever it lives. mult(pid) = the player's income multiplier (bots). Knocked-out players get nothing.
+ * Returns a Map(pid → cr/h).
+ */
+export function citizenRates(world, mult = () => 1) {
+  const out = new Map();
+  const add = (pid, v) => { if (pid === null || pid === undefined || !(v > 0)) return; const pl = world.players[pid]; if (!pl || pl.eliminated) return; out.set(pid, (out.get(pid) || 0) + v); };
+  for (const P of world.planets) {
+    const C = world.citizens[P.id];
+    if (!C) continue;
+    let tot = 0;
+    for (const [k, n] of Object.entries(C.p)) { tot += n; add(speciesOwner(world, k), n * CITIZEN_ROYALTY); }
+    add(P.owner, tot * CITIZEN_TAX);
+  }
+  for (const [pid, v] of out) out.set(pid, v * mult(pid));
+  return out;
+}
+
+/** What one world pays its holder an hour (tax only, no royalties, no bot multiplier). */
+export const worldTax = (world, P) => popOf(world.citizens?.[P.id]) * CITIZEN_TAX;
+
+/** One world's citizens as [{ key, name, owner, n, royalty }] biggest first. */
+export function speciesAt(world, planetId) {
+  const C = world.citizens?.[planetId];
+  if (!C) return [];
+  return Object.entries(C.p).filter(([, n]) => n >= 0.5).map(([key, n]) => ({ key, n, name: world.species[key]?.name ?? '?', owner: speciesOwner(world, key) }))
+    .sort((a, b) => b.n - a.n);
+}
+
+// ---------------------------------------------------------------- the count
+
+const r3 = (x) => Math.round(x * 1000) / 1000;
+
+/**
+ * One population count at grid index `tick` (game time tick × POP_STEP_MS). For every world: cloning vats make their
+ * holder's species (while there is room), then POP_GROWTH of the empty housing fills at the species ratio already
+ * there; every AUTO_DOME_HOURS each world gets a new dome (after the count).
+ */
+export function census(world, tick) {
+  const dome = tick % AUTO_DOME_STEPS === 0;
+  for (const P of world.planets) {
+    const C = world.citizens[P.id];
+    if (!C) continue;
+    let tot = popOf(C), room = housingOf(C) - tot;
+    if (room > 0 && C.v > 0 && P.owner !== null) {
+      const k = playerSpecies(P.owner), add = Math.min(room, C.v * VAT_RATE * POP_STEP_HOURS);
+      C.p[k] = r3((C.p[k] || 0) + add); tot += add; room -= add;
+    }
+    if (room > 0) {
+      const g = room * STEP_GROWTH;
+      if (tot > 0) for (const k of Object.keys(C.p)) C.p[k] = r3(C.p[k] + (g * C.p[k]) / tot);
+      else { const k = P.owner !== null ? playerSpecies(P.owner) : nativeSpecies(P.id); C.p[k] = r3((C.p[k] || 0) + g); }
+    }
+    if (dome) C.d++;
+  }
+}
+
+/** Game time of the next count after world.popTick. */
+export const nextCensusAt = (world) => (world.popTick + 1) * POP_STEP_MS;

@@ -18,6 +18,8 @@
 // No imports from world.js (it imports this file): the few helpers needed are copied.
 
 import { HOUR_MS } from './rules.js';
+import { citizenRates } from './citizens.js';
+import { BOT_INCOME_MULT } from '../shared/economy.js';
 
 const ally = (world, a, b) => a !== null && b !== null && a !== undefined && b !== undefined
   && (a === b || world.relations?.[a < b ? `${a}|${b}` : `${b}|${a}`] === 'ally');
@@ -146,7 +148,7 @@ export function standings(world) {
     const worlds = worldsOf(world, pl.id);
     return {
       id: pl.id, name: pl.name, color: pl.color, winner: winners.includes(pl.id), eliminated: !!pl.eliminated,
-      worlds, peak: Math.max(s.peak, worlds), income: world.planets.reduce((n, p) => n + (p.owner === pl.id ? p.income : 0), 0),
+      worlds, peak: Math.max(s.peak, worlds), income: world.citizens ? Math.round(citizenRates(world, (o) => (world.players[o]?.bot ? BOT_INCOME_MULT : 1)).get(pl.id) || 0) : world.planets.reduce((n, p) => n + (p.owner === pl.id ? p.income : 0), 0),
       ships: now.ships, defences: now.defences, fleetValue: Math.round(now.value),
       built: s.built, builtDefences: s.defences, lost: s.lost, lostValue: Math.round(s.lostValue), killedValue: Math.round(s.killedValue),
       earned: Math.round(s.earned + s.bounty), income_earned: Math.round(s.earned), bounty: Math.round(s.bounty),

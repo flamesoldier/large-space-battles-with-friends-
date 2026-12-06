@@ -14,7 +14,10 @@
 import { replayPageParts } from './replayFile.js';
 import { BT } from '../shared/blocks.js';
 import { decodeDesign, encodeDesign, analyzeDesign, designCost, STANCE_INFO, PLACE_INFO } from '../shared/shipStats.js';
-import { SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, SHIPYARD_CROWDING_VALUE, SHIPYARD_SELL_REFUND, crowdingMult, defensePrice, DEFENSE_PRICE_SHARE, MAX_DEFENSE_ORDER, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS, EDIT_HOURS } from '../shared/economy.js';
+import { SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, SHIPYARD_CROWDING_VALUE, SHIPYARD_SELL_REFUND, crowdingMult, defensePrice, DEFENSE_PRICE_SHARE, MAX_DEFENSE_ORDER, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS, EDIT_HOURS,
+  DOME_PRICE, VAT_PRICE, VAT_RATE, DOME_CAPACITY, AUTO_DOME_HOURS, POP_GROWTH, CITIZEN_TAX, CITIZEN_ROYALTY, BUILDING_PAYBACK_HOURS } from '../shared/economy.js';
+import { speciesAt, popOf, housingOf, playerSpecies } from '../world/citizens.js';
+import { portraitHTML, shrinkPicture } from './species.js';
 import { flagshipBudget, levelFor } from '../shared/flagship.js';
 import { Battle, DT } from '../sim/battle.js';
 import { packReplay } from '../shared/replayFormat.js';
@@ -26,6 +29,7 @@ import {
   admiralOf, admiralsOf, setAdmiralOrder, renameAdmiral, setFlagship, admiralWaits, admiralShips, waitingFor,
   proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, proposalsFor, hasProposed, giveCredits,
   isOpenSeat, freeColors, renameDesign, setDesignOrders, renamePlanet, setLayout, layoutAt, saveBlueprint, deleteBlueprint, buildDefense, defenseProblem, cancelSale, jobsAt,
+  worldIncome, buyBuildings, renameSpecies, setSpeciesPortrait, homeChoices, mayChooseHome, chooseHome,
 } from '../world/world.js';
 import { readBattle, shipColors, battleOptions } from '../world/battleSetup.js';
 import { fleetPosition } from '../world/routes.js';
@@ -671,7 +675,7 @@ function showTip(sx, sy) {
   let html = '';
   if (hover.kind === 'planet') {
     const P = world.planets[hover.id];
-    html = `<b>${esc(P.name)}</b>${P.home >= 0 ? ' <span class="tag">spawn</span>' : ''}<br>${who(P.owner)}<br><span class="m">${fmt(P.income)} cr/h · ${shipTotal(P)} ships · ${P.yards.length} shipyard${P.yards.length === 1 ? '' : 's'}</span>`;
+    html = `<b>${esc(P.name)}</b>${P.home >= 0 ? ' <span class="tag">spawn</span>' : ''}<br>${who(P.owner)}<br><span class="m">${fmt(worldIncome(world, P))} cr/h${world.citizens ? ` · ${fmt(popOf(world.citizens[P.id]))} citizens` : ''} · ${shipTotal(P)} ships · ${P.yards.length} shipyard${P.yards.length === 1 ? '' : 's'}</span>`;
     for (const sg of siegeAt(world, P.id)) {
       html += `<br><span class="m" style="color:var(--ember)">Under attack by ${esc(playerName(world, sg.leader))}: battle in ${inText(sg.startsAt - world.clock)}</span>`;
       const SS = siegeSummary(sg);
@@ -730,6 +734,8 @@ function panelSignature() {
   const s = [ui.me, sel?.kind, sel?.id, destPick, move ? `${move.from}>${move.to}:${move.picking}:${move.lanes}:${move.avoid}:${JSON.stringify(move.ships)}` : '', busy];
   if (sel?.kind === 'planet') {
     const P = world.planets[sel.id];
+    const PC = world.citizens?.[P.id];
+    s.push(PC ? `${PC.d}:${PC.v}:${Math.floor(popOf(PC))}:${JSON.stringify(world.species)}` : '');
     s.push(P.owner, JSON.stringify(P.garrison), P.yards.map((y) => `${y.id}:${y.sellAt ?? ''}:${y.editAt ?? ''}:${y.design}`).join(), JSON.stringify(Object.values(world.admirals || {}).filter((A) => A.planet === P.id || A.at === P.id)), admPick?.kind, jobsAt(world, P.id).map((j) => j.id).join(), Math.floor(me().credits / 500), nextSaleAt(world, ui.me) > world.clock ? nextSaleAt(world, ui.me) : 0, JSON.stringify(siegeAt(world, P.id).map((x) => x.fleets)), JSON.stringify(world.relations));
   } else if (sel?.kind === 'fleet') { const f = world.fleets.find((x) => x.id === sel.id); s.push(world.fleets.length, f?.wait, f?.leg, f ? fleetsStackedWith(f).map((o) => `${o.id}:${countShips(o.ships)}`).join() : ''); }
   else s.push(world.log.length, Object.keys(world.relations).join(), world.planets.map((p) => p.owner).join(), world.fleets.length, world.planets.reduce((a, p) => a + shipTotal(p), 0));
@@ -776,7 +782,7 @@ function planetPanel(P) {
   let html = `<h1><span class="swatch" style="background:${colorOf(P.owner)}"></span>${esc(P.name)}${mine ? ` <button class="small" data-act="rename-planet" title="Rename this world (only worlds you hold)" style="vertical-align:middle">Rename</button>` : ''}</h1>
     <div class="sub">${who(P.owner)}${P.home >= 0 ? ` <span class="tag" title="Spawn point">${esc(playerName(world, P.home))}'s home</span>` : ''}${friendly && !mine ? ' <span class="tag">ally</span>' : ''}</div>
     <dl class="kv">
-      <dt>Income</dt><dd>${fmt(P.income)} cr/h</dd>
+      <dt>Income</dt><dd${world.citizens ? ' title="What its citizens pay whoever holds it. Each player\'s own citizens also pay that player royalties, wherever they live."' : ''}>${fmt(worldIncome(world, P))} cr/h${world.citizens ? ' tax' : ''}</dd>
       <dt>Hyperlanes</dt><dd>${lanes}</dd>
       <dt>Shipyards</dt><dd>${P.yards.length}${P.yards.length ? ` (${fmt(yardListValue(P))} cr)` : ''}</dd>
       ${defenseCount(P) ? `<dt>Defences</dt><dd>${fmt(defenseCount(P))}</dd>` : ''}
@@ -800,6 +806,7 @@ function planetPanel(P) {
         return h;
       })()}
     </dl>`;
+  html += citizensPanel(P, mine);
 
   // Siege: everyone at the world, and whether they'll fight when the battle starts (free-for-all:
   // each player fights the players they're at war with; anyone with no enemy here sits it out).
@@ -878,6 +885,31 @@ function planetPanel(P) {
     }
   }
   if (!world.admirals) html += world.auto ? destPanel(P, mine) : rallyPanel(P, mine, friendly);
+  return html;
+}
+
+// 3.0 citizens (owner, 7 Dec 2026): who lives here, housing and growth, and (your own worlds) domes and cloning vats.
+function citizensPanel(P, mine) {
+  const C = world.citizens?.[P.id];
+  if (!C) return '';
+  const tot = popOf(C), house = housingOf(C), room = Math.max(0, house - tot);
+  const vatMake = mine || P.owner !== null ? Math.min(room, C.v * VAT_RATE) : 0;
+  const grow = vatMake + Math.max(0, room - vatMake) * POP_GROWTH;
+  const domeMs = AUTO_DOME_HOURS * HOUR_MS, nextDome = (Math.floor(world.clock / domeMs) + 1) * domeMs;
+  const list = speciesAt(world, P.id);
+  let html = `<h2>Citizens (${fmt(tot)})</h2>`;
+  html += `<div class="species-rows">${list.map((sp) => {
+    const owner = sp.owner === null ? '<span class="hint">natives: pay no royalties</span>' : `${who(sp.owner)}'s species`;
+    return `<button class="sp-row" data-act="species" data-key="${esc(sp.key)}" title="See this species">${portraitHTML(world, sp.key, 30)}<span><b>${esc(sp.name)}</b><br><span class="hint">${owner}</span></span><em>${fmt(sp.n)}<br><span class="hint">${Math.round((sp.n / Math.max(1, tot)) * 100)}%</span></em></button>`;
+  }).join('')}</div>`;
+  html += `<p class="hint">Housing for <b>${fmt(house)}</b> in ${fmt(C.d)} dome${C.d === 1 ? '' : 's'} (${DOME_CAPACITY} each), ${fmt(room)} empty. A new dome goes up by itself every ${AUTO_DOME_HOURS} h (next in <span data-arrive="${nextDome}"></span>). ${room > 0 ? `Growing about <b>+${grow < 10 ? grow.toFixed(1) : fmt(grow)}</b> an hour: ${Math.round(POP_GROWTH * 100)}% of the empty housing fills each hour, in the same mix of species already here${C.v ? `, and ${fmt(C.v)} cloning vat${C.v === 1 ? '' : 's'} make${C.v === 1 ? 's' : ''} up to ${fmt(C.v * VAT_RATE)} of ${P.owner === null ? 'nobody' : esc(playerName(world, P.owner))}'s species an hour` : ''}.` : 'Full: it grows again when the next dome goes up.'}</p>`;
+  html += `<p class="hint">Every citizen pays whoever holds this world ${CITIZEN_TAX} cr/h, and pays the player whose species it is ${CITIZEN_ROYALTY} cr/h on top, wherever it lives.</p>`;
+  if (mine && !me().eliminated) {
+    const cr = me().credits;
+    html += `<div class="row"><button class="small go" data-act="buy" data-kind="dome" data-n="1" ${busy || cr < DOME_PRICE ? 'disabled' : ''} title="+${DOME_CAPACITY} housing. Pays for itself in about ${BUILDING_PAYBACK_HOURS} h when it fills with your own species.">Housing dome · ${fmt(DOME_PRICE)} cr</button><button class="small" data-act="buy" data-kind="dome" data-n="10" ${busy || cr < DOME_PRICE * 10 ? 'disabled' : ''}>×10 · ${fmt(DOME_PRICE * 10)} cr</button>
+      <button class="small go" data-act="buy" data-kind="vat" data-n="1" ${busy || cr < VAT_PRICE ? 'disabled' : ''} title="Makes ${VAT_RATE} of your own species an hour while there is empty housing. Pays for itself in about ${BUILDING_PAYBACK_HOURS} h. Destroyed if the world is taken.">Cloning vat · ${fmt(VAT_PRICE)} cr</button></div>`;
+    html += `<p class="hint">${C.v ? `<b>${fmt(C.v)} cloning vat${C.v === 1 ? '' : 's'}</b> here. ` : ''}Cloning vats are how you bring your own species to a world you took. They need empty housing, so build domes too. Vats are destroyed if the world is taken; domes and citizens stay.</p>`;
+  }
   return html;
 }
 
@@ -1093,7 +1125,7 @@ function overviewPanel() {
     <div class="sub">${alliesText(ui.me)}${P.eliminated ? ' · <span style="color:var(--bad)">knocked out</span>' : ''}</div>
     <p class="hint">${CLICK} a world to see it. ${world.admirals ? 'Build shipyards on your worlds: each world with one gets an admiral, who leads the ships built there along the hyperlanes (bright lines). Select a world to give its admiral orders.' : world.auto ? 'Build shipyards on your worlds: the ships they build go and fight by themselves, along the hyperlanes (bright lines). Give a world a destination to aim its fleets.' : `Build shipyards on your worlds; select a world with your ships on it to move them. Hyperlanes (bright lines) are ${HYPERLANE_SPEEDUP}× faster than normal space.`}</p>
     <h2>Your worlds</h2><div class="list">`;
-  html += mine.map((p) => `<button data-act="goto" data-planet="${p.id}"><span class="swatch" style="background:${P.color}"></span><span>${esc(p.name)}</span><em>${fmt(p.income)}/h · ${p.yards.length} yd · ${shipTotal(p)} sh</em></button>`).join('') || '<p class="hint">None.</p>';
+  html += mine.map((p) => `<button data-act="goto" data-planet="${p.id}"><span class="swatch" style="background:${P.color}"></span><span>${esc(p.name)}</span><em>${fmt(worldIncome(world, p))}/h · ${p.yards.length} yd · ${shipTotal(p)} sh</em></button>`).join('') || '<p class="hint">None.</p>';
   html += '</div>';
   const adms = world.admirals ? admiralsOf(world, ui.me).filter((A) => A.active) : [];
   if (adms.length) {
@@ -1129,6 +1161,8 @@ $('panel').addEventListener('click', (e) => {
   else if (act === 'yard') openYardDialog(sel.id, 'yard');
   else if (act === 'defend') { $('yard-count').value = 1; openYardDialog(sel.id, 'defense'); }
   else if (act === 'arrange') openArranger(sel.id);
+  else if (act === 'buy') buyHere(sel.id, b.dataset.kind, Number(b.dataset.n) || 1);
+  else if (act === 'species') openSpecies(b.dataset.key);
   else if (act === 'fold-yards') { ui.yardsOpen = ui.yardsOpen === false; store.set(UI_KEY, ui); renderPanel(true); }
   else if (act === 'edit-yard') openYardDialog(sel.id, 'edit', b.dataset.yard);
   else if (act === 'adm-order') setAdmOrder(b.dataset.adm, { kind: b.dataset.kind });
@@ -1365,10 +1399,11 @@ async function keepYard(planetId, yardId) {
 
 // Rename a design, or a world you hold (planetId): a small dialog (no prompt(): some hosts block it).
 let renameDlg = null;
-function openRename(designId, planetId = null, admiralId = null) {
+function openRename(designId, planetId = null, admiralId = null, species = false) {
   const P = planetId === null ? null : world.planets[planetId];
   const A = admiralId ? world.admirals[admiralId] : null;
-  const d = A ? { name: A.name } : P ? { name: P.name } : world.designs[designId];
+  const S = species ? world.species?.[playerSpecies(ui.me)] : null;
+  const d = S ? { name: S.name } : A ? { name: A.name } : P ? { name: P.name } : world.designs[designId];
   if (!d) return;
   if (!renameDlg) {
     renameDlg = document.createElement('dialog');
@@ -1379,25 +1414,143 @@ function openRename(designId, planetId = null, admiralId = null) {
     document.body.appendChild(renameDlg);
   }
   const input = renameDlg.querySelector('#rename-input');
-  renameDlg.querySelector('h3').textContent = A ? 'Rename admiral' : P ? 'Rename world' : 'Rename ship design';
-  renameDlg.querySelector('.hint').textContent = A ? 'Everyone sees his name in the battle log. Up to 30 characters.' : P ? 'Everyone sees the new name on the map. Up to 24 characters; it can\'t match another world\'s name.' : 'The new name shows on every shipyard, garrison and fleet with this design.';
-  input.maxLength = A ? 30 : P ? 24 : 40;
+  renameDlg.querySelector('h3').textContent = S ? 'Rename your species' : A ? 'Rename admiral' : P ? 'Rename world' : 'Rename ship design';
+  renameDlg.querySelector('.hint').textContent = S ? 'Everyone sees it wherever your citizens live. Up to 30 characters; it can\'t match another species.' : A ? 'Everyone sees his name in the battle log. Up to 30 characters.' : P ? 'Everyone sees the new name on the map. Up to 24 characters; it can\'t match another world\'s name.' : 'The new name shows on every shipyard, garrison and fleet with this design.';
+  input.maxLength = S || A ? 30 : P ? 24 : 40;
   input.value = d.name;
   renameDlg.onclose = async () => {
     if (renameDlg.returnValue !== 'ok') return;
     const name = input.value.trim();
     if (!name || name === d.name) return;
-    const r = A ? await perform({ type: 'renameAdmiral', admiral: A.id, name }, () => renameAdmiral(world, ui.me, A.id, name))
+    const r = S ? await perform({ type: 'speciesName', name }, () => renameSpecies(world, ui.me, name))
+      : A ? await perform({ type: 'renameAdmiral', admiral: A.id, name }, () => renameAdmiral(world, ui.me, A.id, name))
       : P ? await perform({ type: 'renamePlanet', planet: P.id, name }, () => renamePlanet(world, ui.me, P.id, name))
       : await perform({ type: 'rename', design: designId, name }, () => renameDesign(world, ui.me, designId, name));
     if (!r.ok) return toast(r.error, true);
     toast(`Renamed to “${r.name}”.`);
-    save(); renderPanel(true); renderEvents();
+    save(); renderPanel(true); renderEvents(); if ($('species').open) renderSpecies();
   };
   renameDlg.returnValue = '';
   renameDlg.showModal();
   input.select();
 }
+
+// ------------------------------------------------------------ 3.0: citizens, species, starting world
+async function buyHere(planetId, kind, n) {
+  const r = await perform({ type: 'buy', planet: planetId, kind, count: n }, () => buyBuildings(world, ui.me, planetId, kind, n));
+  if (!r.ok) return toast(r.error, true);
+  const what = kind === 'dome' ? (n === 1 ? 'A housing dome' : `${n} housing domes`) : (n === 1 ? 'A cloning vat' : `${n} cloning vats`);
+  toast(`${what} built at ${world.planets[planetId].name} (${fmt(r.price)} cr).`);
+  save(); renderPanel(true);
+}
+
+/** Where a species lives: [{ P, n }] (most first) and its total. */
+function speciesCensus(key) {
+  const at = [];
+  let n = 0;
+  for (const P of world.planets) { const c = world.citizens?.[P.id]?.p[key] || 0; if (c >= 0.5) { at.push({ P, n: c }); n += c; } }
+  return { at: at.sort((a, b) => b.n - a.n), n };
+}
+let speciesFocus = null;
+/** The Species window: yours (picture, name) and everyone else's. key: a species to show first. */
+function openSpecies(key = null) {
+  if (!world.species) return toast('This galaxy has no species: it was started before version 3.', true);
+  speciesFocus = key;
+  renderSpecies();
+  if (!$('species').open) $('species').showModal();
+}
+function renderSpecies() {
+  const mineKey = playerSpecies(ui.me), S = world.species[mineKey];
+  let html = '';
+  const focus = speciesFocus && speciesFocus !== mineKey ? world.species[speciesFocus] : null;
+  if (focus) {
+    const c = speciesCensus(speciesFocus);
+    html += `<div class="sp-card big">${portraitHTML(world, speciesFocus, 128)}<div><h2>${esc(focus.name)}</h2><p class="hint" style="font-size:13px;color:var(--ink)">${focus.owner === null ? 'Natives of this galaxy. They pay no royalties to anyone, only tax to whoever holds their world.' : `${who(focus.owner)}'s species. Wherever they live, each pays ${who(focus.owner)} ${CITIZEN_ROYALTY} cr/h in royalties.`}</p>
+      <p class="hint">${fmt(c.n)} citizens on ${c.at.length} world${c.at.length === 1 ? '' : 's'}${c.at.length ? `: ${c.at.slice(0, 8).map(({ P, n }) => `${esc(P.name)} ${fmt(n)}`).join(', ')}${c.at.length > 8 ? '…' : ''}` : ''}</p></div></div>`;
+  }
+  if (S) {
+    const c = speciesCensus(mineKey), roy = c.n * CITIZEN_ROYALTY;
+    html += `<h2>Your species</h2><div class="sp-card big">${portraitHTML(world, mineKey, 128)}<div><h2>${esc(S.name)}</h2>
+      <p class="hint">${fmt(c.n)} of your citizens live on ${c.at.length} world${c.at.length === 1 ? '' : 's'}, paying you ${fmt(roy)} cr/h in royalties (on top of tax from the worlds you hold). Everyone can see your species' name and picture.</p>
+      <div class="row"><button class="small" id="sp-rename">Rename</button><button class="small go" id="sp-upload">${S.img ? 'Change picture…' : 'Upload a picture…'}</button>${S.img && !ONLINE ? '<button class="small" id="sp-unpic">Remove picture</button>' : ''}</div>
+      <p class="hint">Pictures are cropped to a square and shrunk to 256×256 before they're sent. The organiser can remove one that isn't suitable.</p></div></div>`;
+  }
+  html += '<h2>Every player\'s species</h2><div class="sp-grid">';
+  for (const pl of world.players) {
+    const k = playerSpecies(pl.id), sp = world.species[k];
+    if (!sp || pl.claimed === false) continue;
+    const c = speciesCensus(k);
+    html += `<button class="sp-card" data-sp="${esc(k)}">${portraitHTML(world, k, 64)}<span><b>${esc(sp.name)}</b><br>${who(pl.id)}<br><span class="hint">${fmt(c.n)} citizens · ${fmt(incomeOf(world, pl.id))} cr/h income</span></span></button>`;
+  }
+  html += '</div>';
+  const natives = Object.keys(world.species).filter((k) => world.species[k].owner === null && speciesCensus(k).n >= 0.5).length;
+  html += `<p class="hint">Plus ${natives} native species living on worlds across the galaxy. Your own species only starts on your home world: to bring it to a world you take, build cloning vats there.</p>`;
+  $('species-body').innerHTML = html;
+}
+$('species-btn').addEventListener('click', () => openSpecies());
+$('species-close').addEventListener('click', () => $('species').close());
+$('species-body').addEventListener('click', (e) => {
+  const card = e.target.closest('[data-sp]');
+  if (card) { speciesFocus = card.dataset.sp; renderSpecies(); $('species-body').scrollTop = 0; return; }
+  if (e.target.id === 'sp-rename') return openRename(null, null, null, true);
+  if (e.target.id === 'sp-upload') return $('sp-file').click();
+  if (e.target.id === 'sp-unpic') { setSpeciesPortrait(world, ui.me, null); save(); renderSpecies(); }
+});
+$('sp-file').addEventListener('change', async () => {
+  const f = $('sp-file').files[0];
+  $('sp-file').value = '';
+  if (!f) return;
+  let pic;
+  try { pic = await shrinkPicture(f); } catch (err) { return toast(err.message, true); }
+  if (ONLINE) {
+    const r = await net.portrait(pic.base64);
+    if (!r.ok) return toast(r.error, true);
+    world.species[playerSpecies(ui.me)].img = r.img; // the server's update follows
+  } else { setSpeciesPortrait(world, ui.me, pic.dataUrl); save(); }
+  toast('Picture saved. Everyone can see it now.');
+  if ($('species').open) renderSpecies();
+  renderPanel(true);
+});
+
+// Owner, 7 Dec 2026: "when a player joins the game they can choose their own planet out of the starting planets".
+let homePickSel = null;
+function maybeOfferHome() {
+  if (!world || !world.citizens || !mayChooseHome(world, ui.me) || $('claim').open || $('homepick').open) return;
+  if (isOpenSeat(world, ui.me)) return; // name and colour first
+  const ch = homeChoices(world, ui.me);
+  if (ch.length < 2) return;
+  homePickSel = me().home;
+  renderHomePick();
+  $('homepick').showModal();
+}
+function renderHomePick() {
+  const ch = homeChoices(world, ui.me);
+  if (!ch.includes(homePickSel)) homePickSel = me().home;
+  const R = world.radius * 1.08;
+  const lanes = world.lanes.map(([a, b]) => { const A = world.planets[a], B = world.planets[b]; return `<line x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}"/>`; }).join('');
+  const dots = world.planets.map((P) => {
+    const can = ch.includes(P.id), on = P.id === homePickSel, home = P.home >= 0;
+    const fill = can ? (on ? colorOf(ui.me) : '#cfe3ff') : home ? colorOf(P.owner) : '#4b5872';
+    return `<circle cx="${P.x}" cy="${P.y}" r="${home ? R * 0.03 : R * 0.016}" fill="${fill}"${can ? ` data-home="${P.id}" class="pick${on ? ' on' : ''}"` : ''}><title>${esc(P.name)}${can ? '' : home ? ` (${esc(playerName(world, P.owner))})` : ''}</title></circle>`;
+  }).join('');
+  $('homepick-map').setAttribute('viewBox', `${-R} ${-R} ${2 * R} ${2 * R}`);
+  $('homepick-map').innerHTML = `<g class="lanes" stroke-width="${R * 0.004}">${lanes}</g>${dots}`;
+  const deg = (id) => world.lanes.filter(([a, b]) => a === id || b === id).length;
+  $('homepick-list').innerHTML = ch.map((id) => { const P = world.planets[id]; return `<button data-home="${id}" class="${id === homePickSel ? 'on' : ''}"><b>${esc(P.name)}</b>${id === me().home ? ' <span class="tag">yours now</span>' : ''} <span class="hint">${deg(id)} hyperlane${deg(id) === 1 ? '' : 's'}</span></button>`; }).join('');
+  $('homepick-go').textContent = homePickSel === me().home ? `Keep ${world.planets[homePickSel].name}` : `Move to ${world.planets[homePickSel].name}`;
+}
+async function pickHome(id) {
+  const r = await perform({ type: 'home', planet: id }, () => chooseHome(world, ui.me, id));
+  if (!r.ok) { toast(r.error, true); renderHomePick(); return; }
+  $('homepick').close();
+  const P = world.planets[me().home];
+  cam.x = P.x; cam.y = P.y; cam.zoom = Math.max(cam.zoom, 1.6);
+  save(); select({ kind: 'planet', id: P.id });
+  toast(`${P.name} is your home world.`);
+}
+for (const id of ['homepick-map', 'homepick-list']) $(id).addEventListener('click', (e) => { const t = e.target.closest('[data-home]'); if (t) { homePickSel = Number(t.dataset.home); renderHomePick(); } });
+$('homepick-go').addEventListener('click', () => pickHome(homePickSel));
+$('homepick').addEventListener('cancel', (e) => e.preventDefault());
 
 const library = () => store.get(LIB_KEY, []);
 let yardPlanet = null, yardMode = 'yard', yardEdit = null;
@@ -2122,6 +2275,7 @@ function setupTop() {
 function syncSpeed() { document.querySelectorAll('[data-speed]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.speed) === ui.speed))); }
 $('me').addEventListener('change', () => {
   ui.me = Number($('me').value); move = null; sel = null;
+  setTimeout(maybeOfferHome, 0);
   store.set(UI_KEY, ui);
   renderPanel(true); renderEvents(); updateTop(); syncCombatBadge(); syncDipBadge();
   if ($('diplomacy').open) renderDiplomacy();
@@ -2311,7 +2465,7 @@ function start() {
   const H = world.planets[me().home];
   if (H) { cam.x = H.x * 0.5; cam.y = H.y * 0.5; }
   renderPanel(true); renderEvents(); updateTop(); syncCombatBadge(); syncDipBadge(); syncEventsWin();
-
+  if (!ONLINE) maybeOfferHome(); // 3.0: pick a starting world (online: after the first server update)
 }
 
 addEventListener('resize', resize);
@@ -2338,7 +2492,7 @@ function applyServerState(s) {
     if (!first) { if (move) refreshPreview(); afterEvent(); }
   }
   showServerBattle(s.status?.battle);
-  if (world && isOpenSeat(world, ui.me)) openClaim(); else if ($('claim').open) $('claim').close();
+  if (world && isOpenSeat(world, ui.me)) openClaim(); else { if ($('claim').open) $('claim').close(); maybeOfferHome(); }
 }
 
 // An open seat: the player picks their name and colour the first time they log in.
@@ -2367,6 +2521,7 @@ if (ONLINE) {
     toast(`Welcome, ${me().name}. Your home world is ${world.planets[me().home].name}.`);
     const H = world.planets[me().home]; cam.x = H.x; cam.y = H.y; cam.zoom = Math.max(cam.zoom, 1.4);
     select({ kind: 'planet', id: H.id });
+    maybeOfferHome(); // 3.0: then pick a starting world, if any are still free
   });
 }
 /** The server's battle progress card: everyone sees when a battle is being fought out. */

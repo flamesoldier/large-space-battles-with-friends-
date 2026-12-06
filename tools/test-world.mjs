@@ -10,7 +10,10 @@ import {
   proposeAlliance, acceptAlliance, breakAlliance, proposalsFor, dueEvent, siegeAt, renameDesign, renamePlanet,
   buildDefense, setLayout, saveBlueprint, deleteBlueprint, planEvent, applyEvent, registerDesign, jobsAt, setAdmiralOrder, renameAdmiral, setFlagship, admiralOf, admiralWaits, admiralShips, waitingFor, payBounties, payKillBounties, giveCredits, worthOf, fleetValue, stopFleet, setRally, rallyAll,
   checkWin, nextHop, isLocked, pinned, togetherDraw, setDesignOrders, dispatchAll, holdReason, addShips, setDestination, destinationAll, countShips, makeBot, fleetSpeed, retreatPlan, addLane, addLatePlayer, lateSpotProblem, MAX_SEATS,
+  buyBuildings, renameSpecies, setSpeciesPortrait, homeChoices, mayChooseHome, chooseHome, worldIncome,
 } from '../src/world/world.js';
+import { popOf, housingOf, playerSpecies, nativeSpecies, POP_STEP_MS } from '../src/world/citizens.js';
+import { HOME_CITIZENS, DOME_CAPACITY, DOME_PRICE, VAT_PRICE, VAT_RATE, bountyRate, BOUNTY_MIN, BOUNTY_EVEN, BOUNTY_MAX, planetIncome } from '../src/shared/economy.js';
 import { writeFileSync } from 'node:fs';
 import { packReplay } from '../src/shared/replayFormat.js';
 import { endReport } from '../src/world/stats.js';
@@ -28,9 +31,12 @@ import { HOUR_MS, LOCK_HOURS, HYPERLANE_SPEEDUP, MAX_PLAYERS, PLANET_SPACING, CH
 
 // The 1.0 tests below drive fleets by hand (sieges, captures, bounties and so on all still apply in
 // 2.0), so they use a world with the fleet brain off. The 2.0 tests at the end use createAutoWorld.
-const createWorld = (o) => { const w = Object.assign(createAutoWorld(o), { auto: false }); delete w.admirals; return w; };
+// 3.0 citizens (income from citizens, species, dynamic bounty) are tested in their own section: the older tests run with
+// the fixed 2.0 incomes a save from before 3.0 keeps (no world.citizens).
+const noCitizens = (w) => { delete w.citizens; delete w.species; delete w.popTick; for (const p of w.players) delete p.homeSet; return w; };
+const createWorld = (o) => { const w = Object.assign(createAutoWorld(o), { auto: false }); delete w.admirals; return noCitizens(w); };
 // 2.0 rules (the fleet brain without admirals) are still what a 2.0 save runs on: those tests use a world with no admirals.
-const create2World = (o) => { const w = createAutoWorld(o); delete w.admirals; return w; };
+const create2World = (o) => { const w = createAutoWorld(o); delete w.admirals; return noCitizens(w); };
 
 let checks = 0;
 const countShipsT = (o) => Object.values(o).reduce((a, n) => a + n, 0);
@@ -2164,6 +2170,146 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     ok(res.groups.every((g) => g.dealt !== undefined), 'battle results say how much damage each group did');
   }
   // 2.0 saves (no admirals) keep 2.0 rules: covered by the 2.0 tests above, which run on worlds without admirals.
+}
+
+// ---- 3.0: citizens, species, dynamic bounty, choosing a starting world (owner, 7 Dec 2026)
+{
+  const w = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }, { name: 'Bot 1', bot: true }], seed: 41 });
+  const A = w.players[0], H = w.planets[A.home], CH = w.citizens[H.id];
+  ok(A.credits === 40000, 'players start with 40,000 credits');
+  ok(CH.p[playerSpecies(0)] === HOME_CITIZENS && housingOf(CH) >= HOME_CITIZENS && Object.keys(CH.p).length === 1, 'a home world starts with 2,000 of its player\'s own species and room for them');
+  ok(incomeOf(w, 0) === HOME_CITIZENS * 2 && incomeOf(w, 0) === 4000, `home income is tax + royalty: ${incomeOf(w, 0)} cr/h`);
+  ok(incomeOf(w, 2) === 8000, 'bots still earn double');
+  const deg = (id) => w.lanes.filter(([a, b]) => a === id || b === id).length;
+  const M = w.planets.filter((P) => P.home < 0);
+  ok(M.every((P) => Object.keys(w.citizens[P.id].p).join() === nativeSpecies(P.id) && popOf(w.citizens[P.id]) === planetIncome(deg(P.id))), 'every other world starts with its own native species, as many as its old income (lanes still count)');
+  ok(new Set(Object.values(w.species).map((x) => x.name.toLowerCase())).size === Object.keys(w.species).length, `every species has its own name (${w.species.p0.name}, ${w.species.p1.name}, ${w.species[nativeSpecies(M[0].id)].name}…)`);
+  ok(M.every((P) => worldIncome(w, P) === planetIncome(deg(P.id))), 'a militia world pays its holder the same as before (tax only, no royalties)');
+
+  // Income between counts is exact, and the result doesn't depend on how time is split up.
+  const w1 = JSON.parse(JSON.stringify(w)), w2 = JSON.parse(JSON.stringify(w));
+  advanceTo(w1, HOUR_MS);
+  ok(Math.abs(w1.players[0].credits - (40000 + 4000)) < 1e-6, 'an hour pays 4,000 (the home world is full until its next dome)');
+  advanceTo(w1, 30 * HOUR_MS);
+  const r = mulberry32(5);
+  let t = 0;
+  while (t < 30 * HOUR_MS) { t = Math.min(30 * HOUR_MS, t + Math.floor(r() * 0.37 * HOUR_MS)); advanceTo(w2, t); }
+  ok(JSON.stringify(w1.citizens) === JSON.stringify(w2.citizens) && Math.abs(w1.players[0].credits - w2.players[0].credits) < 1e-3, 'one 30-hour jump and hundreds of small steps give the same citizens and credits');
+  ok(w1.citizens[H.id].d === CH.d + 5, `a dome goes up by itself every 6 hours (${CH.d} → ${w1.citizens[H.id].d} in 30 h)`);
+  const g1 = JSON.parse(JSON.stringify(w)); advanceTo(g1, 6 * HOUR_MS); const p6 = popOf(g1.citizens[H.id]); advanceTo(g1, 7 * HOUR_MS);
+  const grew = popOf(g1.citizens[H.id]) - p6, room6 = housingOf(g1.citizens[H.id]) - p6;
+  ok(Math.abs(grew - room6 * 0.01) < 0.05, `1% of the empty housing fills each hour (${grew.toFixed(2)} of ${room6.toFixed(0)} empty)`);
+
+  // Royalties: Bo holds a world of Ann's citizens: Bo gets the tax, Ann still gets the royalties.
+  const w3 = JSON.parse(JSON.stringify(w)), B0 = incomeOf(w3, 1);
+  w3.planets[A.home].owner = 1;
+  ok(incomeOf(w3, 1) === B0 + 2000 && incomeOf(w3, 0) === 2000, `a world of Ann's citizens held by Bo: Bo +2,000 tax, Ann keeps 2,000 royalties (${incomeOf(w3, 1) - B0}, ${incomeOf(w3, 0)})`);
+
+  // Domes and cloning vats.
+  const w4 = JSON.parse(JSON.stringify(w)), X = M[0];
+  ok(!buyBuildings(w4, 0, X.id, 'dome').ok, 'can\'t build on a world you don\'t hold');
+  w4.planets[X.id].owner = 0;
+  const before = w4.players[0].credits, d0 = w4.citizens[X.id].d;
+  ok(buyBuildings(w4, 0, X.id, 'dome', 3).ok && w4.citizens[X.id].d === d0 + 3 && w4.players[0].credits === before - 3 * DOME_PRICE, `3 housing domes for ${3 * DOME_PRICE} cr`);
+  ok(buyBuildings(w4, 0, X.id, 'vat', 2).ok && w4.citizens[X.id].v === 2, `2 cloning vats for ${2 * VAT_PRICE} cr`);
+  ok(!buyBuildings(w4, 0, X.id, 'vat', 0).ok && !buyBuildings(w4, 0, X.id, 'tower').ok, 'bad orders refused');
+  w4.players[0].credits = 10;
+  ok(!buyBuildings(w4, 0, X.id, 'dome').ok, 'too dear refused');
+  const own0 = w4.citizens[X.id].p[playerSpecies(0)] || 0, nat0 = w4.citizens[X.id].p[nativeSpecies(X.id)];
+  advanceTo(w4, 3 * HOUR_MS);
+  const own1 = w4.citizens[X.id].p[playerSpecies(0)] || 0;
+  ok(own0 === 0 && Math.abs(own1 - 2 * VAT_RATE * 3) < 0.5 && w4.citizens[X.id].p[nativeSpecies(X.id)] > nat0, `the vats made ${own1.toFixed(1)} of Ann's species in 3 h, and the natives grew too`);
+  const shareOwn = own1 / popOf(w4.citizens[X.id]);
+  w4.citizens[X.id].v = 0; advanceTo(w4, 20 * HOUR_MS);
+  ok(Math.abs((w4.citizens[X.id].p[playerSpecies(0)] || 0) / popOf(w4.citizens[X.id]) - shareOwn) < 0.002, 'without vats new citizens come in the mix already there');
+  // Payback: a dome filled with your own species earns its price in about 30 hours (and a vat too).
+  const p5 = JSON.parse(JSON.stringify(w)), q5 = JSON.parse(JSON.stringify(w));
+  q5.citizens[H.id].d += 1; // q5 has one more dome than p5 from the start (Ann's home)
+  advanceTo(p5, 30 * HOUR_MS); advanceTo(q5, 30 * HOUR_MS);
+  const gain = q5.players[0].credits - p5.players[0].credits;
+  ok(Math.abs(gain - DOME_PRICE) / DOME_PRICE < 0.06, `a dome pays for itself in 30 h (${gain.toFixed(0)} of ${DOME_PRICE} cr)`);
+  const v5 = JSON.parse(JSON.stringify(w)), u5 = JSON.parse(JSON.stringify(w));
+  for (const x of [v5, u5]) x.citizens[H.id].d += 10; // room for the vat's citizens
+  v5.citizens[H.id].v = 1;
+  advanceTo(v5, 30 * HOUR_MS); advanceTo(u5, 30 * HOUR_MS);
+  const vg = v5.players[0].credits - u5.players[0].credits;
+  ok(Math.abs(vg - VAT_PRICE) / VAT_PRICE < 0.08, `a cloning vat pays for itself in 30 h with room to fill (${vg.toFixed(0)} of ${VAT_PRICE} cr)`);
+
+  // A captured world loses its vats, keeps its domes and citizens (who still pay their own player).
+  {
+    const c = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 42 });
+    delete c.admirals; c.auto = false;
+    const BH = c.planets[c.players[1].home], AH = c.planets[c.players[0].home];
+    buyBuildings(c, 1, BH.id, 'vat', 2);
+    c.planets.filter((P) => P.owner === null).at(-1).owner = 1; // a second world, so Bo isn't knocked out
+    const domes = c.citizens[BH.id].d;
+    const cor = { ...makeDesign('corvette', 3), name: 'Raider' }, id = registerDesign(c, 0, cor);
+    addShips(AH, 0, id, 400);
+    const sent = sendFleet(c, 0, AH.id, BH.id, { [id]: 400 }, { lanes: true, avoid: false });
+    const win = (scen) => ({ groups: scen.groups.map((g) => { const k = new Array(16).fill(0); if (g.owner !== 0) k[scen.groups.find((x) => x.owner === 0).team] = g.n; return { ...g, survived: g.owner === 0 ? g.n : 0, killedBy: k, unclaimed: 0, dealt: g.owner === 0 ? 1000 : 0 }; }), routed: [], seconds: 30 });
+    runWorld(c, c.clock + 48 * HOUR_MS, win);
+    const e = c.log.find((x) => x.capture && x.planet === BH.id);
+    ok(sent.ok && BH.owner === 0 && c.citizens[BH.id].v === 0 && c.citizens[BH.id].d >= domes && (c.citizens[BH.id].p[playerSpecies(1)] || 0) > 1900, 'a world taken: its cloning vats are destroyed, its domes and Bo\'s citizens stay');
+    ok(e && /2 cloning vats destroyed/.test(e.text), `the log says so: "${e?.text.slice(0, 90)}…"`);
+    ok(incomeOf(c, 1) >= 1900, `Bo still gets royalties from his citizens there (${Math.round(incomeOf(c, 1))} cr/h)`);
+    const bt = c.log.find((x) => x.battle && /Bounty/.test(x.text));
+    ok(bt && /10–20% of what each destroyed, by worlds held/.test(bt.text), 'the battle log names the 3.0 bounty');
+  }
+
+  // Bounty by worlds held, killer compared with victim.
+  ok(bountyRate(1, 1) === BOUNTY_EVEN && bountyRate(5, 10) === bountyRate(25, 50) && bountyRate(10, 5) === bountyRate(50, 25), `only the ratio matters (5 v 10 = 25 v 50 = ${bountyRate(5, 10)})`);
+  ok(bountyRate(4, 1) === BOUNTY_MIN && bountyRate(40, 1) === BOUNTY_MIN && bountyRate(1, 4) === BOUNTY_MAX && bountyRate(1, 40) === BOUNTY_MAX, 'from 10% (4× as many worlds or more) to 20% (4× fewer or less)');
+  {
+    const b = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 43 });
+    const free = b.planets.filter((P) => P.owner === null);
+    for (const P of free.slice(0, 3)) P.owner = 1; // Bo holds 4, Ann 1
+    const K = (pairs) => new Map(pairs.map(([o, list]) => [o, new Map(list)]));
+    const kb = payKillBounties(b, [{ id: 0 }, { id: 1 }], K([[0, [[1, 10000]]], [1, [[0, 10000]]]]));
+    ok(kb[0] === 2000 && kb[1] === 1000, `small Ann destroys 10k of big Bo: ${kb[0]} (20%); Bo destroys 10k of Ann: ${kb[1]} (10%)`);
+    const km = payKillBounties(b, [{ id: 0 }, { id: null }], K([[0, [[null, 10000]]]]));
+    ok(km[0] === 1500, `militia counts as 1 world: Ann (1 world) gets 15% (${km[0]})`);
+    const c2 = noCitizens(createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 43 }));
+    const old = payKillBounties(c2, [{ id: 0 }, { id: 1 }], K([[0, [[1, 10000]]]]));
+    ok(old[0] === 1000, 'a save from before 3.0 keeps the flat 10%');
+  }
+
+  // Choosing a starting world.
+  {
+    const h = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'P2', open: true }, { name: 'Cy' }, { name: 'Bot 1', bot: true }], seed: 44 });
+    const homes = h.players.map((p) => p.home);
+    ok(mayChooseHome(h, 0) && !mayChooseHome(h, 3), 'people may pick another starting world, bots don\'t');
+    const ch = homeChoices(h, 0);
+    ok(ch[0] === homes[0] && ch.includes(homes[1]) && ch.includes(homes[2]) && !ch.includes(homes[3]), 'Ann may keep hers or take an open seat\'s or Cy\'s (not a bot\'s)');
+    ok(!chooseHome(h, 0, homes[3]).ok && !chooseHome(h, 0, h.planets.find((P) => P.owner === null).id).ok, 'not a bot\'s world, not a militia world');
+    ok(chooseHome(h, 0, homes[1]).ok, 'Ann moves to the open seat\'s world');
+    ok(h.players[0].home === homes[1] && h.players[1].home === homes[0] && h.planets[homes[1]].owner === 0 && h.planets[homes[0]].owner === 1, 'the two seats swap worlds');
+    ok(h.citizens[homes[1]].p[playerSpecies(0)] === HOME_CITIZENS && h.citizens[homes[0]].p[playerSpecies(1)] === HOME_CITIZENS, 'each player\'s own species goes with them');
+    ok(!mayChooseHome(h, 0) && !chooseHome(h, 0, homes[2]).ok, 'Ann can\'t move again');
+    ok(!homeChoices(h, 1).includes(homes[1]) && homeChoices(h, 2).length === 2, 'Ann\'s new world isn\'t on offer any more; P2\'s old one is');
+    const des = { ...makeDesign('frigate', 2), name: 'F' };
+    h.players[2].credits = 1e6;
+    ok(buildShipyard(h, 2, homes[2], des).ok && !mayChooseHome(h, 2) && homeChoices(h, 1).length === 1, 'building a shipyard settles Cy, so his world is off the list');
+    ok(chooseHome(h, 1, homes[0]).ok && !mayChooseHome(h, 1), 'keeping your own world settles you too');
+  }
+
+  // Species names and pictures.
+  {
+    const s2 = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 45 });
+    ok(renameSpecies(s2, 0, '  The   Glorbs ').ok && s2.species.p0.name === 'The Glorbs', 'rename a species (spaces tidied)');
+    ok(!renameSpecies(s2, 1, 'the glorbs').ok && !renameSpecies(s2, 1, 'x'.repeat(31)).ok && !renameSpecies(s2, 1, '').ok, 'no duplicate, too long or empty names');
+    ok(setSpeciesPortrait(s2, 0, 'abcdef012345.webp').ok && s2.species.p0.img === 'abcdef012345.webp' && setSpeciesPortrait(s2, 0, null).ok && !s2.species.p0.img, 'a portrait is set and removed');
+    const late = addLatePlayer(s2, { x: s2.radius * 1.2, y: 0, credits: 5000 });
+    if (late.ok) ok(s2.citizens[late.planet].p[playerSpecies(late.player)] === HOME_CITIZENS && s2.species[playerSpecies(late.player)], 'a late player gets a species and home citizens too');
+  }
+
+  // A save from before 3.0 keeps fixed incomes.
+  {
+    const o = noCitizens(createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 46 }));
+    upgradeWorld(o);
+    const c0 = o.players[0].credits;
+    advanceTo(o, HOUR_MS);
+    ok(!o.citizens && Math.abs(o.players[0].credits - c0 - HOME_INCOME) < 1e-6, '2.0 saves keep fixed incomes (no citizens)');
+  }
 }
 
 console.log(`world: ${checks} checks passed`);

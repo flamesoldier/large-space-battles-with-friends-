@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import {
   advanceTo, dueEvent, planEvent, applyEvent, upgradeWorld, sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, dispatchAll, buildShipyard, editShipyard, cancelSale, setAdmiralOrder, renameAdmiral, setFlagship, renameDesign, setDesignOrders, renamePlanet, setLayout, saveBlueprint, deleteBlueprint, buildDefense, giveCredits,
-  proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, playerName, claimPlayer,
+  proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, playerName, claimPlayer, buyBuildings, chooseHome, renameSpecies,
 } from '../src/world/world.js';
 import { decodeDesign } from '../src/shared/shipStats.js';
 import { writeJsonAtomic } from './accounts.mjs';
@@ -455,6 +455,17 @@ export class Game {
         return giveCredits(W, pid, other, a.amount);
       }
       case 'claim': return claimPlayer(W, pid, typeof a.name === 'string' ? a.name.slice(0, 100) : '', typeof a.color === 'string' ? a.color : '');
+      case 'buy': { // 3.0: housing domes / cloning vats { planet, kind: 'dome' | 'vat', count }
+        const planet = index(a.planet, nP);
+        if (planet === null) return { ok: false, error: 'No such world.' };
+        return buyBuildings(W, pid, planet, a.kind, a.count);
+      }
+      case 'home': { // 3.0: pick another starting world before building anything { planet }
+        const planet = index(a.planet, nP);
+        if (planet === null) return { ok: false, error: 'No such world.' };
+        return chooseHome(W, pid, planet);
+      }
+      case 'speciesName': return renameSpecies(W, pid, typeof a.name === 'string' ? a.name.slice(0, 100) : '');
       default: return { ok: false, error: 'Unknown action.' };
     }
   }

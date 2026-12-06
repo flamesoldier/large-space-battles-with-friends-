@@ -26,7 +26,7 @@ import { gzipSync } from 'node:zlib';
 import { Accounts, sha256, writeJsonAtomic } from './accounts.mjs';
 import { Game, gameExists } from './game.mjs';
 import { makeNewGame } from './setup.mjs';
-import { makeBot, addLane, addLatePlayer, incomeOf, MAX_SEATS, LATE_REACH, LATE_CLEARANCE, LATE_LANE_GAP } from '../src/world/world.js';
+import { makeBot, addLane, addLatePlayer, incomeOf, setSpeciesPortrait, MAX_SEATS, LATE_REACH, LATE_CLEARANCE, LATE_LANE_GAP } from '../src/world/world.js';
 import { STARTING_CREDITS } from '../src/shared/economy.js';
 
 const ROOT = resolve(new URL('..', import.meta.url).pathname);
@@ -255,6 +255,72 @@ function watchHtml(req, res, id, key) {
   return send(req, res, 200, page.replace('<!--LSB-OG-->', () => og), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
 }
 
+// ------------------------------------------------------------------ species portraits
+// Owner, 7 Dec 2026 ("upload a picture for what the alien looks like that other players could see or would that risk
+// getting viruses on our server?"; chose safe uploads + an admin remove). The page shrinks the picture to at most
+// PORTRAIT_MAX_PX a side and re-saves it as WebP/JPEG/PNG before sending; the server then only keeps a file that IS a
+// PNG, JPEG or WebP (checked from its own bytes, not what the browser says), at most PORTRAIT_MAX_BYTES, at most
+// PORTRAIT_MAX_PX a side. SVG and everything else is refused (SVG can carry scripts). It is only ever served back as
+// that image type with nosniff and a "run nothing" content security policy, from a name the server makes itself, and
+// nothing on the server opens or runs it. One file per player per game; the old one is deleted.
+const PORTRAIT_MAX_BYTES = 64 * 1024, PORTRAIT_MAX_PX = 512;
+const PORTRAIT_DIR = join(DATA, 'portraits');
+const PORTRAIT_TYPE = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
+const lastUpload = new Map(); // player → time, at most one upload every 3 s
+/** The picture's kind and size from its bytes, or null if it isn't a PNG, JPEG or WebP we can read. */
+function sniffImage(b) {
+  if (b.length < 30) return null;
+  if (b.readUInt32BE(0) === 0x89504e47 && b.readUInt32BE(4) === 0x0d0a1a0a && b.toString('latin1', 12, 16) === 'IHDR') return { ext: 'png', w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+  if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') {
+    const c = b.toString('latin1', 12, 16);
+    if (c === 'VP8 ' && b.length >= 30 && b[23] === 0x9d && b[24] === 0x01 && b[25] === 0x2a) return { ext: 'webp', w: b.readUInt16LE(26) & 0x3fff, h: b.readUInt16LE(28) & 0x3fff };
+    if (c === 'VP8L' && b[20] === 0x2f) { const v = b.readUInt32LE(21); return { ext: 'webp', w: (v & 0x3fff) + 1, h: ((v >> 14) & 0x3fff) + 1 }; }
+    if (c === 'VP8X') return { ext: 'webp', w: b.readUIntLE(24, 3) + 1, h: b.readUIntLE(27, 3) + 1 };
+    return null;
+  }
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) {
+    for (let i = 2; i + 9 < b.length;) {
+      if (b[i] !== 0xff) return null;
+      const m = b[i + 1], len = b.readUInt16BE(i + 2);
+      if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { ext: 'jpg', w: b.readUInt16BE(i + 7), h: b.readUInt16BE(i + 5) };
+      i += 2 + len;
+    }
+  }
+  return null;
+}
+const portraitFile = (W, pid, img) => join(PORTRAIT_DIR, `${W.seed}-p${pid}-${img}`);
+function dropPortrait(W, pid) {
+  const img = W.species?.[`p${pid}`]?.img;
+  if (img && !img.startsWith('data:')) { try { unlinkSync(portraitFile(W, pid, img)); } catch { /* already gone */ } }
+}
+async function uploadPortrait(req, res, pid, body) {
+  const g = game;
+  if (!g.world.species) return fail(req, res, 400, 'This galaxy has no species (it was started before version 3).');
+  if (Date.now() - (lastUpload.get(pid) || 0) < 3000) return fail(req, res, 429, 'Wait a few seconds before sending another picture.');
+  if (typeof body.data === 'string' && body.data.length > PORTRAIT_MAX_BYTES * 1.4) return fail(req, res, 413, `That picture is too big: at most ${PORTRAIT_MAX_BYTES / 1024} KB.`);
+  const data = typeof body.data === 'string' ? Buffer.from(body.data, 'base64') : null;
+  if (!data || !data.length) return fail(req, res, 400, 'No picture was sent.');
+  if (data.length > PORTRAIT_MAX_BYTES) return fail(req, res, 413, `That picture is too big (${Math.round(data.length / 1024)} KB): at most ${PORTRAIT_MAX_BYTES / 1024} KB.`);
+  const kind = sniffImage(data);
+  if (!kind) return fail(req, res, 415, 'Only PNG, JPEG or WebP pictures can be used.');
+  if (!(kind.w >= 1 && kind.h >= 1 && kind.w <= PORTRAIT_MAX_PX && kind.h <= PORTRAIT_MAX_PX)) return fail(req, res, 400, `Pictures can be at most ${PORTRAIT_MAX_PX}×${PORTRAIT_MAX_PX}.`);
+  lastUpload.set(pid, Date.now());
+  const img = `${createHash('sha1').update(data).digest('hex').slice(0, 12)}.${kind.ext}`;
+  const r = await g.locked(async () => {
+    await g.catchUp();
+    mkdirSync(PORTRAIT_DIR, { recursive: true });
+    writeFileSync(portraitFile(g.world, pid, img), data);
+    const old = g.world.species[`p${pid}`]?.img;
+    if (old !== img) dropPortrait(g.world, pid);
+    const r = setSpeciesPortrait(g.world, pid, img);
+    if (r.ok) { g.save(); g.changed(); }
+    return r;
+  });
+  if (!r.ok) return fail(req, res, 400, r.error);
+  console.log(`${stamp()} ${g.world.players[pid].name} uploaded a species portrait (${data.length} bytes, ${kind.ext} ${kind.w}×${kind.h})`);
+  return send(req, res, 200, { ok: true, img });
+}
+
 // ------------------------------------------------------------------ admin
 function adminState() {
   if (!game) return { ok: true, game: null };
@@ -268,7 +334,8 @@ function adminState() {
       map: { radius: W.radius, reach: LATE_REACH, clearance: LATE_CLEARANCE, laneGap: LATE_LANE_GAP, planets: W.planets.map((p) => ({ id: p.id, name: p.name, x: p.x, y: p.y, owner: p.owner ?? null, home: p.home >= 0, ...(p.late ? { late: true } : {}) })), lanes: W.lanes },
       maxSeats: MAX_SEATS, startCredits: STARTING_CREDITS,
       balance: { ...game.balanceInfo },
-      players: W.players.map((p) => ({ id: p.id, name: p.name, color: p.color, team: p.team, eliminated: p.eliminated, bot: !!p.bot, joined: p.claimed !== false, password: !!accounts.get(p.id), worlds: W.planets.filter((x) => x.owner === p.id).length, income: Math.round(incomeOf(W, p.id)), credits: Math.floor(p.credits) })),
+      players: W.players.map((p) => ({ id: p.id, name: p.name, color: p.color, team: p.team, eliminated: p.eliminated, bot: !!p.bot, joined: p.claimed !== false, password: !!accounts.get(p.id), worlds: W.planets.filter((x) => x.owner === p.id).length, income: Math.round(incomeOf(W, p.id)), credits: Math.floor(p.credits),
+        ...(W.species?.[`p${p.id}`] ? { species: W.species[`p${p.id}`].name, portrait: W.species[`p${p.id}`].img || null } : {}) })),
     },
   };
 }
@@ -382,6 +449,20 @@ async function handleAdmin(req, res, path, body) {
     console.log(`${stamp()} Admin added a late player: ${p.name} at ${game.world.planets[r.planet].name}, ${p.credits} cr`);
     return send(req, res, 200, { ...adminState(), added: { player: p.id, planet: game.world.planets[r.planet].name }, passwords: [{ id: p.id, name: p.name, open: true, password: pw }] });
   }
+  if (path === '/api/admin/remove-portrait') {
+    // 3.0: the admin takes down a species picture (owner chose uploads with an admin remove button).
+    if (!game) return fail(req, res, 400, 'There is no game yet.');
+    const p = game.world.players[body.player];
+    if (!Number.isInteger(body.player) || !p || !game.world.species?.[`p${p.id}`]) return fail(req, res, 400, 'No such player.');
+    await game.locked(async () => {
+      await game.catchUp();
+      dropPortrait(game.world, p.id);
+      setSpeciesPortrait(game.world, p.id, null);
+      game.save(); game.changed();
+    });
+    console.log(`${stamp()} Admin removed ${p.name}'s species portrait`);
+    return send(req, res, 200, adminState());
+  }
   if (path === '/api/admin/reset-password') {
     if (!game) return fail(req, res, 400, 'There is no game yet.');
     const p = game.world.players[body.player];
@@ -431,6 +512,11 @@ async function handle(req, res) {
       if (token) { delete sessions[sha256(token)]; saveSessions(); }
       return send(req, res, 200, { ok: true }, { 'Set-Cookie': cookie(req, 'lsb_session', '', 0) });
     }
+    if (path === '/api/portrait') {
+      const pid = sessionPlayer(req);
+      if (pid === null) return fail(req, res, 401, 'Please log in again.');
+      return uploadPortrait(req, res, pid, body);
+    }
     if (path === '/api/act') {
       const pid = sessionPlayer(req);
       if (pid === null) return fail(req, res, 401, 'Please log in again.');
@@ -458,6 +544,17 @@ async function handle(req, res) {
       'Content-Type': 'application/octet-stream', 'Content-Encoding': 'gzip', 'Cache-Control': 'public, max-age=86400',
       'X-Replay-Meta': encodeURIComponent(JSON.stringify({ title: info.title, ...r.meta, sideColors: info.sideColors })), 'X-Replay-Size': rawSize(r.gz),
     });
+  }
+  // A species portrait (any logged-in player, or the admin, may see everyone's): only the file the world names, as an image, inert.
+  const pm = path.match(/^\/api\/portrait\/p(\d{1,3})\/([0-9a-f]{12})\.(png|jpg|webp)$/);
+  if (pm) {
+    const owner = Number(pm[1]), img = `${pm[2]}.${pm[3]}`;
+    const g = game;
+    if (sessionPlayer(req) === null && !isAdmin(req)) return fail(req, res, 401, 'Not logged in.');
+    if (g.world.species?.[`p${owner}`]?.img !== img) return fail(req, res, 404, 'No such picture.');
+    let data;
+    try { data = readFileSync(portraitFile(g.world, owner, img)); } catch { return fail(req, res, 404, 'No such picture.'); }
+    return send(req, res, 200, data, { 'Content-Type': PORTRAIT_TYPE[pm[3]], 'Cache-Control': 'private, max-age=31536000, immutable', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Content-Disposition': 'inline', 'Content-Encoding': 'identity' });
   }
   const pid = sessionPlayer(req);
   if (pid === null) return fail(req, res, 401, 'Not logged in.');

@@ -22,8 +22,11 @@ import { mulberry32, hash32 } from '../shared/rng.js';
 import {
   SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, shipyardPrice, crowdingSurcharge, SHIPYARD_SELL_REFUND, EDIT_HOURS,
   defensePrice, MAX_DEFENSE_ORDER, BOUNTY_SHARE, STARTING_CREDITS, NEUTRAL_GARRISON_HOURS, NEUTRAL_GARRISON_BASE, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS,
-  BOT_INCOME_MULT, planetIncome, HOME_INCOME,
+  BOT_INCOME_MULT, planetIncome, HOME_INCOME, bountyRate, DOME_PRICE, VAT_PRICE, MAX_BUILDING_ORDER,
 } from '../shared/economy.js';
+import {
+  setupCitizens, addLateCitizens, citizenRates, census, nextCensusAt, worldTax, playerSpecies, popOf, POP_STEP_MS,
+} from './citizens.js';
 import { makeFlagship, flagshipBudget, levelFor } from '../shared/flagship.js';
 import { generateGalaxy, linkHomesInward, segmentsCross, pointSegDist, nameGen } from './galaxyGen.js';
 import { planRoute, travelSpeed, laneMap, laneSpeed } from './routes.js';
@@ -70,7 +73,7 @@ export function createWorld({ players, seed = 1, planetsPerPlayer, clock = 0 }) 
     players: players.map((p, k) => ({
       id: k, name: String(p.name || `Player ${k + 1}`).slice(0, 24), color: p.color || PLAYER_COLORS[k % PLAYER_COLORS.length],
       team: String(p.team || '').slice(0, 12), credits: STARTING_CREDITS, home: g.spawns[k], eliminated: false,
-      claimed: !p.open, ...(p.bot ? { bot: true } : {}),
+      claimed: !p.open, ...(p.bot ? { bot: true } : { homeSet: false }), // 3.0: a person may still pick another starting world (chooseHome)
     })),
     planets: g.planets.map((p) => ({
       id: p.id, name: p.name, x: p.x, y: p.y, size: p.size, income: p.income,
@@ -90,6 +93,7 @@ export function createWorld({ players, seed = 1, planetsPerPlayer, clock = 0 }) 
   // Starting teams only decide who begins allied; diplomacy can change it later.
   for (const a of world.players) for (const b of world.players) if (a.id < b.id && a.team && a.team === b.team) world.relations[`${a.id}|${b.id}`] = 'ally';
   addMilitia(world);
+  setupCitizens(world); // 3.0: income from citizens (citizens.js); 2.0 saves have no world.citizens and keep fixed incomes
   log(world, 'start', `A new galaxy: ${world.planets.length} worlds, ${world.lanes.length} hyperlanes, ${players.length} players.`);
   return world;
 }
@@ -142,7 +146,11 @@ export const playerName = (world, id) => (id === null || id === undefined ? 'Mil
 /** Credits per hour from every world a player holds. */
 /** A player's income multiplier: bots earn BOT_INCOME_MULT times as much (owner, 22 Nov 2026). */
 const incomeMult = (world, pid) => (world.players[pid]?.bot ? BOT_INCOME_MULT : 1);
-export const incomeOf = (world, pid) => world.planets.reduce((s, p) => s + (p.owner === pid ? p.income : 0), 0) * incomeMult(world, pid);
+/** A player's income per hour: 3.0 tax from their worlds' citizens plus royalties from their species; 2.0 fixed incomes. */
+export const incomeOf = (world, pid) => (world.citizens ? citizenRates(world, (o) => incomeMult(world, o)).get(pid) || 0
+  : world.planets.reduce((s, p) => s + (p.owner === pid ? p.income : 0), 0) * incomeMult(world, pid));
+/** What one world pays its holder an hour (3.0: its citizens' tax, without royalties or the bot multiplier). */
+export const worldIncome = (world, P) => (world.citizens ? worldTax(world, P) : P.income);
 
 export function addShips(planet, owner, design, n, goal = undefined, adm = undefined) {
   if (n <= 0) return;
@@ -221,6 +229,7 @@ export function buildShipyard(world, pid, planetId, design) {
   pl.credits -= q.price;
   const yard = { id: `y${newId(world)}`, design: id, list: q.list, paid: q.price, built: 0, since: world.clock, next: nextBuildAt(world, p) };
   p.yards.push(yard);
+  settleHome(world, pid); // 3.0: building anything settles a player on their starting world
   log(world, 'yard', `${pl.name} built a shipyard for ${world.designs[id].name} at ${p.name} (${q.price.toLocaleString()} cr).`, { planet: p.id, players: [pid] });
   if (world.admirals) ensureAdmiral(world, p, pid); // 3.0: the first shipyard brings the world its admiral
   return { ok: true, yard };
@@ -357,6 +366,7 @@ export function buildDefense(world, pid, planetId, design, count = 1) {
   pl.credits -= price;
   const done = world.clock + DEFENSE_BUILD_MS;
   world.jobs.push({ id: newId(world), kind: 'defence', planet: p.id, owner: pid, design: id, count, price, done });
+  settleHome(world, pid);
   log(world, 'yard', `${pl.name} started building ${count === 1 ? 'a' : count.toLocaleString()} ${world.designs[id].name} defence${count > 1 ? 's' : ''} at ${p.name} (${price.toLocaleString()} cr, ready in ${fmtHours(DEFENSE_BUILD_HOURS)}).`, { planet: p.id, players: [pid] });
   return { ok: true, design: id, count, price, done };
 }
@@ -498,11 +508,14 @@ export function advanceTo(world, t, { rally = true } = {}) {
   const dt = t - world.clock;
   if (dt <= 0) return 0;
   let fresh = null; // ships just built at worlds with a rally point: Map(planet → { design: n })
+  if (world.citizens) accrueCitizens(world, t);
   for (const p of world.planets) {
     if (p.owner === null) continue;
-    const earned = (p.income * incomeMult(world, p.owner) * dt) / HOUR_MS;
-    world.players[p.owner].credits += earned;
-    noteIncome(world, p.owner, earned);
+    if (!world.citizens) {
+      const earned = (p.income * incomeMult(world, p.owner) * dt) / HOUR_MS;
+      world.players[p.owner].credits += earned;
+      noteIncome(world, p.owner, earned);
+    }
     const adm = world.admirals ? admiralOf(world, p)?.id : undefined; // 3.0: new ships fly with the world's admiral
     for (const y of p.yards) {
       if (y.next > t || yardIdle(y)) continue; // a shipyard being sold or changed has stopped building
@@ -520,6 +533,30 @@ export function advanceTo(world, t, { rally = true } = {}) {
   }
   world.clock = t;
   return fresh ? sendToRally(world, fresh) : 0;
+}
+
+/**
+ * 3.0: income from citizens up to t. Population is counted on a fixed grid (citizens.js census), so income is constant
+ * between counts and the result doesn't depend on how time is split up (server ticks, the page's own clock).
+ */
+function accrueCitizens(world, t) {
+  if (world.popTick === undefined) world.popTick = Math.floor(world.clock / POP_STEP_MS);
+  let from = world.clock;
+  for (let guard = 0; guard < 1e7; guard++) {
+    const tc = nextCensusAt(world), until = Math.min(t, tc);
+    if (until > from) {
+      const h = (until - from) / HOUR_MS;
+      for (const [pid, rate] of citizenRates(world, (o) => incomeMult(world, o))) {
+        const earned = rate * h;
+        world.players[pid].credits += earned;
+        noteIncome(world, pid, earned);
+      }
+      from = until;
+    }
+    if (tc > t) break;
+    world.popTick++;
+    census(world, world.popTick);
+  }
 }
 
 // ---------------------------------------------------------------- rally points
@@ -1989,7 +2026,7 @@ function siegeEnds(world, s, plan, result) {
     }
   }
   const paid = Object.entries(bounty).filter(([, c]) => c > 0);
-  if (paid.length) entry.text += ` Bounty (${Math.round(BOUNTY_SHARE * 100)}% of ${kills ? 'what each destroyed' : 'enemy losses'}): ${paid.map(([id, c]) => `${playerName(world, +id)} +${c.toLocaleString()} cr`).join(', ')}.`;
+  if (paid.length) entry.text += ` Bounty (${kills && world.citizens ? '10–20% of what each destroyed, by worlds held' : `${Math.round(BOUNTY_SHARE * 100)}% of ${kills ? 'what each destroyed' : 'enemy losses'}`}): ${paid.map(([id, c]) => `${playerName(world, +id)} +${c.toLocaleString()} cr`).join(', ')}.`;
   return entry;
 }
 
@@ -2042,7 +2079,10 @@ export function payKillBounties(world, per, kills, razed = new Map(), unclaimed 
   const out = {};
   const fought = [...new Set(per.map((q) => q.id))].filter((o) => o !== null && world.players[o]);
   const owed = new Map(fought.map((o) => [o, 0]));
-  for (const o of fought) for (const [v, cr] of kills.get(o) || []) if (hostile(world, o, v)) owed.set(o, owed.get(o) + cr);
+  // 3.0: the share depends on the killer's worlds compared with the victim's (bountyRate; militia counts as 1 world).
+  const worlds = (o) => (o === null ? 1 : world.planets.reduce((n, P) => n + (P.owner === o), 0));
+  const rate = (o, v) => (world.citizens ? bountyRate(worlds(o), worlds(v)) : BOUNTY_SHARE);
+  for (const o of fought) for (const [v, cr] of kills.get(o) || []) if (hostile(world, o, v)) owed.set(o, owed.get(o) + cr * rate(o, v));
   const shareOut = (victim, cr, prefer) => {
     let cands = fought.filter((o) => hostile(world, o, victim));
     if (prefer) { const p = cands.filter(prefer); if (p.length) cands = p; }
@@ -2050,12 +2090,12 @@ export function payKillBounties(world, per, kills, razed = new Map(), unclaimed 
     const on = (o) => kills.get(o)?.get(victim) || 0, any = (o) => [...(kills.get(o)?.values() || [])].reduce((a, v) => a + v, 0);
     const w = cands.some((o) => on(o) > 0) ? on : cands.some((o) => any(o) > 0) ? any : () => 1;
     const tot = cands.reduce((a, o) => a + w(o), 0);
-    for (const o of cands) owed.set(o, owed.get(o) + (cr * w(o)) / tot);
+    for (const o of cands) owed.set(o, owed.get(o) + ((cr * w(o)) / tot) * rate(o, victim));
   };
   for (const [v, cr] of unclaimed) shareOut(v, cr, null);
   for (const [v, cr] of razed) shareOut(v, cr, winner === null ? null : (o) => allied(world, o, winner));
   for (const o of fought) {
-    const c = Math.floor(owed.get(o) * BOUNTY_SHARE);
+    const c = Math.floor(owed.get(o));
     out[o] = c; if (c > 0) world.players[o].credits += c;
   }
   return out;
@@ -2076,6 +2116,10 @@ function capture(world, P, owner, ships, battleInfo) {
   const unbuilt = lostJobs.reduce((s, j) => s + (j.kind === 'defence' ? j.count : 0), 0);
   for (const j of lostJobs) if (j.kind === 'sell') giveSaleBack(world, j); // a sale lost with its world doesn't use up the turn
   if (lostJobs.length) world.jobs = world.jobs.filter((j) => j.planet !== P.id);
+  // 3.0: cloning vats are destroyed like shipyards; housing domes and the citizens stay (their species still pays
+  // its own player royalties, the new holder gets their tax).
+  const C = world.citizens?.[P.id], vats = C?.v || 0;
+  if (C) C.v = 0;
   P.owner = owner;
   noteCapture(world, owner);
   // Defences can't leave: any not on the new owner's side are destroyed with the world.
@@ -2095,9 +2139,9 @@ function capture(world, P, owner, ships, battleInfo) {
   const me = playerName(world, owner);
   const from = old === null ? '' : ` from ${playerName(world, old)}`;
   const how = battleInfo ? 'won the battle for' : 'took';
-  const ruin = (yards ? ` ${yards} shipyard${yards > 1 ? 's' : ''} destroyed.` : '') + (razed ? ` ${razed} defence${razed > 1 ? 's' : ''} destroyed.` : '') + (unbuilt ? ` ${unbuilt} unfinished defence${unbuilt > 1 ? 's' : ''} lost.` : '');
+  const ruin = (yards ? ` ${yards} shipyard${yards > 1 ? 's' : ''} destroyed.` : '') + (razed ? ` ${razed} defence${razed > 1 ? 's' : ''} destroyed.` : '') + (unbuilt ? ` ${unbuilt} unfinished defence${unbuilt > 1 ? 's' : ''} lost.` : '') + (vats ? ` ${vats} cloning vat${vats > 1 ? 's' : ''} destroyed.` : '');
   const tail = fled.length ? ` ${fled.join('; ')}.` : '';
-  log(world, battleInfo ? 'battle' : 'capture', `${me} ${how} ${P.name}${from}.${ruin} +${P.income.toLocaleString()} cr/h.${tail}`, { planet: P.id, players: old === null ? [owner] : [owner, old], capture: { by: owner, from: old, yards }, ...(battleInfo || {}) });
+  log(world, battleInfo ? 'battle' : 'capture', `${me} ${how} ${P.name}${from}.${ruin} +${Math.round(worldIncome(world, P)).toLocaleString()} cr/h.${tail}`, { planet: P.id, players: old === null ? [owner] : [owner, old], capture: { by: owner, from: old, yards }, ...(battleInfo || {}) });
   return world.log[world.log.length - 1];
 }
 
@@ -2276,6 +2320,101 @@ export function makeBot(world, pid) {
   return { ok: true };
 }
 
+// ---------------------------------------------------------------- 3.0: citizens, species, starting world
+
+/**
+ * Buy housing domes or cloning vats on one of your worlds (owner, 7 Dec 2026), `count` at once, paid at once and
+ * built at once. kind: 'dome' | 'vat'. Returns { ok, error?, price }.
+ */
+export function buyBuildings(world, pid, planetId, kind, count = 1) {
+  if (!world.citizens) return { ok: false, error: 'This galaxy has no citizens (it was started before version 3).' };
+  const P = world.planets[planetId], C = world.citizens[planetId];
+  if (!P || !C) return { ok: false, error: 'No such world.' };
+  if (P.owner !== pid) return { ok: false, error: 'You can only build on your own worlds.' };
+  if (kind !== 'dome' && kind !== 'vat') return { ok: false, error: 'Unknown building.' };
+  const n = Math.floor(Number(count));
+  if (!Number.isFinite(n) || n < 1 || n > MAX_BUILDING_ORDER) return { ok: false, error: `Buy 1 to ${MAX_BUILDING_ORDER} at a time.` };
+  const price = n * (kind === 'dome' ? DOME_PRICE : VAT_PRICE);
+  const pl = world.players[pid];
+  if (pl.credits < price) return { ok: false, error: `That costs ${price.toLocaleString()} cr; you have ${Math.floor(pl.credits).toLocaleString()} cr.` };
+  pl.credits -= price;
+  if (kind === 'dome') C.d += n; else C.v += n;
+  settleHome(world, pid);
+  return { ok: true, price };
+}
+
+/** Rename your species: 1–30 characters, not another species' name (any case). Returns { ok, error? }. */
+export function renameSpecies(world, pid, name) {
+  const S = world.species?.[playerSpecies(pid)];
+  if (!S) return { ok: false, error: 'You have no species in this galaxy.' };
+  name = String(name ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim();
+  if (!name) return { ok: false, error: 'Pick a name.' };
+  if (name.length > 30) return { ok: false, error: 'Species names can be at most 30 characters.' };
+  if (Object.entries(world.species).some(([k, o]) => k !== playerSpecies(pid) && o.name.toLowerCase() === name.toLowerCase())) return { ok: false, error: `There are already ${name} in this galaxy.` };
+  if (S.name === name) return { ok: true, name };
+  const old = S.name;
+  S.name = name;
+  log(world, 'species', `${playerName(world, pid)}'s species, the ${old}, are now called the ${name}.`, { players: [pid] });
+  return { ok: true, name };
+}
+
+/**
+ * Set (or with img = null, remove) a player's species portrait. Only the server's upload endpoint (after checking the
+ * picture) and the admin call this online; the hot-seat page passes a small data: URL. Returns { ok, error? }.
+ */
+export function setSpeciesPortrait(world, pid, img) {
+  const S = world.species?.[playerSpecies(pid)];
+  if (!S) return { ok: false, error: 'No such species.' };
+  if (img === null) delete S.img; else S.img = String(img);
+  return { ok: true };
+}
+
+/** Once a player has built anything their starting world is theirs for good. */
+function settleHome(world, pid) { const pl = world.players[pid]; if (pl && pl.homeSet === false) pl.homeSet = true; }
+
+/** Can this player still pick another starting world? */
+export const mayChooseHome = (world, pid) => world.players[pid]?.homeSet === false && !world.players[pid].eliminated;
+
+/** A starting world nobody has touched yet: its seat hasn't settled, no shipyards, jobs, sieges, players' ships or admirals. */
+function untouchedHome(world, P) {
+  if (!(P.home >= 0) || P.owner !== P.home) return false;
+  if (P.yards.length || P.garrison.some((g) => g.owner !== null && g.n > 0) || (world.jobs || []).some((j) => j.planet === P.id)) return false;
+  if (world.sieges.some((x) => x.planet === P.id) || world.fleets.some((f) => f.owner === P.owner)) return false;
+  if (world.admirals && Object.values(world.admirals).some((A) => A.planet === P.id)) return false;
+  return (world.citizens?.[P.id]?.v || 0) === 0;
+}
+
+/** The starting worlds a player may move to now (their own included first), as planet ids. */
+export function homeChoices(world, pid) {
+  const pl = world.players[pid];
+  if (!mayChooseHome(world, pid) || !untouchedHome(world, world.planets[pl.home])) return [];
+  const free = world.planets.filter((P) => P.id !== pl.home && untouchedHome(world, P) && world.players[P.owner]?.homeSet === false && !world.players[P.owner].bot);
+  return [pl.home, ...free.map((P) => P.id)];
+}
+
+/**
+ * Owner, 7 Dec 2026 ("when a player joins the game they can choose their own planet out of the starting planets"): a
+ * player who hasn't built anything yet swaps starting worlds with a seat whose player hasn't either (an open seat, or a
+ * named one that hasn't picked yet). Each world keeps its name and map place; the players, their citizens and their
+ * species move. planetId = their own world just keeps it. Either way they can't move again. Returns { ok, error? }.
+ */
+export function chooseHome(world, pid, planetId) {
+  const pl = world.players[pid];
+  if (!pl) return { ok: false, error: 'No such player.' };
+  if (!mayChooseHome(world, pid)) return { ok: false, error: 'You have already settled on your starting world.' };
+  const choices = homeChoices(world, pid);
+  if (planetId === pl.home) { settleHome(world, pid); return { ok: true }; }
+  if (!choices.includes(planetId)) return { ok: false, error: 'You can only move to a starting world nobody has settled on yet.' };
+  const A = world.planets[pl.home], B = world.planets[planetId], other = B.owner, Q = world.players[other];
+  const CA = world.citizens?.[A.id], CB = world.citizens?.[B.id];
+  if (CA && CB) { [world.citizens[A.id], world.citizens[B.id]] = [CB, CA]; } // each player's citizens and domes go with them
+  A.owner = other; A.home = other; B.owner = pid; B.home = pid;
+  pl.home = B.id; Q.home = A.id;
+  pl.homeSet = true;
+  log(world, 'join', `${pl.name} chose ${B.name} as their home world.`, { players: [pid], planet: B.id });
+  return { ok: true };
+}
+
 // ---------------------------------------------------------------- joining late (admin)
 
 /** Most players a galaxy can have: one each of the colours players can pick (late joiners need a free one). */
@@ -2326,6 +2465,7 @@ export function addLatePlayer(world, { x, y, credits } = {}) {
   const name = nameGen(mulberry32(world.seed * 31 + 7 + planetId * 977), world.planets.map((p) => p.name))();
   world.planets.push({ id: planetId, name, x, y, size: 1, income: HOME_INCOME, home: pid, owner: pid, yards: [], garrison: [], late: true });
   world.players.push({ id: pid, name: `Player ${n}`, color, team: '', credits: c, home: planetId, eliminated: false, claimed: false });
+  addLateCitizens(world, pid, planetId); // 3.0: their own species on their new world
   // Keep the whole galaxy on the map.
   world.radius = Math.max(world.radius, Math.round((Math.hypot(x, y) + PLANET_SPACING * 0.6) * 10) / 10);
   laneCache.delete(world);

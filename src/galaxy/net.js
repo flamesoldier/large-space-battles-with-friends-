@@ -101,6 +101,15 @@ export class Net {
     return r;
   }
 
+  /** 3.0: send your species' portrait (base64 of a small PNG/JPEG/WebP): { ok, img } or { ok: false, error }. */
+  async portrait(data) {
+    try {
+      const res = await fetch('/api/portrait', { method: 'POST', headers: { 'Content-Type': 'application/json', ...H }, body: JSON.stringify({ data }), credentials: 'same-origin' });
+      if (res.status === 401) return { ok: false, error: 'Please log in again.' };
+      return await json(res);
+    } catch { return { ok: false, error: 'Can\'t reach the server. Check your connection and try again.' }; }
+  }
+
   /** A link anyone can open to watch this battle (owner, 26 Nov 2026): { ok, url } or { ok: false, error }. */
   async share(id) {
     try {
