@@ -37,8 +37,81 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** not decided yet. Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; fleet bonuses per admiral level come later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
+
+**Admirals: one fleet per world, levels, orders; no crowding tax; Edit replaces Sell (owner, 7 Dec 2026: "version 2 was good but
+there were too many fleets late game and my players wanted special ships that give fleet wide bonuses and experience gain… each planet
+gets an admiral when the first shipyard is built on that planet by a player that can be named he will command a special ship that starts
+off as a premade design worth 10,000 credits (but this can be redesigned at any point) he will level up once his fleet destroys 200,000
+credits worth of ships and he will get a ship worth 20,000, then 400,000 for 40,000 and so on… bonuses but we will do that later. ships
+made on a planet cannot leave without their admiral. if an admiral is defeated he will not die (if an admirals ships is destroyed in a
+battle there will be a teleport animation and the ship disappears…) he will retreat to his planet (via hyperlane travel) gather his ships
+that have been produced there and leave again. admirals will be controlled by the ai but players will be able to tell them to attack
+certain planets defend or fight specific players. if an admirals planet gets taken and his fleet is defeated the entire fleet will
+disappear and the new owner of his planet can make a new admiral but if the old owner takes it back the old admiral will return… as soon
+as the first shipyard is built. there will be no shipyard tax… the sell button will be changed to edit button this can change a shipyard
+to any design and you pay the difference if it costs mores if it costs less players do not get money there is no limit… and it takes 5
+minutes")**, on `v3-dev`, **not live**. Asked first (AskUserQuestion): levels **"On top each time"** (200k for L2, +400k for L3 = 600k,
++800k = 1.4M…); defeated = **his own words: "if his ship is destroyed but his fleet wins the battle he continues to command the fleet as if
+his ship survived, if his ship lives and his fleet is defeated he counts as defeated and retreats to his home planet with whatever surviving
+ships he has"**; reinforcements = **"'Come home' order"**; 2.0 fleet rules (turn-taking locks, no arriving late, tie-break, pinned) =
+**"Keep them all"**. My defaults, told to him: flagship free, a redesign may cost up to the level's budget (needs thrusters), counts from his
+next battle; random name, renamable; name/level kept for his return; militia and defences have no admirals; an admiral's credit = his
+player's destroyed × his ships' share of that player's damage (`dealt`); a ready-made flagship is swapped for the next level's
+automatically, a custom one is kept (log says redesign it).
+- **Mode**: `createWorld` sets `world.admirals = {}`; 2.0 saves have none and keep the 2.0 fleet brain (`dispatchRound`); tests for 2.0 rules
+  run on `create2World` (admirals deleted), 1.0 ones on `createWorld` (auto off, admirals deleted).
+- **Data**: `world.admirals[id] = { id, owner, planet (home), name, total, level, ship (design id, `flagship: true` on the design), custom, at
+  (world parked at | null), fleet (id while flying | null), order { kind: none|attack|defend|player, to }, recall, active }`. Garrison stacks
+  and fleets carry `adm`; `addShips(…, goal, adm)` merges on it. `advanceTo` tags built ships with the world's admiral (`admiralOf`).
+- **Rules** (`world.js` "3.0: admirals"): `ensureAdmiral` from `buildShipyard` (new, or the old one reactivated with level/name).
+  `admiralRound` replaces `dispatchRound`: each parked admiral takes every flyable stack of his at that world (`armada` adds the flagship for
+  speed); `admiralPlan` = Come home (`recall`) → `sendAdmiralHome`; no ships away from home → home; no ships at home → wait (`'home'`);
+  defend W (stay when there) / attack W / fight player (nextHop `foe`: only that player's worlds are targets and the route goes through
+  anything, like a goal) / none (2.0 seeking); finished/impossible orders are cleared and logged. Then `nextHop` + `mayLeave` (pinned,
+  lateForSiege, tie-break) + `setOff(…, speedShips)`. Arrival at a friendly world parks him (`parkFleet`; home = gathers waiting ships,
+  clears recall); `settleSwap` parks turned-back admirals. Safety net: an admiral neither parked nor flying goes home (or disbands).
+  `homePlan`: lanes through friendly worlds only, else `retreatPlan` (straight, lane speed). Battles: `siegeParties` counts parked admirals
+  (`flags`), `planEvent` adds a group `{ design: A.ship, n: 1, flag, adm }` per admiral (parked or in a siege fleet) and `adm` on stacks/fleet
+  groups. `siegeEnds`: flag groups never lost (no kills/bounty, not put back in garrison or fleet), an admiral fleet on the winning side is
+  released even with 0 ships; `fallBack` of an adm fleet → `sendAdmiralHome` (home lost → `disband`); `capture`/`sendHome`: parked admirals
+  and adm stacks of the losers: home world fell while there → `disband`; home world fell while away → ships waiting there lost, he carries on;
+  forward base → home with survivors. Planned event `'strand'` (an empty admiral fleet reaching a hostile world) → home or disband.
+  `grantAdmiral` after each battle (`levelFor`, `flagshipBudget`, `levelStep` in `src/shared/flagship.js`). API: `setAdmiralOrder`,
+  `renameAdmiral`, `setFlagship` (≤ budget, must have thrusters, `null` = ready-made), `admiralWaits`, `admiralShips`, `waitingFor`, `admiralsOf`.
+- **Ready-made flagships** `makeFlagship(level)` (`src/shared/flagship.js`): symmetric lozenge hull, armour edge (heavy at the nose), guns
+  cannon/laser/PD round the edge, thrusters (mega when the back columns run out) for map speed ≥ `FLAGSHIP_SPEED` 14, then plating upgrades
+  with money left: L1 30×13 9,993 cr (49 guns), L2 19,996, L3 38,416, L4 64,431 (under budget from L4: gun slots run out).
+- **Economy**: `SHIPYARD_CROWDING_VALUE` Infinity (surcharge 0). `editShipyard`/`quoteEdit` (`EDIT_HOURS` 5 min, job kind `'edit'`,
+  `y.editAt`, `yardIdle(y)` replaces the `sellAt` checks; price = max(0, shipyard price of new − of current design at today's prices),
+  finishes onto the world's build clock); `sellShipyard` and the sale gap are gone (`cancelSale` and the sale job kept for 2.0 saves).
+  Bots spread yards to the world with the fewest (every world gets an admiral).
+- **Sim/viewer**: scenario ship `flag` → `e.flag` (declared in `makeEntity`); hub lost / all blocks gone / disarmed → `teleport(e)` (dead,
+  t1, blocks cleared, no wreck, explosion 13, `this.teleports` → `meta.teleports [[ship, tick]]`). `readBattle` adds `dealt` per group.
+  Viewer: `model.tele` (no death fireball), `drawTeleports` (1 s shimmer + closing ring and motes on the ship, then white flash, beam of
+  light, ring flung out, sparks), `TELE_PRE` 10 / `TELE_POST` 18 ticks. Bench 1,000 vs 1,000 identical shot for shot to `origin/v3-dev`
+  (143:81, 244 s, 4.30 MB).
+- **Server**: actions `edit {planet, yard, design}`, `admiral {admiral, order}`, `renameAdmiral`, `flagship {admiral, design|null}`; `sell`
+  unknown, `dest`/`destAll` refused in admiral worlds.
+- **Page**: world panel **Admiral** section right under Ships here (`admiralPanel`: name + Rename, level bar, Where / Orders / His ship /
+  With him / Waiting at home, Nearest enemy / Attack… / Defend… (pick on the map: `admPick` + `destPick`) / Come home / Fight a player
+  select, Redesign his ship… (designer `mode: 'flagship'` with `budget`, starts from his current ship via `start`) / Ready-made ship);
+  shipyard **Edit** buttons + "changing to X" status, the yard dialog's `'edit'` mode (Change, price / free / builds this now) and designer
+  `mode: 'edit'` (`editFrom`); Destination section and Next fleet row hidden; map arrows = parked admirals' next hop (`nextAdmiralMove`);
+  fleet panel/tooltip "Admiral X's fleet", orders, home; overview "Your admirals". Tutorial: shipyards page, "Admirals lead your fleets",
+  "Giving your admirals orders". Patch notes: six Admirals/Shipyards lines at the top of Version 3.0.
+- Measured (stand-in battles, bots): 4 players 5 days ~39–42 admirals, ~100 battles, 5–11 disbands, 2–5 returns; 6 players 58 admirals; no
+  stray stacks or admiral-less fleets. Seen in a preview galaxy: an admiral who keeps winning leaves early with few ships while ships pile up
+  at home (130 waiting vs 34 with him after 30 h): that's what Come home is for (told the owner). Real battle 100 v 75 + flagships (8 seeds):
+  the losing side's flagship teleports out every time (13–141 s).
+- Tests: `tools/test-world.mjs` "3.0: admirals" (first yard brings him, waits with no ships, leaves with all, new ships wait, orders and
+  refusals, foe targets, rename, Come home through friendly worlds and gathering, beaten → home, ship lost but won → carries on, home taken
+  while there → gone and nothing left, new holder's own admiral, retaken → returns with level, level thresholds and budgets, ready-made costs,
+  redesign refusals, 2 bot games' consistency, a real battle's teleport with no wreck); crowding and selling tests replaced by no-tax and
+  Edit tests; `tools/test-server.mjs` (Edit, admiral orders/rename/ship refusals for others, `dest` refused). Checked in headless Chrome on
+  `dist/galaxy.html` (1300×850 and 412×915; panel, Attack pick, Fight a player, Edit dialog, fleet panel, tutorial, flagship designer; no
+  errors). Replay sent: "Admiral's ship teleports out".
 
 **Live 6 Dec 2026: block health ×3, battle speed ×1.5, shields +75%, the dance switched off (owner, 6 Dec 2026: after
 replays of his real battle Moriophe Minor b21848 re-fought at ×3 health / ×1.5 speed / old movement ("the 3 times health battle…

@@ -17,7 +17,7 @@ import { readFileSync, writeFileSync, appendFileSync, mkdirSync, existsSync, rea
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import {
-  advanceTo, dueEvent, planEvent, applyEvent, upgradeWorld, sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, dispatchAll, buildShipyard, sellShipyard, cancelSale, renameDesign, setDesignOrders, renamePlanet, setLayout, saveBlueprint, deleteBlueprint, buildDefense, giveCredits,
+  advanceTo, dueEvent, planEvent, applyEvent, upgradeWorld, sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, dispatchAll, buildShipyard, editShipyard, cancelSale, setAdmiralOrder, renameAdmiral, setFlagship, renameDesign, setDesignOrders, renamePlanet, setLayout, saveBlueprint, deleteBlueprint, buildDefense, giveCredits,
   proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, playerName, claimPlayer,
 } from '../src/world/world.js';
 import { decodeDesign } from '../src/shared/shipStats.js';
@@ -342,6 +342,8 @@ export class Game {
     // 2.0: nobody commands fleets; worlds get destinations instead.
     const manual = ['fleet', 'rally', 'rallyAll', 'stop'];
     if (W.auto && manual.includes(a.type)) return { ok: false, error: 'In this version fleets move by themselves: set a destination for a world instead.' };
+    // 3.0: admirals lead every world's ships, so worlds have no destinations.
+    if (W.admirals && (a.type === 'dest' || a.type === 'destAll')) return { ok: false, error: 'In this version admirals lead the fleets: give an admiral orders instead.' };
     switch (a.type) {
       case 'dest': { // where new fleets from one of your worlds go; to = null: the nearest enemy
         const okId = (x) => Number.isInteger(x) && x >= 0 && x < W.planets.length;
@@ -391,10 +393,27 @@ export class Game {
         try { design = decodeDesign(a.design); } catch (e) { return { ok: false, error: e.message }; }
         return buildDefense(W, pid, planet, design, a.count);
       }
-      case 'sell': {
+      case 'edit': { // 3.0: change a shipyard to another design (replaces selling)
         const planet = index(a.planet, nP);
         if (planet === null || typeof a.yard !== 'string') return { ok: false, error: 'No such shipyard.' };
-        return sellShipyard(W, pid, planet, a.yard);
+        let design;
+        try { design = decodeDesign(a.design); } catch (e) { return { ok: false, error: e.message }; }
+        return editShipyard(W, pid, planet, a.yard, design);
+      }
+      case 'admiral': { // 3.0: an admiral's orders { admiral, order: { kind, to } }
+        if (typeof a.admiral !== 'string') return { ok: false, error: 'No such admiral.' };
+        const o = a.order && typeof a.order === 'object' ? { kind: a.order.kind, to: a.order.to } : {};
+        return setAdmiralOrder(W, pid, a.admiral, o);
+      }
+      case 'renameAdmiral': {
+        if (typeof a.admiral !== 'string') return { ok: false, error: 'No such admiral.' };
+        return renameAdmiral(W, pid, a.admiral, typeof a.name === 'string' ? a.name.slice(0, 100) : '');
+      }
+      case 'flagship': { // 3.0: redesign an admiral's ship; design null = the ready-made one
+        if (typeof a.admiral !== 'string') return { ok: false, error: 'No such admiral.' };
+        let design = null;
+        if (a.design !== null) { try { design = decodeDesign(a.design); } catch (e) { return { ok: false, error: e.message }; } }
+        return setFlagship(W, pid, a.admiral, design);
       }
       case 'unsell': {
         const planet = index(a.planet, nP);

@@ -14,14 +14,16 @@
 import { replayPageParts } from './replayFile.js';
 import { BT } from '../shared/blocks.js';
 import { decodeDesign, encodeDesign, analyzeDesign, designCost, STANCE_INFO, PLACE_INFO } from '../shared/shipStats.js';
-import { SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, SHIPYARD_CROWDING_VALUE, SHIPYARD_SELL_REFUND, crowdingMult, defensePrice, DEFENSE_PRICE_SHARE, MAX_DEFENSE_ORDER, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS } from '../shared/economy.js';
+import { SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, SHIPYARD_CROWDING_VALUE, SHIPYARD_SELL_REFUND, crowdingMult, defensePrice, DEFENSE_PRICE_SHARE, MAX_DEFENSE_ORDER, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS, EDIT_HOURS } from '../shared/economy.js';
+import { flagshipBudget, levelFor } from '../shared/flagship.js';
 import { Battle, DT } from '../sim/battle.js';
 import { packReplay } from '../shared/replayFormat.js';
 import { mulberry32 } from '../shared/rng.js';
 import {
-  createWorld, advanceTo, dueEvent, planEvent, applyEvent, siegeAt, siegeParties, hostile, defendersAt, buildShipyard, sellShipyard, quoteShipyard,
+  createWorld, advanceTo, dueEvent, planEvent, applyEvent, siegeAt, siegeParties, hostile, defendersAt, buildShipyard, editShipyard, quoteEdit, quoteShipyard,
   sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, nextHop, pinned, holdReason, previewFleet, shipsAt, incomeOf, allied, playerName, designOf, fleetValue, worthOf, countShips, fmtHours,
-  sellValue, nextSaleAt, yardListValue, YARD_MS, HOLD_MS, upgradeWorld,
+  sellValue, nextSaleAt, yardListValue, YARD_MS, HOLD_MS, upgradeWorld, yardIdle,
+  admiralOf, admiralsOf, setAdmiralOrder, renameAdmiral, setFlagship, admiralWaits, admiralShips, waitingFor,
   proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, proposalsFor, hasProposed, giveCredits,
   isOpenSeat, freeColors, renameDesign, setDesignOrders, renamePlanet, setLayout, layoutAt, saveBlueprint, deleteBlueprint, buildDefense, defenseProblem, cancelSale, jobsAt,
 } from '../world/world.js';
@@ -70,6 +72,7 @@ let move = null; // { from, ships: { designId: n }, to, lanes, picking }
 // 2.0: choosing a world's destination on the map (owner, 19 Nov 2026: "click select target then click
 // the planet on the map", not a list). The world whose destination is being chosen, or null.
 let destPick = null;
+let admPick = null; // 3.0: { aid, kind } while choosing a world on the map for an admiral's order (destPick = where the arrow starts)
 let busy = false; // a battle is being resolved
 let gameTarget = 0; // game time we're catching up to
 const replays = new ReplayStore(); // battle id → { bytes, sides, title, computeMs }, kept in IndexedDB (hot-seat)
@@ -170,7 +173,8 @@ function makeStars() { sprites.reset(); looks.clear(); skyKey = ''; }
 // 2.0: each of your worlds' next fleet (the ships its shipyards build next): when, how many, and the
 // first world it would head for right now. Worked out a few times a second, not every frame.
 function nextFleetOf(P) {
-  const yards = P.yards.filter((y) => y.sellAt == null);
+  if (world.admirals) return nextAdmiralMove(P);
+  const yards = P.yards.filter((y) => !yardIdle(y));
   if (!yards.length || P.owner === null) return null;
   const at = Math.min(...yards.map((y) => y.next));
   const ships = {};
@@ -178,6 +182,17 @@ function nextFleetOf(P) {
   const goal = P.dest && P.dest.to !== P.id ? P.dest.to : null;
   const next = nextHop(world, P.id, P.owner, goal, ships);
   return { from: P.id, at, n: yards.length * SHIPS_PER_BUILD, hop: next?.hop ?? null, target: next?.target ?? null, goal };
+}
+// 3.0: where a parked admiral of yours at P goes next (for the map's arrows): his next hop, or null.
+function nextAdmiralMove(P) {
+  const A = Object.values(world.admirals).find((x) => x.active && x.at === P.id && x.owner === ui.me);
+  if (!A || admiralWaits(world, A)) return null;
+  const ships = admiralShips(world, A), n = countShips(ships);
+  const o = A.order || {}, home = A.recall || !n;
+  const goal = home ? A.planet : o.kind === 'attack' || o.kind === 'defend' ? o.to : null, foe = o.kind === 'player' ? o.to : undefined;
+  if (goal === P.id) return null;
+  const next = home ? { hop: A.planet, target: A.planet } : nextHop(world, P.id, ui.me, goal, { ...ships, [A.ship]: 1 }, foe);
+  return { from: P.id, at: world.clock, n, hop: next?.hop ?? null, target: next?.target ?? null, goal };
 }
 let nfCache = { t: -1, list: [] };
 function nextFleets() {
@@ -540,6 +555,9 @@ canvas.addEventListener('pointerup', (e) => {
   const r = canvas.getBoundingClientRect(), hit = pick(e.clientX - r.left, e.clientY - r.top);
   if (destPick !== null) {
     const from = destPick;
+    // 3.0: picking a world for an admiral's Attack / Defend order (the world he's at counts too).
+    if (admPick && hit?.kind === 'planet') { const o = admPick; destPick = null; admPick = null; setAdmOrder(o.aid, { kind: o.kind, to: hit.id }); renderPanel(true); return; }
+    if (!hit && admPick) { destPick = null; admPick = null; renderPanel(true); return; }
     if (hit?.kind === 'planet' && hit.id !== from) { destPick = null; setDest(from, hit.id); renderPanel(true); return; }
     if (!hit || (hit.kind === 'planet' && hit.id === from)) { destPick = null; renderPanel(true); } // empty space or the world itself: cancel
     return;
@@ -590,7 +608,7 @@ addEventListener('keydown', (e) => {
   if (e.target.closest?.('input, select, textarea, dialog') || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
   if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) { keys.add(k); if (k.startsWith('arrow')) e.preventDefault(); }
-  if (k === 'escape' && destPick !== null) { destPick = null; renderPanel(true); }
+  if (k === 'escape' && destPick !== null) { destPick = null; admPick = null; renderPanel(true); }
   else if (k === 'escape' && move) { cancelMove(); }
   else if (k === 'escape' && mapOnly) setMapOnly(false);
   else if (k === 'escape' && sel) select(null);
@@ -670,7 +688,8 @@ function showTip(sx, sy) {
     const f = world.fleets.find((x) => x.id === hover.id);
     if (!f) { tip.hidden = true; return; }
     const holdAt = f.wait != null ? world.planets[f.legs[f.leg].to] : null, sg = holdAt && world.sieges.find((x) => x.id === f.wait);
-    html = `<b>Fleet</b> ${f.retreat ? '<span class="tag">retreating</span>' : ''}${holdAt ? '<span class="tag">in a siege</span>' : ''}<br>${who(f.owner)}<br><span class="m">${countShips(f.ships)} ship${countShips(f.ships) === 1 ? '' : 's'}${holdAt ? ` at ${esc(holdAt.name)}, battle in ${inText(sg.startsAt - world.clock)}` : ` → ${esc(world.planets[f.to].name)} in ${inText(f.arrive - world.clock)}`}</span>`;
+    const FA = f.adm ? world.admirals?.[f.adm] : null;
+    html = `<b>${FA ? `Admiral ${esc(FA.name)}` : 'Fleet'}</b>${FA ? ` <span class="tag">L${FA.level}</span>` : ''} ${f.retreat ? '<span class="tag">retreating</span>' : ''}${holdAt ? '<span class="tag">in a siege</span>' : ''}<br>${who(f.owner)}<br><span class="m">${countShips(f.ships)} ship${countShips(f.ships) === 1 ? '' : 's'}${holdAt ? ` at ${esc(holdAt.name)}, battle in ${inText(sg.startsAt - world.clock)}` : ` → ${esc(world.planets[f.to].name)} in ${inText(f.arrive - world.clock)}`}</span>`;
     const stack = fleetsStackedWith(f);
     if (stack.length > 1) { const S = stackSummary(stack); html += `<br><span class="m" style="color:var(--azure)">${stack.length} fleets here · ${forceText(S.n, S.v)} in all</span>${S.each ? `<br><span class="m">${forceLines(S)}</span>` : ''}`; }
     else html += `<br><span class="m">Worth ${fmtCr(fleetValue(world, f.ships))}</span>`;
@@ -711,7 +730,7 @@ function panelSignature() {
   const s = [ui.me, sel?.kind, sel?.id, destPick, move ? `${move.from}>${move.to}:${move.picking}:${move.lanes}:${move.avoid}:${JSON.stringify(move.ships)}` : '', busy];
   if (sel?.kind === 'planet') {
     const P = world.planets[sel.id];
-    s.push(P.owner, JSON.stringify(P.garrison), P.yards.map((y) => `${y.id}:${y.sellAt ?? ''}`).join(), jobsAt(world, P.id).map((j) => j.id).join(), Math.floor(me().credits / 500), nextSaleAt(world, ui.me) > world.clock ? nextSaleAt(world, ui.me) : 0, JSON.stringify(siegeAt(world, P.id).map((x) => x.fleets)), JSON.stringify(world.relations));
+    s.push(P.owner, JSON.stringify(P.garrison), P.yards.map((y) => `${y.id}:${y.sellAt ?? ''}:${y.editAt ?? ''}:${y.design}`).join(), JSON.stringify(Object.values(world.admirals || {}).filter((A) => A.planet === P.id || A.at === P.id)), admPick?.kind, jobsAt(world, P.id).map((j) => j.id).join(), Math.floor(me().credits / 500), nextSaleAt(world, ui.me) > world.clock ? nextSaleAt(world, ui.me) : 0, JSON.stringify(siegeAt(world, P.id).map((x) => x.fleets)), JSON.stringify(world.relations));
   } else if (sel?.kind === 'fleet') { const f = world.fleets.find((x) => x.id === sel.id); s.push(world.fleets.length, f?.wait, f?.leg, f ? fleetsStackedWith(f).map((o) => `${o.id}:${countShips(o.ships)}`).join() : ''); }
   else s.push(world.log.length, Object.keys(world.relations).join(), world.planets.map((p) => p.owner).join(), world.fleets.length, world.planets.reduce((a, p) => a + shipTotal(p), 0));
   return s.join('|');
@@ -762,7 +781,7 @@ function planetPanel(P) {
       <dt>Shipyards</dt><dd>${P.yards.length}${P.yards.length ? ` (${fmt(yardListValue(P))} cr)` : ''}</dd>
       ${defenseCount(P) ? `<dt>Defences</dt><dd>${fmt(defenseCount(P))}</dd>` : ''}
       ${(() => { // 2.0: when the next fleet leaves and where it would go now
-        const nf = world.auto && friendly ? nextFleetOf(P) : null;
+        const nf = world.auto && friendly && !world.admirals ? nextFleetOf(P) : null;
         if (!nf) return '';
         const where = nf.hop === null ? 'nowhere to go yet' : `→ ${esc(world.planets[nf.hop].name)}${nf.target !== nf.hop ? ` (for ${esc(world.planets[nf.target].name)})` : ''}`;
         return `<dt>Next fleet</dt><dd>${fmt(nf.n)} ships in <span data-arrive="${nf.at}"></span> ${where}</dd>`;
@@ -800,7 +819,11 @@ function planetPanel(P) {
 
   // Ships, and moving them.
   html += `<h2>Ships here</h2>${garrisonTable(P)}`;
-  if (world.auto) {
+  if (world.admirals) {
+    // 3.0: ships fly with their world's admiral (the Admiral section below says where he is and what he'll do).
+    const leaders = [...new Set(P.garrison.filter((g) => g.owner === ui.me && g.n > 0 && g.adm).map((g) => g.adm))].map((id) => world.admirals[id]).filter(Boolean);
+    if (leaders.length) html += `<p class="hint">${leaders.map((A) => `Your ${A.at === P.id ? 'ships with' : 'ships here wait for'} <b>Admiral ${esc(A.name)}</b>${A.at === P.id ? '' : ` (${A.planet === P.id ? 'they were built here and leave with him when he comes back' : 'of ' + esc(world.planets[A.planet].name)})`}.`).join(' ')}</p>`;
+  } else if (world.auto) {
     // 2.0: nobody moves ships. Say what yours here will do.
     if (haveShips && friendly) {
       const why = new Set();
@@ -815,9 +838,10 @@ function planetPanel(P) {
     if (!move || move.from !== P.id) html += `<div class="row"><button class="go" data-act="move" ${busy ? 'disabled' : ''}>Move ships…</button></div>`;
     else html += movePanel(P, myShips);
   }
-  if (!friendly && !haveShips) html += `<p class="hint">${P.owner === null ? 'Unclaimed: held by militia.' : 'Enemy world.'} ${world.auto ? 'Your fleets attack the nearest enemy worlds by themselves; to aim them here, make it a destination for your worlds (below).' : 'Send a fleet here and win the battle to take it:'} Winning it destroys every shipyard on it and its income becomes yours.</p>`;
+  if (!friendly && !haveShips) html += `<p class="hint">${P.owner === null ? 'Unclaimed: held by militia.' : 'Enemy world.'} ${world.admirals ? 'Your admirals attack the nearest enemy worlds by themselves; to aim one here, select his world and order him to attack this one.' : world.auto ? 'Your fleets attack the nearest enemy worlds by themselves; to aim them here, make it a destination for your worlds (below).' : 'Send a fleet here and win the battle to take it:'} Winning it destroys every shipyard on it and its income becomes yours.</p>`;
   // Shipyards: below the ships so they don't push the move controls down; collapsible (the
   // choice is remembered in ui.yardsOpen). The Build button stays in the header either way.
+  if (world.admirals) html += admiralPanel(P); // 3.0: the admiral right under the ships he leads
   if (mine) {
     const n = defenseCount(P, ui.me);
     html += `<h2>Defences (${fmt(n)})<button class="small go" data-act="defend" ${busy || me().eliminated ? 'disabled' : ''}>Build</button></h2>`;
@@ -837,21 +861,88 @@ function planetPanel(P) {
     const open = ui.yardsOpen !== false;
     html += `<h2><button class="fold" data-act="fold-yards" aria-expanded="${open}">${open ? '▾' : '▸'} Shipyards (${P.yards.length})</button>${mine ? `<button class="small go" data-act="yard" ${busy || me().eliminated ? 'disabled' : ''}>Build</button>` : ''}</h2>`;
     if (open) {
-      if (!P.yards.length) html += `<p class="hint">None yet. A shipyard builds ${SHIPS_PER_BUILD} ships of its design every ${SHIPYARD_INTERVAL_MIN} min, for free, forever. All the shipyards on a world build at the same moment.</p>`;
-      const saleAt = nextSaleAt(world, ui.me), waitSale = saleAt > world.clock;
-      if (mine && P.yards.length) html += `<p class="hint">You can sell <b>one shipyard every ${SELL_GAP_HOURS} hours</b>, for ${Math.round(SHIPYARD_SELL_REFUND * 100)}% of what you paid. ${waitSale ? `Your next sale can start in <b><span data-arrive="${saleAt}"></span></b>.` : 'You can sell one now.'}</p>`;
+      if (!P.yards.length) html += `<p class="hint">None yet. A shipyard builds ${SHIPS_PER_BUILD} ships of its design every ${SHIPYARD_INTERVAL_MIN} min, for free, forever. All the shipyards on a world build at the same moment.${world.admirals ? ' Your first shipyard here brings this world an admiral to lead its ships.' : ''}</p>`;
+      if (mine && P.yards.length) html += `<p class="hint"><b>Edit</b> changes a shipyard to any other design, as often as you like: you pay the difference if the new one is dearer, and get nothing back if it's cheaper. It stops building for ${fmtHours(EDIT_HOURS)} while it's changed.</p>`;
       for (const y of P.yards) {
-        const d = world.designs[y.design], selling = y.sellAt != null;
+        const d = world.designs[y.design], selling = y.sellAt != null, editing = y.editAt != null;
+        const job = editing ? jobsAt(world, P.id, 'edit').find((j) => j.yard === y.id) : null;
         const sellBtn = !mine ? ''
-          : selling ? `<button class="small" data-act="unsell" data-yard="${y.id}" ${busy ? 'disabled' : ''} title="Call off the sale: the shipyard starts building again, and you get your sale back">Keep it</button>`
-          : `<button class="small danger" data-act="sell" data-yard="${y.id}" ${busy || waitSale ? 'disabled' : ''} title="${waitSale ? `You can sell one shipyard every ${SELL_GAP_HOURS} hours. Your next sale can start in ${fmtHours((saleAt - world.clock) / 3600000)}.` : `Sell for ${Math.round(SHIPYARD_SELL_REFUND * 100)}% of what you paid. Selling takes ${fmtHours(SELL_HOURS)}: the shipyard stops building now and pays out at the end, unless the world falls first. After this you can't sell another shipyard for ${SELL_GAP_HOURS} hours.`}">Sell +${fmt(sellValue(y))}</button>`;
-        const status = selling ? `<span class="selling">selling: +${fmt(sellValue(y))} cr in <span data-arrive="${y.sellAt}"></span></span>` : `next in <span data-next="${y.next}"></span>`;
-        html += `<div class="yard${selling ? ' sold' : ''}"><b>${esc(d.name)}</b>${mine && d.owner === ui.me ? `<button class="small" data-act="rename" data-design="${esc(y.design)}" ${busy ? 'disabled' : ''} title="Rename this ship design (everywhere it appears)">Rename</button>` : ''}${sellBtn}
+          : selling ? `<button class="small" data-act="unsell" data-yard="${y.id}" ${busy ? 'disabled' : ''} title="Call off the sale (started before version 3): the shipyard starts building again">Keep it</button>`
+          : `<button class="small" data-act="edit-yard" data-yard="${y.id}" ${busy || editing ? 'disabled' : ''} title="Change this shipyard to another design: pay the difference if it's dearer, nothing back if it's cheaper. Takes ${fmtHours(EDIT_HOURS)}.">Edit</button>`;
+        const status = selling ? `<span class="selling">selling: +${fmt(sellValue(y))} cr in <span data-arrive="${y.sellAt}"></span></span>`
+          : editing ? `<span class="selling">changing to ${esc(world.designs[job?.design]?.name ?? '?')}: ready in <span data-arrive="${y.editAt}"></span></span>`
+          : `next in <span data-next="${y.next}"></span>`;
+        html += `<div class="yard${selling || editing ? ' sold' : ''}"><b>${esc(d.name)}</b>${mine && d.owner === ui.me ? `<button class="small" data-act="rename" data-design="${esc(y.design)}" ${busy ? 'disabled' : ''} title="Rename this ship design (everywhere it appears)">Rename</button>` : ''}${sellBtn}
         <span>${esc(d.cls)} · ${status} · ${fmt(y.built)} built${mine ? ` · paid ${fmt(y.paid)}` : ''}</span></div>`;
       }
     }
   }
-  html += world.auto ? destPanel(P, mine) : rallyPanel(P, mine, friendly);
+  if (!world.admirals) html += world.auto ? destPanel(P, mine) : rallyPanel(P, mine, friendly);
+  return html;
+}
+
+// 3.0 admirals (owner, 7 Dec 2026): who leads this world's ships, where he is, his level and ship, and
+// (for your own) his orders. Ships built here can't leave without him.
+const ORDER_TEXT = (A) => {
+  const o = A.order || {}, W = world.planets[o.to];
+  if (A.recall) return `Coming home to ${esc(world.planets[A.planet].name)} to collect his ships`;
+  if (o.kind === 'attack') return `Attack ${esc(W?.name ?? '?')}`;
+  if (o.kind === 'defend') return `Defend ${esc(W?.name ?? '?')}`;
+  if (o.kind === 'player') return `Fight ${esc(playerName(world, o.to))}`;
+  return 'The nearest enemy (his own choice)';
+};
+function admiralWhere(A) {
+  if (!A.active) return 'Without a fleet';
+  if (A.fleet !== null) {
+    const f = world.fleets.find((x) => x.id === A.fleet);
+    if (!f) return '?';
+    if (f.wait != null) return `At the battle for ${esc(world.planets[f.legs[f.leg].to].name)}, in <span data-arrive="${world.sieges.find((x) => x.id === f.wait)?.startsAt ?? world.clock}"></span>`;
+    return `${f.retreat ? 'Falling back to' : 'Flying to'} ${esc(world.planets[f.legs[f.leg].to].name)}, <span data-arrive="${f.next}"></span>`;
+  }
+  const P = world.planets[A.at], why = admiralWaits(world, A);
+  const at = A.at === A.planet ? 'At home' : `At ${esc(P.name)}`;
+  const nb = P.yards.length ? Math.min(...P.yards.filter((y) => !yardIdle(y)).map((y) => y.next)) : Infinity;
+  const say = { home: `waiting for ships${nb < Infinity ? ` (next ${SHIPS_PER_BUILD * P.yards.length} in <span data-arrive="${nb}"></span>)` : ''}`, defend: 'defending it', pinned: 'an enemy fleet is on its way, so he stays to defend it', siege: 'waiting: the battle he\'d go to next starts before he could get there', nothing: 'no enemy left to go for' };
+  return `${at}${why ? `, ${say[why]}` : ', leaving now'}`;
+}
+function admiralPanel(P) {
+  if (!world || P.owner === null) return '';
+  const A = admiralOf(world, P), mine = P.owner === ui.me;
+  let html = '<h2>Admiral</h2>';
+  if (!A) {
+    const old = mine ? Object.values(world.admirals).find((x) => x.planet === P.id && x.owner === ui.me && !x.active) : null;
+    html += `<p class="hint">${old ? `<b>Admiral ${esc(old.name)}</b> (level ${old.level}) returns to lead this world's fleet with your first shipyard here.` : mine ? 'No admiral yet: your first shipyard here brings one. He leads every ship built here.' : 'No admiral here.'}</p>`;
+    return html;
+  }
+  const ships = admiralShips(world, A), wait = waitingFor(world, A), D = world.designs[A.ship];
+  const lv = levelFor(A.total), pct = Math.min(100, Math.round((lv.into / lv.need) * 100));
+  const own = A.owner === ui.me;
+  html += `<div class="route"><b>Admiral ${esc(A.name)}</b>${own ? ` <button class="small" data-act="adm-rename" data-adm="${A.id}" ${busy ? 'disabled' : ''}>Rename</button>` : ''} <span class="tag">level ${A.level}</span>
+    <div class="adm-bar" title="${fmt(lv.into)} of ${fmt(lv.need)} cr destroyed toward level ${A.level + 1}"><i style="width:${pct}%"></i></div>
+    <span class="hint">${fmt(A.total)} cr destroyed by his fleet · ${fmt(lv.need - lv.into)} more for level ${A.level + 1}</span></div>
+    <dl class="kv">
+      <dt>Where</dt><dd>${admiralWhere(A)}</dd>
+      <dt>Orders</dt><dd>${ORDER_TEXT(A)}</dd>
+      <dt>His ship</dt><dd>${esc(D?.name ?? '?')} <span class="hint">(${fmt(worthOf(world, A.ship))} of ${fmt(flagshipBudget(A.level))} cr${A.custom ? '' : ', ready-made'})</span></dd>
+      <dt>With him</dt><dd>${countShips(ships) ? forceText(countShips(ships), fleetValue(world, ships)) : 'no ships'}</dd>
+      ${countShips(wait) ? `<dt>Waiting at home</dt><dd>${forceText(countShips(wait), fleetValue(world, wait))}</dd>` : ''}
+    </dl>`;
+  if (A.fleet !== null) html += `<div class="row"><button class="small" data-act="fleet" data-fleet="${A.fleet}">Show his fleet</button></div>`;
+  else if (A.at !== null && A.at !== P.id) html += `<div class="row"><button class="small" data-act="goto" data-planet="${A.at}">Show ${esc(world.planets[A.at].name)}</button></div>`;
+  if (own && !me().eliminated) {
+    const picking = admPick?.aid === A.id;
+    const foes = world.players.filter((q) => q.id !== ui.me && !q.eliminated && hostile(world, ui.me, q.id));
+    html += picking
+      ? `<p class="hint pick">${CLICK} the world on the map Admiral ${esc(A.name)} should ${admPick.kind === 'attack' ? 'attack (an enemy or militia world)' : 'defend (yours or an ally\'s)'}. ${CLICK} empty space or press Esc to stop.</p>
+         <div class="row"><button class="small" data-act="adm-pick-cancel">Cancel</button></div>`
+      : `<div class="row"><button class="small${A.order?.kind === 'none' || !A.order ? ' go' : ''}" data-act="adm-order" data-adm="${A.id}" data-kind="none" ${busy ? 'disabled' : ''} title="He picks the nearest enemy himself, and goes to defend friendly worlds under attack">Nearest enemy</button>
+         <button class="small${A.order?.kind === 'attack' ? ' go' : ''}" data-act="adm-pick" data-adm="${A.id}" data-kind="attack" ${busy ? 'disabled' : ''}>Attack…</button>
+         <button class="small${A.order?.kind === 'defend' ? ' go' : ''}" data-act="adm-pick" data-adm="${A.id}" data-kind="defend" ${busy ? 'disabled' : ''}>Defend…</button>
+         ${A.at !== A.planet && world.planets[A.planet].owner === ui.me ? `<button class="small" data-act="adm-order" data-adm="${A.id}" data-kind="home" ${busy || A.recall ? 'disabled' : ''} title="He comes home now to collect the ships built here while he was away, then carries on with his orders">Come home</button>` : ''}</div>
+         ${foes.length ? `<label class="rally">Fight a player <select data-act="adm-foe" data-adm="${A.id}" ${busy ? 'disabled' : ''}><option value="">Choose…</option>${foes.map((q) => `<option value="${q.id}" ${A.order?.kind === 'player' && A.order.to === q.id ? 'selected' : ''}>${esc(q.name)}</option>`).join('')}</select></label>` : ''}`;
+    html += `<div class="row"><button class="small go" data-act="adm-ship" data-adm="${A.id}" ${busy ? 'disabled' : ''} title="Design his ship: free, worth up to ${fmt(flagshipBudget(A.level))} cr at level ${A.level}">Redesign his ship…</button>${A.custom ? `<button class="small" data-act="adm-ready" data-adm="${A.id}" ${busy ? 'disabled' : ''} title="Go back to the ready-made ship for his level">Ready-made ship</button>` : ''}</div>`;
+    html += `<p class="hint">Every ship built here flies with him, one hyperlane at a time; new ones wait here until he comes back. He decides by himself where to go unless you give him orders. If his ship is destroyed in a battle it teleports out: he never dies. If his fleet loses, he falls back home with what's left, collects the ships waiting there and sets off again. If this world falls and his fleet is then beaten, the fleet is gone; retake the world and build a shipyard to get him back. He goes up a level each time his fleet destroys ${fmt(200000)} cr, then twice as much again, and each level doubles what his ship can be worth.</p>`;
+  }
   return html;
 }
 
@@ -965,7 +1056,8 @@ function fleetPanel(f) {
     ${S.each ? `<p class="hint">${forceLines(S)}</p>` : ''}
     <p class="hint">These fleets are drawn on top of each other on the map. ${CLICK} one to see it.</p>
     <div class="list">${stack.map((o, i) => `<button data-act="fleet" data-fleet="${o.id}"${o === f ? ' aria-current="true" style="outline:2px solid var(--azure);background:rgba(110,190,255,.14)"' : ''}><span class="swatch" style="background:${colorOf(o.owner)}"></span><span>${o === f ? '<b>▶ ' : ''}Fleet ${i + 1}: ${forceText(countShips(o.ships), fleetValue(world, o.ships))} → ${esc(world.planets[o.legs[o.leg].to].name)}${o === f ? ' (showing)</b>' : ''}</span><em>${o.owner === null ? 'Militia' : esc(playerName(world, o.owner))}</em></button>`).join('')}</div>` : '';
-  return `<h1><span class="swatch" style="background:${colorOf(f.owner)}"></span>Fleet${S ? ` ${k} of ${stack.length}` : ''}${f.retreat ? ' <span class="tag">retreating</span>' : ''}${f.turned != null ? ' <span class="tag">turned back</span>' : ''}</h1>
+  const FA = f.adm ? world.admirals?.[f.adm] : null; // 3.0: the admiral leading it
+  return `<h1><span class="swatch" style="background:${colorOf(f.owner)}"></span>${FA ? `Admiral ${esc(FA.name)}'s fleet` : 'Fleet'}${S ? ` ${k} of ${stack.length}` : ''}${FA ? ` <span class="tag">level ${FA.level}</span>` : ''}${f.retreat ? ` <span class="tag">${FA?.recall ? 'going home' : 'retreating'}</span>` : ''}${f.turned != null ? ' <span class="tag">turned back</span>' : ''}</h1>
     <div class="sub">${who(f.owner)}${S ? ` · <span style="color:var(--azure)">fleet ${k} of ${stack.length} here, ${forceText(S.n, S.v)} in all</span>` : ''}</div>
     <dl class="kv">
       <dt>From</dt><dd>${esc(F.name)}</dd>
@@ -974,7 +1066,7 @@ function fleetPanel(f) {
         ? `<dt>Holding at</dt><dd>${esc(world.planets[f.legs[f.leg].to].name)}</dd><dt>Battle in</dt><dd data-arrive="${world.sieges.find((x) => x.id === f.wait)?.startsAt ?? world.clock}"></dd>`
         : `<dt>Next stop</dt><dd>${esc(world.planets[f.legs[f.leg].to].name)}, <span data-arrive="${f.next}"></span></dd>`}
       <dt>Arrives in</dt><dd data-arrive="${f.arrive}"></dd>
-      ${world.auto && !f.retreat ? `<dt>Plan</dt><dd>${G ? `head for ${esc(G.name)}` : 'the nearest enemy'}</dd>` : ''}
+      ${FA ? `<dt>Orders</dt><dd>${ORDER_TEXT(FA)}</dd><dt>Home</dt><dd>${esc(world.planets[FA.planet].name)}</dd><dt>His ship</dt><dd>${esc(world.designs[FA.ship]?.name ?? '?')}</dd>` : world.auto && !f.retreat ? `<dt>Plan</dt><dd>${G ? `head for ${esc(G.name)}` : 'the nearest enemy'}</dd>` : ''}
       <dt>Route</dt><dd>${lanes} lane / ${f.legs.length - lanes} space</dd>
       <dt>Speed</dt><dd>${f.speed.toFixed(1)}</dd>
       <dt>Value</dt><dd>${fmt(fleetValue(world, f.ships))} cr</dd>
@@ -982,10 +1074,11 @@ function fleetPanel(f) {
     <h2>Ships</h2><table><tbody>${rows}</tbody></table>
     ${stackHtml}
     ${f.legs.length > 1 ? `<p class="hint">Route: ${[f.from, ...f.legs.map((l) => l.to)].map((id, k) => { const N = esc(world.planets[id].name); return k === f.leg + 1 ? `<b>${N}</b>` : N; }).join(' → ')}</p>` : ''}
-    <p class="hint">${world.auto
+    <p class="hint">${FA ? `Admirals lead their world's ships one hyperlane at a time, deciding again at every world. Select his home world to give him orders. At an enemy world the battle starts ${fmtHours(HOLD_MS / HOUR_MS)} after they arrive; if his fleet loses, he falls back home with what's left.`
+      : world.auto
       ? `Fleets move by themselves, one hyperlane at a time, and decide again at every world where to go next. At an enemy world the battle starts ${fmtHours(HOLD_MS / HOUR_MS)} after they arrive, so both sides can bring reinforcements; winning takes the world. A fleet that loses falls back to a friendly world nearby.`
       : `Fleets stop at every world on their route. At a world they mean to attack, or where defenders bar the way, the battle starts ${fmtHours(HOLD_MS / HOUR_MS)} after they arrive, so both sides can bring reinforcements. Winning takes the world. Fleets can't be recalled once launched, but a trip through several worlds can be called off: the fleet still reaches its next stop, then goes no further.`}</p>
-    <div class="row"><button data-act="goto" data-planet="${T.id}">Show destination</button>${canStop ? `<button data-act="stop-fleet" data-fleet="${f.id}" ${busy ? 'disabled' : ''} title="The fleet still arrives at ${esc(N.name)} (and fights there if it isn't yours), then goes no further">${armedStop === f.id ? `${CLICK} again: stop at ${esc(N.name)}` : `Stop at ${esc(N.name)}`}</button>` : ''}</div>`;
+    <div class="row"><button data-act="goto" data-planet="${T.id}">Show destination</button>${FA ? `<button data-act="goto" data-planet="${FA.planet}">Show his home</button>` : ''}${canStop ? `<button data-act="stop-fleet" data-fleet="${f.id}" ${busy ? 'disabled' : ''} title="The fleet still arrives at ${esc(N.name)} (and fights there if it isn't yours), then goes no further">${armedStop === f.id ? `${CLICK} again: stop at ${esc(N.name)}` : `Stop at ${esc(N.name)}`}</button>` : ''}</div>`;
 }
 
 function alliesText(pid) {
@@ -998,10 +1091,16 @@ function overviewPanel() {
   const mine = world.planets.filter((p) => p.owner === ui.me);
   let html = `<h1><span class="swatch" style="background:${P.color}"></span>${esc(P.name)}</h1>
     <div class="sub">${alliesText(ui.me)}${P.eliminated ? ' · <span style="color:var(--bad)">knocked out</span>' : ''}</div>
-    <p class="hint">${CLICK} a world to see it. ${world.auto ? 'Build shipyards on your worlds: the ships they build go and fight by themselves, along the hyperlanes (bright lines). Give a world a destination to aim its fleets.' : `Build shipyards on your worlds; select a world with your ships on it to move them. Hyperlanes (bright lines) are ${HYPERLANE_SPEEDUP}× faster than normal space.`}</p>
+    <p class="hint">${CLICK} a world to see it. ${world.admirals ? 'Build shipyards on your worlds: each world with one gets an admiral, who leads the ships built there along the hyperlanes (bright lines). Select a world to give its admiral orders.' : world.auto ? 'Build shipyards on your worlds: the ships they build go and fight by themselves, along the hyperlanes (bright lines). Give a world a destination to aim its fleets.' : `Build shipyards on your worlds; select a world with your ships on it to move them. Hyperlanes (bright lines) are ${HYPERLANE_SPEEDUP}× faster than normal space.`}</p>
     <h2>Your worlds</h2><div class="list">`;
   html += mine.map((p) => `<button data-act="goto" data-planet="${p.id}"><span class="swatch" style="background:${P.color}"></span><span>${esc(p.name)}</span><em>${fmt(p.income)}/h · ${p.yards.length} yd · ${shipTotal(p)} sh</em></button>`).join('') || '<p class="hint">None.</p>';
   html += '</div>';
+  const adms = world.admirals ? admiralsOf(world, ui.me).filter((A) => A.active) : [];
+  if (adms.length) {
+    html += '<h2>Your admirals</h2><div class="list">';
+    html += adms.map((A) => `<button data-act="goto" data-planet="${A.planet}"><span class="swatch" style="background:${P.color}"></span><span>${esc(A.name)} <small>L${A.level}</small></span><em>${countShips(admiralShips(world, A))} sh · ${A.fleet !== null ? 'out' : A.at === A.planet ? 'home' : esc(world.planets[A.at].name)}</em></button>`).join('');
+    html += '</div>';
+  }
   const fleets = world.fleets.filter((f) => f.owner === ui.me);
   if (fleets.length) {
     html += '<h2>Your fleets</h2><div class="list">';
@@ -1031,7 +1130,13 @@ $('panel').addEventListener('click', (e) => {
   else if (act === 'defend') { $('yard-count').value = 1; openYardDialog(sel.id, 'defense'); }
   else if (act === 'arrange') openArranger(sel.id);
   else if (act === 'fold-yards') { ui.yardsOpen = ui.yardsOpen === false; store.set(UI_KEY, ui); renderPanel(true); }
-  else if (act === 'sell') sellYard(sel.id, b.dataset.yard);
+  else if (act === 'edit-yard') openYardDialog(sel.id, 'edit', b.dataset.yard);
+  else if (act === 'adm-order') setAdmOrder(b.dataset.adm, { kind: b.dataset.kind });
+  else if (act === 'adm-pick') { const A = world.admirals[b.dataset.adm]; admPick = { aid: A.id, kind: b.dataset.kind }; destPick = A.at ?? world.fleets.find((f) => f.id === A.fleet)?.legs.at(-1).to ?? A.planet; renderPanel(true); }
+  else if (act === 'adm-pick-cancel') { admPick = null; destPick = null; renderPanel(true); }
+  else if (act === 'adm-rename') openRename(null, null, b.dataset.adm);
+  else if (act === 'adm-ship') openDesigner(sel.id, 'flagship', b.dataset.adm);
+  else if (act === 'adm-ready') setFlag(b.dataset.adm, null);
   else if (act === 'unsell') keepYard(sel.id, b.dataset.yard);
   else if (act === 'stop-fleet') stopTrip(Number(b.dataset.fleet));
   else if (act === 'rally-all') rallyHere(sel.id, true);
@@ -1056,6 +1161,7 @@ $('panel').addEventListener('click', (e) => {
 $('panel').addEventListener('change', (e) => {
   if (e.target.dataset.act === 'rally') setRallyPoint(sel.id, e.target.value === '' ? null : Number(e.target.value));
   if (e.target.dataset.act === 'dest') setDest(sel.id, e.target.value === '' ? null : Number(e.target.value));
+  if (e.target.dataset.act === 'adm-foe' && e.target.value !== '') setAdmOrder(e.target.dataset.adm, { kind: 'player', to: Number(e.target.value) });
   if (e.target.dataset.act === 'lanes') { move.lanes = e.target.checked; refreshPreview(); renderPanel(true); }
   if (e.target.dataset.act === 'avoid') { move.avoid = e.target.checked; refreshPreview(); renderPanel(true); }
 });
@@ -1204,7 +1310,33 @@ async function stopTrip(fleetId) {
   save(); renderPanel(true); renderEvents(); updateTop();
 }
 
+// ------------------------------------------------------------ admirals (3.0)
+async function setAdmOrder(aid, order) {
+  if (busy) return;
+  const r = await perform({ type: 'admiral', admiral: aid, order }, () => setAdmiralOrder(world, ui.me, aid, order));
+  if (!r.ok) { toast(r.error, true); return renderPanel(true); }
+  const A = world.admirals[aid];
+  toast(`Admiral ${A.name}: ${ORDER_TEXT(A).replace(/<[^>]+>/g, '')}.`);
+  save(); renderPanel(true); renderEvents();
+}
+async function setFlag(aid, design) {
+  if (busy) return false;
+  const r = await perform({ type: 'flagship', admiral: aid, design: design ? encodeDesign(design) : null }, () => setFlagship(world, ui.me, aid, design));
+  if (!r.ok) { toast(r.error, true); return false; }
+  const A = world.admirals[aid];
+  toast(`Admiral ${A.name} commands the ${world.designs[A.ship].name} from his next battle.`);
+  save(); renderPanel(true); renderEvents();
+  return true;
+}
+
 // ------------------------------------------------------------ shipyards
+async function editYard(planetId, yardId, design) {
+  const r = await perform({ type: 'edit', planet: planetId, yard: yardId, design: encodeDesign(design) }, () => editShipyard(world, ui.me, planetId, yardId, design));
+  if (!r.ok) { toast(r.error, true); return false; }
+  toast(`The shipyard at ${world.planets[planetId].name} builds ${design.name} in ${fmtHours(EDIT_HOURS)}${r.price ? ` (${fmt(r.price)} cr paid)` : ''}.`);
+  save(); renderPanel(true); renderEvents(); updateTop();
+  return true;
+}
 let armedSell = null;
 async function sellYard(planetId, yardId) {
   const P = world.planets[planetId], y = P.yards.find((x) => x.id === yardId);
@@ -1233,9 +1365,10 @@ async function keepYard(planetId, yardId) {
 
 // Rename a design, or a world you hold (planetId): a small dialog (no prompt(): some hosts block it).
 let renameDlg = null;
-function openRename(designId, planetId = null) {
+function openRename(designId, planetId = null, admiralId = null) {
   const P = planetId === null ? null : world.planets[planetId];
-  const d = P ? { name: P.name } : world.designs[designId];
+  const A = admiralId ? world.admirals[admiralId] : null;
+  const d = A ? { name: A.name } : P ? { name: P.name } : world.designs[designId];
   if (!d) return;
   if (!renameDlg) {
     renameDlg = document.createElement('dialog');
@@ -1246,15 +1379,16 @@ function openRename(designId, planetId = null) {
     document.body.appendChild(renameDlg);
   }
   const input = renameDlg.querySelector('#rename-input');
-  renameDlg.querySelector('h3').textContent = P ? 'Rename world' : 'Rename ship design';
-  renameDlg.querySelector('.hint').textContent = P ? 'Everyone sees the new name on the map. Up to 24 characters; it can\'t match another world\'s name.' : 'The new name shows on every shipyard, garrison and fleet with this design.';
-  input.maxLength = P ? 24 : 40;
+  renameDlg.querySelector('h3').textContent = A ? 'Rename admiral' : P ? 'Rename world' : 'Rename ship design';
+  renameDlg.querySelector('.hint').textContent = A ? 'Everyone sees his name in the battle log. Up to 30 characters.' : P ? 'Everyone sees the new name on the map. Up to 24 characters; it can\'t match another world\'s name.' : 'The new name shows on every shipyard, garrison and fleet with this design.';
+  input.maxLength = A ? 30 : P ? 24 : 40;
   input.value = d.name;
   renameDlg.onclose = async () => {
     if (renameDlg.returnValue !== 'ok') return;
     const name = input.value.trim();
     if (!name || name === d.name) return;
-    const r = P ? await perform({ type: 'renamePlanet', planet: P.id, name }, () => renamePlanet(world, ui.me, P.id, name))
+    const r = A ? await perform({ type: 'renameAdmiral', admiral: A.id, name }, () => renameAdmiral(world, ui.me, A.id, name))
+      : P ? await perform({ type: 'renamePlanet', planet: P.id, name }, () => renamePlanet(world, ui.me, P.id, name))
       : await perform({ type: 'rename', design: designId, name }, () => renameDesign(world, ui.me, designId, name));
     if (!r.ok) return toast(r.error, true);
     toast(`Renamed to “${r.name}”.`);
@@ -1266,22 +1400,26 @@ function openRename(designId, planetId = null) {
 }
 
 const library = () => store.get(LIB_KEY, []);
-let yardPlanet = null, yardMode = 'yard';
-/** The New shipyard / New defences dialog (mode 'yard' or 'defense'). */
-function openYardDialog(planetId, mode = yardMode) {
-  yardPlanet = planetId; yardMode = mode;
-  const def = mode === 'defense';
+let yardPlanet = null, yardMode = 'yard', yardEdit = null;
+/** The New shipyard / New defences / Edit shipyard dialog (mode 'yard', 'defense' or 'edit' with the yard's id). */
+function openYardDialog(planetId, mode = yardMode, editId = yardEdit) {
+  yardPlanet = planetId; yardMode = mode; yardEdit = mode === 'edit' ? editId : null;
+  const def = mode === 'defense', edit = mode === 'edit';
   const P = world.planets[planetId], existing = yardListValue(P);
-  $('yard-title').textContent = def ? `New defences at ${P.name}` : `New shipyard at ${P.name}`;
+  const EY = edit ? P.yards.find((y) => y.id === editId) : null;
+  if (edit && !EY) return;
+  $('yard-title').textContent = def ? `New defences at ${P.name}` : edit ? `Change the ${world.designs[EY.design].name} shipyard at ${P.name}` : `New shipyard at ${P.name}`;
   $('yard-design').textContent = def ? 'Design a new defence…' : 'Design a new ship…';
   $('yard-count-row').hidden = !def;
   const count = def ? Math.max(1, Math.min(MAX_DEFENSE_ORDER, Math.floor(Number($('yard-count').value)) || 1)) : 1;
   const pct = Math.round((crowdingMult(existing) - 1) * 100);
   $('yard-info').innerHTML = def
     ? `A defence takes <b>${fmtHours(DEFENSE_BUILD_HOURS)}</b> to build (paid now) and costs <b>${Math.round(DEFENSE_PRICE_SHARE * 100)}%</b> of its blocks' price, paid once. It can't have thrusters, never moves or turns (its front, the right-hand side in the designer, always faces the enemy) and never leaves ${esc(P.name)}. Destroyed is gone for good, and all of them, finished or not, are lost if the world falls. You have <b>${fmt(me().credits)}</b> credits.`
-    : P.yards.length
-      ? `${P.name} already has <b>${P.yards.length}</b> shipyard${P.yards.length > 1 ? 's' : ''} worth ${fmt(existing)} cr, so a new one here costs <b>${pct}% more</b> than its list price (+100% for every ${fmt(SHIPYARD_CROWDING_VALUE)} cr of shipyards already on a world). Building on your other worlds avoids that. You have <b>${fmt(me().credits)}</b> credits.`
-      : `A shipyard costs ${SHIPYARD_PRICE_MULT}× the ship it builds, and makes ${SHIPS_PER_BUILD} every ${SHIPYARD_INTERVAL_MIN} min for free. Shipyards already on a world make the next one there dearer: +100% for every ${fmt(SHIPYARD_CROWDING_VALUE)} cr of them. You have <b>${fmt(me().credits)}</b> credits.`;
+    : edit
+      ? `Pick the design this shipyard builds instead. You pay the difference in shipyard price if the new one is dearer (a shipyard costs ${SHIPYARD_PRICE_MULT}× the ship it builds) and get nothing back if it's cheaper. It stops building for <b>${fmtHours(EDIT_HOURS)}</b>, then builds the new design. You have <b>${fmt(me().credits)}</b> credits.`
+      : pct > 0
+      ? `${P.name} already has <b>${P.yards.length}</b> shipyard${P.yards.length > 1 ? 's' : ''} worth ${fmt(existing)} cr, so a new one here costs <b>${pct}% more</b> than its list price. You have <b>${fmt(me().credits)}</b> credits.`
+      : `A shipyard costs ${SHIPYARD_PRICE_MULT}× the ship it builds, and makes ${SHIPS_PER_BUILD} every ${SHIPYARD_INTERVAL_MIN} min for free.${world.admirals ? ` Its ships fly with ${esc(P.name)}'s admiral${P.yards.length ? '' : ', who arrives with your first shipyard here'}.` : ''} You have <b>${fmt(me().credits)}</b> credits.`;
   // Your designs already in the game, then your designer library. Each can be starred (goes to
   // the top) or removed from this list; removed ones can be brought back. Defences are listed
   // only for defences, ships only for shipyards.
@@ -1316,23 +1454,25 @@ function openYardDialog(planetId, mode = yardMode) {
   if (!items.length) list.innerHTML = `<p class="empty">No designs on your list. Press <b>${def ? 'Design a new defence…' : 'Design a new ship…'}</b> (its <b>Save</b> button keeps a design in your library, and it shows up here), or bring back ones you removed below.</p>`;
   for (const it of items) {
     const why = def ? defenseProblem(it.design) : null;
-    const q = def ? null : quoteShipyard(world, planetId, it.design);
+    const q = def ? null : edit ? quoteEdit(world, EY, it.design) : quoteShipyard(world, planetId, it.design);
     const price = def ? defensePrice(it.design) * count : q.price, afford = me().credits >= price;
+    const same = edit && world.designs[EY.design]?.name === it.design.name && world.designs[EY.design]?.data.cells === encodeDesign(it.design).cells;
     const row = document.createElement('div');
     row.className = 'design';
     const fav = prefs.fav.includes(it.key);
     const priceTxt = def
       ? `<span class="price">${fmt(price)} cr</span>${count > 1 ? ` <span>(${fmt(defensePrice(it.design))} each)</span>` : ''}`
+      : edit ? (same ? '<span>builds this now</span>' : `<span class="price">${q.price ? `${fmt(q.price)} cr` : 'free'}</span> <span>(${fmt(q.to)} vs ${fmt(q.from)} now)</span>`)
       : `<span class="price">${fmt(q.price)} cr</span>${q.surcharge ? ` <span>(list ${fmt(q.list)} + ${fmt(q.surcharge)})</span>` : ''}`;
     const info = def ? `${esc(it.design.cls)} · ${fmt(designCost(it.design))} cr of blocks · ${it.src}` : `${esc(it.design.cls)} · ${fmt(designCost(it.design))} cr a ship · ${it.src}`;
     row.innerHTML = `<canvas width="96" height="48"></canvas><div><b>${fav ? '★ ' : ''}${esc(it.design.name)}</b><span>${info}</span><br>${why ? `<span class="why">${esc(why)}</span>` : priceTxt}</div>
-      <div class="design-acts"><button class="small" data-k="fav" title="${fav ? 'Unstar' : 'Star: keep it at the top of this list'}">${fav ? '★' : '☆'}</button><button class="small" data-k="hide" title="Remove from this list (you can bring it back below)">✕</button><button class="go" data-k="build" ${afford && !why ? '' : 'disabled'} title="${why ? esc(why) : afford ? '' : 'Not enough credits'}">Build</button></div>`;
+      <div class="design-acts"><button class="small" data-k="fav" title="${fav ? 'Unstar' : 'Star: keep it at the top of this list'}">${fav ? '★' : '☆'}</button><button class="small" data-k="hide" title="Remove from this list (you can bring it back below)">✕</button><button class="go" data-k="build" ${afford && !why && !same ? '' : 'disabled'} title="${why ? esc(why) : afford ? '' : 'Not enough credits'}">${edit ? 'Change' : 'Build'}</button></div>`;
     thumb(row.querySelector('canvas'), it.design);
     row.querySelector('[data-k=fav]').addEventListener('click', () => { toggleYardPref('fav', it.key); openYardDialog(planetId); });
     row.querySelector('[data-k=hide]').addEventListener('click', () => { toggleYardPref('hidden', it.key, true); openYardDialog(planetId); });
     row.querySelector('[data-k=build]').addEventListener('click', async (e) => {
       e.currentTarget.disabled = true;
-      const ok = def ? await buildDef(planetId, it.design, count) : await build(planetId, it.design);
+      const ok = def ? await buildDef(planetId, it.design, count) : edit ? await editYard(planetId, editId, it.design) : await build(planetId, it.design);
       if (ok) $('yard-dlg').close(); else e.currentTarget.disabled = false;
     });
     list.append(row);
@@ -1368,7 +1508,7 @@ function toggleYardPref(kind, key, on) {
   store.set(yardPrefsKey(), p);
 }
 $('yard-cancel').addEventListener('click', () => $('yard-dlg').close());
-$('yard-design').addEventListener('click', () => { $('yard-dlg').close(); openDesigner(yardPlanet, yardMode); });
+$('yard-design').addEventListener('click', () => { $('yard-dlg').close(); openDesigner(yardPlanet, yardMode, yardEdit); });
 
 async function build(planetId, design) {
   const r = await perform({ type: 'build', planet: planetId, design: encodeDesign(design) }, () => buildShipyard(world, ui.me, planetId, design));
@@ -1402,12 +1542,17 @@ function thumb(c, d) {
 const DESIGNER_PAGE = typeof __DESIGNER_PAGE__ === 'string' ? __DESIGNER_PAGE__ : '';
 const VIEWER_PAGE = typeof __VIEWER_PAGE__ === 'string' ? __VIEWER_PAGE__ : '';
 const pageDoc = (body) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0">${body}</body></html>`;
-let designerFor = null, designerTimer = 0, designerMode = 'yard';
+let designerFor = null, designerTimer = 0, designerMode = 'yard', designerArg = null; // arg: the yard being edited / the admiral (3.0)
 function designerInfo(withDesigns = false) {
   const P = world.planets[designerFor];
   // The battle simulator (designerFor -1) has no world: it only tests, nothing is built.
   const info = P ? { type: 'lsb-designer-embed', mode: designerMode, planet: P.name, existing: yardListValue(P), credits: Math.floor(me().credits), yards: P.yards.length }
     : { type: 'lsb-designer-embed', mode: 'sim', credits: Math.floor(me().credits) };
+  if (P && designerMode === 'edit') { const y = P.yards.find((x) => x.id === designerArg); if (y) Object.assign(info, { editFrom: quoteEdit(world, y, designOf(world, y.design)).from, editName: world.designs[y.design].name }); }
+  if (P && designerMode === 'flagship') {
+    const A = world.admirals[designerArg];
+    if (A) Object.assign(info, { admiral: A.name, level: A.level, budget: flagshipBudget(A.level) }, withDesigns ? { start: world.designs[A.ship].data } : {});
+  }
   // Every design in play in this galaxy (yours and other players'), so test battles can be fought
   // against the ships people are really building. Sent once, when the designer opens.
   if (withDesigns) {
@@ -1416,10 +1561,14 @@ function designerInfo(withDesigns = false) {
   }
   return info;
 }
-function openDesigner(planetId, mode = 'yard') {
+function openDesigner(planetId, mode = 'yard', arg = null) {
   if (!DESIGNER_PAGE) return toast('This build has no ship designer. Run npm run build.', true);
-  designerFor = planetId; designerMode = mode;
-  $('designer-for').textContent = mode === 'sim'
+  designerFor = planetId; designerMode = mode; designerArg = arg;
+  $('designer-for').textContent = mode === 'flagship'
+    ? `Designing Admiral ${world.admirals[arg]?.name}'s ship: free, worth up to ${fmt(flagshipBudget(world.admirals[arg]?.level ?? 1))} cr. Nothing changes until you press Use as admiral's ship.`
+    : mode === 'edit'
+    ? `Designing a new ship for the shipyard at ${world.planets[planetId].name}. Nothing is spent until you press Change shipyard.`
+    : mode === 'sim'
     ? 'Battle simulator: pick any ships in the game for each side, then Fight. A practice battle with the real battle sim; nothing is spent and nothing happens in the galaxy.'
     : mode === 'defense'
     ? `Designing a defence for ${world.planets[planetId].name}: no thrusters, it never moves. Nothing is spent until you press Build defence.`
@@ -1441,7 +1590,10 @@ addEventListener('message', (e) => {
   if (e.data?.type === 'lsb-design-chosen' && designerMode !== 'sim') {
     let d;
     try { d = decodeDesign(e.data.design); } catch (err) { return toast(err.message, true); }
-    (designerMode === 'defense' ? buildDef(designerFor, d, Math.max(1, Math.floor(e.data.count) || 1)) : build(designerFor, d)).then((ok) => { if (ok) closeDesigner(); });
+    (designerMode === 'defense' ? buildDef(designerFor, d, Math.max(1, Math.floor(e.data.count) || 1))
+      : designerMode === 'edit' ? editYard(designerFor, designerArg, d)
+      : designerMode === 'flagship' ? setFlag(designerArg, d)
+      : build(designerFor, d)).then((ok) => { if (ok) closeDesigner(); });
   }
 });
 

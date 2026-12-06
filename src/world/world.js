@@ -20,10 +20,11 @@ import { BT, isThruster } from '../shared/blocks.js';
 import { makeDesign } from '../shared/designs.js';
 import { mulberry32, hash32 } from '../shared/rng.js';
 import {
-  SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, shipyardPrice, crowdingSurcharge, SHIPYARD_SELL_REFUND,
+  SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, shipyardPrice, crowdingSurcharge, SHIPYARD_SELL_REFUND, EDIT_HOURS,
   defensePrice, MAX_DEFENSE_ORDER, BOUNTY_SHARE, STARTING_CREDITS, NEUTRAL_GARRISON_HOURS, NEUTRAL_GARRISON_BASE, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS,
   BOT_INCOME_MULT, planetIncome, HOME_INCOME,
 } from '../shared/economy.js';
+import { makeFlagship, flagshipBudget, levelFor } from '../shared/flagship.js';
 import { generateGalaxy, linkHomesInward, segmentsCross, pointSegDist, nameGen } from './galaxyGen.js';
 import { planRoute, travelSpeed, laneMap, laneSpeed } from './routes.js';
 import { makeBattleScenario } from './battleSetup.js';
@@ -42,9 +43,11 @@ export const HOLD_MS = BATTLE_HOLD_MIN * 60 * 1000;
  */
 export function nextBuildAt(world, P, except = null) {
   let t = Infinity;
-  for (const y of P.yards) if (y !== except && y.sellAt == null && y.next > world.clock && y.next < t) t = y.next;
+  for (const y of P.yards) if (y !== except && !yardIdle(y) && y.next > world.clock && y.next < t) t = y.next;
   return t < Infinity ? t : world.clock + YARD_MS;
 }
+/** A shipyard that isn't building: being sold (2.0 saves) or being changed to another design (3.0 Edit). */
+export const yardIdle = (y) => y.sellAt != null || y.editAt != null;
 const LOG_KEEP = 400;
 
 // ---------------------------------------------------------------- creation
@@ -62,6 +65,7 @@ export function createWorld({ players, seed = 1, planetsPerPlayer, clock = 0 }) 
     format: 'lsb-world', version: 3, seed, clock, nextId: 1, winner: null,
     colorFix: 2, // player colours are the 26 Nov 2026 palette (upgradeWorld's one-off swap is not for this world)
     auto: true, // 2.0: fleets launch and move by themselves (see "the fleet brain"); 1.0 saves have no flag
+    admirals: {}, // 3.0: every world's ships fly with its admiral (see "admirals"); 2.0 saves have none
     radius: g.radius,
     players: players.map((p, k) => ({
       id: k, name: String(p.name || `Player ${k + 1}`).slice(0, 24), color: p.color || PLAYER_COLORS[k % PLAYER_COLORS.length],
@@ -140,12 +144,14 @@ export const playerName = (world, id) => (id === null || id === undefined ? 'Mil
 const incomeMult = (world, pid) => (world.players[pid]?.bot ? BOT_INCOME_MULT : 1);
 export const incomeOf = (world, pid) => world.planets.reduce((s, p) => s + (p.owner === pid ? p.income : 0), 0) * incomeMult(world, pid);
 
-export function addShips(planet, owner, design, n, goal = undefined) {
+export function addShips(planet, owner, design, n, goal = undefined, adm = undefined) {
   if (n <= 0) return;
   // 2.0: ships waiting at a world keep their fleet's orders (`goal`: a world id, or null = the
   // nearest enemy); ships with no `goal` were built here and take the world's destination.
-  const s = planet.garrison.find((g) => g.owner === owner && g.design === design && g.goal === goal);
-  if (s) s.n += n; else planet.garrison.push(goal === undefined ? { owner, design, n } : { owner, design, n, goal });
+  // 3.0: `adm` = the admiral these ships fly with (the admiral of the world that built them).
+  const s = planet.garrison.find((g) => g.owner === owner && g.design === design && g.goal === goal && g.adm === adm);
+  if (s) s.n += n;
+  else { const st = { owner, design, n }; if (goal !== undefined) st.goal = goal; if (adm !== undefined) st.adm = adm; planet.garrison.push(st); }
 }
 
 function tidyGarrison(planet) { planet.garrison = planet.garrison.filter((s) => s.n > 0); }
@@ -216,6 +222,7 @@ export function buildShipyard(world, pid, planetId, design) {
   const yard = { id: `y${newId(world)}`, design: id, list: q.list, paid: q.price, built: 0, since: world.clock, next: nextBuildAt(world, p) };
   p.yards.push(yard);
   log(world, 'yard', `${pl.name} built a shipyard for ${world.designs[id].name} at ${p.name} (${q.price.toLocaleString()} cr).`, { planet: p.id, players: [pid] });
+  if (world.admirals) ensureAdmiral(world, p, pid); // 3.0: the first shipyard brings the world its admiral
   return { ok: true, yard };
 }
 
@@ -241,29 +248,43 @@ function giveSaleBack(world, job) {
 /** Jobs under way at a world (all, or one kind). */
 export const jobsAt = (world, planetId, kind) => (world.jobs || []).filter((j) => j.planet === planetId && (!kind || j.kind === kind));
 
-/**
- * Start selling a shipyard: it stops building at once and, SELL_HOURS later, is removed and
- * SHIPYARD_SELL_REFUND of what was paid comes back (cancelSale stops it).
- */
-export function sellShipyard(world, pid, planetId, yardId) {
-  const p = world.planets[planetId], pl = world.players[pid];
-  if (!p || p.owner !== pid) return { ok: false, error: 'You don\'t hold that world.' };
-  const y = p.yards.find((x) => x.id === yardId);
-  if (!y) return { ok: false, error: 'No such shipyard.' };
-  if (y.sellAt != null) return { ok: false, error: 'That shipyard is already being sold.' };
-  const ready = nextSaleAt(world, pid);
-  if (ready > world.clock) return { ok: false, error: `You can sell one shipyard every ${SELL_GAP_HOURS} hours. Your next sale can start in ${fmtHours((ready - world.clock) / HOUR_MS)}.` };
-  const refund = sellValue(y);
-  y.sellAt = world.clock + SELL_MS;
-  const job = { id: newId(world), kind: 'sell', planet: p.id, owner: pid, yard: y.id, refund, done: y.sellAt, started: world.clock };
-  if (pl.sellReady != null) job.prevReady = pl.sellReady;
-  pl.sellReady = world.clock + SELL_GAP_MS;
-  world.jobs.push(job);
-  log(world, 'yard', `${pl.name} started selling the ${world.designs[y.design].name} shipyard at ${p.name}: +${refund.toLocaleString()} cr in ${fmtHours(SELL_HOURS)}.`, { planet: p.id, players: [pid] });
-  return { ok: true, refund, done: y.sellAt, job };
+// Version 3.0 (owner, 7 Dec 2026: "the sell button will be changed to edit button this can change a
+// shipyard to any design and you pay the difference if it costs more if it costs less players do not
+// get money there is no limit to how many times you can do this and it takes 5 minutes"): selling is
+// gone. Edit switches a shipyard to another design: the difference in shipyard price (at today's prices)
+// is paid up front if the new one is dearer, nothing comes back if it's cheaper, and the yard stops
+// building for EDIT_HOURS, then builds the new design on the world's build clock. Any number of times.
+const EDIT_MS = EDIT_HOURS * HOUR_MS;
+
+/** What changing a shipyard to `design` costs now: { price (≥ 0), from (list price of its design now), to }. */
+export function quoteEdit(world, yard, design) {
+  let from = yard.list;
+  try { from = shipyardPrice(designOf(world, yard.design)); } catch { /* keep the stored list price */ }
+  const to = shipyardPrice(design);
+  return { price: Math.max(0, to - from), from, to };
 }
 
-/** Stop selling a shipyard: it starts building again (its next ship a full interval from now). */
+/** Change a shipyard on one of your worlds to build `design` (a decoded design). Returns { ok, error?, price, done }. */
+export function editShipyard(world, pid, planetId, yardId, design) {
+  const p = world.planets[planetId], pl = world.players[pid];
+  if (!p || !pl || p.owner !== pid) return { ok: false, error: 'You don\'t hold that world.' };
+  const y = p.yards.find((x) => x.id === yardId);
+  if (!y) return { ok: false, error: 'No such shipyard.' };
+  if (y.editAt != null) return { ok: false, error: 'That shipyard is already being changed.' };
+  if (y.sellAt != null) return { ok: false, error: 'That shipyard is being sold.' };
+  let id;
+  try { id = registerDesign(world, pid, design); } catch (e) { return { ok: false, error: e.message }; }
+  if (id === y.design) return { ok: false, error: 'That shipyard already builds this design.' };
+  const q = quoteEdit(world, y, design);
+  if (pl.credits + 1e-6 < q.price) return { ok: false, error: `Needs ${Math.round(q.price).toLocaleString()} credits; you have ${Math.floor(pl.credits).toLocaleString()}.` };
+  pl.credits -= q.price;
+  y.editAt = world.clock + EDIT_MS;
+  world.jobs.push({ id: newId(world), kind: 'edit', planet: p.id, owner: pid, yard: y.id, design: id, list: q.to, price: q.price, done: y.editAt });
+  log(world, 'yard', `${pl.name} is changing the ${world.designs[y.design].name} shipyard at ${p.name} to ${world.designs[id].name}${q.price ? ` (${q.price.toLocaleString()} cr)` : ''}: ready in ${fmtHours(EDIT_HOURS)}.`, { planet: p.id, players: [pid] });
+  return { ok: true, price: q.price, done: y.editAt };
+}
+
+/** Stop selling a shipyard (2.0 saves only: sales started before 3.0): it starts building again. */
 export function cancelSale(world, pid, planetId, yardId) {
   const p = world.planets[planetId], pl = world.players[pid];
   if (!p || p.owner !== pid) return { ok: false, error: 'You don\'t hold that world.' };
@@ -282,7 +303,15 @@ function finishJob(world, job) {
   world.jobs = world.jobs.filter((j) => j !== job);
   const p = world.planets[job.planet], pl = world.players[job.owner];
   if (!p || !pl || p.owner !== job.owner) return null; // the world changed hands: capture() should have removed it
-  if (job.kind === 'sell') {
+  if (job.kind === 'edit') {
+    const y = p.yards.find((x) => x.id === job.yard);
+    if (!y) return null;
+    const old = world.designs[y.design].name;
+    y.design = job.design; y.list = job.list; y.paid += job.price;
+    delete y.editAt;
+    y.next = nextBuildAt(world, p, y); // joins the world's build clock (alone: a full interval)
+    log(world, 'yard', `${pl.name}'s shipyard at ${p.name} now builds ${world.designs[y.design].name} (was ${old}).`, { planet: p.id, players: [job.owner] });
+  } else if (job.kind === 'sell') { // 2.0 saves: a sale started before 3.0
     const k = p.yards.findIndex((y) => y.id === job.yard);
     if (k < 0) return null;
     const [y] = p.yards.splice(k, 1);
@@ -474,10 +503,11 @@ export function advanceTo(world, t, { rally = true } = {}) {
     const earned = (p.income * incomeMult(world, p.owner) * dt) / HOUR_MS;
     world.players[p.owner].credits += earned;
     noteIncome(world, p.owner, earned);
+    const adm = world.admirals ? admiralOf(world, p)?.id : undefined; // 3.0: new ships fly with the world's admiral
     for (const y of p.yards) {
-      if (y.next > t || y.sellAt != null) continue; // a shipyard being sold has stopped building
+      if (y.next > t || yardIdle(y)) continue; // a shipyard being sold or changed has stopped building
       const k = (Math.floor((t - y.next) / YARD_MS) + 1) * SHIPS_PER_BUILD;
-      addShips(p, p.owner, y.design, k);
+      addShips(p, p.owner, y.design, k, undefined, adm);
       y.next += (k / SHIPS_PER_BUILD) * YARD_MS; y.built += k;
       noteBuilt(world, p.owner, k);
       if (rally && p.rally && !world.auto) {
@@ -588,7 +618,7 @@ export function dueEvent(world, t) {
   if (world.auto) for (const P of world.planets) {
     if (P.owner === null) continue;
     for (const y of P.yards) {
-      if (y.sellAt != null || y.next > t) continue;
+      if (yardIdle(y) || y.next > t) continue;
       if (!ev || y.next < ev.at || (y.next === ev.at && ev.kind === 'build' && P.id < ev.planet)) ev = { kind: 'build', planet: P.id, at: y.next };
     }
   }
@@ -924,7 +954,7 @@ function dropExpiredLocks(world) {
  * Where a fleet of `who` at world `from` goes next: { hop, target } or null (nothing to do).
  * goal: a world to head for (any world), or null to seek the nearest target. Hyperlanes only.
  */
-export function nextHop(world, from, who, goal = null, ships = null) {
+export function nextHop(world, from, who, goal = null, ships = null, foe = undefined) {
   const planets = world.planets, adj = lanesOf(world), n = planets.length;
   // Seeking with ships known (owner, 18 Nov 2026): skip any target with a siege whose battle starts
   // before these ships could get there, and go for the nearest one they can reach in time instead.
@@ -941,7 +971,8 @@ export function nextHop(world, from, who, goal = null, ships = null) {
   const d = (a, b) => Math.hypot(planets[a].x - planets[b].x, planets[a].y - planets[b].y);
   const best = new Float64Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1), done = new Uint8Array(n);
   best[from] = 0;
-  const isTarget = (id) => (goal !== null ? id === goal : !allied(world, planets[id].owner, who) || underThreat(world, planets[id], who));
+  // 3.0 "fight a player" orders (foe): only that player's worlds are targets.
+  const isTarget = (id) => (goal !== null ? id === goal : foe !== undefined ? planets[id].owner === foe : !allied(world, planets[id].owner, who) || underThreat(world, planets[id], who));
   let found = -1, blocked = false;
   const locks = locksOf(world, who);
   const locked = locks.length ? new Set(locks.map((l) => l.from * 100000 + l.to)) : null;
@@ -955,7 +986,8 @@ export function nextHop(world, from, who, goal = null, ships = null) {
     if (u !== from && isTarget(u)) { found = u; break; }
     // Seeking only passes through friendly worlds (a hostile one is a target itself). A fleet with a
     // goal goes straight through, fighting whatever is on the way.
-    if (u !== from && goal === null && !allied(world, planets[u].owner, who)) continue;
+    // 3.0 "fight a player" orders go through anything on the way to that player's nearest world, like a goal.
+    if (u !== from && goal === null && foe === undefined && !allied(world, planets[u].owner, who)) continue;
     for (const v of adj.get(u) || []) {
       if (done[v]) continue;
       // Turn-taking: no attack along a locked lane (it's fine to go there once the world is friendly).
@@ -966,7 +998,7 @@ export function nextHop(world, from, who, goal = null, ships = null) {
   }
   // A destination the locks cut off, or one no hyperlane reaches (a late player's world before the admin
   // links it, 26 Nov 2026): seek the nearest target instead (fleets never sit and wait).
-  if (found < 0 && goal !== null) return nextHop(world, from, who, null, ships);
+  if (found < 0 && (goal !== null || foe !== undefined)) return nextHop(world, from, who, null, ships);
   // Waiting for a battle wins: move up along friendly worlds to the one next to it and wait there
   // (owner, 19 Nov 2026: fleets waited 2 or 3 worlds away; "they may as well keep moving towards the
   // fight then wait"). Already next to it: wait here (null).
@@ -1004,13 +1036,13 @@ function settleSwap(world, who, from, to, hours) {
   // and so do they).
   if (pinned(world, world.planets[from], who, rivals)) return false;
   const T = world.planets[to];
-  for (const f of rivals) { dropFleet(world, f); for (const [dd, k] of Object.entries(f.ships)) addShips(T, f.owner, dd, k); }
+  for (const f of rivals) parkFleet(world, f, T);
   return true;
 }
 
 /** Put a fleet (new or existing) on one lane leg from P to hop. */
-function setOff(world, f, who, P, hop, ships, goal) {
-  const plan = lanePlan(world, P.id, hop, ships);
+function setOff(world, f, who, P, hop, ships, goal, speedShips = ships) {
+  const plan = lanePlan(world, P.id, hop, speedShips); // speedShips: with an admiral's flagship (3.0)
   if (!f) { f = launch(world, who, P.id, hop, ships, plan, false); f.goal = goal; return f; }
   const at = world.clock + Math.round(plan.hours * HOUR_MS);
   Object.assign(f, { from: P.id, to: hop, legs: [{ ...plan.legs[0], at }], leg: 0, next: at, wait: null, speed: plan.speed, retreat: false, depart: world.clock, arrive: at, goal, turned: null });
@@ -1067,6 +1099,7 @@ function mayLeave(world, who, P, hop, ships) {
 
 /** A fleet reached a friendly world: carry on (deciding again where to), or stay if it's pinned. */
 function moveOn(world, f, P) {
+  if (world.admirals && f.adm) { parkFleet(world, f, P); return; } // 3.0: the admiral decides at dispatch
   if (f.goal === P.id) f.goal = null;
   const next = countShips(f.ships) ? nextHop(world, P.id, f.owner, f.goal ?? null, f.ships) : null;
   if (next && mayLeave(world, f.owner, P, next.hop, f.ships)) { setOff(world, f, f.owner, P, next.hop, f.ships, f.goal ?? null); return; }
@@ -1088,7 +1121,7 @@ export function dispatchAll(world, first = null) {
   // A round that sends nothing ends it; the cap is only a safety net.
   let sent = 0;
   for (let round = 0; round < DISPATCH_ROUNDS; round++) {
-    const n = dispatchRound(world, first);
+    const n = world.admirals ? admiralRound(world, first) : dispatchRound(world, first);
     sent += n;
     if (!n) break;
   }
@@ -1188,6 +1221,332 @@ export function destinationAll(world, pid, to, on = true) {
   return { ok: true, n };
 }
 
+// ---------------------------------------------------------------- 3.0: admirals
+//
+// Owner, 7 Dec 2026 (version 3.0: "too many fleets late game and my players wanted special ships"):
+//  - Each world gets an ADMIRAL when its holder builds the first shipyard there. He has a name (the
+//    player can rename him) and commands a special ship, his flagship: free, a ready-made design worth
+//    flagshipBudget(level) (10,000 cr at level 1), which the player can redesign at any time up to that.
+//  - Ships built at a world fly with its admiral (garrison stacks and fleets carry `adm`) and can't
+//    leave without him: one fleet per world. Ships built while he's away wait at home and defend it.
+//  - The admiral is run by the computer: with no orders he goes for the nearest enemy (the 2.0 fleet
+//    brain: one hyperlane hop at a time, pinned, turn-taking, no arriving late, the tie-break, all kept:
+//    owner, 7 Dec 2026). Players can order him to attack a world, defend a world, fight a player, or come home.
+//  - If his ship is destroyed in a battle it teleports out (he never dies). If his fleet wins anyway he
+//    carries on as if it had survived. If his fleet is beaten (his ship alive or not) he retreats home
+//    along friendly hyperlanes with whatever survived, gathers the ships built there meanwhile and leaves again.
+//  - If his home world is taken and his fleet is then beaten (or he's at home when it falls), the whole
+//    fleet is gone. The new holder gets an admiral of their own with their first shipyard there; if the
+//    old holder takes it back, the old admiral returns (name, level and ship) with their first shipyard.
+//  - He levels up as his fleet destroys ships: 200,000 cr for level 2, then 400,000 more for level 3, and
+//    so on (levelFor), each level doubling his ship's value. Fleet bonuses per level come later (owner).
+// world.admirals = { [id]: { id, owner, planet (home), name, total (cr destroyed), level, ship (design id),
+//   custom (player's own design), at (world he's parked at, or null), fleet (fleet id while flying),
+//   order { kind: 'none' | 'attack' | 'defend' | 'player', to }, recall, active } }
+
+export const ADMIRAL_ORDERS = ['none', 'attack', 'defend', 'player'];
+const FIRST_NAMES = ['Aldric', 'Bram', 'Cassius', 'Dario', 'Edmund', 'Fenn', 'Gideon', 'Hale', 'Ivo', 'Jarek', 'Kasimir', 'Lio', 'Magnus', 'Nils', 'Osric', 'Pell',
+  'Quentin', 'Roderick', 'Soren', 'Tobias', 'Ulric', 'Viktor', 'Wendell', 'Xander', 'Yusuf', 'Zeno', 'Arlo', 'Benedikt', 'Corin', 'Dmitri', 'Emeric', 'Falk'];
+const LAST_NAMES = ['Ashdown', 'Blackwell', 'Corvane', 'Draymoor', 'Eskelund', 'Farrow', 'Graves', 'Halloran', 'Ironwood', 'Jessup', 'Kestrel',
+  'Lockhart', 'Marlowe', 'Northcott', 'Okonkwo', 'Prowse', 'Quill', 'Redfern', 'Starling', 'Thorne', 'Underhill', 'Vance', 'Whitlock',
+  'Yorke', 'Zellner', 'Achterberg', 'Brightwater', 'Castellan', 'Dunmore', 'Everhart', 'Falkner', 'Goss'];
+
+/** The admiral leading world P's ships for `owner` (its holder by default) right now, or null. */
+export function admiralOf(world, P, owner = P.owner) {
+  if (!world.admirals || owner === null || owner === undefined) return null;
+  for (const A of Object.values(world.admirals)) if (A.planet === P.id && A.owner === owner && A.active) return A;
+  return null;
+}
+
+/** Every admiral a player has (active ones first). */
+export const admiralsOf = (world, pid) => Object.values(world.admirals || {}).filter((A) => A.owner === pid).sort((a, b) => b.active - a.active || a.planet - b.planet);
+
+/** The ready-made flagship of a level, stored as one of the player's designs. */
+function readyShip(world, pid, level) {
+  const id = registerDesign(world, pid, makeFlagship(level));
+  world.designs[id].flagship = true;
+  return id;
+}
+
+/** The ships an admiral flies with, plus his flagship (for speeds: a fleet goes at its slowest ship). */
+const armada = (A, ships) => ({ ...ships, [A.ship]: (ships[A.ship] || 0) + 1 });
+
+/** A new admiral's name, from the world's seed (same in the page and on the server). */
+function admiralName(world) {
+  const taken = new Set(Object.values(world.admirals).map((A) => A.name));
+  const r = mulberry32(hash32(world.seed * 4049 + Object.keys(world.admirals).length * 131 + 7));
+  for (let k = 0; k < 50; k++) {
+    const n = `${FIRST_NAMES[(r() * FIRST_NAMES.length) | 0]} ${LAST_NAMES[(r() * LAST_NAMES.length) | 0]}`;
+    if (!taken.has(n)) return n;
+  }
+  return `Admiral ${Object.keys(world.admirals).length + 1}`;
+}
+
+/** P's holder `pid` has just built their first shipyard there (or another): make sure P has their admiral. */
+function ensureAdmiral(world, P, pid) {
+  let A = Object.values(world.admirals).find((x) => x.planet === P.id && x.owner === pid) || null;
+  if (A?.active) return A;
+  if (!A) {
+    const id = `a${newId(world)}`;
+    A = { id, owner: pid, planet: P.id, name: admiralName(world), total: 0, level: 1, ship: readyShip(world, pid, 1), custom: false,
+      at: P.id, fleet: null, order: { kind: 'none' }, recall: false, active: true, since: world.clock };
+    world.admirals[id] = A;
+    log(world, 'admiral', `Admiral ${A.name} takes command of ${P.name}'s fleet (${playerName(world, pid)}).`, { planet: P.id, players: [pid], admiral: id });
+  } else {
+    Object.assign(A, { active: true, at: P.id, fleet: null, recall: false, order: { kind: 'none' } });
+    log(world, 'admiral', `Admiral ${A.name} returns to lead ${P.name}'s fleet (${playerName(world, pid)}, level ${A.level}).`, { planet: P.id, players: [pid], admiral: A.id });
+  }
+  return A;
+}
+
+/** The admiral's fleet is gone (home lost and beaten): his ships are lost; he waits for his world to be taken back. */
+function disband(world, A, why) {
+  for (const Q of world.planets) if (Q.garrison.some((g) => g.adm === A.id)) { Q.garrison = Q.garrison.filter((g) => g.adm !== A.id); }
+  world.fleets = world.fleets.filter((f) => f.adm !== A.id);
+  Object.assign(A, { active: false, at: null, fleet: null, recall: false, order: { kind: 'none' } });
+  log(world, 'admiral', `Admiral ${A.name}'s fleet is gone: ${why}. ${playerName(world, A.owner)} gets him back by retaking ${world.planets[A.planet].name} and building a shipyard there.`,
+    { planet: A.planet, players: [A.owner], admiral: A.id });
+}
+
+/** Park an arriving fleet at friendly world P: its ships wait there (with their admiral, or with the fleet's goal in 2.0). */
+function parkFleet(world, f, P) {
+  dropFleet(world, f);
+  const A = f.adm ? world.admirals?.[f.adm] : null;
+  if (!A) { for (const [d, n] of Object.entries(f.ships)) addShips(P, f.owner, d, n, world.admirals ? undefined : f.goal ?? null); return; }
+  for (const [d, n] of Object.entries(f.ships)) addShips(P, f.owner, d, n, undefined, A.id);
+  A.at = P.id; A.fleet = null;
+  if (P.id === A.planet) A.recall = false; // home: the ships built here join him, and he sets off again
+}
+
+/**
+ * A route home for an admiral: along hyperlanes through friendly worlds only (owner: "he will retreat to
+ * his planet via hyperlane travel"), else (no such way) straight through normal space at lane speed, like
+ * any beaten 2.0 fleet. A plan like previewFleet's.
+ */
+function homePlan(world, who, from, to, ships) {
+  const planets = world.planets, adj = lanesOf(world), n = planets.length;
+  const best = new Float64Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1), done = new Uint8Array(n);
+  best[from] = 0;
+  for (;;) {
+    let u = -1;
+    for (let i = 0; i < n; i++) if (!done[i] && best[i] < Infinity && (u < 0 || best[i] < best[u])) u = i;
+    if (u < 0 || u === to) break;
+    done[u] = 1;
+    if (u !== from && !allied(world, planets[u].owner, who)) continue; // only through friendly worlds
+    for (const v of adj.get(u) || []) {
+      const c = best[u] + Math.hypot(planets[u].x - planets[v].x, planets[u].y - planets[v].y);
+      if (c < best[v] - 1e-9) { best[v] = c; prev[v] = u; }
+    }
+  }
+  if (best[to] === Infinity) return retreatPlan(world, who, from, to, ships);
+  const hops = [];
+  for (let v = to; v !== from; v = prev[v]) hops.unshift([prev[v], v]);
+  const speed = travelSpeed(fleetSpeed(world, ships)), ls = laneSpeed(speed);
+  const legs = hops.map(([a, b]) => ({ from: a, to: b, lane: true, hours: Math.hypot(planets[a].x - planets[b].x, planets[a].y - planets[b].y) / ls }));
+  return { ok: true, speed, hours: legs.reduce((s, l) => s + l.hours, 0), legs, stops: [] };
+}
+
+/** Send an admiral and these ships home from P (a retreat, or the Come home order). Disbands him if home isn't his any more. Returns the fleet or null. */
+function sendAdmiralHome(world, A, P, ships, why = 'his home world has fallen') {
+  const H = world.planets[A.planet];
+  if (H.owner !== A.owner) { disband(world, A, why); return null; }
+  if (P.id === H.id) { for (const [d, n] of Object.entries(ships)) addShips(P, A.owner, d, n, undefined, A.id); A.at = P.id; A.fleet = null; return null; }
+  const plan = homePlan(world, A.owner, P.id, H.id, armada(A, ships));
+  if (!plan.ok) { disband(world, A, 'his ship can\'t fly'); return null; }
+  const f = launch(world, A.owner, P.id, H.id, ships, plan, true);
+  f.adm = A.id; A.at = null; A.fleet = f.id;
+  return f;
+}
+
+/**
+ * Where a parked admiral wants to go from P: { goal, foe } for nextHop, { home: true } to fly home, or null (stay).
+ * Orders that can't be carried out any more are cleared (and logged).
+ */
+function admiralPlan(world, A, P, ships) {
+  const home = world.planets[A.planet], homeOk = home.owner === A.owner, n = countShips(ships);
+  if (A.recall) {
+    if (P.id !== A.planet && homeOk) return { home: true };
+    A.recall = false;
+  }
+  if (!n) return P.id === A.planet || !homeOk ? null : { home: true }; // alone: home for new ships
+  const o = A.order || { kind: 'none' }, W = world.planets[o.to];
+  const drop = (why) => { A.order = { kind: 'none' }; log(world, 'admiral', `Admiral ${A.name}'s orders are done: ${why}. He goes for the nearest enemy now.`, { planet: A.planet, players: [A.owner], admiral: A.id }); };
+  if (o.kind === 'defend') { if (W && allied(world, W.owner, A.owner)) return P.id === W.id ? null : { goal: W.id }; drop(`${W?.name ?? 'that world'} isn't a friendly world any more`); }
+  else if (o.kind === 'attack') { if (W && !allied(world, W.owner, A.owner)) return { goal: W.id }; drop(`${W?.name ?? 'the world he was sent to'} is in friendly hands`); }
+  else if (o.kind === 'player') {
+    const X = world.players[o.to];
+    if (X && !X.eliminated && hostile(world, A.owner, X.id) && world.planets.some((Q) => Q.owner === X.id)) return { goal: null, foe: X.id };
+    drop(`${X?.name ?? 'that player'} has no worlds to attack, or isn't an enemy`);
+  }
+  return { goal: null };
+}
+
+/** One round of 3.0 dispatch: every parked admiral with somewhere to go sets off. Returns how many left. */
+function admiralRound(world, first) {
+  let sent = 0;
+  const list = Object.values(world.admirals).filter((A) => A.active);
+  // Safety net: an admiral who is neither parked nor flying (his fleet went missing) goes home.
+  for (const A of list) if (A.at === null && !world.fleets.some((f) => f.id === A.fleet && f.adm === A.id)) {
+    const H = world.planets[A.planet];
+    if (H.owner === A.owner) { A.at = H.id; A.fleet = null; } else disband(world, A, 'his home world has fallen');
+  }
+  const parked = list.filter((A) => A.active && A.at !== null);
+  if (first !== null) parked.sort((a, b) => (b.at === first) - (a.at === first));
+  for (const A of parked) {
+    const P = world.planets[A.at];
+    if (!allied(world, P.owner, A.owner)) { sendAdmiralHome(world, A, P, {}); continue; } // shouldn't happen: capture sends him off
+    const stacks = P.garrison.filter((g) => g.n > 0 && g.adm === A.id && g.owner === A.owner && canFly(world, g.design));
+    const ships = {};
+    for (const g of stacks) ships[g.design] = (ships[g.design] || 0) + g.n;
+    const plan = admiralPlan(world, A, P, ships);
+    if (!plan) continue;
+    if (plan.home) {
+      for (const g of stacks) g.n = 0;
+      tidyGarrison(P);
+      if (sendAdmiralHome(world, A, P, ships)) sent++;
+      continue;
+    }
+    const all = armada(A, ships);
+    const next = nextHop(world, P.id, A.owner, plan.goal, all, plan.foe);
+    if (!next || !mayLeave(world, A.owner, P, next.hop, all)) continue;
+    for (const g of stacks) g.n = 0;
+    tidyGarrison(P);
+    const f = setOff(world, null, A.owner, P, next.hop, ships, plan.goal, all);
+    f.adm = A.id; A.at = null; A.fleet = f.id;
+    if (P.id === first) f.first = world.clock;
+    sent++;
+  }
+  return sent;
+}
+
+/** Why a parked admiral isn't leaving: 'home' (waiting for ships), 'defend', 'pinned', 'siege', 'nothing', or null (he'd go). */
+export function admiralWaits(world, A) {
+  if (!A?.active || A.at === null) return null;
+  const P = world.planets[A.at], ships = {};
+  for (const g of P.garrison) if (g.n > 0 && g.adm === A.id && canFly(world, g.design)) ships[g.design] = (ships[g.design] || 0) + g.n;
+  if (!countShips(ships) && P.id === A.planet && !A.recall) return 'home';
+  if (A.order?.kind === 'defend' && A.order.to === P.id) return 'defend';
+  if (A.recall || !countShips(ships)) return null;
+  const o = A.order || {}, foe = o.kind === 'player' ? o.to : undefined, goal = o.kind === 'attack' || o.kind === 'defend' ? o.to : null;
+  const all = armada(A, ships), next = nextHop(world, P.id, A.owner, goal, all, foe);
+  if (!next) return goal === null && nextHop(world, P.id, A.owner, null) ? 'siege' : 'nothing';
+  if (lateForSiege(world, P, next.hop, all)) return 'siege';
+  if (pinned(world, P, A.owner)) return 'pinned';
+  return null;
+}
+
+/** Ships an admiral leads right now ({ design: n }, flagship not included): his fleet's, or those parked with him. */
+export function admiralShips(world, A) {
+  if (!A) return {};
+  if (A.fleet !== null) return { ...(world.fleets.find((f) => f.id === A.fleet)?.ships || {}) };
+  const out = {};
+  if (A.at !== null) for (const g of world.planets[A.at].garrison) if (g.n > 0 && g.adm === A.id) out[g.design] = (out[g.design] || 0) + g.n;
+  return out;
+}
+
+/** Ships built at an admiral's home waiting for him to come back ({ design: n }). */
+export function waitingFor(world, A) {
+  const out = {};
+  if (!A || A.at === A.planet) return out;
+  for (const g of world.planets[A.planet].garrison) if (g.n > 0 && g.adm === A.id) out[g.design] = (out[g.design] || 0) + g.n;
+  return out;
+}
+
+const ownAdmiral = (world, pid, aid) => {
+  const A = world.admirals?.[aid];
+  if (!A || !Object.hasOwn(world.admirals, aid)) return { error: 'No such admiral.' };
+  if (A.owner !== pid) return { error: 'That isn\'t your admiral.' };
+  return { A };
+};
+
+/**
+ * Give an admiral orders (owner, 7 Dec 2026: "players will be able to tell them to attack certain planets defend or
+ * fight specific players"): { kind: 'none' } (the nearest enemy), { kind: 'attack', to: world }, { kind: 'defend', to:
+ * friendly world }, { kind: 'player', to: player }, or { kind: 'home' } (come home now to collect the ships waiting
+ * there, then carry on with his orders). Returns { ok, error? }.
+ */
+export function setAdmiralOrder(world, pid, aid, order = {}) {
+  const { A, error } = ownAdmiral(world, pid, aid);
+  if (error) return { ok: false, error };
+  if (!A.active) return { ok: false, error: `Admiral ${A.name} has no fleet: retake ${world.planets[A.planet].name} and build a shipyard there.` };
+  const kind = order?.kind, to = order?.to;
+  const me = playerName(world, pid);
+  let text;
+  if (kind === 'home') {
+    if (world.planets[A.planet].owner !== pid) return { ok: false, error: `${world.planets[A.planet].name} isn't yours any more.` };
+    if (A.at === A.planet) return { ok: false, error: `Admiral ${A.name} is already at home.` };
+    A.recall = true; text = `${me} called Admiral ${A.name} home to ${world.planets[A.planet].name}.`;
+  } else if (kind === 'none') {
+    A.order = { kind: 'none' }; text = `${me}: Admiral ${A.name} goes for the nearest enemy.`;
+  } else if (kind === 'attack' || kind === 'defend') {
+    const W = Number.isInteger(to) ? world.planets[to] : null;
+    if (!W) return { ok: false, error: 'No such world.' };
+    const friendly = allied(world, W.owner, pid);
+    if (kind === 'attack' && friendly) return { ok: false, error: `${W.name} is held by you or an ally: you can only attack enemy or militia worlds.` };
+    if (kind === 'defend' && !friendly) return { ok: false, error: `${W.name} isn't yours or an ally's: pick Attack to take it.` };
+    A.order = { kind, to: W.id }; text = `${me}: Admiral ${A.name} will ${kind} ${W.name}.`;
+  } else if (kind === 'player') {
+    const X = Number.isInteger(to) ? world.players[to] : null;
+    if (!X || X.id === pid) return { ok: false, error: 'No such player.' };
+    if (!hostile(world, pid, X.id)) return { ok: false, error: `You're allied with ${X.name}.` };
+    A.order = { kind, to: X.id }; text = `${me}: Admiral ${A.name} will fight ${X.name}.`;
+  } else return { ok: false, error: 'No such order.' };
+  if (kind !== 'home') A.recall = false;
+  log(world, 'admiral', text, { planet: A.planet, players: [pid], admiral: A.id });
+  if (world.auto) dispatchAll(world);
+  return { ok: true };
+}
+
+/** Rename one of your admirals (1–30 characters). */
+export function renameAdmiral(world, pid, aid, name) {
+  const { A, error } = ownAdmiral(world, pid, aid);
+  if (error) return { ok: false, error };
+  const clean = String(name ?? '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30);
+  if (!clean) return { ok: false, error: 'Give him a name.' };
+  if (clean === A.name) return { ok: true, name: clean };
+  const old = A.name;
+  A.name = clean;
+  log(world, 'admiral', `${playerName(world, pid)} renamed Admiral ${old} to ${clean}.`, { planet: A.planet, players: [pid], admiral: A.id });
+  return { ok: true, name: clean };
+}
+
+/**
+ * Redesign an admiral's ship (owner: "this can be redesigned at any point"): any valid ship that can fly, worth at most
+ * flagshipBudget(level). `design` null = back to the ready-made one. Counts from his next battle. Returns { ok, error? }.
+ */
+export function setFlagship(world, pid, aid, design) {
+  const { A, error } = ownAdmiral(world, pid, aid);
+  if (error) return { ok: false, error };
+  if (design === null) { A.ship = readyShip(world, pid, A.level); A.custom = false; return { ok: true }; }
+  const a = analyzeDesign(design);
+  if (!a.ok) return { ok: false, error: `“${design.name}” can't be built: ${a.errors[0]}` };
+  const cap = flagshipBudget(A.level);
+  if (a.cost > cap) return { ok: false, error: `Admiral ${A.name}'s ship can be worth up to ${cap.toLocaleString()} cr at level ${A.level}; this one is ${a.cost.toLocaleString()} cr.` };
+  if (!(a.byType?.[BT.THRUSTER] || a.byType?.[BT.MEGA]) || a.travelSpeed < MIN_FLEET_SPEED) return { ok: false, error: 'His ship needs thrusters: it has to fly with the fleet.' };
+  let id;
+  try { id = registerDesign(world, pid, design); } catch (e) { return { ok: false, error: e.message }; }
+  world.designs[id].flagship = true;
+  A.ship = id; A.custom = true;
+  log(world, 'admiral', `${playerName(world, pid)} gave Admiral ${A.name} a new ship: ${world.designs[id].name} (${a.cost.toLocaleString()} cr).`, { planet: A.planet, players: [pid], admiral: A.id });
+  return { ok: true };
+}
+
+/** Credit an admiral with what his fleet destroyed; level him up (a ready-made ship grows with him). */
+function grantAdmiral(world, A, cr) {
+  if (!(cr > 0)) return;
+  A.total += cr;
+  const L = levelFor(A.total).level;
+  if (L <= A.level) return;
+  A.level = L;
+  if (!A.custom) A.ship = readyShip(world, A.owner, L);
+  log(world, 'admiral', `Admiral ${A.name} reached level ${L}: his ship can now be worth ${flagshipBudget(L).toLocaleString()} cr${A.custom ? ' (redesign it to use it)' : ''}.`,
+    { planet: A.planet, players: [A.owner], admiral: A.id });
+}
+
+/** Admirals parked at world P (any owner). */
+const parkedAt = (world, P) => (world.admirals ? Object.values(world.admirals).filter((A) => A.active && A.at === P.id) : []);
+
+
 export const countShips = (ships) => Object.values(ships).reduce((s, n) => s + n, 0);
 // A design's worth is its full block price, for defences too (owner, Nov 2026: a defence bought
 // for 2,000 cr that fights like 10,000 cr of ships is worth 10,000). `cost` stays what it costs to
@@ -1256,8 +1615,9 @@ function enemyHere(world, P, who) {
  */
 export function siegeParties(world, s) {
   const P = world.planets[s.planet], by = new Map();
-  const party = (o) => { if (!by.has(o)) by.set(o, { owner: o, fleets: [], stacks: [], ships: 0, enemy: false }); return by.get(o); };
+  const party = (o) => { if (!by.has(o)) by.set(o, { owner: o, fleets: [], stacks: [], flags: [], ships: 0, enemy: false }); return by.get(o); };
   for (const g of P.garrison) if (g.n > 0) { const q = party(g.owner); q.stacks.push(g); q.ships += g.n; }
+  for (const A of parkedAt(world, P)) { const q = party(A.owner); q.flags.push(A); q.ships += 1; } // 3.0: an admiral here fights with his ship
   for (const f of siegeFleets(world, s)) { const n = countShips(f.ships); if (!n) continue; const q = party(f.owner); q.fleets.push(f); q.ships += n; }
   const list = [...by.values()];
   for (const a of list) a.enemy = list.some((b) => hostile(world, a.owner, b.owner));
@@ -1311,6 +1671,7 @@ export function planEvent(world, ev) {
   if (ev.kind === 'fleet') {
     const f = ev.fleet, L = f.legs[f.leg], final = f.leg >= f.legs.length - 1, P = world.planets[L.to];
     if (allied(world, f.owner, P.owner)) return { kind: final ? 'join' : 'pass' };
+    if (f.adm && !countShips(f.ships)) return { kind: 'strand' }; // 3.0: an admiral alone reached a hostile world
     const s = siegeAt(world, P.id)[0];
     if (s) return final || enemyHere(world, P, f.owner) ? { kind: 'hold', siege: s.id } : { kind: 'pass' };
     // Any world on the route not held by the fleet's side is besieged and, if nobody defends it,
@@ -1333,8 +1694,10 @@ export function planEvent(world, ev) {
   fighters.forEach((q, team) => {
     const side = defends(q.owner) ? 1 : 0;
     const color = q.owner === null ? NEUTRAL_COLOR : world.players[q.owner]?.color || null;
-    for (const g of q.stacks) groups.push({ team, side, owner: q.owner, design: g.design, n: g.n, garrison: true, color, ...(world.designs[g.design]?.fixed ? { fixed: true } : {}), ...(g.goal !== undefined ? { goal: g.goal } : {}) });
-    for (const f of q.fleets) for (const [design, n] of Object.entries(f.ships)) if (n > 0) groups.push({ team, side, owner: q.owner, design, n, fleet: f.id, color });
+    for (const g of q.stacks) groups.push({ team, side, owner: q.owner, design: g.design, n: g.n, garrison: true, color, ...(world.designs[g.design]?.fixed ? { fixed: true } : {}), ...(g.goal !== undefined ? { goal: g.goal } : {}), ...(g.adm !== undefined ? { adm: g.adm } : {}) });
+    for (const f of q.fleets) for (const [design, n] of Object.entries(f.ships)) if (n > 0) groups.push({ team, side, owner: q.owner, design, n, fleet: f.id, color, ...(f.adm ? { adm: f.adm } : {}) });
+    // 3.0: admirals' flagships, one ship each (`flag`: it teleports out instead of being destroyed).
+    for (const A of [...(q.flags || []), ...q.fleets.filter((f) => f.adm).map((f) => world.admirals[f.adm])]) if (A) groups.push({ team, side, owner: q.owner, design: A.ship, n: 1, flag: A.id, adm: A.id, color });
   });
   // Starting positions (owner, 26 Nov 2026: "all players just spawn with their own fleets"): every
   // player starts in a spot of their own, so nobody ever starts mixed in with anyone else (two of the
@@ -1394,6 +1757,7 @@ function lastLog(world) { return world.log[world.log.length - 1]; }
 function fleetArrives(world, f, plan) {
   const L = f.legs[f.leg], P = world.planets[L.to], me = playerName(world, f.owner);
   if (plan.kind === 'pass') { f.leg++; f.next = f.legs[f.leg].at; return null; }
+  if (plan.kind === 'strand') { dropFleet(world, f); sendAdmiralHome(world, world.admirals[f.adm], P, {}); return null; }
   if (plan.kind === 'join' && world.auto) { moveOn(world, f, P); return null; }
   if (plan.kind === 'join') {
     dropFleet(world, f);
@@ -1455,6 +1819,12 @@ function dropFleet(world, f) { const k = world.fleets.indexOf(f); if (k >= 0) wo
 function fallBack(world, f, P) {
   dropFleet(world, f);
   const n = countShips(f.ships);
+  // 3.0: a beaten admiral goes home with what's left (or, his home taken, his fleet is gone).
+  const A = f.adm ? world.admirals?.[f.adm] : null;
+  if (A) {
+    const r = sendAdmiralHome(world, A, P, f.ships, `his fleet was beaten at ${P.name} after his home world ${world.planets[A.planet].name} had fallen`);
+    return n ? { owner: f.owner, n, lost: !r && world.planets[A.planet].owner !== A.owner } : null;
+  }
   if (!n) return null;
   const back = retreatTarget(world, f, P);
   const pv = back === null ? null : world.auto ? retreatPlan(world, f.owner, P.id, back, f.ships) : previewFleet(world, P.id, back, f.ships, { owner: f.owner, lanes: true, avoid: true });
@@ -1505,7 +1875,7 @@ function siegeEnds(world, s, plan, result) {
   let kills = null;
   const unclaimed = new Map(), shipKills = new Map();
   for (const g of result.groups) {
-    if (!g.killedBy) continue;
+    if (!g.killedBy || g.flag) continue; // an admiral's ship teleports out: nobody destroyed it
     kills ??= new Map();
     const cost = worthOf(world, g.design), victim = per[g.team].id;
     g.killedBy.forEach((n, t) => {
@@ -1518,6 +1888,8 @@ function siegeEnds(world, s, plan, result) {
   }
   for (const g of result.groups) {
     const cost = worthOf(world, g.design), q = per[g.team];
+    // 3.0: an admiral's ship counts while it fights, but is never lost (it teleports out) and isn't a garrison or fleet ship.
+    if (g.flag) { q.side = g.side; q.ships += 1; q.survived += g.survived; q.value += cost; ships[g.side] += 1; survived[g.side] += g.survived; value[g.side] += cost; continue; }
     q.side = g.side; q.ships += g.n; q.survived += g.survived; q.value += g.n * cost; q.lost += (g.n - g.survived) * cost;
     value[g.side] += g.n * cost; lost[g.side] += (g.n - g.survived) * cost; ships[g.side] += g.n; survived[g.side] += g.survived;
     if (g.fleet !== undefined) {
@@ -1584,7 +1956,7 @@ function siegeEnds(world, s, plan, result) {
   for (const f of all) {
     if (!fought.has(f.id)) { release(world, f); continue; }
     const friend = won ? allied(world, f.owner, winner) : defends(f.owner);
-    if (friend && countShips(f.ships)) release(world, f);
+    if (friend && (countShips(f.ships) || f.adm)) release(world, f); // 3.0: an admiral whose ships all died but whose side won carries on
     else if (friend) dropFleet(world, f);
     else {
       if (!won && world.auto) addLock(world, f, P);
@@ -1600,6 +1972,21 @@ function siegeEnds(world, s, plan, result) {
     const by = listNames(world, attackers);
     log(world, 'battle', `${by} attacked ${P.name}${ownerTxt}${way} and ${attackers.length > 1 ? 'were' : 'was'} beaten off.${tail}${sat}`, { planet: P.id, players: who, battle });
     entry = lastLog(world);
+  }
+  // 3.0: each admiral who fought is credited with his share of what his player destroyed here, by the damage
+  // his ships (flagship included) did out of all that player's ships' damage (owner: "he will level up once his
+  // fleet destroys 200,000 credits worth of ships").
+  if (world.admirals && kills) {
+    const dealtT = new Map(), byAdm = new Map();
+    for (const g of result.groups) {
+      const d = g.dealt ?? g.n * worthOf(world, g.design); // results without damage counts: by value
+      dealtT.set(g.team, (dealtT.get(g.team) || 0) + d);
+      if (g.adm) { const k = `${g.team}|${g.adm}`; byAdm.set(k, (byAdm.get(k) || 0) + d); }
+    }
+    for (const [k, d] of byAdm) {
+      const [t, aid] = k.split('|'), q = per[+t], A = world.admirals[aid], tot = dealtT.get(+t);
+      if (A && q?.destroyed > 0 && tot > 0) grantAdmiral(world, A, (q.destroyed * d) / tot);
+    }
   }
   const paid = Object.entries(bounty).filter(([, c]) => c > 0);
   if (paid.length) entry.text += ` Bounty (${Math.round(BOUNTY_SHARE * 100)}% of ${kills ? 'what each destroyed' : 'enemy losses'}): ${paid.map(([id, c]) => `${playerName(world, +id)} +${c.toLocaleString()} cr`).join(', ')}.`;
@@ -1700,7 +2087,8 @@ function capture(world, P, owner, ships, battleInfo) {
   // Anyone still here who isn't on the new owner's side leaves for home: defenders that were routed
   // (a few ships still armed when their side broke) flee, and players who sat the battle out
   // (allied with both sides) go unharmed. Militia that survive a rout scatter and are gone.
-  const others = [...new Set(P.garrison.filter((s) => s.n > 0 && !allied(world, s.owner, owner) && s.owner !== null).map((s) => s.owner))];
+  const others = [...new Set([...P.garrison.filter((s) => s.n > 0 && !allied(world, s.owner, owner) && s.owner !== null).map((s) => s.owner),
+    ...parkedAt(world, P).filter((A) => !allied(world, A.owner, owner)).map((A) => A.owner)])]; // 3.0: an admiral here alone leaves (or is gone) too
   P.garrison = P.garrison.filter((s) => s.n > 0 && (allied(world, s.owner, owner) || others.includes(s.owner)));
   const fled = others.map((o) => sendHome(world, P, o)).filter(Boolean);
   for (const [d, n] of Object.entries(ships)) addShips(P, owner, d, n);
@@ -1718,15 +2106,35 @@ function capture(world, P, owner, ships, battleInfo) {
  * Ships that can't fly, or with nowhere to go, are lost. Returns a sentence for the log, or ''.
  */
 function sendHome(world, P, guest) {
+  const parts = [];
+  if (world.admirals) {
+    // 3.0: each admiral of theirs here goes home with his ships; if this was his home, his fleet is gone.
+    const ids = new Set([...P.garrison.filter((s) => s.owner === guest && s.adm).map((s) => s.adm), ...parkedAt(world, P).filter((A) => A.owner === guest).map((A) => A.id)]);
+    for (const aid of ids) {
+      const A = world.admirals[aid], ships = {};
+      let n = 0;
+      for (const s of P.garrison) if (s.owner === guest && s.adm === aid && s.n > 0) { n += s.n; if (canFly(world, s.design)) ships[s.design] = (ships[s.design] || 0) + s.n; }
+      P.garrison = P.garrison.filter((s) => !(s.owner === guest && s.adm === aid));
+      if (!A) continue;
+      const many = n === 1 ? 'ship' : 'ships';
+      if (A.planet === P.id) {
+        if (A.at === P.id) { disband(world, A, `${P.name}, his home world, fell while he was there`); if (n) parts.push(`Admiral ${A.name}'s ${n} ${many} are gone`); }
+        else if (n) parts.push(`${n} ${many} waiting for Admiral ${A.name} were lost`);
+      } else if (A.at === P.id) {
+        const f = sendAdmiralHome(world, A, P, ships, `his home world ${world.planets[A.planet].name} had fallen`);
+        parts.push(f ? `Admiral ${A.name} falls back home${n ? ` with ${n} ${many}` : ''}` : `Admiral ${A.name}'s ${n} ${many} are gone`);
+      } else if (n) parts.push(`${n} of ${world.players[guest].name}'s ${many} were lost`);
+    }
+  }
   const ships = shipsAt(P, guest);
-  if (!countShips(ships)) return '';
+  if (!countShips(ships)) return parts.join('; ');
   P.garrison = P.garrison.filter((s) => s.owner !== guest);
   const back = retreatTarget(world, { from: -1, owner: guest }, P);
   const mobile = Object.fromEntries(Object.entries(ships).filter(([d]) => world.designs[d].speed >= MIN_FLEET_SPEED));
   const pv = back === null || !countShips(mobile) ? null : world.auto ? retreatPlan(world, guest, P.id, back, mobile) : previewFleet(world, P.id, back, mobile, { owner: guest, lanes: true, avoid: true });
   if (pv?.ok) launch(world, guest, P.id, back, mobile, pv, true);
   const n = countShips(ships), one = n === 1;
-  return `${n} of ${world.players[guest].name}'s ships ${pv?.ok ? (one ? 'leaves' : 'leave') : one ? 'is stranded and lost at' : 'are stranded and lost at'} ${P.name}`;
+  return [...parts, `${n} of ${world.players[guest].name}'s ships ${pv?.ok ? (one ? 'leaves' : 'leave') : one ? 'is stranded and lost at' : 'are stranded and lost at'} ${P.name}`].join('; ');
 }
 
 /** Where beaten attackers go: where they came from if it's still friendly, else the nearest friendly world. */

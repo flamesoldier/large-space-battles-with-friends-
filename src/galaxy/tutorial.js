@@ -4,11 +4,12 @@
 // right when a price or a timing changes. `click` is 'Click' or 'Tap' (phones).
 
 import {
-  SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, SHIPYARD_CROWDING_VALUE, DEFENSE_PRICE_SHARE,
-  BOUNTY_SHARE, SHIPYARD_SELL_REFUND, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS, HOME_INCOME, PLANET_INCOME_BASE,
+  SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, DEFENSE_PRICE_SHARE,
+  BOUNTY_SHARE, EDIT_HOURS, DEFENSE_BUILD_HOURS, HOME_INCOME, PLANET_INCOME_BASE,
   PLANET_INCOME_PER_LANE, STARTING_CREDITS, NEUTRAL_GARRISON_BASE, NEUTRAL_GARRISON_HOURS,
 } from '../shared/economy.js';
 import { BATTLE_HOLD_MIN, BATTLE_MAX_TIME, LOCK_HOURS } from '../world/rules.js';
+import { ADMIRAL_SHIP_VALUE, ADMIRAL_FIRST_LEVEL } from '../shared/flagship.js';
 
 const n = (v) => Math.round(v).toLocaleString('en-AU');
 const pct = (v) => `${Math.round(v * 100)}%`;
@@ -64,7 +65,7 @@ export function tutorialPages(click = 'Click') {
   return [
     { title: 'Welcome to the galaxy', art: ART.welcome, html: `
       <p>Large Space Battles with Friends is a space strategy game that <b>plays itself while you're away</b>. You never steer fleets or fight battles by hand. Your part is the big decisions:</p>
-      <ul><li><b>Designing ships</b>, block by block.</li><li><b>Where you build shipyards</b>, the factories that make those ships.</li><li><b>Which way you push</b>, by pointing your worlds at a target.</li><li><b>Diplomacy</b>: who you ally with, and who you turn on.</li></ul>
+      <ul><li><b>Designing ships</b>, block by block.</li><li><b>Where you build shipyards</b>, the factories that make those ships.</li><li><b>Which way you push</b>, by giving your <b>admirals</b> orders.</li><li><b>Diplomacy</b>: who you ally with, and who you turn on.</li></ul>
       <p>Your ships fly off and fight by themselves, day and night, and every battle is saved as a replay you can watch. Use <b>Next</b> to step through this guide; the <b>Tutorial</b> button at the top brings it back any time.</p>` },
 
     { title: 'Worlds and credits', art: ART.income, html: `
@@ -77,10 +78,11 @@ export function tutorialPages(click = 'Click') {
     { title: 'Shipyards: where ships come from', art: ART.yards, html: `
       <p>You don't buy ships one at a time. You buy a <b>shipyard</b> for one design, and it builds that ship <b>for free, forever</b>.</p>
       <ul><li>Select one of your worlds, open <b>Shipyards</b> and press <b>Build</b>. Pick a design (or make a new one) and buy the yard.</li>
-      <li>Every ${buildText}, <b>all the shipyards on a world build at the same moment, ${SHIPS_PER_BUILD} ships each</b>, and everything built there leaves together as one fleet. The world panel's <b>Next fleet</b> row shows how long until it leaves and where it's going.</li>
-      <li>A shipyard costs ${SHIPYARD_PRICE_MULT}× the price of its ship.</li>
-      <li><b>Spread your yards out.</b> Each world's yards make the next one there dearer: +100% for every ${n(SHIPYARD_CROWDING_VALUE)} cr of yards already on it.</li>
-      <li>If an enemy takes the world, <b>its shipyards are destroyed</b>. You can sell a shipyard for ${pct(SHIPYARD_SELL_REFUND)} of what you paid (it takes ${mins(SELL_HOURS)}), but only <b>one every ${SELL_GAP_HOURS} hours</b>, so you can't sell everything when an attack is coming.</li></ul>` },
+      <li>Every ${buildText}, <b>all the shipyards on a world build at the same moment, ${SHIPS_PER_BUILD} ships each</b>. The ships fly with that world's <b>admiral</b> (next page).</li>
+      <li>A shipyard costs ${SHIPYARD_PRICE_MULT}× the price of its ship, however many a world already has.</li>
+      <li><b>The first shipyard on a world brings it an admiral</b>, so more worlds with shipyards means more admirals and more fleets.</li>
+      <li><b>Edit</b> changes a shipyard to another design, as often as you like: you pay the difference if the new one is dearer and get nothing back if it's cheaper. It takes ${mins(EDIT_HOURS)}.</li>
+      <li>If an enemy takes the world, <b>its shipyards are destroyed</b>.</li></ul>` },
 
     { title: 'Designing ships', art: ART.design, html: `
       <p>In the shipyard window choose <b>Design a new ship…</b> to open the <b>Ship Designer</b>. You paint the ship block by block, and its price is the price of its blocks.</p>
@@ -91,21 +93,24 @@ export function tutorialPages(click = 'Click') {
       <li>Changed your mind later? <b>Fleet stances</b> at the top of the screen changes the stance and start position of every ship of a design you already have in play, at once.</li>
       <li>Press <b>Test battle</b> to try the design before you pay. The <b>Battle simulator</b> button at the top pits any designs against each other, for free.</li></ul>` },
 
-    { title: 'Fleets move by themselves', art: ART.fleets, html: `
-      <p>New fleets launch on their own and fly <b>along the hyperlanes, one world at a time</b>, deciding again at every world they reach. Fleets don't sit and wait: <b>they fight until they die</b>.</p>
-      <ul><li>With no orders, a fleet goes for the <b>nearest enemy</b>: a world of a player you're at war with, a <b>militia</b> world (grey), or one of your or your allies' worlds that an enemy fleet is heading for.</li>
-      <li>A small arrow on the map shows where each of your worlds' next fleet will go.</li>
+    { title: 'Admirals lead your fleets', art: ART.fleets, html: `
+      <p>Every world with a shipyard has an <b>admiral</b>. He commands a special ship of his own and leads <b>every ship built on his world</b> as one fleet, <b>along the hyperlanes, one world at a time</b>, deciding again at every world he reaches. Ships built while he's away wait at home for him: they can't leave without him.</p>
+      <ul><li>With no orders, he goes for the <b>nearest enemy</b>: a world of a player you're at war with, a <b>militia</b> world (grey), or one of your or your allies' worlds that an enemy fleet is heading for.</li>
+      <li><b>He never dies.</b> If his ship is destroyed in a battle it teleports out. If his fleet loses, he falls back home with whatever survived, collects the ships waiting there and sets off again. If his home world falls and his fleet is then beaten, the fleet is gone; retake the world and build a shipyard there to get him back.</li>
+      <li><b>He goes up in level</b> as his fleet destroys enemy ships: ${n(ADMIRAL_FIRST_LEVEL)} cr for level 2, then twice as much again for each level after. His ship starts at ${n(ADMIRAL_SHIP_VALUE)} cr and each level doubles what it can be worth. <b>Redesign his ship…</b> on his world's panel lets you build your own (it's free).</li>
+      <li>A small arrow on the map shows where each of your admirals waiting at a world goes next.</li>
       <li>Fleets on the map are arrows in their owner's colour. <b>The bigger the arrow, the more valuable the fleet</b>, compared with the most valuable fleet on the map right now, so the really big armies stand out at any stage of the game.</li>
       <li>Lanes between players at war glow <b style="color:var(--bad)">red</b>: that's the front line.</li>
       <li>If an enemy fleet is heading for one of your worlds, <b>your ships there stay to defend it</b>.</li>
       <li>A fleet won't set off for a battle it would arrive too late for. It picks one it can make, or moves up and waits.</li></ul>` },
 
-    { title: 'Aiming your worlds: destinations', art: ART.dest, html: `
-      <p>Want to push in one direction? Give a world a <b>destination</b>.</p>
-      <ul><li>Select your world, find <b>Destination</b> and press <b>Choose on map</b>, then ${click.toLowerCase()} the world its fleets should go to. It can be an enemy world to attack or a friendly one to gather at.</li>
-      <li>Fleets fight any enemy world on the way, then go for the nearest enemy once they arrive.</li>
-      <li><b>Send fleets from all my worlds here</b> (on any world's panel) points every one of your worlds at it.</li>
-      <li><b>Nearest enemy instead</b> clears the destination.</li></ul>` },
+    { title: 'Giving your admirals orders', art: ART.dest, html: `
+      <p>Want to push in one direction? Select one of your worlds and find its <b>Admiral</b>.</p>
+      <ul><li><b>Attack…</b>: ${click.toLowerCase()} an enemy or militia world on the map. He fights anything in the way, and once it's taken goes back to choosing for himself.</li>
+      <li><b>Defend…</b>: ${click.toLowerCase()} one of your or your allies' worlds. He goes there and stays to defend it.</li>
+      <li><b>Fight a player</b>: he goes for that player's nearest world, whatever is in the way.</li>
+      <li><b>Come home</b>: he comes back to collect the ships built while he was away, then carries on.</li>
+      <li><b>Nearest enemy</b>: he chooses for himself again. <b>Rename</b> gives him a name of your choosing.</li></ul>` },
 
     { title: 'Sieges and battles', art: ART.siege, html: `
       <p>When a fleet reaches a world it attacks, it starts a <b>siege</b>. The battle waits <b>${holdText}</b>, so both sides can send more ships. A ring round the world counts down.</p>

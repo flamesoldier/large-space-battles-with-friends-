@@ -5,7 +5,8 @@
 //   - an enemy fleet is heading for one of its worlds (or besieging it) → defences there (5-minute
 //     jobs), up to half its credits, at most once per world every 3 hours;
 //   - otherwise a shipyard for one of its own generated designs (frigate to battleship), on the world
-//     where that's cheapest, keeping a reserve of 2 hours' income for defences;
+//     where that's cheapest (3.0: with the fewest shipyards, so every world gets an admiral), keeping a
+//     reserve of 2 hours' income for defences;
 //   - alliance proposals to it are turned down. It never proposes one.
 // Randomness comes from the world's seed, the player and the clock, so a run is repeatable.
 
@@ -84,9 +85,12 @@ export function botTurn(world, pid) {
     const cls = SHIP_CLASSES[Math.floor(r() * SHIP_CLASSES.length)];
     const d = ships.find((s) => s.cls === cls) || ships[0];
     let best = null;
+    // 3.0: no crowding tax, and every world with a shipyard gets an admiral, so spread out: the world with the
+    // fewest shipyards (ties: the first). 2.0 saves keep the old rule (cheapest, i.e. least crowded).
+    const yards = (P) => (world.admirals ? P.yards.length : 0);
     for (const P of mine) {
       const q = quoteShipyard(world, P.id, d);
-      if (q.price != null && (!best || q.price < best.q.price)) best = { P, q };
+      if (q.price != null && (!best || yards(P) < yards(best.P) || (yards(P) === yards(best.P) && q.price < best.q.price))) best = { P, q };
     }
     if (!best || best.q.price > pl.credits - reserve) break;
     if (!buildShipyard(world, pid, best.P.id, d).ok) break;

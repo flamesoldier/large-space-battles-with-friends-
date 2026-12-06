@@ -224,6 +224,7 @@ export class Battle {
     // 2 missiles shot down.
     this.dmgW = 0; this.dmgSrc = -1;
     this.dealt = new Float32Array(ships.length);
+    this.teleports = []; // [[ship id, tick]]: admirals' ships that teleported out (3.0)
     this.hitW = new Float32Array(ships.length * W_TYPES);
     this.wStat = new Float64Array(MAX_TEAMS * W_TYPES * 3);
     // Sides. fr[(a << 4) | b] is 1 when a and b are friends (the same side, or allies).
@@ -307,6 +308,7 @@ export class Battle {
     e.design = spec.design;
     e.fixed = !!spec.fixed;
     if (e.fixed) this.hasFixed = true;
+    e.flag = !!spec.flag; // 3.0: an admiral's flagship teleports out instead of being destroyed (teleport())
     e.hub = d.hub;
     e.stance = STANCES[d.stance] ? d.stance : 'line';
     e.closeIn = e.stance === 'flank' || e.stance === 'raid' || e.stance === 'charge' || e.stance === 'brawl';
@@ -375,7 +377,7 @@ export class Battle {
       // Every field declared up front so ships and chunks share one object shape:
       // adding fields later makes V8 deoptimise every entity access (measured ~40% slower).
       _threatTick: -1, _threats: [], _gx0: 0, _gx1: 0, _gy0: 0, _gy1: 0,
-      design: 0, hub: -1, stance: 'line', orbit: 1, targets: [], retarget: 0, weapons: [], track: null, t1: 65535,
+      design: 0, hub: -1, stance: 'line', orbit: 1, targets: [], retarget: 0, weapons: [], track: null, t1: 65535, flag: false,
       escortCount: 0, slot: 0, parent: -1, shoved: false, shoveRec: -1000,
       goal: null, hunters: 0, runPhase: 0, runA: 0, runT: 0, thrA: 0, knife: false, wayX: 0, wayY: 0, // flank / raid steering; thrA: heading offset through the gap ahead (see threadGap); way: a friendly flanker or raider asking this ship to make room (see threadGap, spacing)
       closeIn: false, sepX: 0, sepY: 0, // spacing push away from nearby ships (see `spacing`)
@@ -3682,12 +3684,13 @@ export class Battle {
       if (!e.dirty || e.dead) continue;
       e.dirty = false;
       if (e.kind === CHUNK) { if (e.alive <= 0) e.dead = true; else { this.splitChunk(e); this.fitChunkBox(e); } continue; }
-      if (e.hubDead || e.alive <= 0) { this.destroyShip(e); continue; }
+      if (e.hubDead || e.alive <= 0) { if (e.flag) this.teleport(e); else this.destroyShip(e); continue; }
       // Anything no longer connected to the hub breaks off as a debris chunk.
       const seen = this.flood(e, e.hub);
       for (let i = 0; i < e.types.length; i++)
         if (e.types[i] && e.hp[i] > 0 && this.stamp[i] !== seen) this.makeChunk(e, this.flood(e, i, true));
       this.refit(e);
+      if (e.flag && !e.weapons.length) this.teleport(e); // disarmed counts as lost too: he leaves
     }
   }
 
@@ -3739,6 +3742,23 @@ export class Battle {
     this.teamAlive[e.team]--;
     for (let i = 0; i < e.types.length; i++)
       if (e.types[i] && e.hp[i] > 0) this.makeChunk(e, this.flood(e, i, true), 1.8);
+  }
+
+  /**
+   * 3.0 (owner, 7 Dec 2026: "if an admirals ships is destroyed in a battle there will be a teleport animation and
+   * the ship disappears, so players can see the admiral lived"): instead of breaking up, an admiral's ship that has
+   * lost its hub or every weapon vanishes whole, leaving no wreck. The replay lists it in meta.teleports
+   * [[ship, tick]] (the viewer draws the effect and no death fireball) and records explosion size 13 there.
+   */
+  teleport(e) {
+    e.dead = true;
+    if (e.ward) e.ward.escortCount--;
+    e.t1 = this.now;
+    this.teamAlive[e.team]--;
+    for (let i = 0; i < e.types.length; i++) if (e.types[i] && e.hp[i] > 0) { e.hp[i] = 0; e.types[i] = 0; }
+    e.alive = 0;
+    this.teleports.push([e.id, this.now]);
+    this.recExplosion(e.x, e.y, 13);
   }
 
   makeChunk(p, cells, violence = 1) {
@@ -3904,6 +3924,7 @@ export class Battle {
       autoFlightMs: 1, shotSpeed: [WEAPON[BT.CANNON].speed, WEAPON[BT.MISSILE].speed, WEAPON[BT.LANCE].speed, WEAPON[BT.GUIDED].speed, FIGHTER.speed, WEAPON[BT.FLAK].speed, WEAPON[BT.FLAK].fragSpeed, WEAPON[BT.AUTO].speed, RIFT_W.speed], fighterSpeed: FIGHTER.speed, rift: { radius: RIFT_W.radius, orbit: RIFT_W.orbit, swirl: RIFT_W.swirl },
       designs: this.designs.map((d) => ({ name: d.name, cls: d.cls, stance: d.stance, w: d.w, h: d.h, hub: d.hub, cells: Array.from(d.cells) })),
       survivors: [...this.teamAlive], teams: this.nT,
+      ...(this.teleports.length ? { teleports: this.teleports } : {}),
     };
     return { meta, cols };
   }

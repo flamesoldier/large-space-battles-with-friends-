@@ -5,10 +5,10 @@ import assert from 'node:assert/strict';
 import { generateGalaxy } from '../src/world/galaxyGen.js';
 import { planRoute, fleetPosition, laneMap, laneSpeed, travelSpeed } from '../src/world/routes.js';
 import {
-  createWorld as createAutoWorld, advanceTo, runWorld, buildShipyard, sellShipyard, quoteShipyard, sendFleet, previewFleet,
+  createWorld as createAutoWorld, advanceTo, runWorld, buildShipyard, editShipyard, quoteEdit, quoteShipyard, sendFleet, previewFleet,
   shipsAt, incomeOf, allied, YARD_MS, HOLD_MS, designOf, upgradeWorld,
   proposeAlliance, acceptAlliance, breakAlliance, proposalsFor, dueEvent, siegeAt, renameDesign, renamePlanet,
-  buildDefense, setLayout, saveBlueprint, deleteBlueprint, planEvent, applyEvent, registerDesign, cancelSale, jobsAt, payBounties, payKillBounties, giveCredits, worthOf, fleetValue, stopFleet, setRally, rallyAll,
+  buildDefense, setLayout, saveBlueprint, deleteBlueprint, planEvent, applyEvent, registerDesign, jobsAt, setAdmiralOrder, renameAdmiral, setFlagship, admiralOf, admiralWaits, admiralShips, waitingFor, payBounties, payKillBounties, giveCredits, worthOf, fleetValue, stopFleet, setRally, rallyAll,
   checkWin, nextHop, isLocked, pinned, togetherDraw, setDesignOrders, dispatchAll, holdReason, addShips, setDestination, destinationAll, countShips, makeBot, fleetSpeed, retreatPlan, addLane, addLatePlayer, lateSpotProblem, MAX_SEATS,
 } from '../src/world/world.js';
 import { writeFileSync } from 'node:fs';
@@ -17,17 +17,20 @@ import { endReport } from '../src/world/stats.js';
 import { leaderboardHTML, sortRows } from '../src/galaxy/leaderboard.js';
 import { readBattle, makeBattleScenario, battleOptions, shipColors, fleetSpots } from '../src/world/battleSetup.js';
 import { mulberry32 } from '../src/shared/rng.js';
+import { makeFlagship, flagshipBudget, levelFor } from '../src/shared/flagship.js';
 import { Battle } from '../src/sim/battle.js';
 import { makeDesign } from '../src/shared/designs.js';
 import { makeTestScenario } from '../src/designer/testBattle.js';
 import { BT } from '../src/shared/blocks.js';
 import { designCost, encodeDesign, decodeDesign } from '../src/shared/shipStats.js';
-import { STARTING_CREDITS, HOME_INCOME, SHIPYARD_SELL_REFUND, SHIPYARD_CROWDING_VALUE, SHIPS_PER_BUILD, BOUNTY_SHARE, shipyardPrice, defensePrice, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS } from '../src/shared/economy.js';
+import { STARTING_CREDITS, HOME_INCOME, SHIPYARD_CROWDING_VALUE, SHIPS_PER_BUILD, BOUNTY_SHARE, shipyardPrice, defensePrice, EDIT_HOURS, DEFENSE_BUILD_HOURS } from '../src/shared/economy.js';
 import { HOUR_MS, LOCK_HOURS, HYPERLANE_SPEEDUP, MAX_PLAYERS, PLANET_SPACING, CHOOSABLE_COLORS, RECOLOR, recolor } from '../src/world/rules.js';
 
 // The 1.0 tests below drive fleets by hand (sieges, captures, bounties and so on all still apply in
 // 2.0), so they use a world with the fleet brain off. The 2.0 tests at the end use createAutoWorld.
-const createWorld = (o) => Object.assign(createAutoWorld(o), { auto: false });
+const createWorld = (o) => { const w = Object.assign(createAutoWorld(o), { auto: false }); delete w.admirals; return w; };
+// 2.0 rules (the fleet brain without admirals) are still what a 2.0 save runs on: those tests use a world with no admirals.
+const create2World = (o) => { const w = createAutoWorld(o); delete w.admirals; return w; };
 
 let checks = 0;
 const countShipsT = (o) => Object.values(o).reduce((a, n) => a + n, 0);
@@ -117,30 +120,10 @@ const resolve = (scen) => {
   const r1 = buildShipyard(w, 0, home, dest);
   ok(r1.ok, `build shipyard: ${r1.error}`);
   ok(Math.abs(w.players[0].credits - (before - q1.price)) < 1e-6, 'shipyard paid for');
+  // 3.0 (owner, 7 Dec 2026): "there will be no shipyard tax": the next yard on a busy world costs its list price.
   const q2 = quoteShipyard(w, home, corv);
-  ok(q2.mult > 1 && q2.price > shipyardPrice(corv), 'second shipyard on the same world costs more');
+  ok(SHIPYARD_CROWDING_VALUE === Infinity && q2.mult === 1 && q2.price === shipyardPrice(corv) && q2.surcharge === 0, '3.0: no crowding tax on a world with a shipyard');
   const elsewhere = w.planets.find((p) => p.owner === null);
-  ok(quoteShipyard(w, elsewhere.id, corv).mult === 1, 'crowding is per world');
-  // The owner's rule (Nov 2026): +100% for every SHIPYARD_CROWDING_VALUE cr (2.0: 325,000) of shipyards already on the world,
-  // however that value is split (one big yard or many small ones).
-  {
-    const fill = (design, n) => {
-      const t = createWorld({ players: [{ name: 'X' }, { name: 'Y' }], seed: 3 }), h = t.players[0].home;
-      t.players[0].credits = 1e15;
-      for (let k = 0; k < n; k++) ok(buildShipyard(t, 0, h, design).ok, 'stack yards');
-      return { t, h };
-    };
-    const big = { ...dest, cells: dest.cells.slice() }, list = shipyardPrice(big);
-    const nBig = Math.round(SHIPYARD_CROWDING_VALUE / list);
-    const { t, h } = fill(big, nBig);
-    const q = quoteShipyard(t, h, big), m = 1 + (nBig * list) / SHIPYARD_CROWDING_VALUE;
-    ok(Math.abs(q.mult - m) < 0.001, `${nBig} yards worth ${nBig * list} cr: next costs ${q.mult.toFixed(3)}× (want ${m.toFixed(3)}×)`);
-    // Same value in corvette yards gives (about) the same multiplier for the next yard of any kind.
-    const nSmall = Math.round((nBig * list) / shipyardPrice(corv));
-    const s = fill(corv, nSmall), q2 = quoteShipyard(s.t, s.h, big);
-    ok(Math.abs(q2.mult - (1 + (nSmall * shipyardPrice(corv)) / SHIPYARD_CROWDING_VALUE)) < 0.001, 'small yards count by value too');
-    ok(Math.abs(q2.mult - q.mult) < 0.02, `one kind or many: same share (${q.mult.toFixed(3)} vs ${q2.mult.toFixed(3)})`);
-  }
   ok(!buildShipyard(w, 0, elsewhere.id, corv).ok, 'can\'t build on a world you don\'t hold');
   ok(!buildShipyard(w, 0, w.players[1].home, corv).ok, 'or on an ally\'s');
   const broke = buildShipyard(w, 2, w.players[2].home, { ...makeDesign('titan', 2), name: 'Big' });
@@ -151,37 +134,32 @@ const resolve = (scen) => {
   const did = r1.yard.design;
   ok(shipsAt(P, 0)[did] === 2 * SHIPS_PER_BUILD, `shipyard built ${2 * SHIPS_PER_BUILD} ships in 2 intervals (${shipsAt(P, 0)[did]})`);
 
-  // Selling takes SELL_HOURS: the yard stops building at once and pays SHIPYARD_SELL_REFUND at the end.
+  // 3.0 Edit (owner, 7 Dec 2026, replaces selling): change a yard to any design, pay the difference if dearer,
+  // nothing back if cheaper, as often as you like, 5 minutes during which it doesn't build.
   w.players[0].credits += 100000; // 3.0: cannons cost 300, so the generated corvette's yard is dearer than the starting purse
   const r2 = buildShipyard(w, 0, home, corv);
   ok(r2.ok, 'second yard');
   ok(r2.yard.next === r1.yard.next, '2.0: a new shipyard joins its world\'s build clock');
-  const s = sellShipyard(w, 0, home, r2.yard.id);
-  ok(s.ok && P.yards.length === 2 && r2.yard.sellAt === w.clock + SELL_HOURS * HOUR_MS, 'a sale starts and the yard stays until it\'s done');
-  ok(!sellShipyard(w, 0, home, r2.yard.id).ok, 'can\'t sell a yard twice');
-  const builtAtSale = r2.yard.built, c0 = w.players[0].credits, inc = incomeOf(w, 0);
-  const t0 = w.clock;
-  runWorld(w, r2.yard.sellAt - 1, resolve);
-  ok(P.yards.length === 2 && r2.yard.built === builtAtSale, 'a yard being sold builds nothing and is still there just before the end');
-  runWorld(w, s.done, resolve);
-  const earned = (inc * (w.clock - t0)) / HOUR_MS;
-  ok(P.yards.length === 1 && Math.abs(w.players[0].credits - c0 - earned - Math.round(r2.yard.paid * SHIPYARD_SELL_REFUND)) < 1e-3, 'the sale pays out when the time is up and the yard is gone');
-  ok(!w.jobs.length, 'the sale job is finished');
-  ok(SHIPYARD_SELL_REFUND === 1 && w.log.at(-1).text.includes(`for ${r2.yard.paid.toLocaleString()} cr`), 'owner, 25 Nov 2026: a sale pays back the full price');
-  // One sale every SELL_GAP_HOURS per player, counted from when the sale started (owner, 25 Nov 2026).
-  const keep = P.yards[0];
-  const early2 = sellShipyard(w, 0, home, keep.id);
-  ok(!early2.ok && new RegExp(`one shipyard every ${SELL_GAP_HOURS} hours`).test(early2.error) && keep.sellAt === undefined, `a second sale straight after is refused (${early2.error})`);
-  runWorld(w, s.job.started + SELL_GAP_HOURS * HOUR_MS - 60000, resolve);
-  ok(!sellShipyard(w, 0, home, keep.id).ok, 'and still a minute before the gap is up');
-  runWorld(w, s.job.started + SELL_GAP_HOURS * HOUR_MS, resolve);
-  // Calling a sale off: it builds again, a full interval later, no refund comes, and the turn comes back.
-  ok(sellShipyard(w, 0, home, keep.id).ok && cancelSale(w, 0, home, keep.id).ok, 'a sale can be called off once the gap is up');
-  ok(!(w.players[0].sellReady > w.clock), 'calling it off gives the sale back');
-  ok(keep.sellAt === undefined && keep.next === w.clock + YARD_MS && !w.jobs.length, 'the kept yard builds again');
-  ok(!cancelSale(w, 0, home, keep.id).ok, 'nothing to call off now');
-  ok(sellShipyard(w, 0, home, keep.id).ok && cancelSale(w, 0, home, keep.id).ok, 'so another sale can start at once');
-  ok(!sellShipyard(w, 1, home, keep.id).ok && !cancelSale(w, 1, home, keep.id).ok, 'can\'t sell or keep another player\'s yard');
+  const big = { ...makeDesign('cruiser', 6), name: 'Bigger' };
+  const qUp = quoteEdit(w, r2.yard, big);
+  ok(qUp.price === shipyardPrice(big) - shipyardPrice(corv) && qUp.price > 0, 'editing to a dearer design costs the difference');
+  const cE = w.players[0].credits;
+  const e1 = editShipyard(w, 0, home, r2.yard.id, big);
+  ok(e1.ok && Math.abs(w.players[0].credits - (cE - qUp.price)) < 1e-6 && r2.yard.editAt === w.clock + EDIT_HOURS * HOUR_MS, 'an edit is paid up front and takes EDIT_HOURS');
+  ok(!editShipyard(w, 0, home, r2.yard.id, corv).ok, 'one edit at a time');
+  ok(!editShipyard(w, 1, home, r1.yard.id, corv).ok, 'can\'t edit another player\'s yard');
+  const builtAtEdit = r2.yard.built;
+  runWorld(w, r2.yard.editAt - 1, resolve);
+  ok(r2.yard.built === builtAtEdit && w.designs[r2.yard.design].name === 'Picket', 'it builds nothing and keeps its old design until the edit is done');
+  runWorld(w, e1.done, resolve);
+  ok(w.designs[r2.yard.design].name === 'Bigger' && r2.yard.editAt === undefined && !w.jobs.length && r2.yard.next > w.clock, 'then it builds the new design on the world\'s clock');
+  ok(r2.yard.next === r1.yard.next || r2.yard.next === w.clock + YARD_MS, 'joins the world\'s build moment');
+  const cDown = w.players[0].credits;
+  const e2 = editShipyard(w, 0, home, r2.yard.id, corv);
+  ok(e2.ok && e2.price === 0 && w.players[0].credits === cDown, 'editing to a cheaper design is free and pays nothing back');
+  runWorld(w, e2.done, resolve);
+  ok(w.designs[r2.yard.design].name === 'Picket', 'and the yard builds it');
+  ok(!editShipyard(w, 0, home, r2.yard.id, corv).ok, 'editing to the same design is refused');
   // The other yard kept building during those 5 hours: put its stack back to 10 for the fleet checks below.
   P.garrison.find((g) => g.owner === 0 && g.design === did).n = 10;
 
@@ -917,18 +895,17 @@ for (const tiffVsFlame of [false, true]) {
   ok(inTime.ok && inTime.done < sg.startsAt, 'defences ordered 10 minutes before the battle are ready for it');
   // With 2 minutes to go: A tries to sell up and throw up more defences. Neither is done in time.
   runWorld(w, sg.startsAt - 2 * 60000, resolve);
-  const sold = sellShipyard(w, 0, P.id, yd.yard.id), def = buildDefense(w, 0, P.id, fort, 20);
+  const sold = editShipyard(w, 0, P.id, yd.yard.id, { ...makeDesign('frigate', 3), name: 'Swap' }), def = buildDefense(w, 0, P.id, fort, 20);
   ok(sold.ok && def.ok && sold.done > sg.startsAt && def.done > sg.startsAt, 'both take longer than the siege');
   const credits = w.players[0].credits;
   runWorld(w, sg.startsAt + 1, resolve);
   ok(P.owner === 1, 'B takes the world');
   ok(!jobsAt(w, P.id).length && !(shipsAt(P, 0)[def.design] > 0), 'the jobs are cancelled');
-  ok(!(w.players[0].sellReady > w.clock), 'a sale lost with its world gives the sale back');
   const capLog = w.log.filter((e) => e.capture).at(-1).text;
   ok(/20 unfinished defences lost/.test(capLog), `the log says the unfinished defences were lost (${capLog})`);
   const c1 = w.players[0].credits, t1 = w.clock, inc1 = incomeOf(w, 0);
   runWorld(w, def.done + HOUR_MS, resolve);
-  ok(Math.abs(w.players[0].credits - c1 - (inc1 * (w.clock - t1)) / HOUR_MS) < 1e-3 && credits > 0, 'no sale payout after the world fell');
+  ok(Math.abs(w.players[0].credits - c1 - (inc1 * (w.clock - t1)) / HOUR_MS) < 1e-3 && credits > 0, 'no payout after the world fell');
   ok(!(shipsAt(P, 0)[def.design] > 0) && !(shipsAt(P, 1)[def.design] > 0), 'and no defences appear later');
   // Old saves have no jobs list.
   delete w.jobs; upgradeWorld(w);
@@ -1136,7 +1113,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     return { groups: scen.groups.map((g) => ({ ...g, survived: g.team === top ? Math.floor(g.n * keep) : 0 })), routed: [], seconds: 60 };
   };
   const lanes = (W) => laneMap(W.lanes);
-  const w = createAutoWorld({ players: [{ name: 'A' }, { name: 'B' }], seed: 21 });
+  const w = create2World({ players: [{ name: 'A' }, { name: 'B' }], seed: 21 });
   ok(w.auto, '2.0 worlds have the fleet brain on');
   const home = w.players[0].home, H = w.planets[home];
   w.players[0].credits = 1e7;
@@ -1181,7 +1158,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   // Retreat targets and fighting are checked in the game below; tie-break: two fleets launching at
   // each other's worlds along one lane at the same moment, the one arriving later turns back.
   {
-    const t = createAutoWorld({ players: [{ name: 'A' }, { name: 'B' }], seed: 22 });
+    const t = create2World({ players: [{ name: 'A' }, { name: 'B' }], seed: 22 });
     const [a, b] = t.lanes.find(([x, y]) => t.planets[x].home < 0 && t.planets[y].home < 0);
     for (const P of t.planets) { P.owner = P.id === b ? 1 : 0; P.garrison = []; }
     const fast = registerDesign(t, 0, { ...makeDesign('corvette', 3), name: 'Fast' }), slow = registerDesign(t, 1, { ...makeDesign('titan', 3), name: 'Slow' });
@@ -1205,7 +1182,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   }
   // Orders are kept, and fleets that fought together split up again (owner, 18 Nov 2026).
   {
-    const t = createAutoWorld({ players: [{ name: 'A' }, { name: 'B' }], seed: 23 });
+    const t = create2World({ players: [{ name: 'A' }, { name: 'B' }], seed: 23 });
     const W = t.players[0].home, P = t.planets[W];
     for (const Q of t.planets) if (Q.owner === null) Q.owner = 0;
     const nb = [...lanes(t).get(W)];
@@ -1231,7 +1208,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   }
   // No arriving late to a siege; after a successful defence the defender moves first (owner).
   {
-    const t = createAutoWorld({ players: [{ name: 'A' }, { name: 'B' }], seed: 24 });
+    const t = create2World({ players: [{ name: 'A' }, { name: 'B' }], seed: 24 });
     const [a, b] = t.lanes.find(([x, y]) => t.planets[x].home < 0 && t.planets[y].home < 0);
     for (const Q of t.planets) { Q.owner = Q.id === b ? 1 : 0; Q.garrison = []; }
     const fast = registerDesign(t, 0, { ...makeDesign('corvette', 3), name: 'Fast' }), def = registerDesign(t, 1, { ...makeDesign('destroyer', 4), name: 'Guard' });
@@ -1261,7 +1238,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   }
   // Fleets already on their way turn back if they'd get there after the battle starts (owner).
   {
-    const t = createAutoWorld({ players: [{ name: 'A' }, { name: 'B' }], seed: 25 });
+    const t = create2World({ players: [{ name: 'A' }, { name: 'B' }], seed: 25 });
     const [a, b] = t.lanes.find(([x, y]) => t.planets[x].home < 0 && t.planets[y].home < 0);
     for (const Q of t.planets) { Q.owner = Q.id === b ? 1 : 0; Q.garrison = []; }
     const sh = registerDesign(t, 0, { ...makeDesign('destroyer', 3), name: 'Ship' });
@@ -1288,7 +1265,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   // sooner than waiting for the battle and then going there (owner, 18 + 19 Nov 2026); one heading
   // for its own destination always waits.
   {
-    const t = createAutoWorld({ players: [{ name: 'A' }, { name: 'B' }], seed: 26 });
+    const t = create2World({ players: [{ name: 'A' }, { name: 'B' }], seed: 26 });
     const lm = lanes(t);
     const a = t.planets.find((P) => P.home < 0 && (lm.get(P.id)?.size || 0) >= 2).id;
     const [b, c] = [...lm.get(a)].map((id) => ({ id, d: Math.hypot(t.planets[id].x - t.planets[a].x, t.planets[id].y - t.planets[a].y) })).sort((x, y) => x.d - y.d).map((x) => x.id);
@@ -1317,7 +1294,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   }
   // 2.0 retreats through normal space go at lane speed (owner, 5 Dec 2026; half until then, 10× slower before 19 Nov).
   {
-    const t = createAutoWorld({ players: [{ name: 'A' }, { name: 'B' }], seed: 26 });
+    const t = create2World({ players: [{ name: 'A' }, { name: 'B' }], seed: 26 });
     const lm = lanes(t);
     const sh = registerDesign(t, 0, { ...makeDesign('destroyer', 3), name: 'Ship' });
     const a = t.planets[0].id, far = t.planets.find((P) => P.id !== a && !lm.get(a).has(P.id)).id;
@@ -1328,7 +1305,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   }
   // Waiting for a battle, it first moves up to the friendly world next to it (owner, 19 Nov 2026).
   {
-    const t = createAutoWorld({ players: [{ name: 'A' }, { name: 'B' }], seed: 26 });
+    const t = create2World({ players: [{ name: 'A' }, { name: 'B' }], seed: 26 });
     const lm = lanes(t);
     let a = -1, m = -1, b = -1;
     for (const P of t.planets) for (const q of lm.get(P.id) || []) for (const r of lm.get(q) || [])
@@ -1349,7 +1326,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   }
   // A whole game with stand-in battles: hyperlanes only, never a swap, the front moves both ways.
   {
-    const g = createAutoWorld({ players: [{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }], seed: 5 });
+    const g = create2World({ players: [{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }], seed: 5 });
     for (const pl of g.players) { pl.credits = 1e6; buildShipyard(g, pl.id, pl.home, { ...makeDesign('destroyer', 3 + pl.id), name: `D${pl.id}` }); }
     const lm = laneMap(g.lanes);
     let swaps = 0, offLane = 0, changes = 0, idle = 0, hops = 0;
@@ -1386,7 +1363,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   // Turn-taking (owner, 19 Nov 2026): a world that beat off an attack can't be attacked from the same
   // world again until it attacks back (or one of them changes hands).
   {
-    const g = createAutoWorld({ players: [1, 2, 3, 4].map((k) => ({ name: `Bot ${k}`, bot: true })), seed: 8 });
+    const g = create2World({ players: [1, 2, 3, 4].map((k) => ({ name: `Bot ${k}`, bot: true })), seed: 8 });
     const res = fake(g);
     let bad = 0, locksMade = 0, lifted = 0, prevLocks = [], tooOld = 0;
     for (let t = 0; t <= 72 * HOUR_MS; t += HOUR_MS / 12) {
@@ -1410,7 +1387,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     ok(!bad, `no fleet sets off along a locked lane (${bad})`);
     ok(lifted > 0, `a lock lifts when the defender strikes back (${lifted} times)`);
     // By hand: nextHop avoids a locked target, and capture clears the lock.
-    const h = createAutoWorld({ players: [{ name: 'A' }, { name: 'B' }], seed: 21 });
+    const h = create2World({ players: [{ name: 'A' }, { name: 'B' }], seed: 21 });
     const a = h.players[0].home;
     const nb = nextHop(h, a, 0);
     h.planets[nb.target].owner = 1;
@@ -1437,11 +1414,11 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
 
   // Bots (owner, 18 Nov 2026): the server spends their credits; they expand, defend and refuse alliances.
   {
-    const g = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bot 1', bot: true }, { name: 'Bot 2', bot: true }, { name: 'Bot 3', bot: true }], seed: 8 });
+    const g = create2World({ players: [{ name: 'Ann' }, { name: 'Bot 1', bot: true }, { name: 'Bot 2', bot: true }, { name: 'Bot 3', bot: true }], seed: 8 });
     ok(g.players[1].bot && !g.players[0].bot && g.players[1].claimed, 'createWorld marks bot seats');
     // Double income for bots (owner, 22 Nov 2026).
     {
-      const e = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bot 1', bot: true }], seed: 8 });
+      const e = create2World({ players: [{ name: 'Ann' }, { name: 'Bot 1', bot: true }], seed: 8 });
       const c0 = e.players.map((p) => p.credits);
       advanceTo(e, HOUR_MS);
       const gain = e.players.map((p, i) => p.credits - c0[i]);
@@ -1465,7 +1442,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     ok(g.players.filter((p) => p.bot).every((p) => p.eliminated || p.credits >= 0), 'bots never go into debt');
     ok(g.players[0].credits > 0 && !g.log.some((e) => /^Ann (started|bought)/.test(e.text)), 'the person\'s credits are left alone');
     // makeBot: an open seat becomes "Bot N" and starts playing.
-    const h = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Player 2', open: true }], seed: 3 });
+    const h = create2World({ players: [{ name: 'Ann' }, { name: 'Player 2', open: true }], seed: 3 });
     ok(makeBot(h, 1).ok && h.players[1].name === 'Bot 1' && h.players[1].bot && h.players[1].claimed, 'an open seat can be made a bot');
     ok(!makeBot(h, 1).ok, 'only once');
     runWorld(h, 2 * HOUR_MS, fake(h));
@@ -1667,7 +1644,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
 // Also checks no ship waits without a reason: dispatchAll goes round again while it sends anything
 // (this game, seed 9, had 5 ships waiting 13 minutes at 55.75 h with a single round).
 {
-  const g = createAutoWorld({ players: [{ name: 'Ann', team: 'A' }, { name: 'Bo', team: 'A' }, { name: 'Cy' }, { name: 'Di' }], seed: 9 });
+  const g = create2World({ players: [{ name: 'Ann', team: 'A' }, { name: 'Bo', team: 'A' }, { name: 'Cy' }, { name: 'Di' }], seed: 9 });
   for (const pl of g.players) { pl.credits = 1e6; buildShipyard(g, pl.id, pl.home, { ...makeDesign('destroyer', 3 + pl.id), name: `D${pl.id}` }); }
   const target = g.players[2].home;
   for (const pid of [0, 1]) setDestination(g, pid, g.players[pid].home, target);
@@ -1708,7 +1685,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
 // as a guest and fights nobody, so it must not keep Cy's ships waiting there or draw Cy's fleets in to "defend" it.
 // An enemy of Bo flying in still does both.
 {
-  const g = createAutoWorld({ players: ['Ann', 'Bo', 'Cy', 'Di'], seed: 4 });
+  const g = create2World({ players: ['Ann', 'Bo', 'Cy', 'Di'], seed: 4 });
   const ally = (a, b) => { g.relations[a < b ? `${a}|${b}` : `${b}|${a}`] = 'ally'; };
   ally(1, 2); ally(1, 3);
   const H = g.planets[g.players[1].home];
@@ -1754,7 +1731,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
 
 // ---- 24 Nov 2026: the admin joins two worlds of a running galaxy with a new hyperlane
 {
-  const g = createAutoWorld({ players: ['Ann', 'Ben', 'Cat', 'Dan'], seed: 11 });
+  const g = create2World({ players: ['Ann', 'Ben', 'Cat', 'Dan'], seed: 11 });
   g.planets.forEach((P) => { P.owner = null; }); // seeking: every world a target
   const linked = (a, b) => g.lanes.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
   // a pair of non-home worlds not yet joined that the rules allow
@@ -1910,7 +1887,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
 // ---- 26 Nov 2026 (owner: "a friend who wants to join late… create a new planet for him… doesn't have any
 // hyperlanes… then i can use the add hyperlane ability when he is ready"): a late player in a 10-player game.
 {
-  const g = createAutoWorld({ players: Array.from({ length: 10 }, (_, k) => `P${k}`), seed: 7 });
+  const g = create2World({ players: Array.from({ length: 10 }, (_, k) => `P${k}`), seed: 7 });
   for (let k = 0; k < 10; k++) makeBot(g, k);
   const half = (scen) => ({ groups: scen.groups.map((q) => ({ ...q, survived: Math.floor(q.n / 2) })), routed: [], seconds: 60 });
   runWorld(g, 12 * HOUR_MS, half);
@@ -1968,7 +1945,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(new Set(g.players.map((p) => p.color)).size === MAX_SEATS, 'everyone has their own colour');
   // owner, 26 Nov 2026: "put him in the middle of the map": ordinary world spacing leaves room near the centre of a fresh map
   {
-    const m = createAutoWorld({ players: Array.from({ length: 10 }, (_, k) => `Q${k}`), seed: 7 });
+    const m = create2World({ players: Array.from({ length: 10 }, (_, k) => `Q${k}`), seed: 7 });
     let mid = null;
     for (let r = 0; r < m.radius * 0.5 && !mid; r += 4) for (let a = 0; a < 72 && !mid; a++) { const x = Math.cos(a / 72 * Math.PI * 2) * r, y = Math.sin(a / 72 * Math.PI * 2) * r; if (!lateSpotProblem(m, x, y)) mid = { x, y }; }
     ok(mid && Math.hypot(mid.x, mid.y) < m.radius * 0.4, `a spot near the middle (${mid && (Math.hypot(mid.x, mid.y) / m.radius).toFixed(2)} × radius)`);
@@ -1981,7 +1958,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
 
 // Player colours respread (owner, 26 Nov 2026: "the 2 purples and the 2 oranges are too similar").
 {
-  const g = createAutoWorld({ players: ['A', 'B', 'C', 'D', 'E'], seed: 3 });
+  const g = create2World({ players: ['A', 'B', 'C', 'D', 'E'], seed: 3 });
   const old = Object.keys(RECOLOR);
   // A game made before: two purples, two oranges, one custom colour
   g.players[0].color = '#c59bff'; g.players[1].color = '#A17CFF'; g.players[2].color = '#ffb35c'; g.players[3].color = '#ff9f1a'; g.players[4].color = '#123456';
@@ -1994,12 +1971,12 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(old.length === 18 && CHOOSABLE_COLORS.every((c) => !old.includes(c)) && new Set(CHOOSABLE_COLORS).size === 18, '18 new colours, none from the old palette');
   ok(recolor('#FF9F1A') === '#ff9a1f' && recolor('#abcdef') === '#abcdef' && recolor(null) === null, 'recolor for old replays');
   // a player already on a new colour keeps it; nobody is moved onto a colour someone has
-  const h = createAutoWorld({ players: ['A', 'B'], seed: 3 });
+  const h = create2World({ players: ['A', 'B'], seed: 3 });
   h.players[0].color = '#b07840'; h.players[1].color = '#ffb35c';
   upgradeWorld(h);
   ok(h.players[1].color === '#ffb35c', 'no move onto a colour already taken');
   // the live game, already moved by the first remap (no colorFix): the four pairs trade places, once
-  const L = createAutoWorld({ players: ['A', 'B', 'C', 'D', 'E'], seed: 3 });
+  const L = create2World({ players: ['A', 'B', 'C', 'D', 'E'], seed: 3 });
   delete L.colorFix;
   L.players.forEach((p, k) => { p.color = ['#ff9a1f', '#b07840', '#309800', '#e800e8', '#5ce8ff'][k]; });
   upgradeWorld(L);
@@ -2007,13 +1984,186 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   upgradeWorld(L);
   ok(L.players[0].color === '#b07840' && L.colorFix, 'only once');
   // second request: a game after the first swap (colorFix 1): olive ↔ light green, salmon ↔ red-orange, once
-  const M2 = createAutoWorld({ players: ['A', 'B', 'C', 'D'], seed: 3 });
+  const M2 = create2World({ players: ['A', 'B', 'C', 'D'], seed: 3 });
   M2.colorFix = 1;
   M2.players.forEach((p, k) => { p.color = ['#989000', '#f89890', '#8fe04a', '#5ce8ff'][k]; });
   upgradeWorld(M2); upgradeWorld(M2);
   ok(M2.players.map((p) => p.color).join() === ['#8fe04a', '#ff5a3a', '#989000', '#5ce8ff'].join() && M2.colorFix === 2, 'player 15 gets slot 3, player 11 gets slot 8 (a holder of the wanted colour swaps), once');
-  const N = createAutoWorld({ players: ['A', 'B'], seed: 3 }); const nc = N.players.map((p) => p.color).join(); upgradeWorld(N);
+  const N = create2World({ players: ['A', 'B'], seed: 3 }); const nc = N.players.map((p) => p.color).join(); upgradeWorld(N);
   ok(N.players.map((p) => p.color).join() === nc, 'new games are not swapped');
+}
+
+
+// ---- 3.0: admirals (owner, 7 Dec 2026)
+{
+  // Stand-in battles (as in the 2.0 tests): the side worth most wins, keeps what's left after the others'
+  // worth, and every lost ship is put down to the winner. `flagLost` makes every admiral's ship "destroyed".
+  const fake3 = (W, { flagLost = false, lose = null } = {}) => (scen) => {
+    const val = {};
+    for (const g of scen.groups) val[g.team] = (val[g.team] || 0) + g.n * worthOf(W, g.design);
+    let teams = Object.keys(val).map(Number).sort((a, b) => val[b] - val[a] || a - b);
+    if (lose !== null) { const t = scen.groups.find((g) => g.owner === lose)?.team; if (t !== undefined && teams[0] === t && teams.length > 1) teams = [teams[1], teams[0], ...teams.slice(2)]; }
+    const top = teams[0], rest = teams.slice(1).reduce((x, t) => x + val[t], 0), keep = Math.max(0, 1 - rest / val[top]);
+    return { groups: scen.groups.map((g) => {
+      const survived = g.flag && flagLost ? 0 : g.team === top ? Math.max(g.flag ? 1 : 0, Math.floor(g.n * keep)) : 0;
+      const kb = new Array(16).fill(0); if (g.n - survived) kb[g.team === top ? teams[1] : top] = g.n - survived;
+      return { ...g, survived, killedBy: kb, unclaimed: 0, dealt: g.team === top ? g.n * 1000 : 0 };
+    }), routed: [], seconds: 60 };
+  };
+  const w = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 31 });
+  ok(w.admirals && !Object.keys(w.admirals).length, '3.0 worlds start with no admirals');
+  const home = w.players[0].home, H = w.planets[home];
+  w.players[0].credits = 1e7;
+  const d1 = { ...makeDesign('frigate', 4), name: 'Picket' };
+  const y1 = buildShipyard(w, 0, home, d1).yard;
+  const A = admiralOf(w, H);
+  ok(A && A.owner === 0 && A.planet === home && A.level === 1 && A.at === home && A.active, 'the first shipyard brings the world its admiral, at home');
+  ok(worthOf(w, A.ship) <= 10000 && worthOf(w, A.ship) > 9000 && w.designs[A.ship].speed >= 10, `his ready-made ship is worth just under 10,000 (${worthOf(w, A.ship)}) and keeps up (speed ${w.designs[A.ship].speed.toFixed(1)})`);
+  buildShipyard(w, 0, home, d1);
+  ok(Object.keys(w.admirals).length === 1, 'a second shipyard there brings no second admiral');
+  ok(admiralWaits(w, A) === 'home', 'with no ships yet he waits at home');
+  runWorld(w, y1.next, fake3(w));
+  const f1 = w.fleets.find((f) => f.adm === A.id);
+  ok(f1 && countShips(f1.ships) === 2 * SHIPS_PER_BUILD && A.fleet === f1.id && A.at === null, 'at the first build he leaves with every ship built there, as one fleet');
+  ok(!H.garrison.some((g) => g.adm === A.id && g.n > 0), 'nothing of his is left behind');
+  runWorld(w, f1.next - 1, fake3(w));
+  // Ships built while he's away wait for him.
+  runWorld(w, y1.next, fake3(w));
+  const waiting = waitingFor(w, A);
+  ok(countShips(waiting) >= 2 * SHIPS_PER_BUILD && countShips(waiting) % (2 * SHIPS_PER_BUILD) === 0 && !w.fleets.some((f) => f.from === home && f.adm !== A.id), 'ships built while he is away wait at home');
+  ok(H.garrison.every((g) => g.adm === A.id), 'they carry his name');
+  // Orders.
+  const mil = w.planets.find((p) => p.owner === null);
+  ok(!setAdmiralOrder(w, 0, A.id, { kind: 'defend', to: mil.id }).ok, 'defend: only friendly worlds');
+  ok(!setAdmiralOrder(w, 0, A.id, { kind: 'attack', to: home }).ok, 'attack: not your own world');
+  ok(!setAdmiralOrder(w, 1, A.id, { kind: 'none' }).ok, 'only his player gives him orders');
+  ok(!setAdmiralOrder(w, 0, A.id, { kind: 'player', to: 0 }).ok && !setAdmiralOrder(w, 0, A.id, { kind: 'teleport' }).ok, 'no orders to fight yourself, or made-up orders');
+  ok(setAdmiralOrder(w, 0, A.id, { kind: 'player', to: 1 }).ok && A.order.kind === 'player', 'fight a player');
+  const nh = nextHop(w, home, 0, null, null, 1);
+  ok(nh && w.planets[nh.target].owner === 1, 'fighting a player, only that player\'s worlds are targets');
+  ok(renameAdmiral(w, 0, A.id, '  Hornblower  ').ok && A.name === 'Hornblower' && !renameAdmiral(w, 1, A.id, 'X').ok && !renameAdmiral(w, 0, A.id, '   ').ok, 'rename: his player only, not empty');
+  // Come home: after the battle he's in (or at the next world) he flies back through friendly worlds only,
+  // collects the waiting ships and sets off again.
+  setAdmiralOrder(w, 0, A.id, { kind: 'none' });
+  ok(setAdmiralOrder(w, 0, A.id, { kind: 'home' }).ok && A.recall, 'Come home');
+  const total = () => countShips(admiralShips(w, A)) + countShips(waitingFor(w, A));
+  let homeLegsOk = true, back = false;
+  for (let guard = 0; guard < 400 && !back; guard++) {
+    runWorld(w, w.clock + 5 * 60000, fake3(w));
+    const f = w.fleets.find((x) => x.adm === A.id);
+    if (f?.retreat && A.recall && !f.legs.slice(0, -1).every((l) => allied(w, w.planets[l.to].owner, 0))) homeLegsOk = false;
+    if (!A.recall) back = true;
+  }
+  ok(back && homeLegsOk, 'he comes home, through friendly worlds only');
+  ok(countShips(waitingFor(w, A)) === 0 && total() > 0, `back home he collects the ships waiting there (${countShips(admiralShips(w, A))} with him)`);
+  ok(!A.recall, 'the order is done once he is home');
+
+  // Beaten: home with the survivors. Ships made unkillable-ish by forcing Ann to lose every battle.
+  const w2 = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 32 });
+  const h2 = w2.players[0].home;
+  w2.players[0].credits = 1e7;
+  const yy = buildShipyard(w2, 0, h2, { ...makeDesign('destroyer', 3), name: 'Line' }).yard;
+  buildShipyard(w2, 0, h2, { ...makeDesign('destroyer', 3), name: 'Line' });
+  const A2 = admiralOf(w2, w2.planets[h2]);
+  runWorld(w2, yy.next, fake3(w2));
+  let sawRetreat = false;
+  for (let k = 0; k < 400 && !sawRetreat; k++) {
+    runWorld(w2, w2.clock + 5 * 60000, fake3(w2, { lose: 0 }));
+    const f = w2.fleets.find((x) => x.adm === A2.id);
+    if (f?.retreat) { sawRetreat = f.legs.at(-1).to === h2 && f.legs.slice(0, -1).every((l) => w2.planets[l.to].owner === 0); }
+  }
+  ok(sawRetreat, 'a beaten admiral falls back home (along friendly worlds)');
+  ok(A2.active, 'and he is still in command');
+
+  // His ship destroyed but his fleet wins: he carries on.
+  const w3 = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 33 });
+  const h3 = w3.players[0].home;
+  w3.players[0].credits = 1e7;
+  for (let k = 0; k < 6; k++) buildShipyard(w3, 0, h3, { ...makeDesign('cruiser', 5), name: 'Heavy' });
+  const A3 = admiralOf(w3, w3.planets[h3]);
+  runWorld(w3, w3.planets[h3].yards[0].next, fake3(w3, { flagLost: true }));
+  let won = false;
+  for (let k = 0; k < 200 && !won; k++) {
+    const n0 = w3.log.length;
+    runWorld(w3, w3.clock + 5 * 60000, fake3(w3, { flagLost: true }));
+    if (w3.log.slice(n0).some((e) => e.capture?.by === 0)) won = true;
+  }
+  ok(won && A3.active && (A3.at !== h3 || A3.fleet !== null) && !w3.fleets.some((f) => f.adm === A3.id && f.retreat), 'his ship lost but his fleet won: he carries on');
+
+  // Home taken while he's there: his fleet is gone. Retaking it and building a shipyard brings him back.
+  const w4 = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 34 });
+  const h4 = w4.players[0].home, H4 = w4.planets[h4];
+  w4.players[0].credits = 1e7; w4.players[1].credits = 1e7;
+  buildShipyard(w4, 0, h4, { ...makeDesign('frigate', 4), name: 'Picket' });
+  const A4 = admiralOf(w4, H4);
+  A4.total = 250000; A4.level = 2;
+  const bd = registerDesign(w4, 1, { ...makeDesign('cruiser', 2), name: 'Raider' });
+  const nbr = [...laneMap(w4.lanes).get(h4)][0];
+  w4.planets[nbr].owner = 1; w4.planets[nbr].garrison = [{ owner: 1, design: bd, n: 60 }];
+  setDestination; // (2.0 only)
+  runWorld(w4, w4.clock + 1000, fake3(w4));
+  // Bo's 60 cruisers sent at Ann's home by hand: in a 3.0 world they need an admiral, so use a 2.0-style fleet.
+  w4.fleets.push({ id: 99999, owner: 1, ships: { [bd]: 60 }, from: nbr, to: h4, legs: [{ from: nbr, to: h4, lane: true, hours: 0.1, at: w4.clock + 360000 }], leg: 0, next: w4.clock + 360000, wait: null, speed: 5, retreat: false, depart: w4.clock, arrive: w4.clock + 360000 });
+  w4.planets[nbr].garrison = [];
+  runWorld(w4, w4.clock + 360000 + HOLD_MS + 1000, fake3(w4));
+  ok(H4.owner === 1 && !A4.active && A4.at === null && w4.log.some((e) => e.admiral === A4.id && /is gone/.test(e.text)), `home taken while he was there: his fleet is gone (${H4.owner})`);
+  ok(!w4.fleets.some((f) => f.adm === A4.id) && !w4.planets.some((p) => p.garrison.some((g) => g.adm === A4.id)), 'none of his ships are left anywhere');
+  ok(!setAdmiralOrder(w4, 0, A4.id, { kind: 'none' }).ok, 'an admiral with no fleet takes no orders');
+  // Bo builds there: Bo's own admiral. Then Ann takes it back and builds: Ann's old admiral returns.
+  buildShipyard(w4, 1, h4, { ...makeDesign('frigate', 4), name: 'BoShip' });
+  const B4 = admiralOf(w4, H4);
+  ok(B4 && B4.owner === 1 && B4 !== A4, 'the new holder gets an admiral of their own');
+  H4.owner = 0; H4.yards = []; H4.garrison = []; w4.players[0].eliminated = false; // (Ann lost her only world above)
+  buildShipyard(w4, 0, h4, { ...makeDesign('frigate', 4), name: 'Picket' });
+  ok(admiralOf(w4, H4) === A4 && A4.active && A4.level === 2 && A4.at === h4, 'retaken: the old admiral returns, level and all');
+
+  // Levels: 200,000 for level 2, then 400,000 more (600,000 in all) for 3, then 800,000 more (1.4M) for 4.
+  ok(levelFor(199999).level === 1 && levelFor(200000).level === 2 && levelFor(599999).level === 2 && levelFor(600000).level === 3 && levelFor(1400000).level === 4, 'levels: 200k, then 400k more, then 800k more');
+  ok(flagshipBudget(1) === 10000 && flagshipBudget(2) === 20000 && flagshipBudget(3) === 40000, 'his ship can be worth 10k, 20k, 40k…');
+  for (let L = 1; L <= 4; L++) { const d = makeFlagship(L); ok(designCost(d) <= flagshipBudget(L) && designCost(d) > flagshipBudget(L) * 0.75, `ready-made ship at level ${L}: ${designCost(d)} cr`); }
+  // Redesigning his ship.
+  const tooBig = { ...makeDesign('dreadnought', 1), name: 'Too big' }; // ~37,000 cr, over level 2's 20,000
+  ok(!setFlagship(w4, 0, A4.id, tooBig).ok, 'his ship can\'t be worth more than his level allows');
+  const noThr = { ...makeDesign('destroyer', 2), name: 'Brick' }; noThr.cells = noThr.cells.map((t) => (t === BT.THRUSTER ? BT.ARMOR : t));
+  ok(!setFlagship(w4, 0, A4.id, noThr).ok, 'it has to fly');
+  const mine = { ...makeDesign('cruiser', 9), name: 'My flagship' };
+  ok(!setFlagship(w4, 1, A4.id, mine).ok, 'only his player redesigns it');
+  ok(setFlagship(w4, 0, A4.id, mine).ok && w4.designs[A4.ship].name === 'My flagship' && A4.custom, 'a player\'s own design');
+  ok(setFlagship(w4, 0, A4.id, null).ok && !A4.custom && worthOf(w4, A4.ship) <= flagshipBudget(A4.level), 'and back to the ready-made one');
+
+  // A whole game with bots: every admiral is either parked or flying, every fleet has one, no ship belongs to nobody.
+  for (const [seed, np] of [[5, 4], [9, 6]]) {
+    const g = createAutoWorld({ players: Array.from({ length: np }, (_, k) => ({ name: `Bot${k}` })), seed });
+    for (const p of g.players) makeBot(g, p.id);
+    const R = fake3(g);
+    let bad = null;
+    for (let h = 1; h <= 4 * 24 && !bad; h++) {
+      runWorld(g, h * HOUR_MS, R);
+      for (const P of g.planets) for (const s of P.garrison) if (s.adm && !g.admirals[s.adm]) bad = `stack of an unknown admiral at ${P.name}`;
+      for (const f of g.fleets) if (!f.adm || g.admirals[f.adm]?.fleet !== f.id) bad = `fleet ${f.id} has no admiral`;
+      for (const a of Object.values(g.admirals)) if (a.active && (a.at !== null) === g.fleets.some((f) => f.id === a.fleet)) bad = `admiral ${a.name} is both or neither parked and flying`;
+      for (const P of g.planets) for (const s of P.garrison) if (s.n > 0 && s.owner !== null && !g.designs[s.design].fixed && !s.adm) bad = `ships with no admiral at ${P.name}`;
+    }
+    const adm = Object.values(g.admirals);
+    ok(!bad, `bot game (seed ${seed}, ${np} players, 4 days): admirals and fleets stay consistent${bad ? `: ${bad}` : ''}`);
+    ok(adm.length >= np * 3 && adm.some((a) => a.level >= 2) && g.log.filter((e) => e.capture).length > 10, `bot game: ${adm.length} admirals, ${g.log.filter((e) => e.capture).length} captures, levels up to ${Math.max(...adm.map((a) => a.level))}`);
+  }
+
+  // A real battle: an admiral's ship that would be destroyed teleports out, leaving no wreck.
+  {
+    const fl = makeFlagship(1), foe = { ...makeDesign('cruiser', 3), name: 'Hunter' };
+    const scen = makeBattleScenario([
+      { team: 0, side: 0, owner: 0, design: 'F', n: 1, flag: 'a1' }, { team: 1, side: 1, owner: 1, design: 'E', n: 40 },
+    ], (id) => (id === 'F' ? fl : foe), 7);
+    const b = new Battle({ designs: scen.designs, ships: scen.ships, seed: scen.seed, maxTime: 240, ...battleOptions(scen) });
+    b.run();
+    const res = readBattle(b, scen), rep = b.toReplay();
+    const fe = b.byId[scen.groups[0].start];
+    ok(fe.dead && res.groups[0].survived === 0 && rep.meta.teleports?.length === 1 && rep.meta.teleports[0][0] === fe.id, `40 cruisers vs a flagship: it teleports out (at ${(rep.meta.teleports?.[0]?.[1] ?? 0) / 10} s)`);
+    ok(!b.ents.some((e) => e.parent === fe.id), 'and leaves no wreck');
+    ok(res.groups.every((g) => g.dealt !== undefined), 'battle results say how much damage each group did');
+  }
+  // 2.0 saves (no admirals) keep 2.0 rules: covered by the 2.0 tests above, which run on worlds without admirals.
 }
 
 console.log(`world: ${checks} checks passed`);

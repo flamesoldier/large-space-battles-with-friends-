@@ -1461,6 +1461,7 @@ $('sim-run').addEventListener('click', async () => {
 // It sends { type: 'lsb-designer-embed', planet, existing, credits, yards } (existing is the list
 // value of the shipyards already on that world, which sets the crowding surcharge); "Build shipyard" posts the design back as { type: 'lsb-design-chosen' }.
 let embed = null;
+let startShown = false;
 /** Opened from the galaxy to design a defence (no thrusters, never moves) rather than a shipyard's ship. */
 const defenseMode = () => embed?.mode === 'defense';
 let defenseShown = false;
@@ -1535,6 +1536,33 @@ function syncEmbed() {
     showCredits(price);
     return;
   }
+  if (embed.mode === 'flagship') { // 3.0: an admiral's ship, free, worth up to his level's budget
+    const cost = info.cost, over = cost > embed.budget, slow = info.ok && !(info.byType[BT.THRUSTER] || info.byType[BT.MEGA]);
+    const b = $('use-design');
+    b.hidden = false;
+    $('use-label').textContent = 'Use as admiral\'s ship';
+    numSlot($('use-price'), fmt(cost));
+    b.disabled = !info.ok || over || slow;
+    b.title = !info.ok ? 'Fix the red issues first' : over ? `At level ${embed.level} Admiral ${embed.admiral}'s ship can be worth up to ${fmt(embed.budget)} cr` : slow ? 'It needs thrusters: it flies with the fleet' : `Admiral ${embed.admiral} commands this ship from his next battle`;
+    $('yard-label').textContent = 'Allowed';
+    $('yard').textContent = fmt(embed.budget);
+    $('yard-hint').textContent = `Admiral ${embed.admiral}'s ship is free, worth up to ${fmt(embed.budget)} cr at level ${embed.level} (twice as much each level). It flies with his fleet, so a slow one slows them all. If it's destroyed in battle it teleports out.`;
+    showCredits(null);
+    return;
+  }
+  if (embed.mode === 'edit') { // 3.0: change a shipyard to this design: pay the difference if dearer
+    const price = Math.max(0, shipyardPrice(design) - (embed.editFrom || 0));
+    const b = $('use-design');
+    b.hidden = false;
+    $('use-label').textContent = 'Change shipyard';
+    numSlot($('use-price'), fmt(price));
+    b.disabled = !info.ok || price > embed.credits;
+    b.title = !info.ok ? 'Fix the red issues first' : price > embed.credits ? `You have ${fmt(embed.credits)} credits` : `The shipyard at ${embed.planet} builds this design instead, ready in 5 minutes`;
+    $('yard').textContent = fmt(price);
+    $('yard-hint').textContent = `At ${embed.planet}: its shipyard for ${embed.editName} (${fmt(embed.editFrom)} cr) builds this one instead (${fmt(shipyardPrice(design))} cr). You pay the difference if it's dearer, nothing comes back if it's cheaper. It stops building for 5 minutes while it's changed.`;
+    showCredits(price);
+    return;
+  }
   const price = shipyardPriceAt(design, embed.existing || 0), extra = crowdingSurcharge(shipyardPrice(design), embed.existing || 0);
   const b = $('use-design');
   b.hidden = false;
@@ -1546,13 +1574,18 @@ function syncEmbed() {
   $('yard').textContent = fmt(price);
   $('yard-hint').textContent = extra
     ? `At ${embed.planet}: list price ${fmt(shipyardPrice(design))} cr + ${fmt(extra)} cr (+${Math.round((extra / shipyardPrice(design)) * 100)}%) for the ${fmt(embed.existing)} cr of shipyards already there. Builds ${SHIPS_PER_BUILD} ships free every ${SHIPYARD_INTERVAL_MIN} min.`
-    : `At ${embed.planet}: builds ${SHIPS_PER_BUILD} ships free every ${SHIPYARD_INTERVAL_MIN} min until the world falls. Each shipyard on a world makes the next one there a little dearer.`;
+    : `At ${embed.planet}: builds ${SHIPS_PER_BUILD} ships free every ${SHIPYARD_INTERVAL_MIN} min until the world falls. Its ships fly with ${embed.planet}'s admiral.`;
 }
 if (window.parent !== window) {
   addEventListener('message', (e) => {
     if (e.source !== window.parent || e.data?.type !== 'lsb-designer-embed') return;
     if (e.data.designs && !embed?.designs?.length) addYardTemplates(e.data.designs, e.data.mode === 'defense');
     embed = { ...e.data, designs: e.data.designs || embed?.designs || [] }; // designs come with the first message only
+    // 3.0: redesigning an admiral's ship starts from the ship he has now (sent with the first message).
+    if (e.data.start && !startShown) {
+      startShown = true;
+      try { const d = decodeDesign(e.data.start); ed.load(d); ed.resetHistory(); syncFields(); fit(); seenVersion = -1; refresh(true); } catch { /* keep the design on screen */ }
+    }
     $('test-btn').classList.remove('go');
     if (defenseMode()) addFortressTemplates();
     if (defenseMode() && !defenseShown) { defenseShown = true; enterDefenseMode(); seenVersion = -1; refresh(true); } // re-check the issues list for defences

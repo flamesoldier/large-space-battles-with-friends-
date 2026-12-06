@@ -671,6 +671,7 @@ export function applyColors(model, sideColors) {
 const FLAK_LIFE = 40; // ticks a flak burst is drawn for (its smoke lingers)
 const LANCE_CHARGE = 6, LANCE_LIFE = 16; // heavy laser: charge-up and beam life, in ticks
 const RIFT_BOOM = 60; // ticks a rift engine's detonation is drawn for
+const TELE_PRE = 10, TELE_POST = 18; // an admiral's ship teleporting out: ticks of shimmer before, effect after (3.0)
 const FIGHTER_DEATH = 12; // a shot-down fighter tumbles and burns out over this many ticks (1.2 s)
 if (FIGHTER_DEATH >= FIGHTER_POST) throw new Error('FIGHTER_POST in model.js must cover FIGHTER_DEATH');
 const alpha2 = (col, k) => (col & 0xffffff) | ((Math.max(0, Math.min(1, k)) * 255) << 24);
@@ -987,6 +988,7 @@ export class Renderer {
     const LIFE = [6, 8, 24, 22, 12, 24, 0, 22, 16], BASE = [1, 1.5, 5, 3, 3, 6, 0, 6, 2.5], GROW = [2.5, 5, 15, 16, 9, 20, 0, 24, 8]; // 7: shield generator exploding, 8: explosive cannon shell (20 Nov 2026)
     for (let i = lowerBound(E.t, t - Math.max(FLAK_LIFE, RIFT_BOOM)); i < E.n && E.t[i] <= t; i++) {
       if (E.s[i] === 11 || E.s[i] === 12) { this.drawRiftBoom(E, i, t, vis, minW); continue; }
+      if (E.s[i] === 13) continue; // an admiral's ship teleporting out: drawn by drawTeleports
       if (E.s[i] === 6) { this._hasFrag = !!(m.frag && m.frag.n > 0); this.drawFlakBurst(E, i, t, vis, minW); continue; }
       if (E.s[i] === 9) { this.drawFlakHit(E, i, t, vis, minW); continue; }
       if (E.s[i] === 10) { this.drawFlakFire(E, i, t, vis, minW); continue; }
@@ -1023,6 +1025,51 @@ export class Renderer {
       const u = (t - t0) / 20, R = r * (0.6 + u * 1.6);
       g.push(x, y, 0, R, R, 1, alpha(C.boom, (1 - u) * 0.9));
       if (u < 0.35) g.push(x, y, 0, R * 0.55, R * 0.55, 1, alpha(C.boomCore, 1 - u / 0.35));
+    }
+    if (m.tele?.length) this.drawTeleports(m, t, vis, minW);
+  }
+
+  /**
+   * 3.0: an admiral's ship teleporting out (owner: "a teleport animation and the ship disappears, so players can see
+   * the admiral lived"). TELE_PRE ticks before it goes, a shimmer gathers on the ship and a ring closes in on it; then a
+   * white flash, a beam of light, a ring flung outward and sparks drawn up into where it was. Pure function of time.
+   */
+  drawTeleports(m, t, vis, minW) {
+    const g = this.glow, tr = this._teleTr || (this._teleTr = { x: 0, y: 0, a: 0 });
+    for (const p of m.tele) {
+      const age = t - p.t;
+      if (age < -TELE_PRE || age > TELE_POST) continue;
+      const col = C.beam[p.team] ?? C.shield, R = Math.max(p.r, 4);
+      if (age < 0) {
+        m.transform(m.ents[p.k], t, tr);
+        if (!vis(tr.x, tr.y, R * 3)) continue;
+        const u = 1 + age / TELE_PRE; // 0 → 1 as it charges
+        g.push(tr.x, tr.y, 0, R * (0.8 + 0.5 * u), R * (0.8 + 0.5 * u), 1, alpha2(col, 0.25 + 0.45 * u));
+        g.push(tr.x, tr.y, 0, R * 0.7 * u, R * 0.7 * u, 1, alpha2(C.pop, 0.6 * u * u));
+        const rr = R * (2.4 - 1.3 * u);
+        g.push(tr.x, tr.y, 0, rr, rr, 5, alpha2(col, 0.4 + 0.6 * u));
+        for (let j = 0; j < 8; j++) { // motes spiralling in
+          const a = j * 0.785 + u * 4, d = R * (1.9 - 1.5 * u);
+          g.push(tr.x + Math.cos(a) * d, tr.y + Math.sin(a) * d, 0, Math.max(0.6, minW * 1.5), Math.max(0.6, minW * 1.5), 1, alpha2(C.pop, u));
+        }
+        continue;
+      }
+      if (!vis(p.x, p.y, R * 4)) continue;
+      const u = age / TELE_POST;
+      if (age < 5) {
+        const k = 1 - age / 5;
+        g.push(p.x, p.y, 0, R * 1.4, R * 1.4, 1, alpha2(C.pop, k));
+        g.push(p.x, p.y, 0, R * 0.35, R * 4.5 * (0.6 + 0.4 * k), 1, alpha2(C.pop, k)); // beam of light
+        g.push(p.x, p.y, 0, R * 0.7, R * 6 * (0.6 + 0.4 * k), 1, alpha2(col, 0.7 * k));
+      }
+      const rr = R * (1 + 2.2 * u);
+      g.push(p.x, p.y, 0, rr, rr, 5, alpha2(col, (1 - u) * 0.9));
+      g.push(p.x, p.y, 0, R * (1.2 - 0.6 * u), R * (1.2 - 0.6 * u), 1, alpha2(col, 0.45 * (1 - u)));
+      for (let j = 0; j < 10; j++) { // sparks rising into where it was
+        const a = hash01(p.k, j) * 6.283, d = R * (0.4 + 1.6 * hash01(p.k, j + 11)) * (1 - u);
+        const sz = Math.max(0.5, minW * 1.2) * (1 - u * 0.5);
+        g.push(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d - R * 1.5 * u, 0, sz, sz, 1, alpha2(C.pop, 1 - u));
+      }
     }
   }
 

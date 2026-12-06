@@ -35,7 +35,7 @@ export function makeBattleScenario(groups, designOf, seed, opts = null) {
     const team = g.team ?? g.side;
     out.push({ ...g, team, start: ships.length });
     for (let k = 0; k < g.n; k++) {
-      if (!g.fixed) { ships.push({ design: index.get(g.design), team }); continue; }
+      if (!g.fixed) { ships.push(g.flag ? { design: index.get(g.design), team, flag: true } : { design: index.get(g.design), team }); continue; }
       const sh = { design: index.get(g.design), team, fixed: true };
       fixedInfo.set(sh, { wid: g.design, owner: g.owner });
       ships.push(sh);
@@ -547,9 +547,10 @@ export function readBattle(battle, scen) {
     // damage each enemy side did to it (owner, 29 Nov 2026: bounty by ships destroyed). unclaimed: lost
     // ships no enemy damaged (e.g. blown up by their own cook-offs).
     const killedBy = new Array(nT).fill(0);
-    let unclaimed = 0;
+    let unclaimed = 0, dealt = 0;
     for (let k = g.start; k < g.start + g.n; k++) {
       const e = battle.byId[k];
+      if (battle.dealt) dealt += battle.dealt[k] || 0; // damage it did to enemy ships (3.0: admirals' share of the kills)
       if (!e.dead && e.weapons.length) { survived++; continue; }
       let tot = 0;
       if (H) for (let t = 0; t < nT; t++) tot += H[k * M + t];
@@ -557,6 +558,7 @@ export function readBattle(battle, scen) {
       else unclaimed++;
     }
     if (H) { g = { ...g, killedBy: killedBy.map((x) => Math.round(x * 1000) / 1000), unclaimed }; }
+    if (battle.dealt) g = { ...g, dealt: Math.round(dealt) };
     alive[g.team ?? g.side] += survived;
     return { ...g, survived };
   });

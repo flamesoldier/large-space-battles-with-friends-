@@ -12,6 +12,12 @@ export const PATCH_NOTES = [
     // don't add separate dated entries. Set the date when 3.0 goes live.
     id: '2026-v3', date: '6 Dec 2026', title: 'Version 3.0',
     items: [
+      "Admirals: every world with a shipyard now has an admiral, who arrives with the first shipyard you build there. He leads every ship built on his world as one fleet (ships built while he's away wait at home for him), and commands a special ship of his own: free, worth up to 10,000 cr, and you can redesign it whenever you like. There are far fewer, bigger fleets on the map.",
+      "Admirals: they choose where to go by themselves (the nearest enemy), or you can order them to attack a world, defend a world, fight a player, or come home. Select his world to find him; you can rename him too.",
+      "Admirals: an admiral never dies. If his ship is destroyed it teleports out of the battle. If his fleet loses, he falls back home with what's left, collects the new ships there and sets off again. If his home world falls and his fleet is then beaten, the fleet is gone, and retaking the world and building a shipyard there brings him back.",
+      "Admirals: they level up as their fleet destroys enemy ships (200,000 cr for level 2, then 400,000 more for level 3, and so on), and each level doubles what his ship can be worth. Fleet bonuses for levels are coming later.",
+      "Shipyards: no more extra cost for building several shipyards on one world.",
+      "Shipyards: Sell is now Edit: change a shipyard to any other design, as often as you like. You pay the difference if the new design is dearer and get nothing back if it's cheaper. It takes 5 minutes.",
       "Ships: every block has three times the health it had (missiles and fighters are unchanged), so battles last longer and there is more time to see the fighting.",
       "Ships: heavy armour costs 9 (was 7) and has 810 health (three times 270; it was 240), so plain armour is worth using again.",
       "Ships: ships fly one and a half times as fast in battle and turn faster. Speed on the galaxy map is unchanged; the ship designer shows both.",

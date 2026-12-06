@@ -32,7 +32,9 @@ export const shipyardPrice = (design) => designCost(design) * SHIPYARD_PRICE_MUL
 // old rule, a flat 1% of the yards already there, let big shipyards dodge it). List prices, not
 // what was paid, so it doesn't compound. Measured per world, so spreading out keeps list price.
 // 2.0 (owner, 18 Nov 2026): +100% for every 325,000 cr (1.0: 750,000), for more, smaller fleets.
-export const SHIPYARD_CROWDING_VALUE = 325000;
+// 3.0 (owner, 7 Dec 2026): "there will be no shipyard tax as getting new admirals will be enough of an
+// incentive to take planets": no crowding at all (Infinity makes the surcharge 0 and the multiplier 1).
+export const SHIPYARD_CROWDING_VALUE = Infinity;
 export const crowdingMult = (existingListValue) => 1 + existingListValue / SHIPYARD_CROWDING_VALUE;
 export const crowdingSurcharge = (list, existingListValue) => Math.round(list * (existingListValue / SHIPYARD_CROWDING_VALUE));
 export const shipyardPriceAt = (design, existingListValue) => shipyardPrice(design) + crowdingSurcharge(shipyardPrice(design), existingListValue);
@@ -68,6 +70,9 @@ export const SELL_GAP_HOURS = 12;
 // when they're finished. If the world falls first, both are lost.
 export const SELL_HOURS = 5 / 60;
 export const DEFENSE_BUILD_HOURS = 5 / 60;
+// 3.0 (owner, 7 Dec 2026): selling is replaced by Edit (change a shipyard to another design, pay the
+// difference if dearer, nothing back if cheaper, as often as you like), which takes 5 minutes.
+export const EDIT_HOURS = 5 / 60;
 
 // Income: every world pays a fixed number of credits per hour into its owner's global pool.
 // Home worlds pay HOME_INCOME. Every other world pays PLANET_INCOME_BASE plus

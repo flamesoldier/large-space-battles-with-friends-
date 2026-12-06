@@ -362,7 +362,16 @@ export class ReplayModel {
     // Ship deaths, sorted by time.
     const deaths = [];
     const tr = { x: 0, y: 0, a: 0 };
-    for (const e of this.ents) if (e.kind === 0 && e.t1 !== Infinity) { this.transform(e, e.t1, tr); deaths.push([e.t1, tr.x, tr.y, e.radius, e.team]); }
+    // 3.0: admirals' ships that teleported out (meta.teleports [[ship, tick]]) get the teleport effect, no fireball.
+    const tele = new Set((this.meta.teleports || []).map(([k]) => k));
+    this.tele = [];
+    for (let k = 0; k < this.ents.length; k++) {
+      const e = this.ents[k];
+      if (e.kind !== 0 || e.t1 === Infinity) continue;
+      this.transform(e, e.t1, tr);
+      if (tele.has(k)) this.tele.push({ t: e.t1, x: tr.x, y: tr.y, r: e.radius, team: e.team, k });
+      else deaths.push([e.t1, tr.x, tr.y, e.radius, e.team]);
+    }
     deaths.sort((a, b) => a[0] - b[0]);
     this.death = { n: deaths.length, t: Float32Array.from(deaths, (d) => d[0]), d: deaths };
   }

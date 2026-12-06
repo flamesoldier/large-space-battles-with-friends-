@@ -251,14 +251,24 @@ try {
   const after = r.body.state.world;
   ok(after.players[0].credits < W.players[0].credits && Math.abs(after.players[1].credits - W.players[1].credits) < 1e4, 'and Ann pays for it, not Ben');
   const yard = after.planets[annHome].yards[0].id;
-  r = await ben.act({ type: 'sell', planet: annHome, yard });
-  ok(!r.body.ok, 'Ben can\'t sell Ann\'s shipyard');
-  r = await ann.act({ type: 'sell', planet: annHome, yard });
-  ok(r.body.ok && r.body.state.world.planets[annHome].yards[0].sellAt > 0 && r.body.state.world.jobs.length === 1, 'Ann starts selling her shipyard (it takes hours)');
-  r = await ben.act({ type: 'unsell', planet: annHome, yard });
-  ok(!r.body.ok, 'Ben can\'t call off Ann\'s sale');
-  r = await ann.act({ type: 'unsell', planet: annHome, yard });
-  ok(r.body.ok && r.body.state.world.planets[annHome].yards[0].sellAt === undefined && !r.body.state.world.jobs.length, 'Ann calls the sale off');
+  // 3.0: Edit replaces selling; every world with a shipyard has an admiral.
+  const design2 = encodeDesign({ ...makeDesign('frigate', 98), name: 'Test Frigate', stance: 'line' });
+  r = await ben.act({ type: 'edit', planet: annHome, yard, design: design2 });
+  ok(!r.body.ok, 'Ben can\'t edit Ann\'s shipyard');
+  ok(!(await ann.act({ type: 'sell', planet: annHome, yard })).body.ok, '3.0: selling is gone');
+  r = await ann.act({ type: 'edit', planet: annHome, yard, design: design2 });
+  ok(r.body.ok && r.body.state.world.planets[annHome].yards[0].editAt > 0 && r.body.state.world.jobs.some((j) => j.kind === 'edit'), 'Ann starts changing her shipyard to another design');
+  ok(!(await ann.act({ type: 'edit', planet: annHome, yard, design: { w: 1 } })).body.ok, 'broken designs are refused');
+  const adm = Object.values(r.body.state.world.admirals).find((A) => A.owner === 0 && A.planet === annHome);
+  ok(adm, 'Ann\'s home world has an admiral');
+  ok(!(await ben.act({ type: 'admiral', admiral: adm.id, order: { kind: 'none' } })).body.ok && !(await ben.act({ type: 'renameAdmiral', admiral: adm.id, name: 'Ben' })).body.ok && !(await ben.act({ type: 'flagship', admiral: adm.id, design: null })).body.ok, 'Ben can\'t command, rename or refit Ann\'s admiral');
+  ok(!(await ann.act({ type: 'admiral', admiral: '__proto__', order: { kind: 'none' } })).body.ok && !(await ann.act({ type: 'admiral', admiral: 5, order: {} })).body.ok, 'odd admiral ids are refused');
+  r = await ann.act({ type: 'admiral', admiral: adm.id, order: { kind: 'player', to: 1 } });
+  ok(r.body.ok && r.body.state.world.admirals[adm.id].order.kind === 'player', 'Ann tells her admiral to fight Ben');
+  r = await ann.act({ type: 'renameAdmiral', admiral: adm.id, name: 'Nelson' });
+  ok(r.body.ok && r.body.state.world.admirals[adm.id].name === 'Nelson', 'and renames him');
+  r = await ann.act({ type: 'flagship', admiral: adm.id, design: encodeDesign({ ...makeDesign('destroyer', 97), name: 'Flag', stance: 'line' }) });
+  ok(r.body.ok && r.body.state.world.designs[r.body.state.world.admirals[adm.id].ship].name === 'Flag', 'and gives him a ship of her own design');
   const dId = after.planets[annHome].yards[0].design;
   r = await ben.act({ type: 'rename', design: dId, name: 'Ben was here' });
   ok(!r.body.ok, 'Ben can\'t rename Ann\'s design');
@@ -289,14 +299,8 @@ try {
   // 2.0: nobody commands fleets; worlds get destinations.
   for (const order of [{ type: 'fleet', from: annHome, to: benHome, ships: { [after.planets[annHome].yards[0].design]: 1 } }, { type: 'stop', fleet: 1 }, { type: 'rally', planet: annHome, to: null }, { type: 'rallyAll', to: annHome }])
     ok(!(r = await ann.act(order)).body.ok && /by themselves/.test(r.body.error), `2.0: "${order.type}" orders are refused`);
-  r = await ben.act({ type: 'dest', planet: annHome, to: benHome });
-  ok(!r.body.ok, 'Ben can\'t set the destination of Ann\'s world');
-  r = await ann.act({ type: 'dest', planet: 'constructor', to: benHome });
-  ok(!r.body.ok && !(await ann.act({ type: 'dest', planet: annHome, to: -1 })).body.ok && !(await ann.act({ type: 'destAll', to: 'x' })).body.ok, 'destinations need real worlds');
   r = await ann.act({ type: 'dest', planet: annHome, to: benHome });
-  ok(r.body.ok && r.body.state.world.planets[annHome].dest?.to === benHome, 'Ann points her home world at Ben\'s');
-  r = await ann.act({ type: 'dest', planet: annHome, to: null });
-  ok(r.body.ok && !r.body.state.world.planets[annHome].dest, 'and back to "nearest enemy"');
+  ok(!r.body.ok && /admirals/.test(r.body.error) && !(await ann.act({ type: 'destAll', to: benHome })).body.ok, '3.0: world destinations are refused (admirals have orders)');
   r = await ann.act({ type: 'build', planet: annHome, design: { w: 5000, h: 5000, cells: '' } });
   ok(!r.body.ok, 'malformed designs are refused');
   r = await ann.act({ type: 'propose', player: 0 });
