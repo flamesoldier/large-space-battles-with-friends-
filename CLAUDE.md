@@ -40,6 +40,59 @@ to it.
 **Plan for 3.0:** not decided yet. Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
+**Battles are a dance; block health ×2; heavy armour 9 cr / 270; shields +50%; battle speed ×1.5 (owner, 6 Dec 2026: "the number 1
+complaint I had about version 2 was how the ships moved not elegant at all just like a big blob of ships crashing into one another…
+Can you make two opposing sides do a literal Victorian era line dance like a waltz… start both sides in their normal positions. I want
+it to look closer to a dance than a mash of ships. To survive the new combat system change all ship blocks to double the health thats
+everything but not rockets or fighters. Blocks might need more than double and you may need to increase ship speed. also heavy armour
+made normal armour not worth it so make it cost 9 and have 270 health (before increasing it with all other blocks)")**, on `v3-dev`,
+**not live**. Asked first (AskUserQuestion): dance = **"Lines, then couples"** (offered: passing lines / waltz couples / promenade /
+lines then couples); stances = **"Stances set where you dance"** (offered: that / replace all / only close-in stances dance);
+shields = **"Give shields a 50 % bonus"** (his own answer; offered blocks only / double); speed = **"Missiles stay double"** the
+fastest ship if the cap goes up.
+- **The dance** (`battle.js`, `DANCE` exported, `DANCE.on` false = version 2 movement for tests; constants `DANCE_*`). `initDance()`
+  on the first tick: per side, rows by stance (`DANCE_ROW`: Charge/Flanker/Raider/Brawler 0 front, Front line/Escort 1, Artillery/
+  Skirmisher 2 back), each row sorted along the line (perpendicular to own centre → enemy centre) and matched by place to the enemy's
+  same row (else all of them): the ship opposite is its `partner`. Phases `e.dance`: **0 opening pass** (`danceSteer`: on along `dux/duy`,
+  steering so the partner is on its right shoulder at `max(hull clearance, min(DANCE_PASS_WIDE 240, prefRange))`, guns on the partner
+  (`face` = `holdFacing`) once in reach; back row at `DANCE_PASS_SPEED` 0.8), until `DANCE_RUN` 60 + both hulls past it; **1 casting
+  off** (turns left, away from the partner, until heading back, at most `DANCE_WHEEL_T` 15 s); **2 waltz**: round the middle of the
+  couple (mutual partners) or round the partner (if it dances with someone else), distance = the smaller of the two stances' `prefRange`
+  but at most what goes round in `DANCE_PERIOD` 30 s at `DANCE_WALTZ` 0.85 of the slower one's speed, every couple turning the same way
+  (`DANCE_SPIN`), radial pull `DANCE_PULL` 0.8/s, couples drifting round the middle of all armed ships the other way at `DANCE_DRIFT` 0.2
+  of speed (the ballroom's line of dance), hull facing the partner. `dancePartner()`: a dead / disarmed / routed / allied partner is
+  replaced by the nearest enemy (targets + `DANCE_LOOK` 24 sampled) scored distance + 300 × its `dancers` − 150 if free; a free one
+  takes the hand (mutual). Defences never dance: a ship with only defences to fight uses its stance's movement as before (fortress
+  navigation, `navHeading`, unchanged). The partner goes first in the guns' target list; flank/raid/charge skip `pickGoal` while dancing.
+  New entity fields `partner dance dancers dRow dux duy dT`; `this.midX/midY` from `teamStats`; `lastClosing` kept fresh while passing.
+  Stance hints (`STANCE_INFO`) and the tutorial's stance line say where each stance dances.
+- **Health**: `BLOCKS` keep the version 2 numbers (heavy armour now **270 hp, 9 cr**, was 240 / 7) and every block's hp is ×
+  **`BLOCK_HP_MULT` 2** at load (hub 120, armour 220, heavy 540, frame 90, thruster 120, guns 600, plasma 1,500, flak 400, bay/shield 90,
+  rift 40). Missile `hp` (90) and fighters (600) unchanged. Side effects: a cannon shell (500) no longer kills a heavy armour block
+  (test updated to `floor(500 / hp)`); a laser burns ~1.8 armour blocks (was ~3.6); shield generators chain only within ~6.6 blocks (was
+  ~10.5; test moved the second generator closer); cook-off scaling (`LANCE_COOK_SCALE`) follows the plasma hp so units still chain.
+- **Shields +50%**: `SHIELD.capacity` 7,500 → **11,250**, `regen` 150 → **225** (pool 11,250 / 17,653 / 50,252 at 1 / 2 / 10).
+- **Battle speed ×1.5**: `mobility(thrust, mass, w)` in `blocks.js` (shared by `refit` and `analyzeDesign`): `travel` = the version 2
+  speed (2.5–22, still the galaxy map's: `registerDesign` stores `a.travelSpeed`), `maxSpeed`, `turn`, `agility` = version 2 ×
+  **`BATTLE_SPEED_MULT` 1.5**. Designer Top speed shows "map · battle". Missile and guided `speed` = 44 × 1.5 = **66** (owner's rule:
+  twice the fastest ship). Missile hp left at 90: PD does 45 a burst, so hp only matters in steps of 45; bench shot down 60% both before
+  and after.
+- Measured (`/tmp`-style `scen.mjs`/`run.mjs`: generated mixed fleets with every stance, 125 a side (24 Charge corvettes, 20 Raider
+  frigates, 16 Flanker destroyers, 20 + 16 + 10 Front line frigates/destroyers/cruisers, 8 Artillery cruisers, 6 Skirmisher destroyers, 4
+  Artillery battleships, 1 titan), `makeVersusScenario`, seed 1–3): **why ×2 health doesn't double life**: half the ships are gone 36–39
+  s after first contact with version 2 movement, 39–45 s with the dance at ×2, 49–54 s at ×3, ~70 s at ×4 (the lines take ~30 s to
+  meet; at ×1 with the dance 43 s). Ships that reach the waltz: 61–62% at ×2, 75–76% at ×3, 84–85% at ×4; ship-time passing / casting
+  off / waltzing 58–60 / 2 / 38–39% at ×2. Owner asked for ×2: kept, ×3 offered as an option (replay sent). Speeds of the generated
+  designs (version 2): corvette 17.5, frigate 13–20, destroyer 5–10, cruiser 10–12, battleship 6.9, titan 4.9, so waltzes at full stance
+  distance took 1–4 minutes a turn before `DANCE_PERIOD` and ×1.5. Many ships end up crawling at 2.5 × 1.5 with their thrusters shot
+  off. Test couples (6 v 6 unkillable Front line frigates): all 12 pass their partners, every couple goes round ~11 times in 290 s.
+  Bench 1,000 vs 1,000: battle 124 → 244 s (the bench's 240 s limit), compute 9.1 → 15.9 s (6.4 ms a tick, was 7.1), survivors 192:84 →
+  44:24, PD bursts 23k → 180k (ships come into PD range now), missiles shot down 60% → 60%, replay 2.41 → 4.50 MB gzip.
+- Tests: `tools/test-designer.mjs` "the dance" (first partner opposite, everyone passes, couples go round > once, all the same way;
+  fails on the old code: no partners); the stance movement tests switch `DANCE.on` off; shield numbers, cannon-vs-heavy and generator
+  spacing tests follow the new numbers. Patch notes: Battles / Ships / Shields lines and the missile line (66) in Version 3.0.
+  Replays sent: "Dance BEFORE - version 2", "Dance AFTER - health x2", "Dance AFTER - health x3 option", "Dance up close - small battle".
+
 **Rift engine 300,000; cannons 300 cr, a shot every 3 s (owner, 6 Dec 2026: asked what the rift should cost, "i'm thinking it
 needed a nerf?"; then "We could probably make them twice as expensive. I also want to make cannons twice as expensive but increase the
 fire rate to 3 seconds a shot… rift engine ships with other ships in front of them fight a pure fleet"; then "Maybe make the cannons

@@ -47,7 +47,7 @@ export const flakBurstValue = (W) => W.damage * W.radius * 0.58; // 0.58 since 6
 export const BLOCKS = {
   [BT.HUB]: { name: 'Hub', hp: 60, mass: 4, cost: 40 }, // fragile on purpose (owner): a hit hub and the ship falls apart
   [BT.ARMOR]: { name: 'Armour', hp: 110, mass: 2, cost: 3 },
-  [BT.HEAVY]: { name: 'Heavy armour', hp: 240, mass: 4, cost: 7 },
+  [BT.HEAVY]: { name: 'Heavy armour', hp: 270, mass: 4, cost: 9 }, // owner, 6 Dec 2026 (3.0): 9 cr and 270 hp before the doubling (was 7 / 240): it made armour not worth it
   [BT.FRAME]: { name: 'Frame', hp: 45, mass: 1, cost: 1 },
   [BT.THRUSTER]: { name: 'Thruster', hp: 60, mass: 1.5, thrust: 10, cost: 20 },
   [BT.MEGA]: { name: 'Mega thruster', hp: 300, mass: 15, thrust: 100, cost: 200 }, // owner, 22 Nov 2026: same size, 10x as powerful, 10x as expensive, 5x the hp; then 10x the weight too
@@ -63,6 +63,24 @@ export const BLOCKS = {
   [BT.RIFT]: { name: 'Doomsday Interdimensional Rift Engine', hp: 20, mass: 1, cost: 30 }, // owner, 6 Dec 2026: 300,000 cr a unit (was 150,000); owner, 22 Nov 2026: 150,000 cr a 100x100 unit, fragile and explosive (RIFT_POP)
   [BT.FLAK]: { name: 'Flak cannon', hp: 200, mass: 4, cost: 15 }, // owner, 14 Nov 2026: plasma's size and price, 1,500 a 10x10 unit; it doesn't explode when destroyed, so 200 hp (owner, 15 Nov: plasma's 750 makes up for its chain explosion) // hp was 120 (owner, Nov 2026: plasma ships lost their guns at once); 1,500 a 10x10 unit (was 3,500): an anti-capital weapon, see CLAUDE.md
 };
+// Version 3.0 (owner, 6 Dec 2026: "To survive the new combat system change all ship blocks to double the health thats
+// everything but not rockets or fighters"): the hp above are the version 2 numbers (heavy armour's new 270 included),
+// every block's hit points are multiplied by this. Missiles and fighters keep theirs (they live in WEAPON, not here).
+export const BLOCK_HP_MULT = 2;
+
+// Battle speed (owner, 6 Dec 2026, version 3.0, with the dance: "you may need to increase ship speed"). A design's speed
+// from thrust and mass is worked out as in version 2 (2.5 to 22) and is still what the galaxy map travels at; in battle it
+// is multiplied by this, and so are how fast it turns and how quickly it changes speed (so a ship waltzes round its partner
+// in tens of seconds, not minutes). Missiles fly at twice the fastest ship (owner's rule): see WEAPON missile speed.
+export const BATTLE_SPEED_MULT = 1.5;
+/** Speed in battle and on the galaxy map, turn rate and agility of a hull. The sim's refit and the designer share it. */
+export function mobility(thrust, mass, w) {
+  const travel = Math.max(2.5, Math.min(22, (30 * thrust) / mass));
+  const M = BATTLE_SPEED_MULT;
+  return { travel, maxSpeed: travel * M, turn: Math.max(0.05, Math.min(2.5, (1.6 * travel) / w)) * M, agility: Math.max(0.25, Math.min(2, travel / 8)) * M };
+}
+for (const b of Object.values(BLOCKS)) b.hp *= BLOCK_HP_MULT;
+
 
 // A destroyed heavy-laser block explodes: blast damage peak * (1 - d / radius)^2 to every block
 // in range, on any ship, own and allied included (friendly fire setting ignored). Neighbouring
@@ -83,8 +101,9 @@ export const RIFT_POP = { after: 50, radius: 70, damage: 900 };
 // absorbed goes through. Flak shrapnel drains it at WEAPON[BT.FLAK].shieldMult. If any block of a
 // generator dies the whole unit explodes (a blast of `radius` / peak `damage` from its centre, hurting
 // anyone, own ship included: less than a plasma cook-off, but enough to set off a generator close by).
-export const SHIELD = { capacity: 7500, capExp: 0.65, regen: 150, regenExp: 0.6, restart: 0.25, radius: 20, damage: 200 };
-// restart (owner, 21 Nov 2026: "it looks a little weird with the shield continually popping on and off"): a shield
+export const SHIELD = { capacity: 11250, capExp: 0.65, regen: 225, regenExp: 0.6, restart: 0.25, radius: 20, damage: 200 };
+// capacity 7,500 → 11,250 and regen 150 → 225 (owner, 6 Dec 2026, version 3.0: shields get a 50% bonus while every block's
+// health doubles). restart (owner, 21 Nov 2026: "it looks a little weird with the shield continually popping on and off"): a shield
 // knocked down to 0 stays off, refilling out of sight, until it has `restart` (25%) of its full pool, then comes
 // back with that much.
 // Shield pool and refill of a ship with n working generators (owner, 21 Nov 2026: "start with a bigger shield
@@ -125,10 +144,10 @@ export const WEAPON = {
   // Blast damage falls off with distance: peak * (1 - d / splash)^2, applied to every ship
   // (and wreck) in the radius. One missile cratres a hull; a volley tears it apart.
   // All launchers on a ship fire together as a rippling volley at the same target.
-  [BT.MISSILE]: { kind: 'missile', range: 700, damage: 150, cooldown: 30, speed: 44, life: 90, splash: 9, hp: 90, spread: 0.02, maxLead: 3 }, // owner, 6 Dec 2026: speed 44 (2x the fastest ship), hp 150 -> 90 so point defence still shoots plenty down; speed 34.5 -> 69 -> 46 (owner, 6 Dec 2026: "still seem slow make them faster", then "maybe they are to fast now": 46 is the slowest that beats Craven Cubes); 23 -> 34.5 (owner, 6 Dec 2026, 3.0: +50%); life was 45: misses fly on; speed was 20 (owner, Nov 2026: +15%, too slow); hp 100 -> 150 when point defence went to range 80, a burst every 0.8 s (Nov 2026)
+  [BT.MISSILE]: { kind: 'missile', range: 700, damage: 150, cooldown: 30, speed: 44 * BATTLE_SPEED_MULT, life: 90, splash: 9, hp: 90, spread: 0.02, maxLead: 3 }, // speed 44 × BATTLE_SPEED_MULT (owner, 6 Dec 2026, with the dance: "missiles stay double" the fastest ship); owner, 6 Dec 2026: speed 44 (2x the fastest ship), hp 150 -> 90 so point defence still shoots plenty down; speed 34.5 -> 69 -> 46 (owner, 6 Dec 2026: "still seem slow make them faster", then "maybe they are to fast now": 46 is the slowest that beats Craven Cubes); 23 -> 34.5 (owner, 6 Dec 2026, 3.0: +50%); life was 45: misses fly on; speed was 20 (owner, Nov 2026: +15%, too slow); hp 100 -> 150 when point defence went to range 80, a burst every 0.8 s (Nov 2026)
   // Guided missile (owner, Nov 2026): exactly the heavy missile, but in flight it turns toward its
   // target (leading it, up to `turn` rad/s), and picks the nearest enemy within `seek` if that dies.
-  [BT.GUIDED]: { kind: 'missile', guided: true, range: 700, damage: 150, cooldown: 30, speed: 44, life: 90, splash: 9, hp: 90, spread: 0.02, maxLead: 3, turn: 0.6, seek: 300 }, // seek 150 → 300 (owner, 25 Nov 2026: missiles whose target died flew on unguided)
+  [BT.GUIDED]: { kind: 'missile', guided: true, range: 700, damage: 150, cooldown: 30, speed: 44 * BATTLE_SPEED_MULT, life: 90, splash: 9, hp: 90, spread: 0.02, maxLead: 3, turn: 0.6, seek: 300 }, // seek 150 → 300 (owner, 25 Nov 2026: missiles whose target died flew on unguided)
   // Point defence: shoots the nearest enemy missile in range, otherwise any enemy ship that close.
   // Owner, Nov 2026: range 80 against everything (was 30: it must outrange fighters), 15 damage a
   // burst every 0.2 s, to ships, fighters and missiles alike (was 32 / 25 to missiles).

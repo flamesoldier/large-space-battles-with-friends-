@@ -183,7 +183,7 @@ export function registerDesign(world, owner, design, fixed = false) {
   const id = `d${newId(world)}`;
   world.designs[id] = fixed
     ? { id, owner, name: data.name, cls: a.hullClass?.id ?? design.cls, cost: defensePrice(design), worth: a.cost, speed: 0, blocks: a.blocks, data, fixed: true }
-    : { id, owner, name: data.name, cls: a.hullClass?.id ?? design.cls, cost: a.cost, worth: a.cost, speed: a.maxSpeed, blocks: a.blocks, data };
+    : { id, owner, name: data.name, cls: a.hullClass?.id ?? design.cls, cost: a.cost, worth: a.cost, speed: a.travelSpeed, blocks: a.blocks, data };
   return id;
 }
 

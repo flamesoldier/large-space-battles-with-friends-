@@ -11,7 +11,7 @@
 //    their position at any time with a formula and nothing has to be recorded.
 //  * Everything is recorded as events + low-rate transform samples (see toReplay()).
 
-import { BT, BLOCKS, WEAPON, MULTIBLOCK, COOKOFF, FLAK_POP, RIFT_POP, SHIELD, shieldRegen, shieldCap, isWeapon, isThruster, flakBurstValue } from '../shared/blocks.js';
+import { BT, BLOCKS, WEAPON, MULTIBLOCK, COOKOFF, FLAK_POP, RIFT_POP, SHIELD, shieldRegen, shieldCap, isWeapon, isThruster, flakBurstValue, mobility } from '../shared/blocks.js';
 import { riftParticle, riftSpeedStep } from '../shared/rift.js';
 import { lineOfFire, updateLineOfFire, binOf, binOpen, binAngle, ARC_BINS } from '../shared/arcs.js';
 import { bayRoute } from '../shared/bayRoute.js';
@@ -162,6 +162,29 @@ const arcFields = () => ({ popped: false, sq: 0, wv: 0, ft: -1, route: -1, rtT: 
 // this many times, then gives up and flies straight (owner, 25 Nov 2026).
 const MISSILE_PASSES = 3;
 
+// The dance (owner, 6 Dec 2026, version 3.0: "make two opposing sides do a literal Victorian era line dance like a waltz…
+// I want it to look closer to a dance than a mash of ships"; chose "lines, then couples" and "stances set where you dance").
+// Every ship that can move is given an enemy partner at the start, opposite it across the two lines (same row, same place
+// along the line). The lines advance and pass through each other, each ship keeping its partner on its right shoulder at its
+// stance's distance and turning its guns on it as it goes by; once past, it casts off (wheels away from its partner) and comes
+// back to waltz: the two circle round the point between them, every couple turning the same way, while the couples drift
+// round the middle of the battle the other way (the ballroom's line of dance). A ship whose partner dies takes the nearest
+// enemy with the fewest dancers. Defences never dance: a ship with only defences left to fight uses its stance as before.
+// Rows by stance: Charge / Flanker / Raider in front, passing closest; Front line in the middle; Artillery / Skirmisher behind,
+// passing wide at their longer range and a little slower.
+export const DANCE = { on: true };
+const DANCE_ROW = { charge: 0, flank: 0, raid: 0, brawl: 0, line: 1, escort: 1, standoff: 2, skirmish: 2 };
+const DANCE_PASS_SPEED = [1, 1, 0.8]; // share of top speed on the opening pass, by row
+const DANCE_PASS_WIDE = 240; // widest pass (blocks to the side of its partner): Artillery's 420 sent the back row far off to the side
+const DANCE_RUN = 60; // blocks past its partner (plus both hulls) before casting off
+const DANCE_WHEEL_T = 15; // seconds at most spent casting off
+const DANCE_SPIN = 1; // every couple turns the same way round (+1: clockwise on screen, y down)
+const DANCE_WALTZ = 0.85; // share of the slower partner's top speed spent going round
+const DANCE_DRIFT = 0.2; // share of top speed the couples drift round the middle of the battle (the line of dance)
+const DANCE_PULL = 0.8; // per second: how hard a dancer corrects its distance from the couple's middle
+const DANCE_LOOK = 24; // enemies looked at when choosing a new partner
+const DANCE_PERIOD = 30; // seconds at most for a couple to go once round: far-apart stances waltz closer than they'd stand, slow ships closer still
+
 export class Battle {
   // maxTime: 4 minutes while testing; the plan for launch is 30 minutes so every battle resolves.
   // teams: how many sides (each player in a free-for-all is its own side, up to MAX_TEAMS).
@@ -225,6 +248,8 @@ export class Battle {
     this.armedWorth = new Array(nT).fill(0);
     this._worth = new Map(); // design index -> credit value
     this.foeCx = new Array(nT).fill(0); // centre of each side's armed enemies
+    this.danceInit = false; this.midX = 0; this.midY = 0; // the dance: partners given out yet; middle of every armed ship
+    this._dDes = 0; this._dFace = null; this._dK = 1; this._dFar = false; // danceSteer's answers
     this.ownCx = new Array(nT).fill(0); this.ownCy = new Array(nT).fill(0); // centre of each side's own armed ships (flankers' and raiders' goals, see pickGoal)
     this.foeCy = new Array(nT).fill(0);
     this.foeArmed = [];
@@ -285,6 +310,7 @@ export class Battle {
     e.closeIn = e.stance === 'flank' || e.stance === 'raid' || e.stance === 'charge' || e.stance === 'brawl';
     e.knife = knifeStance(e.stance);
     e.orbit = this.rng() < 0.5 ? 1 : -1;
+    e.dRow = DANCE_ROW[e.stance] ?? 1;
     e.targets = [];
     e.retarget = this.rng();
     e.weapons = [];
@@ -365,6 +391,7 @@ export class Battle {
       face: null, faceMax: 0, faceIn: null, faceInMax: 0, // faceIn: face with the arc edges trimmed (holdFacing); firepower that bears on a target at each of the 64 directions round the ship (see refit / holdFacing)
       worth: 0, // credit value of the ship's design (rout check)
       light: 0, flakIn: -999, crowd: 0, crowdT: -999, crowdN: -1, // flak: how lightly armoured it is for its guns (see refit), tick a flak burst last went for it, enemy ships packed round it (counted at crowdT) and its nearest neighbour's id
+      partner: null, dance: 0, dancers: 0, dRow: 1, dux: 1, duy: 0, dT: 0, // the dance (see DANCE): enemy partner, phase (0 opening pass, 1 casting off, 2 waltz), how many enemies have it as partner, row, the way its line advances, when it began casting off
       gens: null, shield: 0, shieldMax: 0, shieldRegen: 0, shDown: false, shCharge: 0, shQ: -1, shT: -1000, // shield generators and the ship's shield pool (see SHIELD)
     };
     this.byId.push(e);
@@ -508,9 +535,8 @@ export class Battle {
     e.still = e.fixed || thrust === 0;
     if (e.fixed) for (let t = 0; t < this.navDirty.length; t++) this.navDirty[t] = 1; // its blocks changed: maps are out of date
     // The hub has weak manoeuvring jets, so a ship that loses every engine still crawls.
-    e.maxSpeed = Math.max(2.5, Math.min(22, (30 * thrust) / e.mass));
-    e.turn = Math.max(0.05, Math.min(2.5, (1.6 * e.maxSpeed) / e.w));
-    e.agility = Math.max(0.25, Math.min(2, e.maxSpeed / 8));
+    const mob = mobility(thrust, e.mass, e.w); // version 3.0: battle speed is the galaxy speed × BATTLE_SPEED_MULT
+    e.maxSpeed = mob.maxSpeed; e.turn = mob.turn; e.agility = mob.agility;
     e.reach = range || 60;
     e.prefRange = STANCES[e.stance].range(e, range || 60, shortest === Infinity ? 60 : shortest, longest || 60, far || 60, near === Infinity ? 60 : near);
   }
@@ -562,6 +588,7 @@ export class Battle {
     this.now = this.tick + 1;
     if (this.newChunks.length) { const nc = this.newChunks; let m = 0; for (const c of nc) if (c.t0 >= this.now - 1 && !c.dead) nc[m++] = c; nc.length = m; }
     this.teamStats();
+    if (!this.danceInit) { this.danceInit = true; if (DANCE.on) this.initDance(); }
 
     for (let k = 0; k < this.ents.length; k++) {
       const e = this.ents[k];
@@ -669,6 +696,11 @@ export class Battle {
       if (e.kind === SHIP && !e.dead && e.weapons.length) { sx[e.team] += e.x; sy[e.team] += e.y; this.armed[e.team].push(e); this.armedWorth[e.team] += e.worth; e.hunters = 0; }
     // How many close-in ships are going for each ship (their goal), so goals spread out (pickGoal).
     for (let t = 0; t < nT; t++) for (const e of this.armed[t]) if (e.goal && !e.goal.dead) e.goal.hunters++;
+    // Dancers: how many enemies have each ship as their partner; and the middle of every armed ship (the couples drift round it).
+    let ax = 0, ay = 0, an = 0;
+    for (let t = 0; t < nT; t++) for (const e of this.armed[t]) { e.dancers = 0; ax += e.x; ay += e.y; an++; }
+    for (let t = 0; t < nT; t++) for (const e of this.armed[t]) if (e.partner && !e.partner.dead) e.partner.dancers++;
+    if (an) { this.midX = ax / an; this.midY = ay / an; }
     // Each side's enemies: one list (the other side's, with two sides) and their centre.
     for (let t = 0; t < nT; t++) {
       const foes = this.foes[t];
@@ -720,7 +752,10 @@ export class Battle {
     // Charge ships pick their goal the same way (owner, 22 Nov 2026: "make both fleets entirely out of close-in designs…
     // hopefully we should get a complete mix of both sides"): diving for big ships deep in the enemy formation instead of
     // the nearest one mixed two all-close-in fleets more (enemies among each ship's 6 nearest ~0.27 → ~0.35 at 60–90 s).
-    if (e.stance === 'flank' || e.stance === 'raid' || e.stance === 'charge') {
+    const dp = DANCE.on && !e.fixed ? this.dancePartner(e) : null;
+    if (dp) { // dancing: its partner goes first in its guns' list (steering is the dance's, not the stance's goal)
+      if (!best.includes(dp)) { best.unshift(dp); if (best.length > maxT) best.pop(); }
+    } else if (e.stance === 'flank' || e.stance === 'raid' || e.stance === 'charge') {
       this.pickGoal(e);
       // Guns fire at the goal too (it goes first), as well as at whatever is nearest.
       const g = e.goal;
@@ -760,6 +795,118 @@ export class Battle {
     if (pool.length <= GOAL_SAMPLE) for (const o of pool) score(o); // few enemies: look at every one
     else for (let k = 0; k < GOAL_SAMPLE; k++) score(pool[(this.rng() * pool.length) | 0]);
     e.goal = best;
+  }
+
+  // ---------------------------------------------------------------- the dance (see DANCE)
+  /** Partners at the start: each side's rows against the enemy's same rows, matched by place along the line. */
+  initDance() {
+    for (let t = 0; t < this.nT; t++) {
+      const mine = this.armed[t].filter((e) => !e.fixed && e.maxSpeed > 0);
+      const foes = this.foeArmed[t].filter((e) => !e.fixed);
+      if (!mine.length || !foes.length) continue;
+      let ux = this.foeCx[t] - this.ownCx[t], uy = this.foeCy[t] - this.ownCy[t];
+      const ul = Math.hypot(ux, uy);
+      if (ul > 1) { ux /= ul; uy /= ul; } else { ux = t % 2 ? -1 : 1; uy = 0; }
+      const rx = -uy, ry = ux; // along the line
+      const lat = (o) => o.x * rx + o.y * ry;
+      const all = foes.slice().sort((a, b) => lat(a) - lat(b));
+      for (let row = 0; row < 3; row++) {
+        const ours = mine.filter((e) => e.dRow === row).sort((a, b) => lat(a) - lat(b));
+        if (!ours.length) continue;
+        let theirs = all.filter((o) => o.dRow === row);
+        if (!theirs.length) theirs = all;
+        ours.forEach((e, i) => {
+          e.partner = theirs[Math.min(theirs.length - 1, Math.floor(((i + 0.5) / ours.length) * theirs.length))];
+          e.dance = 0; e.dux = ux; e.duy = uy;
+        });
+      }
+    }
+  }
+
+  /** e's partner if it's still worth dancing with, else a new one (null: nobody to dance with, use the stance). */
+  dancePartner(e) {
+    const p = e.partner;
+    if (p && !p.dead && p.weapons.length && !this.routedTeams[p.team] && !this.fr[(e.team << 4) | p.team]) return p;
+    if (e.fixed || !(e.maxSpeed > 0)) return null;
+    // Nearest enemy that can dance, fewest dancers first (each one already taken counts like 300 blocks further).
+    let best = null, bs = Infinity;
+    const score = (o) => {
+      if (o.dead || o.fixed || !o.weapons.length || this.routedTeams[o.team] || this.fr[(e.team << 4) | o.team]) return;
+      const free = !o.partner || o.partner.dead || o.partner === e;
+      const sc = Math.hypot(o.x - e.x, o.y - e.y) + 300 * o.dancers - (free ? 150 : 0);
+      if (sc < bs) { bs = sc; best = o; }
+    };
+    for (const o of e.targets) score(o);
+    const pool = this.foeArmed[e.team];
+    if (pool.length <= DANCE_LOOK) for (const o of pool) score(o);
+    else for (let k = 0; k < DANCE_LOOK; k++) score(pool[(this.rng() * pool.length) | 0]);
+    e.partner = best;
+    if (!best) return null;
+    best.dancers++;
+    if (e.dance < 2 && (!p || p.dead)) { /* lost its partner on the opening pass: pass the new one */ }
+    else e.dance = 2;
+    // Someone free takes the hand offered: a couple.
+    const q = best.partner;
+    if (!best.fixed && (!q || q.dead || !q.weapons.length || this.routedTeams[q.team])) { best.partner = e; best.dance = 2; }
+    return best;
+  }
+
+  /** Steering for a dancing ship: sets this._dDes (heading to travel), _dFace (heading to face or null), _dK (share of top speed). */
+  danceSteer(e, p) {
+    const clear = (e.radius + p.radius) * 0.8 + 25;
+    let dx = p.x - e.x, dy = p.y - e.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const toP = Math.atan2(dy, dx);
+    const inReach = dist - p.radius * 0.8 - e.radius * 0.5 < e.reach * 0.95;
+    this._dFar = false;
+    const ux = e.dux, uy = e.duy, rx = -uy, ry = ux;
+    if (e.dance === 0) {
+      // Opening pass: on along the line's way, keeping the partner on the right shoulder at the stance's distance.
+      const D = Math.max(clear, Math.min(DANCE_PASS_WIDE, e.prefRange));
+      const s = dx * ux + dy * uy; // how far ahead the partner still is
+      if (s < -(DANCE_RUN + e.radius + p.radius)) { e.dance = 1; e.dT = this.now; }
+      else {
+        const lat = dx * rx + dy * ry - D; // > 0: too far to its left, steer right
+        const k = Math.max(-1.5, Math.min(1.5, lat / Math.max(40, Math.abs(s) * 0.6)));
+        this._dDes = Math.atan2(uy + ry * k, ux + rx * k);
+        this._dFace = inReach ? this.holdFacing(e, toP) : null;
+        this._dK = DANCE_PASS_SPEED[e.dRow] ?? 1;
+        return;
+      }
+    }
+    if (e.dance === 1) {
+      // Casting off: wheel away from the partner (to the left), until heading back the way it came.
+      const hx = e.c, hy = e.s;
+      if (hx * ux + hy * uy > -0.5 && this.now - e.dT < DANCE_WHEEL_T / DT) {
+        this._dDes = e.a - 1.2; // turn left as hard as it can (angles grow clockwise on screen, y down)
+        this._dFace = null;
+        this._dK = 1;
+        return;
+      }
+      e.dance = 2;
+    }
+    // Waltz: round the point between the two (or round the partner if it dances with someone else).
+    const mutual = p.partner === e;
+    const vmax = Math.max(0.1, mutual && p.maxSpeed > 0 ? Math.min(e.maxSpeed, p.maxSpeed) : e.maxSpeed);
+    const lap = (vmax * DANCE_WALTZ * DANCE_PERIOD) / Math.PI; // the distance apart that goes round in DANCE_PERIOD (round the middle: half that each)
+    const Dw = Math.max(clear, Math.min(mutual ? Math.min(e.prefRange, p.prefRange) : e.prefRange, mutual ? lap : lap / 2));
+    const R = mutual ? Dw / 2 : Dw;
+    const cx = mutual ? (e.x + p.x) / 2 : p.x, cy = mutual ? (e.y + p.y) / 2 : p.y;
+    let nx = e.x - cx, ny = e.y - cy;
+    const nd = Math.hypot(nx, ny) || 1;
+    nx /= nd; ny /= nd;
+    const tan = vmax * DANCE_WALTZ * Math.min(1, nd / R); // slows near the middle so it doesn't spin on the spot
+    let vx = -ny * DANCE_SPIN * tan, vy = nx * DANCE_SPIN * tan;
+    const rad = Math.max(-e.maxSpeed, Math.min(e.maxSpeed, (R - nd) * DANCE_PULL));
+    vx += nx * rad; vy += ny * rad;
+    // Line of dance: the couple drifts round the middle of the battle, the other way round from its turn.
+    const mx = cx - this.midX, my = cy - this.midY, md = Math.hypot(mx, my);
+    if (md > 50) { const k = (vmax * DANCE_DRIFT) / md; vx += my * DANCE_SPIN * k; vy += -mx * DANCE_SPIN * k; }
+    const v = Math.hypot(vx, vy);
+    this._dDes = Math.atan2(vy, vx);
+    this._dK = Math.min(1, v / Math.max(0.1, e.maxSpeed));
+    this._dFace = inReach ? this.holdFacing(e, toP) : (nd > R * 1.3 ? null : this.holdFacing(e, toP));
+    this._dFar = nd > R * 1.3;
   }
 
   /**
@@ -809,9 +956,15 @@ export class Battle {
     const pr = e.prefRange;
     let slow = false, hold = false, backX = 0, backY = 0, thread = false, face = null;
     let ward = e.stance === 'escort' && e.ward && !e.ward.dead ? e.ward : null;
+    let wantK = 1;
     // Escorts break station to attack anything that gets within 250 of their ward.
     if (ward && tg && (tg.x - ward.x) ** 2 + (tg.y - ward.y) ** 2 < 250 * 250) ward = null;
-    if (ward && !disarmed) {
+    const dp = DANCE.on && !disarmed && !ward ? this.dancePartner(e) : null;
+    if (dp) {
+      this.danceSteer(e, dp);
+      desired = this._dDes; face = this._dFace; wantK = this._dK;
+      if (e.dance < 2 || this._dFar) this.lastClosing = this.now; // still coming together: not a stalled battle
+    } else if (ward && !disarmed) {
       // Hold station between the ward and the enemy, engaging whatever comes in range.
       const ex = tg ? tg.x - ward.x : this.foeCx[e.team] - ward.x, ey = tg ? tg.y - ward.y : this.foeCy[e.team] - ward.y;
       // Each escort has its own slot on an arc out in front of the ward, toward the enemy.
@@ -889,7 +1042,7 @@ export class Battle {
     // Travelling one way while facing another (strafing past its goal): thrust along the way it's going.
     const tc = face !== null ? Math.cos(desired) : e.c, ts = face !== null ? Math.sin(desired) : e.s;
     {
-      const want = hold ? 0 : slow && !disarmed ? e.maxSpeed * 0.55 : e.maxSpeed;
+      const want = hold ? 0 : slow && !disarmed ? e.maxSpeed * 0.55 : e.maxSpeed * wantK;
       const k = 1 - Math.exp(-e.agility * DT);
       // Manoeuvring jets slide it sideways out of a crowd as well as turning it.
       const lat = e.maxSpeed * SPACING_SLIDE;

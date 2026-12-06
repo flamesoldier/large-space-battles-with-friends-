@@ -2,7 +2,7 @@
 // All game numbers come from src/shared (blocks.js, shipStats.js, economy.js), the same code the
 // battle sim and server use.
 
-import { BT, BLOCKS, WEAPON, MULTIBLOCK, HULL_CLASSES, COOKOFF, SHIELD, FLAK_POP, RIFT_POP, shieldRegen, shieldCap, isThruster } from '../shared/blocks.js';
+import { BT, BLOCKS, WEAPON, MULTIBLOCK, HULL_CLASSES, COOKOFF, SHIELD, FLAK_POP, RIFT_POP, shieldRegen, shieldCap, isThruster, BATTLE_SPEED_MULT } from '../shared/blocks.js';
 import { ARC_BINS, binAngle, binOpen, arcCentre } from '../shared/arcs.js';
 import { openDir, unitDir, lookAngle } from '../shared/weaponLook.js';
 import { routeLength } from '../shared/bayRoute.js';
@@ -71,7 +71,7 @@ const BLOCK_HINT = {
   [BT.ARMOR]: () => 'Everyday hull plating, over twice as tough as frame.',
   [BT.HEAVY]: () => 'The toughest outer skin.',
   [BT.HUB]: () => 'One per ship. Lose it and the ship breaks apart, so protect it.',
-  [BT.THRUSTER]: () => 'Top speed = 30 × thrust ÷ mass (max 22), in battle and on the galaxy map.',
+  [BT.THRUSTER]: () => `Top speed = 30 × thrust ÷ mass (max 22) on the galaxy map; ×${BATTLE_SPEED_MULT} in battle.`,
   [BT.MEGA]: () => { const T = BLOCKS[BT.THRUSTER], M = BLOCKS[BT.MEGA]; return `${M.thrust / T.thrust} thrusters in one block: ${M.thrust / T.thrust}× the thrust, ${M.cost / T.cost}× the cost and ${M.mass / T.mass}× the weight.`; },
   [BT.LASER]: (W) => `${every(W)} Never misses; its ${W.damage}-damage beam burns through about ${Math.floor(W.damage / BLOCKS[BT.ARMOR].hp)} armour blocks.`,
   [BT.CANNON]: (W) => `${every(W)} A slow shell that blasts ${W.damage} damage into the blocks it hits.`,
@@ -234,7 +234,7 @@ function refresh(force = false) {
   $('cls-meter').style.width = `${Math.min(100, ((a.blocks - prev) / (cls.maxBlocks - prev)) * 100)}%`;
   $('s-size').textContent = `${design.w} × ${design.h}`;
   $('s-mass').textContent = fmt(a.mass);
-  $('s-speed').textContent = `${a.maxSpeed.toFixed(1)} /s${a.maxSpeed >= 22 ? ' (max)' : ''}`;
+  $('s-speed').textContent = `${a.travelSpeed.toFixed(1)}${a.travelSpeed >= 22 ? ' (max)' : ''} · ${a.maxSpeed.toFixed(1)} /s in battle`;
   $('s-turn').textContent = `${a.turnDeg.toFixed(0)}°/s`;
   $('s-hp').textContent = fmt(a.hp);
   $('s-shield').textContent = a.shield ? `${fmt(a.shield)} (+${fmt(a.shieldRegen)}/s)` : '—';

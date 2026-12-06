@@ -3,7 +3,7 @@
 // designs survive crop, save and load unchanged.
 import assert from 'node:assert/strict';
 import { makeDesign, CLASSES } from '../src/shared/designs.js';
-import { NAV, Battle } from '../src/sim/battle.js';
+import { NAV, DANCE, Battle } from '../src/sim/battle.js';
 import { BT, BLOCKS, MULTIBLOCK, SHIELD, WEAPON, RIFT_POP, isWeapon, shieldRegen, shieldCap } from '../src/shared/blocks.js';
 import { riftParticle, riftSpeedStep } from '../src/shared/rift.js';
 import { analyzeDesign, cropDesign, encodeDesign, decodeDesign, weaponFacing } from '../src/shared/shipStats.js';
@@ -416,7 +416,7 @@ assert.ok(Math.abs(sc.enemyCost - sc.budget) / sc.budget < 0.1, `budgets ${sc.en
   const two = cells.slice(); // a second generator right next to the first: warned
   const wide = { ...sd, w: 44, cells: new Uint8Array(44 * h).fill(BT.ARMOR) };
   for (let y = 0; y < h; y++) for (let x = 0; x < 30; x++) wide.cells[y * 44 + x] = two[y * w + x];
-  for (let y = 2; y < 12; y++) for (let x = 22; x < 32; x++) wide.cells[y * 44 + x] = BT.SHIELD;
+  for (let y = 2; y < 12; y++) for (let x = 21; x < 31; x++) wide.cells[y * 44 + x] = BT.SHIELD;
   wide.hub = 7 * 44 + 2;
   assert.ok(analyzeDesign(wide).warnings.some((t) => t.startsWith('Shield generators too close')), 'generators close together are warned about');
   // In battle: blocks take no damage while the shield holds; it refills; a generator that loses a block explodes.
@@ -467,8 +467,8 @@ assert.ok(Math.abs(sc.enemyCost - sc.budget) / sc.budget < 0.1, `budgets ${sc.en
   // Pool and refill both add up less with each generator, but never stop growing (owner, 21 Nov 2026):
   // the designer and the sim agree; losing a generator drops to the values for the ones left.
   {
-    assert.deepEqual([1, 2, 3, 10, 100].map(shieldCap), [7500, 11769, 15318, 33501, 149645], 'shield pool for 1, 2, 3, 10, 100 generators');
-    assert.deepEqual([1, 2, 3, 10, 100].map(shieldRegen), [150, 227, 290, 597, 2377], 'refill rates for 1, 2, 3, 10, 100 generators');
+    assert.deepEqual([1, 2, 3, 10, 100].map(shieldCap), [11250, 17653, 22976, 50252, 224467], 'shield pool (version 3.0: +50%) for 1, 2, 3, 10, 100 generators');
+    assert.deepEqual([1, 2, 3, 10, 100].map(shieldRegen), [225, 341, 435, 896, 3566], 'refill rates for 1, 2, 3, 10, 100 generators');
     for (let n = 1; n < 300; n++) {
       assert.ok(shieldCap(n + 1) > shieldCap(n) && shieldRegen(n + 1) > shieldRegen(n), `generator ${n + 1} still adds something`);
       if (n > 1) assert.ok(shieldCap(n + 1) - shieldCap(n) <= shieldCap(n) - shieldCap(n - 1) + 1, `generator ${n + 1} adds no more pool than the one before`);
@@ -495,7 +495,7 @@ assert.ok(Math.abs(sc.enemyCost - sc.budget) / sc.budget < 0.1, `budgets ${sc.en
     const b = new Battle({ designs: [d], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0, fixed: true }, { design: 0, team: 1, x: 3000, y: 0, a: Math.PI, fixed: true }], seed: 1, maxTime: 60 });
     const e = b.ents[0], cell = 7 * W + 25;
     b.damageCell(e, cell, e.shieldMax + 50);
-    assert.ok(e.shield === 0 && e.shDown && e.hp[cell] < 110, 'a hit bigger than the shield knocks it down and the rest goes through');
+    assert.ok(e.shield === 0 && e.shDown && e.hp[cell] < BLOCKS[BT.ARMOR].hp, 'a hit bigger than the shield knocks it down and the rest goes through');
     const need = Math.ceil((SHIELD.restart * e.shieldMax) / (e.shieldRegen * 0.1));
     for (let k = 0; k < need - 2; k++) b.step();
     assert.equal(e.shield, 0, 'it stays off while it refills');
@@ -664,7 +664,8 @@ for (let k = 0; k < FORTRESSES.length; k++) {
     cells[15 * w + 2] = BT.HUB;
     return { name: 'Slab', cls: 'cruiser', w, h, cells, hub: 15 * w + 2, stance: 'line' };
   };
-  for (const [t, want] of [[BT.HEAVY, 2], [BT.FRAME, 11]]) {
+  for (const t of [BT.HEAVY, BT.FRAME]) {
+    const want = Math.floor(WEAPON[BT.CANNON].damage / BLOCKS[t].hp); // version 3.0: blocks have twice the hp (heavy armour 540: a shell no longer kills one)
     const b = new Battle({ designs: [slab(t), slab(t)], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0 }, { design: 1, team: 1, x: 500, y: 0, a: 0 }], seed: 1 });
     const e = b.ents[0], before = e.hp.filter((v, i) => e.types[i] && v > 0).length;
     b.budgetBlast(e, e.x + 5.3, e.y + 0.4, WEAPON[BT.CANNON].splash, WEAPON[BT.CANNON].damage);
@@ -903,6 +904,9 @@ for (let k = 0; k < FORTRESSES.length; k++) {
     console.log(`  flak round a ${cls}: ${gaps.length} bursts, ${gaps[0].toFixed(1)}-${gaps[gaps.length - 1].toFixed(1)} blocks off the hull (median ${med.toFixed(1)}), by side ${sides.join('/')}`);
   }
 }
+// The stance movement tests below switch the dance off (version 3.0): stances still steer a ship with nobody to dance
+// with (only defences left), and they decide its row and distances in the dance.
+DANCE.on = false;
 // Flankers and raiders get into the enemy formation (owner, 22 Nov 2026: "2 stance types that are supposed to fly
 // through enemy lines"). A flanker behind its own line goes for the big ship at the enemy's back, not the front row, and
 // gets there past both lines (own ships make room, it threads the gaps); a raider carries on well out the far side of
@@ -1271,3 +1275,38 @@ for (let k = 0; k < FORTRESSES.length; k++) {
 }
 console.log(`designer stats match the sim for ${checked} generated designs; validation ok`);
 console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
+
+// The dance (owner, 6 Dec 2026, version 3.0: "make two opposing sides do a literal Victorian era line dance like a waltz";
+// chose "lines, then couples"): each ship gets the enemy opposite it as its partner, the lines pass through each other
+// (every ship goes past its partner), then the couples waltz round the point between them, all turning the same way.
+// Ships are unkillable so this tests movement only.
+{
+  DANCE.on = true;
+  const d = makeDesign('frigate', 21); d.stance = 'line';
+  const ships = [];
+  for (let k = 0; k < 6; k++) { ships.push({ design: 0, team: 0, x: -300, y: (k - 2.5) * 70, a: 0 }); ships.push({ design: 0, team: 1, x: 300, y: (k - 2.5) * 70, a: Math.PI }); }
+  const b = new Battle({ designs: [d], ships, seed: 4, maxTime: 400 });
+  for (const e of b.ents) for (let i = 0; i < e.hp.length; i++) e.hp[i] *= 1e6;
+  b.step();
+  const L = b.ents.filter((e) => e.team === 0), Rt = b.ents.filter((e) => e.team === 1);
+  for (const e of L) assert.ok(e.partner && e.partner.team === 1 && Math.abs(e.partner.y - e.y) < 1, `a ship's first partner is the one opposite it (${e.y} vs ${e.partner && e.partner.y})`);
+  const passed = new Set(), turn = new Map(), lastA = new Map();
+  let waltzT = -1;
+  while (b.step() && b.tick < 3000) {
+    for (const e of b.ents) {
+      if (e.kind !== 0 || !e.partner) continue;
+      const p = e.partner;
+      if ((p.x - e.x) * e.dux + (p.y - e.y) * e.duy < -e.radius - p.radius) passed.add(e.id);
+      if (e.dance === 2 && p.partner === e && e.team === 0) {
+        if (waltzT < 0) waltzT = b.tick;
+        const a = Math.atan2(e.y - p.y, e.x - p.x);
+        if (lastA.has(e.id)) { let da = a - lastA.get(e.id); da = Math.atan2(Math.sin(da), Math.cos(da)); turn.set(e.id, (turn.get(e.id) || 0) + da); }
+        lastA.set(e.id, a);
+      }
+    }
+  }
+  assert.ok(passed.size === 12, `every ship goes past its partner on the opening pass (${passed.size} of 12)`);
+  const turns = [...turn.values()];
+  assert.ok(turns.length >= 4 && turns.every((t) => t > Math.PI * 2), `couples waltz round each other, all the same way (turned ${turns.map((t) => (t / Math.PI / 2).toFixed(1)).join(', ')} times)`);
+  console.log(`  dance: all 12 passed their partners; couples went round ${turns.map((t) => (t / Math.PI / 2).toFixed(1)).join(', ')} times`);
+}
