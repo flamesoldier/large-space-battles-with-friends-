@@ -52,7 +52,7 @@ certain planets defend or fight specific players. if an admirals planet gets tak
 disappear and the new owner of his planet can make a new admiral but if the old owner takes it back the old admiral will return… as soon
 as the first shipyard is built. there will be no shipyard tax… the sell button will be changed to edit button this can change a shipyard
 to any design and you pay the difference if it costs mores if it costs less players do not get money there is no limit… and it takes 5
-minutes")**, on `v3-dev`, **not live**. Asked first (AskUserQuestion): levels **"On top each time"** (200k for L2, +400k for L3 = 600k,
+minutes")**, **live 7 Dec 2026** (owner: "great work make it live"; only new games get admirals: the running 2.0 save has no `world.admirals` and keeps the 2.0 fleet brain until he replaces the game on `/admin`). Asked first (AskUserQuestion): levels **"On top each time"** (200k for L2, +400k for L3 = 600k,
 +800k = 1.4M…); defeated = **his own words: "if his ship is destroyed but his fleet wins the battle he continues to command the fleet as if
 his ship survived, if his ship lives and his fleet is defeated he counts as defeated and retreats to his home planet with whatever surviving
 ships he has"**; reinforcements = **"'Come home' order"**; 2.0 fleet rules (turn-taking locks, no arriving late, tie-break, pinned) =
