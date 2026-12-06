@@ -17,6 +17,8 @@ export const PATCH_NOTES = [
       "Weapons: point defence does 45 damage a burst (was 30) to missiles, fighters and ships.",
       "Weapons: lasers never miss fighters any more (they used to miss a third of the time).",
       "Weapons: missiles and guided missiles fly at 44, twice the top speed of the fastest ships, so nothing can outrun them, but they have 90 health instead of 150, so point defence shoots more of them down.",
+      "Weapons: cannons fire every 3 seconds instead of every 9, and cost 300 instead of 120.",
+      "Weapons: the Doomsday Interdimensional Rift Engine costs 300,000 instead of 150,000.",
       "Fighters: fighters now hunt enemy fighters. Any enemy fighter within about 400 blocks gets chased down (with a burst of speed until it's in gun range) and dogfought; with none about, fighters go for ships as before.",
     ],
   },

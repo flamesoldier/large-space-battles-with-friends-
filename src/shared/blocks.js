@@ -52,7 +52,7 @@ export const BLOCKS = {
   [BT.THRUSTER]: { name: 'Thruster', hp: 60, mass: 1.5, thrust: 10, cost: 20 },
   [BT.MEGA]: { name: 'Mega thruster', hp: 300, mass: 15, thrust: 100, cost: 200 }, // owner, 22 Nov 2026: same size, 10x as powerful, 10x as expensive, 5x the hp; then 10x the weight too
   [BT.LASER]: { name: 'Laser', hp: 300, mass: 2, cost: 120 }, // 2.0 (owner, 18 Nov 2026): 120 (1.0: 80); // was 45: lasers out-fought everything at equal cost (tools/balance.mjs)
-  [BT.CANNON]: { name: 'Cannon', hp: 300, mass: 3, cost: 120 }, // 2.0 (owner, 18 Nov 2026): 120 (1.0: 50); // hp 300 (owner, 12 Nov 2026: every weapon except plasma and bays; laser was 130, cannon 150, missile/guided 200, PD 80); was 60: slow shells lose a lot to wrecks and overkill
+  [BT.CANNON]: { name: 'Cannon', hp: 300, mass: 3, cost: 300 }, // owner, 6 Dec 2026 (3.0): 300 with a shot every 3 s; 2.0 (owner, 18 Nov 2026): 120 (1.0: 50); // hp 300 (owner, 12 Nov 2026: every weapon except plasma and bays; laser was 130, cannon 150, missile/guided 200, PD 80); was 60: slow shells lose a lot to wrecks and overkill
   [BT.MISSILE]: { name: 'Missile launcher', hp: 300, mass: 5, cost: 75 }, // was 120, then 90 (spread-out fleets take fewer ships per blast)
   [BT.PD]: { name: 'Anti-missile point defence', hp: 300, mass: 1.5, cost: 90 }, // 2.0 (owner, 18 Nov 2026): 90 (1.0: 60); // renamed (owner, Nov 2026): a friend didn't know it shoots missiles down; cost was 30 (makes missiles better)
   [BT.GUIDED]: { name: 'Guided missile launcher', hp: 300, mass: 5, cost: 135 }, // owner, Nov 2026: the missile launcher's stats, steering missiles, dearer
@@ -60,7 +60,7 @@ export const BLOCKS = {
   [BT.LANCE]: { name: 'Plasma cannon', hp: 750, mass: 4, cost: 15 },
   [BT.AUTO]: { name: 'Auto gun', hp: 300, mass: 2, cost: 125 }, // owner, 20 Nov 2026: 500 cr a 2x2 unit (first 250), 300 hp a block
   [BT.SHIELD]: { name: 'Shield generator', hp: 45, mass: 4, cost: 15 }, // owner, 15 Nov 2026: plasma's price, extremely weak blocks
-  [BT.RIFT]: { name: 'Doomsday Interdimensional Rift Engine', hp: 20, mass: 1, cost: 15 }, // owner, 22 Nov 2026: 150,000 cr a 100x100 unit, fragile and explosive (RIFT_POP)
+  [BT.RIFT]: { name: 'Doomsday Interdimensional Rift Engine', hp: 20, mass: 1, cost: 30 }, // owner, 6 Dec 2026: 300,000 cr a unit (was 150,000); owner, 22 Nov 2026: 150,000 cr a 100x100 unit, fragile and explosive (RIFT_POP)
   [BT.FLAK]: { name: 'Flak cannon', hp: 200, mass: 4, cost: 15 }, // owner, 14 Nov 2026: plasma's size and price, 1,500 a 10x10 unit; it doesn't explode when destroyed, so 200 hp (owner, 15 Nov: plasma's 750 makes up for its chain explosion) // hp was 120 (owner, Nov 2026: plasma ships lost their guns at once); 1,500 a 10x10 unit (was 3,500): an anti-capital weapon, see CLAUDE.md
 };
 
@@ -113,7 +113,7 @@ export const WEAPON = {
   // 2 heavy armour (240 hp) or 11 frame (45 hp). Same damage per second as before.
   // Owner, 25 Nov 2026: cannons miss a lot (their weakness, kept) so to make up for it every 7 s
   // (was 10) and range 360 (was 340); after test battles he chose 9 s (7 and 8 s swung it too far).
-  [BT.CANNON]: { kind: 'shell', range: 360, damage: 500, cooldown: 9, speed: 45, life: 30, splash: 8, budget: true, spread: 0.05 },
+  [BT.CANNON]: { kind: 'shell', range: 360, damage: 500, cooldown: 3, speed: 45, life: 30, splash: 8, budget: true, spread: 0.05 },
   // Auto gun (owner, 20 Nov 2026): a 2x2 unit spraying fast, fairly inaccurate bullets at close
   // range, 55 damage each to the block it hits, every 0.2 s out to 200 (owner, 20 Nov 2026, third
   // round; was 0.1 s and 150).

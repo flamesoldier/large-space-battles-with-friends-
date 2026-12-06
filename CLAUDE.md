@@ -40,6 +40,26 @@ to it.
 **Plan for 3.0:** not decided yet. Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
+**Rift engine 300,000; cannons 300 cr, a shot every 3 s (owner, 6 Dec 2026: asked what the rift should cost, "i'm thinking it
+needed a nerf?"; then "We could probably make them twice as expensive. I also want to make cannons twice as expensive but increase the
+fire rate to 3 seconds a shot… rift engine ships with other ships in front of them fight a pure fleet"; then "Maybe make the cannons
+cost 300 then and make both live")**, **live 6 Dec 2026**. `blocks.js`: rift block `cost` 15 → **30** (300,000 a unit), cannon `cost`
+120 → **300**, cannon `cooldown` 9 → **3** (500 a shell unchanged, so 3× damage a second for 2.5× the price). 2.0 balance data first
+(shown to him): rift engines destroyed 0.28 cr per credit fielded (bays 0.42, flak 0.37, cannons 0.35) but rift-carrying ships survived
+95% (712 appearances, 38 lost) and traded 27.2M destroyed for 9.6M lost (everything else 0.88:1); flamesoldier's "Skin and Bones
+Wizard" (d18467, 183,552 cr, a rift engine + 1 guided launcher, Skirmisher) 640 fought, 27 lost, 3.75 destroyed per credit lost; cause
+offered: they hang back at 540 (the 3 Dec `stand` 900 rule), beyond cannons/lasers/auto guns; options offered (price, stand closer,
+weaker rift); he chose price. Measured (`/tmp`-style `rift3.mjs`, ~1.5M cr a side priced at each run's block costs, 3 seeds; armed
+value left rift side / pure side): 2 or 3 Skin and Bones (place Back) + Razgriz + Spear Rogues (place Front) vs Ark Birds, Bifurcators,
+flagship sorcerers, Broadside Paladins (d351, 5 cannons) and Razgriz: today 10/21, 0/8, 0/16 (pure side narrowly every time); rift 300k
++ cannon 240 / 3 s 11/69, 0/24, 0/34; rift only 42/12, 0/39, 0/44; cannon only 55/12, 35/18, 4/34 (2–3 rift ships, so lumpy); **as
+live (cannon 300)** 11/72, 15/48, 6/53. Cannon check, equal value, Broadside Paladins vs Spear Rogues: old 19/48–50 → 240 cr 36–38/17 →
+300 cr 16–23/8–11; vs Frontier Assault Ships: old 4–9/9–19 → 240 cr 66/17 → 300 cr 59–61/18 (cannon ships much stronger; told the
+owner). Bench 1,000 vs 1,000: battle 124 s, compute 7.1 s. Tests: the rift test's rift ship made unkillable (120 frigates with 3 s
+cannons killed it before its first release); `test-world` gives player 0 100,000 cr before the second shipyard (the generated
+corvette's yard got dearer). Patch notes: two lines in Version 3.0. Replays sent: "Rift fleet vs pure fleet: BEFORE / AFTER" (the
+AFTER at cannon 240). Aegis fortresses not regenerated (owner's rule), their prices just follow.
+
 **Missiles: speed 44, health 90, live (owner, 6 Dec 2026: "lets go 44 speed double that of the fastest ship but pd is weak now so
 can you change the health of missiles so 69% still get shot down like the old version 2 but at 44 speed, then make it live")**,
 **live 6 Dec 2026**. Missile and guided `speed` 46 → **44**, `hp` 150 → **90** (PD does 45 a burst, so 2 bursts instead of 4). Measured

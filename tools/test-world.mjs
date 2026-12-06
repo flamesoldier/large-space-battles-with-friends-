@@ -152,6 +152,7 @@ const resolve = (scen) => {
   ok(shipsAt(P, 0)[did] === 2 * SHIPS_PER_BUILD, `shipyard built ${2 * SHIPS_PER_BUILD} ships in 2 intervals (${shipsAt(P, 0)[did]})`);
 
   // Selling takes SELL_HOURS: the yard stops building at once and pays SHIPYARD_SELL_REFUND at the end.
+  w.players[0].credits += 100000; // 3.0: cannons cost 300, so the generated corvette's yard is dearer than the starting purse
   const r2 = buildShipyard(w, 0, home, corv);
   ok(r2.ok, 'second yard');
   ok(r2.yard.next === r1.yard.next, '2.0: a new shipyard joins its world\'s build clock');

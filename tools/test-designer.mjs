@@ -1027,6 +1027,8 @@ for (let k = 0; k < FORTRESSES.length; k++) {
   const fr = makeDesign('frigate', 21), ships = [{ design: 0, team: 0, x: -300, y: 0, a: 0 }];
   for (let k = 0; k < 120; k++) ships.push({ design: 1, team: 1, x: 500 + (k % 10) * 40, y: -480 + Math.floor(k / 10) * 80, a: Math.PI });
   const b = new Battle({ designs: [d, fr], ships, seed: 4, maxTime: 75 });
+  // the rift ship can't be killed: this tests the rift, and since cannons fire every 3 s (3.0) 120 frigates could kill it first
+  for (let i = 0; i < b.ents[0].hp.length; i++) b.ents[0].hp[i] *= 1e4;
   b.run();
   const rep = b.toReplay(), c = rep.cols, q = rep.meta.evQ;
   assert.ok(c.rfT0.length >= 1, 'a rift opened');
