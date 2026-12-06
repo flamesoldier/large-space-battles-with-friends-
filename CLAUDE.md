@@ -54,7 +54,7 @@ players species produce normal tax plus an equal amount as royalties (so double 
 will get the same amount of tax as player 2 would… only a players home world starts with a players species all militia owned worlds
 come with their own species. when a world is conquered… to introduce his own species… they have to build cloning vats and even then
 new citizens (the 1% of empty space are created at the ratio that already exists on the planet) later ill introduce a trade system and
-a immigration system")**, on `v3-dev`, **not live**. Asked first (AskUserQuestion): bounty = **"Compare to the victim"** (offered:
+a immigration system")**, **live 7 Dec 2026** (owner: "Great work, make it live"; only new games get citizens: the running 2.0 save has no `world.citizens` and keeps fixed incomes and the flat 10% until he replaces the game on `/admin`). Asked first (AskUserQuestion): bounty = **"Compare to the victim"** (offered:
 killer's worlds on a log scale reaching 10% at 16/32/64 worlds, or killer ÷ victim); world size = **"Lanes still count"**; portraits =
 **"Safe uploads + admin remove"**; militia = **his own words: "militia were actually too strong some players with good designs got a
 fast start and other players with bad designs were crippled to handle this the double starting money and admiral ship should help can
