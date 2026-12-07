@@ -37,7 +37,7 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; fleet bonuses per admiral level come later (owner). Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are on `v3-dev`; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; fleet bonuses per admiral level come later (owner). Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
 **Governments and rebellions (owner, 7 Dec 2026: "my players wanted government types this would be a research after pirates. reduce
@@ -46,8 +46,8 @@ player a boost to citizen production speed from 1% to 1.5%. the second type enab
 of a species on a planet that player owns but the citizens create a mixed fleet rebellion equal to 72 hours worth of income of the
 citizens of that type if it was a militia species the fleet is a militia fleet if it was a player species the fleet belongs to that
 player if the militia or player takes the world they now own it, the citizen fleet never leaves. the 3rd government type can incite a
-rebellion of their own species on any world even if they don't own it but it has to be that players species")**, on `v3-dev`, **not
-live** (shown to the owner 7 Dec 2026). Asked first (AskUserQuestion): research = **"16 h, rest cut evenly"** (offered: 24 h cut evenly /
+rebellion of their own species on any world even if they don't own it but it has to be that players species")**, **live 7 Dec
+2026** (owner, after the preview and replays: "Great work! Make it live"; only new games have research, so only new games have governments). Asked first (AskUserQuestion): research = **"16 h, rest cut evenly"** (offered: 24 h cut evenly /
 16 h cut economy only); battle = **"After the usual 3-hour hold"** (offered: straight away); limits = **"No limit"** (offered: once a day
 per player / per world); changing = **his own words: "it takes 24 hours to switch during the switching time the player still benefits
 from the current government"**. My defaults, told to him: names Commonwealth / Purist Regime / Liberation Front; the first choice is at
