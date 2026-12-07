@@ -99,14 +99,16 @@ window lists everyone's).
 - **Take up arms; militia top-up (owner, 8 Dec 2026: "incite rebellion should be called take up arms and does not declare war on
   the world owner this enables the player to create garrison fleets at a friend's world or their own worlds. Purge should still
   declare war on that player if they are not at war already. If a rebellion gives 150,000 worth of credits of ships and that
-  player has no designs worth less than that or does not equal right use milita designs too")**, on `v3-dev`, **not live**
-  (shown to the owner 8 Dec 2026). Supersedes "starting a rebellion … declares war" for the Liberation Front (purges still do).
+  player has no designs worth less than that or does not equal right use milita designs too")**, **live 8 Dec 2026**
+  (owner: "Have the button greyed out and let the player know they need to declare war or an alliance for it to work. Yeah
+  that's ok that would be the one time ships could fly home then make it live"). Supersedes "starting a rebellion … declares war" for the Liberation Front (purges still do).
   `inciteProblem`/`inciteRebellion` (names kept; server action still `incite`): any world where your species lives that is
   **yours, an ally's, or at war with you (militia's too)**; on yours / an ally's the ships go straight into the garrison
   (`addShips`, no `adm`, so they never leave; no siege; logged kind `fleet` "took up arms: N ships … now guard it for good";
-  returns `garrison`); at war it's a rebellion siege as before; never declares war. My default, told to him: **refused on a
-  trading or neutral player's world** (nothing could fight there and guests only stay with allies). Guests on an ally's world
-  still go home if the alliance ends, like any guest (told him). `rebelFleet`: `spendOn` the player's designs (equal share each,
+  returns `garrison`); at war it's a rebellion siege as before; never declares war. Refused on a **trading or neutral player's world**
+  (nothing could fight there and guests only stay with allies); there the world panel shows the button greyed out with a line
+  saying to declare war or make an alliance first (owner's answer). Guests on an ally's world still go home if the alliance
+  ends, like any guest: the one time those ships move (owner: "that's ok"). `rebelFleet`: `spendOn` the player's designs (equal share each,
   then the rest in the cheapest that fits, then the next), whatever is left `spendOn` militia designs (`militiaDesigns`);
   natives / militia rebels are militia only. Page: "Take up arms…" (own and allied worlds too), quote says guard for good or
   rise up; government card, tutorial and patch notes reworded. Tests: neutral refused with no war, own home → garrison with no

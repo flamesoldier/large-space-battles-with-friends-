@@ -970,6 +970,13 @@ function rebellionRows(P, list) {
     }
     if (h) h = `<p class="hint">Purist Regime: drive a species off this world. They rise up as a rebel fleet worth ${GOV_REBEL_HOURS} hours of their income and fight you for it.</p>${h}`;
   }
+  if (g === 'liberation' && P.owner !== ui.me && !allied(world, ui.me, P.owner) && relationOf(world, ui.me, P.owner) !== 'war'
+    && (world.citizens[P.id]?.p?.[playerSpecies(ui.me)] || 0) >= 1) {
+    // Trading or neutral: nothing could fight there, so it's greyed out (owner, 8 Dec 2026).
+    const who = esc(playerName(world, P.owner));
+    h += `<p class="hint">Liberation Front: your ${esc(world.species[playerSpecies(ui.me)].name)} here can only take up arms once you're allied with ${who} (they guard this world with ${who}'s ships) or at war with them (they rise up against ${who}). Use the Diplomacy window.</p>
+      <div class="row"><button class="small" disabled title="Declare war on ${who} or make an alliance with them first">Take up arms…</button></div>`;
+  }
   if (g === 'liberation' && !inciteProblem(world, ui.me, P.id)) {
     const key = playerSpecies(ui.me), q = rebellionQuote(world, P.id, key), k = `${P.id}|${key}`;
     const guard = P.owner === ui.me || allied(world, ui.me, P.owner), n = countShips(q.ships), v = fleetValue(world, q.ships);
