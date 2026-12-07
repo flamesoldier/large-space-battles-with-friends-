@@ -547,11 +547,11 @@ export function readBattle(battle, scen) {
     // damage each enemy side did to it (owner, 29 Nov 2026: bounty by ships destroyed). unclaimed: lost
     // ships no enemy damaged (e.g. blown up by their own cook-offs).
     const killedBy = new Array(nT).fill(0);
-    let unclaimed = 0, dealt = 0, cargoLeft = 0, vatsLeft = 0; // merchant ships: cargo hold / vat blocks still there
+    let unclaimed = 0, dealt = 0, cargoLeft = 0, vatsLeft = 0, escaped = 0; // merchant ships: cargo hold / vat blocks still there
     for (let k = g.start; k < g.start + g.n; k++) {
       const e = battle.byId[k];
       if (battle.dealt) dealt += battle.dealt[k] || 0; // damage it did to enemy ships (3.0: admirals' share of the kills)
-      if (g.merchant && e.escaped) { survived++; cargoLeft += e.cargoLeft; vatsLeft += e.vatsLeft; continue; } // got away from the pirates
+      if (g.merchant && e.escaped) { survived++; escaped++; cargoLeft += e.cargoLeft; vatsLeft += e.vatsLeft; continue; } // got away from the pirates
       if (!e.dead && (e.weapons.length || g.merchant)) { // 3.0 piracy: a merchant ship survives while its hull does
         survived++;
         if (g.merchant) for (let i = 0; i < e.types.length; i++) if (e.hp[i] > 0) { if (e.types[i] === BT.CARGO) cargoLeft++; else if (e.types[i] === BT.CLONE) vatsLeft++; }
@@ -564,7 +564,7 @@ export function readBattle(battle, scen) {
     }
     if (H) { g = { ...g, killedBy: killedBy.map((x) => Math.round(x * 1000) / 1000), unclaimed }; }
     if (battle.dealt) g = { ...g, dealt: Math.round(dealt) };
-    if (g.merchant) g = { ...g, holdsLeft: cargoLeft / 100, vatsLeft: vatsLeft / 100 }; // in whole 10x10 units' worth
+    if (g.merchant) g = { ...g, holdsLeft: cargoLeft / 100, vatsLeft: vatsLeft / 100, escaped }; // in whole 10x10 units' worth
     alive[g.team ?? g.side] += survived;
     return { ...g, survived };
   });

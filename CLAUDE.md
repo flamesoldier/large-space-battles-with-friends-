@@ -37,7 +37,7 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; fleet bonuses per admiral level come later (owner). Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is on `v3-dev`; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; fleet bonuses per admiral level come later (owner). Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
 **Piracy: pirate fleets rob merchants and join battles, anonymously (owner, 7 Dec 2026: "I want to add piracy. Pirate ships can be
@@ -53,8 +53,8 @@ intercept merchant fleets already in their journey or returning(if a player chan
 unaffected,new merchant fleets will automatically continue on a new reduced route). If a pirate fleet is defeated the surviving ships
 will return to the pirate menu. Pirate fleets can also be sent to upcoming battles again anyomously, they will join the side requested,
 any player you wish including yourself… they will fight in player 2's fleet with all the same diplomacy as player 2 but they will not
-earn credits for ships they destroy. Destroying Pirate ships always gives max bounty 20% to the player destroying them")**, on `v3-dev`,
-**not live**. Asked first (AskUserQuestion): anonymity = **"Hidden on screen only"** (offered: truly hidden by the server); citizens =
+earn credits for ships they destroy. Destroying Pirate ships always gives max bounty 20% to the player destroying them")**,
+**live 7 Dec 2026** (owner: "If so, make it live!", after the escape rule below). Asked first (AskUserQuestion): anonymity = **"Hidden on screen only"** (offered: truly hidden by the server); citizens =
 **his own words: "Taking cloning vats is the gain here which they can use to make their own citizens, the citizens that would of been
 created on the trade route simply aren't created"**; several pirate fleets at one departure = **"Free-for-all"** (offered: all vs merchants
 with loot split / first come first served); designs = **"Anyone's designs in play"** (offered: only their own). My defaults, told to him:
@@ -62,8 +62,7 @@ nobody may rob their **own** merchants (it would turn a trip into instant cash p
 (only the players there decide it); an ambush puts pirates `AMBUSH_GAP` 140 blocks from the merchants ("they simply appear"); merchant
 sides never rout (each ship is destroyed or gets away); an unarmed (or disarmed) merchant ship runs and **gets away** once it has been out
 of every pirate gun's reach for `MERCHANT_SAFE` 20 s after one had it in reach, or is `MERCHANT_ESCAPE` 400 blocks further from them than
-when it first ran (fast merchants escape, slow ones are hunted down); "defeated" merchants = none left (destroyed; escapers and survivors
-count as made it); the loot goes to the pirate side still holding the field that destroyed most of them; a pirate fleet is "beaten" when
+when it first ran (fast merchants escape, slow ones are hunted down); "defeated" merchants: see the escape rule below; the loot goes to the pirate side still holding the field that destroyed most of them; a pirate fleet is "beaten" when
 it doesn't hold the field (all lost or broke and ran); the merchants' owner isn't warned pirates are waiting; bots don't use pirates; only
 trade galaxies (new games since 7 Dec) have piracy.
 - **Data** (`src/world/pirates.js`, re-exported from `world.js`): `world.pirates = { fleets: [{ id 'x…', owner, num, name, ships { designId: n },
@@ -118,6 +117,12 @@ trade galaxies (new games since 7 Dec) have piracy.
   Checked in headless Chrome on `dist/galaxy.html` (1300×850 and 412×915: Pirates screen, hire into new then same fleet, rename, search; no
   errors) and the replay pages (crates, vats, "Pirates" side). Replays sent: "Pirate ambush - one pirate fleet", "Pirate ambush - two pirate
   fleets".
+- **Escapes (owner, 7 Dec 2026, asked: "Pirates win they get all loot and the trade run doesn't go ahead even if ships escaped.
+  pirates lose: all surviving ships set off on the trade route")**, live 7 Dec 2026 with piracy: `ambushEnds` counts merchant ships still
+  in the fight (`survived − escaped`, `readBattle` now reports `escaped` per merchant group); none left and a pirate side holding the field
+  → pirates win (all loot, no trip; log adds "N ships got away empty-handed; the trip is off"); otherwise every survivor (escaped too)
+  sails with its remaining holds/vats. Before, any escape meant the pirates failed. Test: fast vat ships escape slow battleships → Bo gets
+  all the vats, no trip, pirates keep waiting. Tutorial and patch notes reworded (running saves the ships, not the cargo).
 - Told the owner: **allies could collude** (one robs the other's cheap vat merchants: instant gross pay + free 8,100 cr vats every 90 min);
   a balance point to watch. Not done: pirates can't be split into two fleets (only merged), bots don't hire pirates.
 

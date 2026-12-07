@@ -276,21 +276,25 @@ export function ambushEnds(world, planetId, plan, result) {
   const holds = (team) => result.groups.some((g) => g.team === team && g.survived > 0) && !result.routed?.[team];
   const losses = pirateLosses(world, B, result);
   // The merchants: what's left of them.
-  let mShips = 0, mLeft = 0, holdsLeft = 0, vatsLeft = 0, mValue = 0, mLost = 0;
+  let mShips = 0, mLeft = 0, mEscaped = 0, holdsLeft = 0, vatsLeft = 0, mValue = 0, mLost = 0;
   for (const g of result.groups) if (g.merchant) {
-    mShips += g.n; mLeft += g.survived; holdsLeft += g.holdsLeft || 0; vatsLeft += g.vatsLeft || 0;
+    mShips += g.n; mLeft += g.survived; mEscaped += g.escaped || 0; holdsLeft += g.holdsLeft || 0; vatsLeft += g.vatsLeft || 0;
     const c = worthOf(world, g.design); mValue += g.n * c; mLost += (g.n - g.survived) * c;
   }
-  const merchantsHold = holds(0);
+  // Owner's rule (7 Dec 2026): pirates win when a pirate side still holds the field and no merchant ship is left in the
+  // fight (destroyed or escaped): they take all the loot and the trip doesn't sail, even if ships got away. Otherwise
+  // every surviving merchant ship (escaped ones too) sets off on the route with the cargo it still has.
+  const mPresent = mLeft - mEscaped;
   // What each pirate side destroyed of the merchants (the loot goes to the pirate side holding the field that did most).
   const took = new Map();
   for (const g of result.groups) if (g.merchant && g.killedBy) g.killedBy.forEach((n, t) => { if (t > 0 && n > 0) took.set(t, (took.get(t) || 0) + n * worthOf(world, g.design)); });
   let winner = null;
-  if (!merchantsHold) {
+  if (mPresent === 0) {
     const cands = [...losses.values()].filter((o) => holds(o.team));
     cands.sort((a, b) => (took.get(b.team) || 0) - (took.get(a.team) || 0) || b.survived - a.survived);
     winner = cands[0] || null;
   }
+  const merchantsHold = !winner && mLeft > 0;
   // Bounty: only for destroying pirate ships (pirates earn nothing for what they destroy).
   const paid = new Map();
   piratesBounty(world, result, (t) => (t === 0 ? owner : PIRATE), paid);
@@ -307,7 +311,7 @@ export function ambushEnds(world, planetId, plan, result) {
     }
     W.stats.loot += Q.profit; W.stats.vats += Q.vats;
     W.last = { t: world.clock, text: `Robbed ${playerName(world, owner)}'s merchants at ${P.name}: +${fmtCr(Q.profit)}${Q.vats ? `, ${Q.vats} free cloning vat${Q.vats > 1 ? 's' : ''}` : ''}.` };
-    story = `Pirates destroyed ${playerName(world, owner)}'s merchant fleet as it left ${P.name} and took its cargo: ${fmtCr(Q.profit)} of trade lost${Q.clones ? ' and no citizens from its cloning vats' : ''}.`;
+    story = `Pirates ${mEscaped ? 'beat' : 'destroyed'} ${playerName(world, owner)}'s merchant fleet as it left ${P.name} and took its cargo: ${[Q.profit > 0 ? `${fmtCr(Q.profit)} of trade lost` : '', Q.vats ? `${Q.vats} cloning vat${Q.vats > 1 ? 's' : ''} taken, no citizens made` : ''].filter(Boolean).join(', ') || 'nothing of value'}.${mEscaped ? ` ${mEscaped} ship${mEscaped > 1 ? 's' : ''} got away empty-handed; the trip is off.` : ''}`;
   } else {
     const left = { ships: mLeft, holds: Math.min(Q.holds, holdsLeft), vats: Math.min(Q.vats, vatsLeft) };
     const T = merchantsHold ? merchantsLeave(world, P.id, { left }) : merchantsLeave(world, P.id, { taken: true });

@@ -2519,7 +2519,8 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   const killed = Object.values(w2.log[w2.log.length - 1].battle.bounty)[0];
   ok(Math.abs(killed - Math.floor((15 - 1) * worthOf(w2, frig) * E.BOUNTY_MAX)) <= 1, `Ann gets ${Math.round(E.BOUNTY_MAX * 100)}% of the pirate ships she destroyed (${killed} cr)`);
   void a2;
-  // Fast unarmed merchants run and get away from slow pirates (they jump out once out of every pirate gun's reach for a while).
+  // Fast unarmed merchants run and get away from slow pirates (they jump out once out of every pirate gun's reach for a while),
+  // but the pirates still hold the field, so they win (owner's rule): all the loot, no trip.
   {
     const fw = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 84 }), fh = fw.players[0].home;
     fw.players[0].credits += 300000; fw.players[1].credits += 300000;
@@ -2531,12 +2532,13 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     const fn = [...T.worldLanes(fw).get(fh)][0]; fw.planets[fn].owner = 0; T.setRoute(fw, 0, fh, [fh, fn]);
     const slow = registerDesign(fw, 1, makeDesign('battleship', 3));
     const sf = T.hirePirates(fw, 1, slow, 3).fleet; T.setPirateTarget(fw, 1, sf.id, { kind: 'merchant', planet: fh });
-    const qf = T.quoteTrip(fw, 0, fh);
+    const qf = T.quoteTrip(fw, 0, fh), trips0 = fw.trips.length, bo0 = fw.players[1].freeVats || 0;
     runWorld(fw, fw.planets[fh].mnext, resolve);
-    const ef = fw.log[fw.log.length - 1], tf = fw.trips[fw.trips.length - 1];
-    ok(!ef.battle.won && lastBattle.b.teleports.length > 0 && lastBattle.b.byId.some((e) => e.escaped), `fast merchants got away from slow pirates (${lastBattle.b.teleports.length} jumped out, ${ef.battle.seconds} s)`);
-    ok(tf && tf.vats > 0 && tf.vats <= qf.vats && sf.target?.planet === fh, 'they sail with their vats; the pirates (not beaten) keep waiting');
-    console.log(`  merchants escape: ${ef.text}`);
+    const ef = fw.log.filter((e) => e.battle?.pirates).pop();
+    ok(lastBattle.b.teleports.length > 0 && lastBattle.b.byId.some((e) => e.escaped), `fast merchants got away from slow pirates (${lastBattle.b.teleports.length} jumped out, ${ef.battle.seconds} s)`);
+    ok(ef.battle.won && fw.trips.length === trips0 && (fw.players[1].freeVats || 0) - bo0 === qf.vats && /got away empty-handed/.test(ef.text), 'but the pirates held the field: all the vats to Bo, no trip even though ships escaped');
+    ok(sf.target?.planet === fh, 'the pirates keep waiting for the next ones');
+    console.log(`  merchants escape, pirates win: ${ef.text}`);
   }
   // Several pirate fleets at one departure: a free-for-all.
   const w3 = JSON.parse(JSON.stringify(w));
