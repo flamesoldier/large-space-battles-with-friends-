@@ -15,7 +15,7 @@ import { replayPageParts } from './replayFile.js';
 import { BT } from '../shared/blocks.js';
 import { decodeDesign, encodeDesign, analyzeDesign, designCost, STANCE_INFO, PLACE_INFO } from '../shared/shipStats.js';
 import { SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, SHIPYARD_CROWDING_VALUE, SHIPYARD_SELL_REFUND, crowdingMult, defensePrice, DEFENSE_PRICE_SHARE, MAX_DEFENSE_ORDER, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS, EDIT_HOURS,
-  DOME_PRICE, VAT_PRICE, VAT_RATE, DOME_CAPACITY, AUTO_DOME_HOURS, POP_GROWTH, CITIZEN_TAX, CITIZEN_ROYALTY, BUILDING_PAYBACK_HOURS } from '../shared/economy.js';
+  DOME_PRICE, VAT_PRICE, VAT_RATE, DOME_CAPACITY, AUTO_DOME_HOURS, POP_GROWTH, CITIZEN_TAX, CITIZEN_ROYALTY, BUILDING_PAYBACK_HOURS, REBEL_HOURS as GOV_REBEL_HOURS } from '../shared/economy.js';
 import { speciesAt, popOf, housingOf, playerSpecies } from '../world/citizens.js';
 import { portraitHTML, shrinkPicture } from './species.js';
 import { flagshipBudget, levelFor } from '../shared/flagship.js';
@@ -33,6 +33,7 @@ import {
   relationOf, RELATIONS, RELATION_NAME, proposalOf, proposalLevel, dropRelation, atPeace,
   tradeOn, goodsAt, RESOURCES, RESOURCE, resourceValue, mayTradeAt, routeProblem, setRoute, quoteTrip, buildMerchantYard, merchantProblem, tripsOf, worldLanes, MERCHANT_MS,
   researchOn, researchView, chooseResearch, lockedBlocks, missingTechs, hasTech, TECH, TECHS, BLOCK_TECH, RESEARCH_HOURS,
+  GOVS, GOV, govOn, govOf, govSwitch, growthOf, chooseGovernment, purgeSpecies, inciteRebellion, purgeProblem, inciteProblem, rebellionQuote,
   PIRATE, PIRATE_COLOR, MAX_PIRATE_HIRE, piratesOn, pirateFleetsOf, hireableDesigns, pirateCost, hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates, merchantTargets, battleTargets, pirateSummary,
 } from '../world/world.js';
 import { MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TRADE_BASE, RESOURCE_VALUE, TOLL_SHARE, CLONES_PER_VAT, MAX_ROUTE_STOPS, shipyardPrice } from '../shared/economy.js';
@@ -738,6 +739,7 @@ function renderPanel(force = false) {
 function panelSignature() {
   const s = [ui.me, sel?.kind, sel?.id, destPick, move ? `${move.from}>${move.to}:${move.picking}:${move.lanes}:${move.avoid}:${JSON.stringify(move.ships)}` : '', busy];
   s.push(Object.keys(world.research?.p?.[ui.me]?.done || {}).length); // 3.0 research: buttons open as research finishes
+  s.push(govOf(world, ui.me), rebelArm); // 3.0 governments: purge / incite buttons
   if (sel?.kind === 'planet') {
     const P = world.planets[sel.id];
     const PC = world.citizens?.[P.id];
@@ -928,7 +930,8 @@ function citizensPanel(P, mine) {
   if (!C) return '';
   const tot = popOf(C), house = housingOf(C), room = Math.max(0, house - tot);
   const vatMake = mine || P.owner !== null ? Math.min(room, C.v * VAT_RATE) : 0;
-  const grow = vatMake + Math.max(0, room - vatMake) * POP_GROWTH;
+  const gRate = growthOf(world, P.owner); // 3.0: the Commonwealth grows faster
+  const grow = vatMake + Math.max(0, room - vatMake) * gRate;
   const domeMs = AUTO_DOME_HOURS * HOUR_MS, nextDome = (Math.floor(world.clock / domeMs) + 1) * domeMs;
   const list = speciesAt(world, P.id);
   let html = `<h2>Citizens (${fmt(tot)})</h2>`;
@@ -936,7 +939,8 @@ function citizensPanel(P, mine) {
     const owner = sp.owner === null ? '<span class="hint">natives: pay no royalties</span>' : `${who(sp.owner)}'s species`;
     return `<button class="sp-row" data-act="species" data-key="${esc(sp.key)}" title="See this species">${portraitHTML(world, sp.key, 30)}<span><b>${esc(sp.name)}</b><br><span class="hint">${owner}</span></span><em>${fmt(sp.n)}<br><span class="hint">${Math.round((sp.n / Math.max(1, tot)) * 100)}%</span></em></button>`;
   }).join('')}</div>`;
-  html += `<p class="hint">Housing for <b>${fmt(house)}</b> in ${fmt(C.d)} dome${C.d === 1 ? '' : 's'} (${DOME_CAPACITY} each), ${fmt(room)} empty. A new dome goes up by itself every ${AUTO_DOME_HOURS} h (next in <span data-arrive="${nextDome}"></span>). ${room > 0 ? `Growing about <b>+${grow < 10 ? grow.toFixed(1) : fmt(grow)}</b> an hour: ${Math.round(POP_GROWTH * 100)}% of the empty housing fills each hour, in the same mix of species already here${C.v ? `, and ${fmt(C.v)} cloning vat${C.v === 1 ? '' : 's'} make${C.v === 1 ? 's' : ''} up to ${fmt(C.v * VAT_RATE)} of ${P.owner === null ? 'nobody' : esc(playerName(world, P.owner))}'s species an hour` : ''}.` : 'Full: it grows again when the next dome goes up.'}</p>`;
+  html += rebellionRows(P, list);
+  html += `<p class="hint">Housing for <b>${fmt(house)}</b> in ${fmt(C.d)} dome${C.d === 1 ? '' : 's'} (${DOME_CAPACITY} each), ${fmt(room)} empty. A new dome goes up by itself every ${AUTO_DOME_HOURS} h (next in <span data-arrive="${nextDome}"></span>). ${room > 0 ? `Growing about <b>+${grow < 10 ? grow.toFixed(1) : fmt(grow)}</b> an hour: ${+(gRate * 100).toFixed(1)}% of the empty housing fills each hour${gRate !== POP_GROWTH ? ' (Commonwealth)' : ''}, in the same mix of species already here${C.v ? `, and ${fmt(C.v)} cloning vat${C.v === 1 ? '' : 's'} make${C.v === 1 ? 's' : ''} up to ${fmt(C.v * VAT_RATE)} of ${P.owner === null ? 'nobody' : esc(playerName(world, P.owner))}'s species an hour` : ''}.` : 'Full: it grows again when the next dome goes up.'}</p>`;
   html += `<p class="hint">Every citizen pays whoever holds this world ${CITIZEN_TAX} cr/h, and pays the player whose species it is ${CITIZEN_ROYALTY} cr/h on top, wherever it lives.</p>`;
   if (mine && !me().eliminated) {
     const cr = me().credits;
@@ -945,6 +949,43 @@ function citizensPanel(P, mine) {
     html += `<p class="hint">${C.v ? `<b>${fmt(C.v)} cloning vat${C.v === 1 ? '' : 's'}</b> here. ` : ''}Cloning vats are how you bring your own species to a world you took. They need empty housing, so build domes too. Vats are destroyed if the world is taken; domes and citizens stay.</p>`;
   }
   return html;
+}
+
+// 3.0 governments (owner, 7 Dec 2026): the Purist Regime purges a species from its own worlds, the Liberation Front incites
+// its own species elsewhere. Either way the citizens become a rebel fleet worth REBEL_HOURS of their income.
+let rebelArm = null; // `${planet}|${species}` clicked once: click again to start it
+function rebelText(q, plain = false) {
+  const n = countShips(q.ships), v = fleetValue(world, q.ships);
+  return `${fmt(n)} rebel ship${n === 1 ? '' : 's'} (${fmt(v)} cr) for ${q.owner === null ? 'the militia' : plain ? esc(playerName(world, q.owner)) : who(q.owner)}`;
+}
+function rebellionRows(P, list) {
+  if (!world.citizens || me().eliminated) return '';
+  const g = govOf(world, ui.me);
+  let h = '';
+  if (g === 'purist' && P.owner === ui.me) {
+    for (const sp of list) {
+      if (sp.key === playerSpecies(ui.me) || purgeProblem(world, ui.me, P.id, sp.key)) continue;
+      const q = rebellionQuote(world, P.id, sp.key), k = `${P.id}|${sp.key}`, war = q.owner !== null && relationOf(world, ui.me, q.owner) !== 'war';
+      h += `<div class="row"><button class="small ${rebelArm === k ? 'go' : ''}" data-act="purge" data-key="${esc(sp.key)}" ${busy ? 'disabled' : ''} title="The ${fmt(q.n)} ${esc(sp.name)} here leave and rise up: ${rebelText(q, true)}, fighting you for this world after the usual ${Math.round(HOLD_MS / HOUR_MS)}-hour hold. If they win, the world is theirs and they stay.${war ? ` This declares war on ${esc(playerName(world, q.owner))}.` : ''}">${rebelArm === k ? `Click again: purge them (${rebelText(q, true)})${war ? ' and go to war' : ''}` : `Purge the ${esc(sp.name)}…`}</button></div>`;
+    }
+    if (h) h = `<p class="hint">Purist Regime: drive a species off this world. They rise up as a rebel fleet worth ${GOV_REBEL_HOURS} hours of their income and fight you for it.</p>${h}`;
+  }
+  if (g === 'liberation' && P.owner !== ui.me && !inciteProblem(world, ui.me, P.id)) {
+    const key = playerSpecies(ui.me), q = rebellionQuote(world, P.id, key), k = `${P.id}|${key}`, war = P.owner !== null && relationOf(world, ui.me, P.owner) !== 'war';
+    h += `<p class="hint">Liberation Front: your ${fmt(q.n)} ${esc(world.species[key].name)} here can rise up as ${rebelText(q)}. They fight for this world after the usual ${Math.round(HOLD_MS / HOUR_MS)}-hour hold and stay if they win.${war ? ` This declares war on ${esc(playerName(world, P.owner))}.` : ''}</p>
+      <div class="row"><button class="small ${rebelArm === k ? 'go' : ''}" data-act="incite" ${busy ? 'disabled' : ''}>${rebelArm === k ? 'Click again: start the rebellion' : 'Incite a rebellion…'}</button></div>`;
+  }
+  return h;
+}
+async function startRebel(planetId, key) {
+  const k = `${planetId}|${key ?? playerSpecies(ui.me)}`;
+  if (rebelArm !== k) { rebelArm = k; renderPanel(true); return; }
+  rebelArm = null;
+  const r = key ? await perform({ type: 'purge', planet: planetId, species: key }, () => purgeSpecies(world, ui.me, planetId, key))
+    : await perform({ type: 'incite', planet: planetId }, () => inciteRebellion(world, ui.me, planetId));
+  if (!r.ok) { renderPanel(true); return toast(r.error, true); }
+  toast(`Rebellion at ${world.planets[planetId].name}: the battle starts in ${fmtHours(HOLD_MS / HOUR_MS)}.`);
+  save(); renderPanel(true);
 }
 
 // 3.0 admirals (owner, 7 Dec 2026): who leads this world's ships, where he is, his level and ship, and
@@ -1201,6 +1242,8 @@ $('panel').addEventListener('click', (e) => {
   else if (act === 'arrange') openArranger(sel.id);
   else if (act === 'buy') buyHere(sel.id, b.dataset.kind, Number(b.dataset.n) || 1);
   else if (act === 'species') openSpecies(b.dataset.key);
+  else if (act === 'purge') startRebel(sel.id, b.dataset.key);
+  else if (act === 'incite') startRebel(sel.id, null);
   else if (act === 'fold-yards') { ui.yardsOpen = ui.yardsOpen === false; store.set(UI_KEY, ui); renderPanel(true); }
   else if (act === 'edit-yard') openYardDialog(sel.id, 'edit', b.dataset.yard);
   else if (act === 'adm-order') setAdmOrder(b.dataset.adm, { kind: b.dataset.kind });
@@ -1561,11 +1604,32 @@ function renderResearch() {
     <div class="rs-line hint">${v.next ? `Next: <b>${esc(TECH[v.next].name)}</b> (your pick).` : cur ? 'Next: picked for you (weapons first, then economy). Pick one yourself with <b>Next</b> or <b>Research now</b>.' : ''} ${done} of ${v.techs.length} researched${leftAll > 0 ? ` · the rest takes ${inText(leftAll)}` : ''}.</div></div>`;
   h += `<div class="rs-start">Researched from the start: ${START_BLOCKS.split(' · ').map((x) => `<span>${esc(x)}</span>`).join('')}</div>`;
   h += `<div class="rs-root">${rsCard(by.pd, v)}</div>`;
-  const lane = (name, cols) => `<div class="rs-lane"><h4>${name}</h4>${cols.map((c) => `<div class="rs-col">${c.map((k) => rsCard(by[k], v)).join('')}</div>`).join('<div class="rs-arrow">→</div>')}</div>`;
+  const lane = (name, cols) => `<div class="rs-lane${cols.length > 4 ? ' long' : ''}"><h4>${name}</h4>${cols.map((c) => `<div class="rs-col">${c.map((k) => rsCard(by[k], v)).join('')}</div>`).join('<div class="rs-arrow">→</div>')}</div>`;
   h += lane('Weapons', [['cannon', 'auto', 'guided', 'bay'], ['plasma', 'flak', 'shield'], ['doomsday']]);
-  h += lane('Economy', [['dome'], ['vats'], ['merchant'], ['pirates']]);
+  h += lane('Economy', [['dome'], ['vats'], ['merchant'], ['pirates'], ['gov']]);
+  if (by.gov) h += govSection(by.gov.state === 'done');
   h += `<p class="hint">Research never stops: when one finishes the next starts by itself. Each weapons step opens once every item before it is done. Anything not researched yet is greyed out in the designers and can't be built; ships you already have keep their weapons. ${CLICK} <b>Research now</b> to switch (the one you leave keeps its progress) or <b>Next</b> to queue it.</p>`;
   $('research-body').innerHTML = h;
+}
+// 3.0 governments (owner, 7 Dec 2026): picked here once Government is researched; switching takes 24 h.
+let govArm = null; // a government button clicked once (click again to confirm a switch)
+function govSection(open) {
+  const cur = govOf(world, ui.me), sw = govSwitch(world, ui.me);
+  let h = `<h3 style="margin:14px 0 6px">Government</h3>`;
+  if (!open) h += '<p class="hint">Research <b>Government</b> (after Pirates) to choose how your empire is run.</p>';
+  else h += `<p class="hint">${cur ? `Your government: <b>${esc(GOV[cur].name)}</b>.${sw ? ` Changing to <b>${esc(GOV[sw.to].name)}</b> in <span data-arrive="${sw.at}"></span>; until then the ${esc(GOV[cur].name)} stays in force.` : ' Changing government takes 24 hours; the one you have stays in force until then.'}` : 'Choose a government. Your first choice is at once; changing later takes 24 hours.'}</p>`;
+  h += '<div class="gov-row">';
+  for (const g of GOVS) {
+    const state = g.key === cur ? 'cur' : sw?.to === g.key ? 'next' : open ? 'open' : 'locked';
+    const label = g.key === cur ? (sw ? 'Keep it (stop the change)' : '') : sw?.to === g.key ? '' : govArm === g.key ? (cur ? 'Click again: change (24 h)' : 'Click again to choose') : cur ? 'Change to this…' : 'Choose…';
+    const btn = open && label && !me().eliminated ? `<div class="row"><button class="small ${govArm === g.key ? 'go' : ''}" data-gov="${g.key}" ${busy ? 'disabled' : ''}>${label}</button></div>` : '';
+    const st = state === 'cur' ? '✓ In force' : state === 'next' ? 'Coming in' : '';
+    h += `<div class="rs-card ${state === 'open' ? '' : state}"><b>${esc(g.name)}</b><span class="t">${esc(g.short)}</span><p>${esc(g.what)}</p>${st ? `<div class="st">${st}</div>` : ''}${btn}</div>`;
+  }
+  h += '</div>';
+  const others = world.players.filter((p) => p.id !== ui.me && p.claimed !== false && govOf(world, p.id));
+  if (others.length) h += `<p class="hint">Other governments: ${others.map((p) => `${who(p.id)} ${esc(GOV[govOf(world, p.id)].name)}`).join(' · ')}</p>`;
+  return h;
 }
 function syncResearch() {
   const on = researchOn(world) && !!world.research.p[ui.me];
@@ -1581,13 +1645,25 @@ function syncResearch() {
   }
   researchDoneN = doneN;
   if ($('research').open) {
-    const sig = `${Math.floor(world.clock / 60000)}|${v.cur}|${v.next}|${doneN}|${busy}`;
+    const sig = `${Math.floor(world.clock / 60000)}|${v.cur}|${v.next}|${doneN}|${busy}|${govOf(world, ui.me)}|${govSwitch(world, ui.me)?.to}|${govArm}`;
     if (sig !== researchSig) { researchSig = sig; renderResearch(); }
   }
 }
 $('research-btn').addEventListener('click', () => openResearch());
 $('research-close').addEventListener('click', () => $('research').close());
 $('research-body').addEventListener('click', async (e) => {
+  const gb = e.target.closest('[data-gov]');
+  if (gb) {
+    const key = gb.dataset.gov, keep = key === govOf(world, ui.me);
+    if (!keep && govArm !== key) { govArm = key; researchSig = ''; renderResearch(); return; }
+    govArm = null;
+    const r = await perform({ type: 'government', gov: key }, () => chooseGovernment(world, ui.me, key));
+    if (!r.ok) return toast(r.error, true);
+    const sw = govSwitch(world, ui.me);
+    toast(keep ? `You keep the ${GOV[key].name}.` : sw ? `Changing to the ${GOV[key].name}: in force in ${inText(sw.at - world.clock)}.` : `You now have the ${GOV[key].name}.`);
+    save(); researchSig = ''; renderResearch(); renderPanel(true);
+    return;
+  }
   const b = e.target.closest('[data-rs]');
   if (!b) return;
   const kind = b.dataset.rs, key = kind === 'clear' ? null : b.dataset.k, now = kind === 'now';

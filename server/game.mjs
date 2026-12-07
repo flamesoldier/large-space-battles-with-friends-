@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import {
   advanceTo, dueEvent, planEvent, applyEvent, upgradeWorld, sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, dispatchAll, buildShipyard, editShipyard, cancelSale, setAdmiralOrder, renameAdmiral, setFlagship, renameDesign, setDesignOrders, renamePlanet, setLayout, saveBlueprint, deleteBlueprint, buildDefense, giveCredits,
-  proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, dropRelation, buildMerchantYard, setRoute, playerName, claimPlayer, buyBuildings, chooseHome, renameSpecies, chooseResearch,
+  proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, dropRelation, buildMerchantYard, setRoute, playerName, claimPlayer, buyBuildings, chooseHome, renameSpecies, chooseResearch, chooseGovernment, purgeSpecies, inciteRebellion,
   hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates,
 } from '../src/world/world.js';
 import { decodeDesign } from '../src/shared/shipStats.js';
@@ -489,6 +489,13 @@ export class Game {
       case 'speciesName': return renameSpecies(W, pid, typeof a.name === 'string' ? a.name.slice(0, 100) : '');
       case 'research': // 3.0: pick what to research { tech: key | null (clear "next"), now: true (switch now) | false (after the current one) }
         return a.tech === null || typeof a.tech === 'string' ? chooseResearch(W, pid, a.tech === null ? null : a.tech.slice(0, 20), a.now !== false) : { ok: false, error: 'Unknown research.' };
+      // 3.0 governments (owner, 7 Dec 2026)
+      case 'government': // { gov: 'commonwealth' | 'purist' | 'liberation' }
+        return typeof a.gov === 'string' ? chooseGovernment(W, pid, a.gov.slice(0, 20)) : { ok: false, error: 'No such government.' };
+      case 'purge': // Purist Regime { planet, species }
+        { const planet = index(a.planet, nP); return planet !== null && typeof a.species === 'string' ? purgeSpecies(W, pid, planet, a.species.slice(0, 20)) : { ok: false, error: 'No such species.' }; }
+      case 'incite': // Liberation Front { planet }
+        { const planet = index(a.planet, nP); return planet !== null ? inciteRebellion(W, pid, planet) : { ok: false, error: 'No such world.' }; }
       // 3.0 piracy (owner, 7 Dec 2026). Fleet and design ids are short strings ('x12', 'd34').
       case 'hire': { // { design, count, fleet: id | null }
         if (typeof a.design !== 'string' || a.design.length > 40) return { ok: false, error: 'No such design.' };

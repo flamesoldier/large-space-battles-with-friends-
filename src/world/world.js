@@ -23,6 +23,7 @@ import {
   SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, shipyardPrice, crowdingSurcharge, SHIPYARD_SELL_REFUND, EDIT_HOURS,
   defensePrice, MAX_DEFENSE_ORDER, BOUNTY_SHARE, STARTING_CREDITS, NEUTRAL_GARRISON_HOURS, NEUTRAL_GARRISON_BASE, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS,
   BOT_INCOME_MULT, planetIncome, HOME_INCOME, bountyRate, DOME_PRICE, VAT_PRICE, MAX_BUILDING_ORDER,
+  CITIZEN_TAX, CITIZEN_ROYALTY, REBEL_HOURS,
 } from '../shared/economy.js';
 import {
   setupCitizens, addLateCitizens, citizenRates, census, nextCensusAt, worldTax, playerSpecies, popOf, POP_STEP_MS,
@@ -37,6 +38,8 @@ import { setupTrade, tradeDue, merchantsLeave, tripReturns, tradeCapture } from 
 import { PIRATE, piratesOn, planAmbush, ambushEnds, addSiegePirates, siegePiratesEnd, tidyPirates } from './pirates.js';
 export * from './trade.js'; // trade rules live in trade.js; everything is reachable from here like the rest
 export * from './pirates.js'; // piracy (7 Dec 2026)
+import { govOf, GOV } from './government.js';
+export * from './government.js'; // governments (7 Dec 2026)
 import { setupResearch, addLateResearch, researchDue, finishResearch, researchProblem, needTech } from './research.js';
 export * from './research.js'; // research tree (7 Dec 2026)
 import { backfillStats, finalize, noteIncome, noteBuilt, noteCapture, noteBattle, playerStats } from './stats.js';
@@ -1739,6 +1742,170 @@ function pickWinner(world, s, cands, ships) {
   return [...cands].sort((a, b) => ships(b) - ships(a) || a - b)[0];
 }
 
+// ---------------------------------------------------------------- 3.0: rebellions (governments, government.js)
+//
+// A rebellion is a siege like any other: the rebels are a fleet (`rebel: true`) already waiting at the world, the battle
+// comes after the usual hold (owner's choice) and anyone can still send ships. Rebels never leave: if their side takes the
+// world they stay there as its garrison for good (no admiral ever takes them: they carry none); if not, they are gone.
+// A player's species rebels as that player's ships, so starting one against another player declares war on them (my
+// default: only players at war fight, so a rebellion between friends couldn't be fought otherwise).
+
+/** What one citizen of species `key` pays an hour in all (tax to the holder + royalty to its player; natives only tax). */
+const citizenWorth = (world, key) => CITIZEN_TAX + (rebelOwner(world, key) !== null ? CITIZEN_ROYALTY : 0);
+
+/** Who a species' rebels fight for: its player, or militia (natives, or a player who is out of the game). */
+export function rebelOwner(world, key) {
+  const o = world.species?.[key]?.owner ?? null;
+  return o === null || !world.players[o] || world.players[o].eliminated ? null : o;
+}
+
+/** The credit value of the fleet `n` citizens of species `key` make (owner: 72 hours of their income). */
+export const rebelValue = (world, key, n) => Math.round(n * citizenWorth(world, key) * REBEL_HOURS);
+
+/**
+ * Designs a rebel fleet is made from: the player's own warships (those their shipyards build first, else any they have
+ * registered), or the militia's. Never defences, merchants or admirals' ships.
+ */
+function rebelDesigns(world, owner) {
+  const ok = (id) => { const D = world.designs[id]; return D && !D.fixed && !D.merchant && !D.flagship && D.speed > 0; };
+  if (owner !== null) {
+    const yards = [...new Set(world.planets.filter((P) => P.owner === owner).flatMap((P) => P.yards.map((y) => y.design)))].filter(ok);
+    if (yards.length) return yards;
+    const own = Object.keys(world.designs).filter((id) => world.designs[id].owner === owner && ok(id));
+    if (own.length) return own;
+  }
+  return Object.keys(world.designs).filter((id) => world.designs[id].owner === null && ok(id));
+}
+
+/** A mixed fleet worth about `budget` (owner: "a mixed fleet"): an equal share of the money for each design, the rest in the cheapest. */
+export function rebelFleet(world, owner, budget) {
+  const ids = rebelDesigns(world, owner).sort((a, b) => worthOf(world, a) - worthOf(world, b));
+  const ships = {};
+  if (!ids.length) return ships;
+  let left = budget;
+  const share = budget / ids.length;
+  for (const id of ids) { const n = Math.floor(share / worthOf(world, id)); if (n > 0) { ships[id] = n; left -= n * worthOf(world, id); } }
+  const cheap = ids[0], c = worthOf(world, cheap);
+  if (left >= c) { const n = Math.floor(left / c); ships[cheap] = (ships[cheap] || 0) + n; }
+  if (!countShips(ships)) ships[cheap] = 1;
+  return ships;
+}
+
+/** What a rebellion of species `key` at world P would be: { owner, n, value, ships } (n = citizens of it there). */
+export function rebellionQuote(world, planetId, key) {
+  const n = Math.floor(world.citizens?.[planetId]?.p?.[key] || 0), owner = rebelOwner(world, key), value = rebelValue(world, key, n);
+  return { owner, n, value, ships: n >= 1 ? rebelFleet(world, owner, value) : {} };
+}
+
+/** The rebels rise: their fleet waits at P for the battle (an existing siege there, or a new one). Returns the siege. */
+function startRebellion(world, P, owner, ships, key, n) {
+  const f = { id: newId(world), owner, ships, from: P.id, to: P.id, legs: [{ from: P.id, to: P.id, lane: true, hours: 0, at: world.clock }], leg: 0,
+    next: Infinity, wait: null, speed: 1, retreat: false, depart: world.clock, arrive: world.clock, rebel: { species: key, n } };
+  world.fleets.push(f);
+  let s = siegeAt(world, P.id)[0];
+  if (s) { s.fleets.push(f.id); f.wait = s.id; }
+  else {
+    s = { id: newId(world), planet: P.id, leader: owner, fleets: [f.id], startsAt: world.clock + HOLD_MS, against: P.owner, opened: world.clock, together: [] };
+    world.sieges.push(s);
+    f.wait = s.id; // (before turnBackLate, which turns back fleets still on their way here)
+    if (world.auto) turnBackLate(world, s);
+  }
+  return s;
+}
+
+/** Make sure `a` and the rebels' player `b` are at war (rebels fight; only players at war fight). Returns a log phrase or ''. */
+function rebelWar(world, a, b) {
+  if (a === null || b === null || a === b || hostile(world, a, b)) return '';
+  const r = dropRelation(world, a, b, 'war');
+  return r.ok ? ` ${playerName(world, a)} and ${playerName(world, b)} are now at war.` : '';
+}
+
+function rebelLog(world, P, s, f, text) {
+  const n = countShips(f.ships), v = fleetValue(world, f.ships);
+  log(world, 'siege', `${text} ${n.toLocaleString()} rebel ship${n === 1 ? '' : 's'} (${Math.round(v).toLocaleString()} cr) fight${n === 1 ? 's' : ''} for ${playerName(world, f.owner)} at ${P.name}; the battle starts ${clockIn(world, s.startsAt)}: everyone can still send ships.`,
+    { planet: P.id, players: [f.owner, P.owner].filter((x) => x !== null), siege: { by: f.owner, against: P.owner, startsAt: s.startsAt }, rebellion: { species: f.rebel.species, n: f.rebel.n } });
+  return lastLog(world);
+}
+
+function govProblem(world, pid, key) {
+  const pl = world.players[pid];
+  if (!pl) return 'No such player.';
+  if (pl.eliminated) return 'You are out of the game.';
+  if (!world.citizens) return 'This galaxy has no citizens.';
+  if (govOf(world, pid) !== key) return `Only the ${GOV[key].name} can do that (Government in the Research window).`;
+  return null;
+}
+
+/** Why `pid` can't purge species `key` from world P now, or null (Purist Regime). */
+export function purgeProblem(world, pid, planetId, key) {
+  const e = govProblem(world, pid, 'purist');
+  if (e) return e;
+  const P = world.planets[planetId];
+  if (!P || P.owner !== pid) return 'You can only purge a species from a world you hold.';
+  if (key === playerSpecies(pid)) return 'You can\'t purge your own species.';
+  if (!world.species?.[key]) return 'No such species.';
+  if (!((world.citizens[planetId]?.p?.[key] || 0) >= 1)) return `There are no ${world.species[key].name} on ${P.name}.`;
+  return null;
+}
+
+/** Purist Regime: drive species `key` off world P. Its citizens there rise up as a rebel fleet. Returns { ok, error?, siege? }. */
+export function purgeSpecies(world, pid, planetId, key) {
+  const e = purgeProblem(world, pid, planetId, key);
+  if (e) return { ok: false, error: e };
+  const P = world.planets[planetId], C = world.citizens[planetId], q = rebellionQuote(world, planetId, key);
+  if (!countShips(q.ships)) return { ok: false, error: 'They have no ships to rise up with.' };
+  delete C.p[key];
+  const war = rebelWar(world, pid, q.owner);
+  const s = startRebellion(world, P, q.owner, q.ships, key, q.n);
+  const f = world.fleets.find((x) => x.rebel && x.wait === s.id && x.rebel.species === key && x.depart === world.clock);
+  rebelLog(world, P, s, f, `${playerName(world, pid)}'s Purist Regime drove ${q.n.toLocaleString()} ${world.species[key].name} off ${P.name}, and they rose up.${war}`);
+  return { ok: true, siege: s.id };
+}
+
+/** Why `pid` can't incite a rebellion at world P now, or null (Liberation Front). */
+export function inciteProblem(world, pid, planetId) {
+  const e = govProblem(world, pid, 'liberation');
+  if (e) return e;
+  const P = world.planets[planetId];
+  if (!P) return 'No such world.';
+  if (P.owner === pid) return 'You already hold this world.';
+  const key = playerSpecies(pid);
+  if (!((world.citizens[planetId]?.p?.[key] || 0) >= 1)) return `None of your species (${world.species[key]?.name ?? 'yours'}) live on ${P.name}.`;
+  return null;
+}
+
+/** Liberation Front: `pid`'s own species on world P rise up as a fleet of theirs. Returns { ok, error?, siege? }. */
+export function inciteRebellion(world, pid, planetId) {
+  const e = inciteProblem(world, pid, planetId);
+  if (e) return { ok: false, error: e };
+  const key = playerSpecies(pid), P = world.planets[planetId], q = rebellionQuote(world, planetId, key);
+  if (!countShips(q.ships)) return { ok: false, error: 'They have no ships to rise up with.' };
+  delete world.citizens[planetId].p[key];
+  const war = rebelWar(world, pid, P.owner);
+  const s = startRebellion(world, P, pid, q.ships, key, q.n);
+  const f = world.fleets.find((x) => x.rebel && x.wait === s.id && x.rebel.species === key && x.depart === world.clock);
+  rebelLog(world, P, s, f, `${playerName(world, pid)}'s Liberation Front incited ${q.n.toLocaleString()} ${world.species[key].name} on ${P.name} to rise up against ${playerName(world, P.owner)}.${war}`);
+  return { ok: true, siege: s.id };
+}
+
+/**
+ * After a siege with rebels in it: rebels on the winning side garrison the world for good, the rest are gone. `won` =
+ * the world changed hands to `winner`. Removes the rebel fleets; returns a log phrase or ''.
+ */
+function rebelsEnd(world, P, fleets, won, winner) {
+  const parts = [];
+  for (const f of fleets) {
+    if (!f.rebel) continue;
+    dropFleet(world, f);
+    const n = countShips(f.ships);
+    if (won && f.owner === winner && P.owner === winner) {
+      for (const [d, k] of Object.entries(f.ships)) addShips(P, f.owner, d, k);
+      if (n) parts.push(`${n.toLocaleString()} rebel ship${n === 1 ? '' : 's'} stay${n === 1 ? 's' : ''} to hold ${P.name} for ${playerName(world, f.owner)} for good`);
+    } else parts.push(n ? `The rebellion failed: its last ${n.toLocaleString()} ship${n === 1 ? '' : 's'} scattered` : 'The rebellion was crushed');
+  }
+  return parts.join('; ');
+}
+
 /**
  * What an event will do (doesn't change the world):
  *  fleet:  { kind: 'join' | 'pass' | 'hold' | 'siege' }   join a garrison / fly on / join a siege / start one
@@ -1772,7 +1939,8 @@ export function planEvent(world, ev) {
     // Nobody to fight. Fleets at war with the owner (who has no ships here) take the world.
     const cands = parties.filter((q) => q.fleets.length && hostile(world, q.owner, P.owner)).map((q) => q.owner);
     const winner = pickWinner(world, s, cands, (o) => parties.find((q) => q.owner === o).ships);
-    return winner === null ? { kind: 'release' } : { kind: 'capture', winner };
+    // (cands only holds null for militia rebels: 3.0 governments; null then means the militia takes it)
+    return !cands.length ? { kind: 'release' } : { kind: 'capture', winner };
   }
   // One battle side (team) per fighting player. Side 0/1 is only for the log's summary: the
   // owner's side (owner, its allies, militia) is 1, everyone else 0.
@@ -1966,11 +2134,18 @@ function siegeEnds(world, s, plan, result) {
   const parties = siegeParties(world, s), all = siegeFleets(world, s);
   world.sieges.splice(world.sieges.indexOf(s), 1);
   if (plan.kind === 'release' || plan.kind === 'capture') siegePiratesEnd(world, s, null, null); // pirates sent to it: no battle, back with no orders
-  if (plan.kind === 'release') { for (const f of all) release(world, f); return null; }
+  if (plan.kind === 'release') {
+    const out = rebelsEnd(world, P, all, false, null);
+    for (const f of all) release(world, f);
+    if (out) log(world, 'siege', `The rebellion on ${P.name} came to nothing (peace was made). ${out}.`, { planet: P.id, players: [P.owner].filter((x) => x !== null) });
+    return null;
+  }
   if (plan.kind === 'capture') {
     const d = togetherDraw(world, s, parties.filter((q) => q.fleets.length && hostile(world, q.owner, P.owner)).map((q) => q.owner));
     const entry = capture(world, P, plan.winner, {}, null);
     if (d && d.winner === plan.winner) entry.text += drawText(world, d);
+    const out = rebelsEnd(world, P, all, true, plan.winner);
+    if (out) entry.text += ` ${out}.`;
     for (const f of all) release(world, f); // the winner and its allies garrison it or fly on
     return entry;
   }
@@ -2025,7 +2200,7 @@ function siegeEnds(world, s, plan, result) {
   const kept = holdDef.length > 0 && (!holdAtk.length || holdDef.some((d) => holdAtk.some((a) => hostile(world, d.id, a.id))));
   const cands = kept ? [] : holdAtk.map((q) => q.id);
   const winner = pickWinner(world, s, cands, (o) => per.find((q) => q.id === o).survived);
-  const won = winner !== null;
+  const won = cands.length > 0; // (winner is null only for militia rebels taking the world: 3.0 governments)
   const attackers = per.filter((q) => q.id !== PIRATE && !defends(q.id)).map((q) => q.id);
   const defenders = per.filter((q) => q.id !== PIRATE && defends(q.id) && q.id !== null).map((q) => q.id);
   const passing = B.passing;
@@ -2066,7 +2241,9 @@ function siegeEnds(world, s, plan, result) {
   }
   // Fleets: the winner's side (or, if the owner held, the owner's side) garrisons or flies on;
   // everyone who fought against them falls back. Fleets that sat it out arrive again.
+  const rebelTail = rebelsEnd(world, P, all, won, winner); // 3.0: rebels stay on the world they won, or are gone
   for (const f of all) {
+    if (f.rebel) continue;
     if (!fought.has(f.id)) { release(world, f); continue; }
     const friend = won ? allied(world, f.owner, winner) : defends(f.owner);
     if (friend && (countShips(f.ships) || f.adm)) release(world, f); // 3.0: an admiral whose ships all died but whose side won carries on
@@ -2076,12 +2253,12 @@ function siegeEnds(world, s, plan, result) {
       const t = fallBack(world, f, P); if (t) tails.push(t);
     }
   }
-  const back = tails.length ? ` ${fallBackText(world, tails)}.` : '';
+  const back = (tails.length ? ` ${fallBackText(world, tails)}.` : '') + (rebelTail ? ` ${rebelTail}.` : '');
   if (won) {
     entry.text += back;
     entry.text += sat;
   } else {
-    const tail = back || ' None of the attackers survived.';
+    const tail = back || (rebelTail ? '' : ' None of the attackers survived.');
     const by = listNames(world, attackers);
     log(world, 'battle', `${by} attacked ${P.name}${ownerTxt}${way} and ${attackers.length > 1 ? 'were' : 'was'} beaten off.${tail}${sat}`, { planet: P.id, players: who, battle });
     entry = lastLog(world);

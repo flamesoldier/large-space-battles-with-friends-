@@ -2631,11 +2631,12 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(setFlagship(w, 0, adm.id, null).ok, 'the ready-made one is always fine');
   // Militia: its designs carry cannons and point defence and still fight.
   ok(Object.values(w.designs).some((d) => d.owner === null && designOf(w, d.id).cells.some((t) => t === BT.CANNON || t === BT.PD)), 'militia ships keep their weapons');
-  // Timing: point defence after 3 h, then the automatic pick: a weapon of the first tier.
-  runWorld(w, 3 * H - 1000, resolve);
+  // Timing: point defence first (2.5 h since Government came in), then the automatic pick: a weapon of the first tier.
+  const PD = RS.TECH.pd.hours, T1 = RS.TECH.cannon.hours, DOME = RS.TECH.dome.hours;
+  runWorld(w, PD * H - 1000, resolve);
   ok(!RS.hasTech(w, 0, 'pd'), 'not done a second early');
-  runWorld(w, 3 * H, resolve);
-  ok(RS.hasTech(w, 0, 'pd') && RS.TECH[w.research.p[0].cur].side === 'weapons' && RS.TECH[w.research.p[0].cur].tier === 1, `point defence done after 3 h; then ${w.research.p[0].cur}`);
+  runWorld(w, PD * H, resolve);
+  ok(RS.hasTech(w, 0, 'pd') && RS.TECH[w.research.p[0].cur].side === 'weapons' && RS.TECH[w.research.p[0].cur].tier === 1, `point defence done after ${PD} h; then ${w.research.p[0].cur}`);
   // The automatic order: weapons first, tier by tier, then economy; differs between players, same every time.
   const order = (pid) => { const d = {}, o = []; let k; while ((k = RS.autoPick(w, pid, d))) { o.push(k); d[k] = 1; } return o; };
   const o0 = order(0), o1 = order(1);
@@ -2647,15 +2648,15 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   const was = w.research.p[0].cur;
   runWorld(w, 4 * H, resolve);
   ok(T.chooseResearch(w, 0, 'dome', true).ok && w.research.p[0].cur === 'dome', 'Ann switches to housing domes');
-  ok(Math.abs(RS.techProgress(w, 0, was) - H) < 1, 'what she left keeps its hour of progress');
+  ok(Math.abs(RS.techProgress(w, 0, was) - (4 - PD) * H) < 1, 'what she left keeps its progress');
   ok(!T.chooseResearch(w, 0, 'vats', true).ok, 'cloning vats need housing domes first');
   ok(!T.chooseResearch(w, 0, 'plasma', false).ok, 'plasma needs every first-tier weapon');
   ok(T.chooseResearch(w, 0, 'cannon', false).ok && w.research.p[0].next === 'cannon', 'cannons next');
   runWorld(w, 8 * H, resolve);
-  ok(RS.hasTech(w, 0, 'dome') && w.research.p[0].cur === 'cannon', 'domes done after 4 h, then her pick');
+  ok(RS.hasTech(w, 0, 'dome') && w.research.p[0].cur === 'cannon', `domes done after ${DOME} h, then her pick`);
   ok(buyBuildings(w, 0, ah, 'dome', 1).ok, 'now she can buy domes');
   runWorld(w, 14 * H, resolve);
-  ok(RS.hasTech(w, 0, 'cannon') && buildShipyard(w, 0, ah, cannonShip).ok, 'after cannons (6 h) the cannon ship gets its shipyard');
+  ok(RS.hasTech(w, 0, 'cannon') && buildShipyard(w, 0, ah, cannonShip).ok, `after cannons (${T1} h) the cannon ship gets its shipyard`);
   ok(w.research.p[0].cur === was || RS.TECH[w.research.p[0].cur].tier === 1, 'and research goes back to the weapons');
   // Merchant shipyards and pirates need their research.
   const mer = { name: 'Hauler', cls: 'cruiser', w: 13, h: 12, cells: new Uint8Array(156), hub: 10 * 13 + 12, stance: 'line' };
@@ -2697,12 +2698,104 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   const lp = addLatePlayer(late, { ...spot, credits: 40000 });
   ok(lp.ok, 'a late player joins');
   const LR = late.research.p[lp.player];
-  ok(LR.done.pd != null && Object.keys(LR.done).length === 3 && LR.cur && Math.abs(RS.techProgress(late, lp.player, LR.cur) - 5 * H) < 1,
-    `after 20 h a late player has 3 researched (3 + 6 + 6 h) and is 5 h into the 4th (${Object.keys(LR.done).join(', ')}, ${LR.cur})`);
+  // 20 h = point defence 2.5 h + three first-tier weapons 5.5 h each (19 h), and 1 h into the last first-tier weapon.
+  ok(LR.done.pd != null && Object.keys(LR.done).length === 4 && LR.cur && Math.abs(RS.techProgress(late, lp.player, LR.cur) - (20 - PD - 3 * T1) * H) < 1,
+    `after 20 h a late player has 4 researched (${PD} + 3 × ${T1} h) and is ${20 - PD - 3 * T1} h into the 5th (${Object.keys(LR.done).join(', ')}, ${LR.cur})`);
   // Saves from before research: everything open.
   const old = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 93 });
   old.players[0].credits += 1e6;
   ok(!old.research && buildShipyard(old, 0, old.players[0].home, cannonShip).ok && RS.lockedBlocks(old, 0).size === 0, 'a galaxy from before research builds anything');
+}
+
+
+// ---- 3.0: governments (owner, 7 Dec 2026: "government types this would be a research after pirates. reduce other research
+// times to compensate… a choice between 3 government types the first gives the player a boost to citizen production speed from
+// 1% to 1.5%. the second type enables you to fight a species(not their own)… a mixed fleet rebellion equal to 72 hours worth of
+// income… militia species the fleet is a militia fleet… player species the fleet belongs to that player… the citizen fleet
+// never leaves. the 3rd government type can incite a rebellion of their own species on any world"). Asked first: 16 h, the
+// rest cut evenly; battles after the usual hold; no limit; switching takes 24 h, the old one in force meanwhile.
+{
+  const T = await import('../src/world/world.js');
+  const RS = await import('../src/world/research.js');
+  const H = HOUR_MS;
+  ok(RS.TECH.gov.hours === 16 && RS.TECH.gov.needs.includes('pirates'), 'Government: 16 h after Pirates');
+  ok(Math.abs(RS.RESEARCH_HOURS - 127) <= 2, `the tree still takes about 5.3 days (${RS.RESEARCH_HOURS} h, was 127)`);
+  const w = createResearchWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 95 });
+  w.relations = { '0|1': 'neutral' };
+  const A = w.players[0], B = w.players[1], ah = A.home, bh = B.home;
+  ok(!T.chooseGovernment(w, 0, 'commonwealth').ok, 'no government before its research');
+  for (const pid of [0, 1]) for (const t of RS.TECHS) w.research.p[pid].done[t.key] = 0;
+  ok(!T.chooseGovernment(w, 0, 'monarchy').ok, 'no such government');
+  ok(T.chooseGovernment(w, 0, 'commonwealth').ok && T.govOf(w, 0) === 'commonwealth', 'the first choice is at once');
+  // Commonwealth growth: 1.5% of empty housing an hour on Ann's worlds, 1% on Bo's.
+  const CA = w.citizens[ah], CB = w.citizens[bh];
+  CA.d += 10; CB.d += 10;
+  const emptyA = housingOf(CA) - popOf(CA), emptyB = housingOf(CB) - popOf(CB), pa = popOf(CA), pb = popOf(CB);
+  runWorld(w, w.clock + H, resolve);
+  const ga = (popOf(CA) - pa) / emptyA, gb = (popOf(CB) - pb) / emptyB;
+  ok(Math.abs(ga - 0.015) < 0.0005 && Math.abs(gb - 0.01) < 0.0005, `Commonwealth worlds grow ${(ga * 100).toFixed(2)}% an hour, others ${(gb * 100).toFixed(2)}%`);
+  // Switching takes 24 h; the old one stays in force meanwhile; picking it again calls the switch off.
+  const t0 = w.clock;
+  ok(T.chooseGovernment(w, 0, 'purist').ok && T.govOf(w, 0) === 'commonwealth' && T.govSwitch(w, 0)?.to === 'purist', 'switching: still the Commonwealth');
+  ok(T.chooseGovernment(w, 0, 'commonwealth').ok && !T.govSwitch(w, 0), 'the switch can be called off');
+  ok(T.chooseGovernment(w, 0, 'purist').ok && T.govSwitch(w, 0).at === w.clock + 24 * H, 'and started again: 24 h from now');
+  runWorld(w, w.clock + 24 * H - 1000, resolve);
+  ok(T.govOf(w, 0) === 'commonwealth' && T.purgeProblem(w, 0, ah, 'x') !== null, 'a second before: still the Commonwealth, no purging');
+  runWorld(w, w.clock + 1000, resolve);
+  ok(T.govOf(w, 0) === 'purist', `the Purist Regime ${(w.clock - t0) / H} h later`);
+
+  // Purge natives from Ann's home (she has no ships there): militia rebels take the world without a fight and stay.
+  const nat = nativeSpecies(w.planets.find((P) => P.owner === null).id);
+  CA.p[nat] = 400;
+  ok(/own species/.test(T.purgeProblem(w, 0, ah, playerSpecies(0))), 'can\'t purge your own species');
+  ok(/hold/.test(T.purgeProblem(w, 0, bh, playerSpecies(1))), 'only on your own worlds');
+  const q = T.rebellionQuote(w, ah, nat);
+  ok(q.owner === null && q.value === 400 * 72, `400 natives make a militia fleet worth 72 h of their tax (${q.value} cr)`);
+  const fleetV = T.fleetValue(w, q.ships);
+  ok(fleetV <= q.value && fleetV > q.value * 0.8 && Object.keys(q.ships).length >= 2, `a mixed fleet: ${T.countShips(q.ships)} ships, ${fleetV} cr, ${Object.keys(q.ships).length} designs`);
+  const r = T.purgeSpecies(w, 0, ah, nat);
+  ok(r.ok && !(nat in CA.p) && siegeAt(w, ah).length === 1 && siegeAt(w, ah)[0].startsAt === w.clock + HOLD_MS, 'the natives are gone and a battle comes after the usual hold');
+  ok(w.fleets.some((f) => f.rebel && f.owner === null), 'the rebels wait at the world as a militia fleet');
+  runWorld(w, w.clock + HOLD_MS + 1000, resolve);
+  const P = w.planets[ah];
+  ok(P.owner === null && P.garrison.some((g) => g.owner === null) && !w.fleets.some((f) => f.rebel), `the militia rebels took ${P.name} and garrison it`);
+  const held = JSON.stringify(P.garrison);
+  runWorld(w, w.clock + 24 * H, resolve);
+  ok(JSON.stringify(w.planets[ah].garrison) === held, 'and never leave');
+
+  // Liberation Front: Bo's species on a world Ann holds; they rise for Bo, which declares war (they were at peace).
+  const w2 = createResearchWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 96 });
+  w2.relations = { '0|1': 'neutral' };
+  for (const pid of [0, 1]) for (const t of RS.TECHS) w2.research.p[pid].done[t.key] = 0;
+  const a2 = w2.players[0].home, b2 = w2.players[1].home;
+  ok(T.chooseGovernment(w2, 1, 'liberation').ok, 'Bo picks the Liberation Front');
+  ok(/already hold/.test(T.inciteProblem(w2, 1, b2)), 'not on his own world');
+  ok(/None of your species/.test(T.inciteProblem(w2, 1, a2)), 'only where his species lives');
+  w2.citizens[a2].p[playerSpecies(1)] = 100;
+  ok(/Purist/.test(T.purgeProblem(w2, 1, b2, playerSpecies(0))), 'he can\'t purge: that\'s the Purist Regime');
+  const r2 = T.inciteRebellion(w2, 1, a2);
+  ok(r2.ok && !(playerSpecies(1) in w2.citizens[a2].p) && T.relationOf(w2, 0, 1) === 'war', 'his 100 citizens rose up on Ann\'s home; they are at war now');
+  const rf = w2.fleets.find((f) => f.rebel);
+  ok(rf.owner === 1 && Math.abs(T.fleetValue(w2, rf.ships) - 100 * 2 * 72) <= 100 * 2 * 72 * 0.2, `a fleet of Bo's worth 72 h of tax + royalty (${T.fleetValue(w2, rf.ships)} of ${100 * 144} cr)`);
+  // Ann defends with real ships: a real battle; the rebels lose and are gone.
+  const guard = registerDesign(w2, 0, { ...makeDesign('cruiser', 41), name: 'Home guard' });
+  addShips(w2.planets[a2], 0, guard, 40);
+  runWorld(w2, w2.clock + HOLD_MS + 1000, resolve);
+  const e2 = w2.log.filter((e) => e.battle).at(-1);
+  ok(e2 && w2.planets[a2].owner === 0 && !w2.fleets.some((f) => f.rebel) && !w2.planets[a2].garrison.some((g) => g.owner === 1), `Ann held: ${e2?.text.slice(0, 160)}`);
+  // Rebels that win stay: Bo incites on a militia world (nobody else there but militia).
+  const M = w2.planets.find((X) => X.owner === null && X.garrison.length);
+  M.garrison = [{ owner: null, design: M.garrison[0].design, n: 1 }];
+  w2.citizens[M.id].p[playerSpecies(1)] = 300;
+  ok(T.inciteRebellion(w2, 1, M.id).ok, 'Bo incites his species on a militia world');
+  runWorld(w2, w2.clock + HOLD_MS + 1000, resolve);
+  ok(w2.planets[M.id].owner === 1 && w2.planets[M.id].garrison.some((g) => g.owner === 1 && g.adm === undefined), `Bo's rebels took ${M.name}`);
+  const g2 = JSON.stringify(w2.planets[M.id].garrison.filter((g) => g.owner === 1));
+  runWorld(w2, w2.clock + 12 * H, resolve);
+  ok(JSON.stringify(w2.planets[M.id].garrison.filter((g) => g.owner === 1)) === g2, 'his rebel ships never leave');
+  // Save and load.
+  const w3 = JSON.parse(JSON.stringify(w2)); upgradeWorld(w3);
+  ok(JSON.stringify(w3.gov) === JSON.stringify(w2.gov) && T.govOf(w3, 1) === 'liberation', 'governments survive save/load');
 }
 
 console.log(`world: ${checks} checks passed`);

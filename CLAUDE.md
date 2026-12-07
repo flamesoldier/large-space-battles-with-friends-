@@ -37,8 +37,65 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; fleet bonuses per admiral level come later (owner). Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; fleet bonuses per admiral level come later (owner). Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are on `v3-dev`; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
+
+**Governments and rebellions (owner, 7 Dec 2026: "my players wanted government types this would be a research after pirates. reduce
+other research times to compensate, once researched this would give you a choice between 3 government types the first gives the
+player a boost to citizen production speed from 1% to 1.5%. the second type enables you to fight a species(not their own) this gets rid
+of a species on a planet that player owns but the citizens create a mixed fleet rebellion equal to 72 hours worth of income of the
+citizens of that type if it was a militia species the fleet is a militia fleet if it was a player species the fleet belongs to that
+player if the militia or player takes the world they now own it, the citizen fleet never leaves. the 3rd government type can incite a
+rebellion of their own species on any world even if they don't own it but it has to be that players species")**, on `v3-dev`, **not
+live** (shown to the owner 7 Dec 2026). Asked first (AskUserQuestion): research = **"16 h, rest cut evenly"** (offered: 24 h cut evenly /
+16 h cut economy only); battle = **"After the usual 3-hour hold"** (offered: straight away); limits = **"No limit"** (offered: once a day
+per player / per world); changing = **his own words: "it takes 24 hours to switch during the switching time the player still benefits
+from the current government"**. My defaults, told to him: names Commonwealth / Purist Regime / Liberation Front; the first choice is at
+once, picking the one in force again calls a switch off; the Commonwealth's 1.5% applies to every species on every world its player holds;
+"72 hours worth of income" = what those citizens pay in all (tax + royalty, so 144 cr a player-species citizen, 72 a native); the fleet is
+the species' player's own warship designs (those their shipyards build, else any of theirs; never defences, merchants or flagships),
+militia designs for natives or a knocked-out player's species, an equal share of the money per design and the rest in the cheapest, not
+limited by research; **starting a rebellion against a player you're not at war with declares war on them** (only players at war fight, so
+otherwise rebels between friends couldn't be fought; purging another player's species = war with that player, inciting = war with the
+world's holder); rebels already wait at the world (no travel), join a siege already there or open one with the usual hold, and anyone can
+still send ships; rebels on the winning side become the world's garrison with no admiral, so nothing ever moves them; rebels who lose (or
+whose rebellion is called off by peace before the battle) are gone; inciting works on any world you don't hold where at least 1 of your
+species lives (militia worlds and allies' too); bots never pick a government; nothing is logged when a government is picked (the Research
+window lists everyone's).
+- **Research** (`research.js`): new `gov` Government, economy tier 5, 16 h, needs Pirates; others ~12% shorter (pd 2.5, tier-1 weapons
+  5.5, tier-2 10.5, Doomsday 21, domes 3.5, vats 7, merchant 10.5, pirates 14): `RESEARCH_HOURS` 127 → 128 h.
+- **Numbers** (`economy.js`): `COMMONWEALTH_GROWTH` 0.015, `GOV_SWITCH_HOURS` 24, `REBEL_HOURS` 72.
+- **Governments** (`src/world/government.js`, pure, re-exported from `world.js`): `GOVS`/`GOV`, `world.gov[pid] = { cur, next, at }` (top
+  level, made on the first pick; no `upgradeWorld` change), `govOf(world, pid, t)` (the switch counts from `at`), `govSwitch`, `growthOf`,
+  `chooseGovernment` (needs `gov` researched). `citizens.js` `census` uses `stepFor` = the holder's growth at the count's own time, so a
+  jump and small steps still agree.
+- **Rebellions** (`world.js`, "3.0: rebellions" before `planEvent`): `rebelOwner`, `rebelValue`, `rebelFleet`, `rebellionQuote`,
+  `purgeProblem`/`purgeSpecies` (Purist, own world, not own species), `inciteProblem`/`inciteRebellion` (Liberation, a world you don't hold
+  with your species); citizens removed at once, `rebelWar` (`dropRelation` to war), `startRebellion` = a fleet `{ rebel: { species, n } }`
+  with one zero-length leg P→P, waiting in the siege (`f.wait` set before `turnBackLate`, else it turned itself back), logged kind `siege`
+  with `rebellion`. `siegeEnds`/`rebelsEnd`: winners `addShips` to the garrison (no `adm`), others dropped; tail "N rebel ships stay to
+  hold X for Y for good" / "The rebellion failed…" / "The rebellion was crushed". Militia rebels: `planEvent`'s capture now returns
+  `capture` whenever there are candidates (winner null = militia) and `siegeEnds` uses `won = cands.length > 0`; before, a null winner
+  could only mean nobody (militia never attacked), so older paths are unchanged.
+- **Server** (`game.mjs`): `government { gov }`, `purge { planet, species }`, `incite { planet }`.
+- **Page**: Research window: Government card at the end of the Economy lane (`.rs-lane.long` narrower columns) and a **Government**
+  section (`govSection`: three cards, In force / Coming in, Choose / Change to this (two clicks, `govArm`) / Keep it, everyone else's
+  government); world panel Citizens: Purist "Purge the X…" per other species on your world, Liberation "Incite a rebellion…" on others'
+  worlds where your species lives (`rebellionRows`, two clicks via `rebelArm`, quote: ships, value, for whom, "declares war"); growth line
+  shows the holder's rate. Tutorial page "Governments and rebellions" (numbers imported); two lines (Governments, Rebellions) in the
+  Version 3.0 patch notes, research line says 2.5 h and "then government".
+- Measured (`/tmp/pw/rebel-replay.mjs`, real battles): Bo incites 1,000 of his citizens on Ann's home → 74 ships, 143,094 cr (of 144,000),
+  vs Ann's 177k cr: 269 s, Ann holds, 8 rebels scatter, 1.6 s compute; Ann purges 2,000 natives → 95 militia ships, 143,003 cr: 65 s,
+  Ann holds, 1.0 s compute. No battle code changed (bench not needed).
+- Tests: `tools/test-world.mjs` "3.0: governments" (16 h after Pirates, tree ~5.3 days, no government before research, first pick at
+  once, Commonwealth 1.50% vs 1.00% an hour measured, switch 24 h with the old one in force to the second, call off, purge refusals,
+  400 natives = 28,800 cr mixed militia fleet, siege after the hold, militia rebels take an undefended world and never leave in 24 h,
+  Liberation refusals, inciting at peace declares war, Bo's fleet ~72 h of tax + royalty, a real battle the rebels lose and vanish,
+  Bo's rebels take a militia world and stay 12 h, save/load); research tests now take times from `TECH`. `tools/test-server.mjs`
+  (nonsense refused, Ann's pick only hers, purge own species / Ben's world / bad world refused, incite needs Liberation, a switch keeps the
+  old one). Checked in headless Chrome on `dist/galaxy.html` (1300×850 and 412×915: Research window with the Government section, purge
+  arm + confirm starts the siege, Bo's incite button and quote, war declared; no page errors). Replays sent: "Rebellion - Liberation
+  Front - Bo rebels vs Ann", "Rebellion - Purist Regime - militia rebels vs Ann".
 
 **Research tree: point defence, then weapons and economy branches; unresearched blocks greyed out (owner, 7 Dec 2026: "my players
 want research and early game lasers were way stronger than other weapons and doing anything else other than build shipyards would be a
@@ -60,7 +117,8 @@ the preview: "pirates can be hired from any design research doesn't matter for t
 the cloning vats block unlocks with Cloning vats, the cargo hold with Merchant shipyards; the Battle simulator (and the designer's Test
 battle) can still try any block; nothing is logged when research finishes (the page shows a toast); only new games (2.0 and earlier 3.0
 saves have no `world.research`: everything stays open there).
-- **Tree** (`src/world/research.js`, re-exported from `world.js`; `TECHS`, `TECH`, `BLOCK_TECH`, `RESEARCH_HOURS` 127 h = 5.3 days): start
+- **Tree** (`src/world/research.js`, re-exported from `world.js`; `TECHS`, `TECH`, `BLOCK_TECH`, `RESEARCH_HOURS` 127 h = 5.3 days; **times cut
+  ~12% and Government added on 7 Dec 2026, see "Governments and rebellions" above**): start
   open = hub, armour, heavy armour, frame, thruster, mega thruster, laser, missile launcher. `pd` Point defence 3 h → weapons tier 1
   `cannon` / `auto` / `guided` / `bay` 6 h each (need pd) → tier 2 `plasma` / `flak` / `shield` 12 h each (need all of tier 1) → `doomsday`
   24 h (needs all of tier 2); economy `dome` 4 h (needs pd) → `vats` 8 h (+ CLONE block) → `merchant` 12 h (+ CARGO block) → `pirates` 16 h.

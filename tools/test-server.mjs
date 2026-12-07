@@ -221,7 +221,7 @@ try {
   {
     const f = join(DATA, 'game.json'), G = JSON.parse(readFileSync(f, 'utf8'));
     ok(G.world.research && G.world.research.p[0].cur === 'pd', 'a new game starts researching point defence');
-    for (const r of Object.values(G.world.research.p)) { r.done = Object.fromEntries(['pd', 'cannon', 'auto', 'guided', 'bay', 'plasma', 'flak', 'shield', 'dome', 'vats', 'merchant', 'pirates'].map((k) => [k, 0])); r.cur = 'doomsday'; r.start = G.world.clock; }
+    for (const r of Object.values(G.world.research.p)) { r.done = Object.fromEntries(['pd', 'cannon', 'auto', 'guided', 'bay', 'plasma', 'flak', 'shield', 'dome', 'vats', 'merchant', 'pirates', 'gov'].map((k) => [k, 0])); r.cur = 'doomsday'; r.start = G.world.clock; }
     writeFileSync(f, JSON.stringify(G));
   }
 
@@ -266,6 +266,19 @@ try {
   ok(!(await ann.act({ type: 'research', tech: 'warp', now: true })).body.ok && !(await ann.act({ type: 'research', tech: 5 })).body.ok, 'research: nonsense refused');
   r = await ann.act({ type: 'research', tech: 'doomsday', now: false });
   ok(r.body.ok && r.body.state.world.research.p[0].cur === 'doomsday' && r.body.state.world.research.p[1].cur === 'doomsday', 'research: Ann picks only for herself');
+  // 3.0 governments: pick, nonsense, rebellions refused where they make no sense.
+  ok(!(await ann.act({ type: 'government', gov: 'tyranny' })).body.ok && !(await ann.act({ type: 'government', gov: 3 })).body.ok, 'government: nonsense refused');
+  r = await ann.act({ type: 'government', gov: 'purist' });
+  ok(r.body.ok && r.body.state.world.gov[0].cur === 'purist' && !r.body.state.world.gov[1], 'government: Ann picks the Purist Regime for herself only');
+  r = await ann.act({ type: 'purge', planet: annHome, species: 'p0' });
+  ok(!r.body.ok && /own species/.test(r.body.error), 'purge: not your own species');
+  r = await ann.act({ type: 'purge', planet: benHome, species: 'p1' });
+  ok(!r.body.ok && /hold/.test(r.body.error), 'purge: not on Ben\'s world');
+  ok(!(await ann.act({ type: 'purge', planet: 9999, species: 'p1' })).body.ok, 'purge: no such world');
+  r = await ann.act({ type: 'incite', planet: benHome });
+  ok(!r.body.ok && /Liberation/.test(r.body.error), 'incite: only the Liberation Front');
+  r = await ann.act({ type: 'government', gov: 'liberation' });
+  ok(r.body.ok && r.body.state.world.gov[0].next === 'liberation' && r.body.state.world.gov[0].cur === 'purist', 'government: changing takes time, the old one stays');
   {
     // a 100x100 rift engine in an armour hull
     const Wd = 104, Hd = 104, cells = new Uint8Array(Wd * Hd).fill(BT.ARMOR);

@@ -10,6 +10,7 @@ import {
   HOME_CITIZENS, CITIZEN_TAX, CITIZEN_ROYALTY, DOME_CAPACITY, DOME_PRICE, VAT_PRICE, VAT_RATE, AUTO_DOME_HOURS, POP_GROWTH,
   BUILDING_PAYBACK_HOURS, BOUNTY_MIN, BOUNTY_EVEN, BOUNTY_MAX, BOUNTY_SPAN,
   MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TOLL_SHARE, CLONES_PER_VAT, MAX_ROUTE_STOPS,
+  COMMONWEALTH_GROWTH, GOV_SWITCH_HOURS, REBEL_HOURS,
 } from '../shared/economy.js';
 import { BATTLE_HOLD_MIN, BATTLE_MAX_TIME, LOCK_HOURS } from '../world/rules.js';
 import { ADMIRAL_SHIP_VALUE, ADMIRAL_FIRST_LEVEL } from '../shared/flagship.js';
@@ -108,7 +109,7 @@ export function tutorialPages(click = 'Click') {
     { title: 'Research', art: ART.design, html: `
       <p>You start with <b>lasers, rockets (missile launchers), thrusters and armour</b>. Everything else has to be researched first: press <b>Research</b> at the top to see the tree.</p>
       <ul><li>First <b>point defence</b> (${TECH.pd.hours} hours): the answer to rocket fleets.</li>
-      <li>Then two branches. <b>Weapons</b>: cannons, auto guns, guided missiles and fighter bays (${TECH.cannon.hours} hours each), then plasma, flak and shields (${TECH.plasma.hours} each), then the <b>Doomsday engine</b> (${TECH.doomsday.hours}). Each step opens when everything before it is done. <b>Economy</b>: housing domes (${TECH.dome.hours}), cloning vats (${TECH.vats.hours}), merchant shipyards (${TECH.merchant.hours}), pirates (${TECH.pirates.hours}).</li>
+      <li>Then two branches. <b>Weapons</b>: cannons, auto guns, guided missiles and fighter bays (${TECH.cannon.hours} hours each), then plasma, flak and shields (${TECH.plasma.hours} each), then the <b>Doomsday engine</b> (${TECH.doomsday.hours}). Each step opens when everything before it is done. <b>Economy</b>: housing domes (${TECH.dome.hours}), cloning vats (${TECH.vats.hours}), merchant shipyards (${TECH.merchant.hours}), pirates (${TECH.pirates.hours}), government (${TECH.gov.hours}).</li>
       <li>Research never stops and picks for you (weapons first). To choose yourself, press <b>Research now</b> (what you leave keeps its progress) or <b>Next</b>. The whole tree takes about ${Math.round(RESEARCH_HOURS / 24)} days.</li>
       <li>Blocks you haven't researched are <b>greyed out</b> in the designers, and a design using one can't be built (as a ship, defence or merchant ship; hired pirates can be any design once Pirates is researched). Ships you already have keep their weapons.</li></ul>` },
 
@@ -172,6 +173,13 @@ export function tutorialPages(click = 'Click') {
       <li><b>Join battle</b>: send pirates into an upcoming battle on any player's side, even an enemy's or your own. They fight with that player's allies and enemies, and come back afterwards.</li>
       <li>Pirates earn no bounty for what they destroy, and whoever destroys pirate ships always gets the full ${pct(BOUNTY_MAX)}.</li>
       <li>Merchants already on their way can't be attacked. Arm your merchant ships so they can fight pirates off: running away saves the ships, not the cargo.</li></ul>` },
+
+    { title: 'Governments and rebellions', art: ART.siege, html: `
+      <p>Once you research <b>Government</b> (after Pirates), pick one in the <b>Research</b> window. Your first choice is at once; changing later takes ${GOV_SWITCH_HOURS} hours, and your old government stays in force until then.</p>
+      <ul><li><b>Commonwealth</b>: citizens on every world you hold grow ${COMMONWEALTH_GROWTH * 100}% of the empty housing an hour instead of ${POP_GROWTH * 100}%.</li>
+      <li><b>Purist Regime</b>: on a world you hold, drive out a species that isn't yours (world panel, Citizens). They rise up as a rebel fleet worth ${REBEL_HOURS} hours of what they paid (tax and royalties) and fight you for the world. Natives rebel as militia; another player's species rebels as that player's ships.</li>
+      <li><b>Liberation Front</b>: on any world you don't hold where your own species lives, incite them to rise up as a fleet of yours worth ${REBEL_HOURS} hours of what they paid.</li>
+      <li>A rebellion is a siege: the battle comes after the usual ${Math.round(BATTLE_HOLD_MIN / 60)}-hour wait, and anyone can still send ships. Rebels who win take the world and <b>stay there for good</b>; rebels who lose are gone. Rebels fight their own player's war, so starting one against a player you're not at war with declares war on them.</li></ul>` },
 
     { title: 'Watching the battles', art: ART.replays, html: `
       <p>Every battle is recorded so you can watch it like a film.</p>

@@ -112,6 +112,15 @@ export const DOME_CAPACITY = 100;
 export const AUTO_DOME_HOURS = 6;
 // Natural growth: this share of the empty housing fills each hour, at the ratio of species already there.
 export const POP_GROWTH = 0.01;
+// 3.0 governments (owner, 7 Dec 2026: "the first gives the player a boost to citizen production speed from 1% to 1.5%"):
+// the Commonwealth's growth on every world its player holds (all species there). Domes and vats keep their prices.
+export const COMMONWEALTH_GROWTH = 0.015;
+// Switching government takes this long; the old one stays in force until then (owner: "it takes 24 hours to switch during
+// the switching time the player still benefits from the current government"). The first choice is at once.
+export const GOV_SWITCH_HOURS = 24;
+// A rebellion's fleet is worth this many hours of what the rebelling citizens pay (tax + royalty; natives only tax)
+// (owner: "a mixed fleet rebellion equal to 72 hours worth of income of the citizens of that type").
+export const REBEL_HOURS = 72;
 // A cloning vat makes this many of its world holder's own species an hour, while there is empty housing.
 export const VAT_RATE = 10;
 // Population is counted on a fixed grid of game time (every 6 minutes), so the server and the page agree exactly

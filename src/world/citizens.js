@@ -14,10 +14,21 @@ import {
 } from '../shared/economy.js';
 import { mulberry32 } from '../shared/rng.js';
 import { HOUR_MS } from './rules.js';
+import { growthOf } from './government.js';
 
 export const POP_STEP_MS = Math.round(POP_STEP_HOURS * HOUR_MS);
 const AUTO_DOME_STEPS = Math.round(AUTO_DOME_HOURS / POP_STEP_HOURS);
-const STEP_GROWTH = 1 - Math.pow(1 - POP_GROWTH, POP_STEP_HOURS);
+const stepGrowth = (g) => 1 - Math.pow(1 - g, POP_STEP_HOURS);
+const STEP_GROWTH = stepGrowth(POP_GROWTH);
+const STEPS = new Map([[POP_GROWTH, STEP_GROWTH]]);
+/** Share of the empty housing filled in one count at world P (3.0 governments: the Commonwealth grows faster). */
+function stepFor(world, P, t) {
+  if (!world.gov || P.owner === null) return STEP_GROWTH;
+  const g = growthOf(world, P.owner, t);
+  let v = STEPS.get(g);
+  if (v === undefined) STEPS.set(g, (v = stepGrowth(g)));
+  return v;
+}
 
 export const hasCitizens = (world) => !!world.citizens;
 export const playerSpecies = (pid) => `p${pid}`;
@@ -119,11 +130,11 @@ const r3 = (x) => Math.round(x * 1000) / 1000;
 
 /**
  * One population count at grid index `tick` (game time tick × POP_STEP_MS). For every world: cloning vats make their
- * holder's species (while there is room), then POP_GROWTH of the empty housing fills at the species ratio already
+ * holder's species (while there is room), then POP_GROWTH (the Commonwealth: COMMONWEALTH_GROWTH) of the empty housing fills at the species ratio already
  * there; every AUTO_DOME_HOURS each world gets a new dome (after the count).
  */
 export function census(world, tick) {
-  const dome = tick % AUTO_DOME_STEPS === 0;
+  const dome = tick % AUTO_DOME_STEPS === 0, t = tick * POP_STEP_MS;
   for (const P of world.planets) {
     const C = world.citizens[P.id];
     if (!C) continue;
@@ -133,7 +144,7 @@ export function census(world, tick) {
       C.p[k] = r3((C.p[k] || 0) + add); tot += add; room -= add;
     }
     if (room > 0) {
-      const g = room * STEP_GROWTH;
+      const g = room * stepFor(world, P, t);
       if (tot > 0) for (const k of Object.keys(C.p)) C.p[k] = r3(C.p[k] + (g * C.p[k]) / tot);
       else { const k = P.owner !== null ? playerSpecies(P.owner) : nativeSpecies(P.id); C.p[k] = r3((C.p[k] || 0) + g); }
     }

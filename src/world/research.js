@@ -13,6 +13,10 @@
 // research (bots and defences don't); a late player catches up with what automatic research would have done in the time the
 // game has run; times as below (5.3 days in all).
 //
+// Government (owner, 7 Dec 2026: "my players wanted government types this would be a research after pirates. reduce other
+// research times to compensate"): 16 h after Pirates; every other item about 12% shorter (owner chose "cut evenly"), so the
+// tree is still 5.3 days (128 h, was 127 h). The governments themselves are in government.js.
+//
 // Data: world.research = { since, p: { [pid]: { done: { key: game time }, cur: key | null, start, spent: { key: ms }, next } } }.
 // `cur` is being researched since `start`, with `spent[cur]` ms done before that (switching keeps progress). It finishes at
 // researchEnds(); a 'research' event (dueEvent) then starts `next` if it's open, else the automatic pick. Saves from before
@@ -27,19 +31,20 @@ import { HOUR_MS } from './rules.js';
  * in the designers. Times in hours of game time.
  */
 export const TECHS = [
-  { key: 'pd', name: 'Point defence', side: 'core', tier: 0, hours: 3, needs: [], blocks: [BT.PD], what: 'Anti-missile point defence: the answer to rocket fleets.' },
-  { key: 'cannon', name: 'Cannons', side: 'weapons', tier: 1, hours: 6, needs: ['pd'], blocks: [BT.CANNON], what: 'Cannons: explosive shells, the main damage dealer.' },
-  { key: 'auto', name: 'Auto guns', side: 'weapons', tier: 1, hours: 6, needs: ['pd'], blocks: [BT.AUTO], what: 'Auto guns: short range, very fast fire.' },
-  { key: 'guided', name: 'Guided missiles', side: 'weapons', tier: 1, hours: 6, needs: ['pd'], blocks: [BT.GUIDED], what: 'Guided missile launchers: missiles that steer.' },
-  { key: 'bay', name: 'Fighter bays', side: 'weapons', tier: 1, hours: 6, needs: ['pd'], blocks: [BT.BAY], what: 'Fighter bays: carriers launching fighters.' },
-  { key: 'plasma', name: 'Plasma cannons', side: 'weapons', tier: 2, hours: 12, needs: ['cannon', 'auto', 'guided', 'bay'], blocks: [BT.LANCE], what: 'Plasma cannons: bolts that carve through ships.' },
-  { key: 'flak', name: 'Flak cannons', side: 'weapons', tier: 2, hours: 12, needs: ['cannon', 'auto', 'guided', 'bay'], blocks: [BT.FLAK], what: 'Flak cannons: bursts that shred fighters and light ships.' },
-  { key: 'shield', name: 'Shield generators', side: 'weapons', tier: 2, hours: 12, needs: ['cannon', 'auto', 'guided', 'bay'], blocks: [BT.SHIELD], what: 'Shield generators: a regenerating shield for big ships.' },
-  { key: 'doomsday', name: 'Doomsday Rift Engine', side: 'weapons', tier: 3, hours: 24, needs: ['plasma', 'flak', 'shield'], blocks: [BT.RIFT], what: 'The Doomsday Interdimensional Rift Engine superweapon.' },
-  { key: 'dome', name: 'Housing domes', side: 'economy', tier: 1, hours: 4, needs: ['pd'], blocks: [], what: 'Buy housing domes on your worlds (more room for citizens).' },
-  { key: 'vats', name: 'Cloning vats', side: 'economy', tier: 2, hours: 8, needs: ['dome'], blocks: [BT.CLONE], what: 'Buy cloning vats on your worlds, and the cloning vats block for merchant ships.' },
-  { key: 'merchant', name: 'Merchant shipyards', side: 'economy', tier: 3, hours: 12, needs: ['vats'], blocks: [BT.CARGO], what: 'Merchant shipyards, trade routes and the cargo hold block.' },
-  { key: 'pirates', name: 'Pirates', side: 'economy', tier: 4, hours: 16, needs: ['merchant'], blocks: [], what: 'Hire pirate fleets.' },
+  { key: 'pd', name: 'Point defence', side: 'core', tier: 0, hours: 2.5, needs: [], blocks: [BT.PD], what: 'Anti-missile point defence: the answer to rocket fleets.' },
+  { key: 'cannon', name: 'Cannons', side: 'weapons', tier: 1, hours: 5.5, needs: ['pd'], blocks: [BT.CANNON], what: 'Cannons: explosive shells, the main damage dealer.' },
+  { key: 'auto', name: 'Auto guns', side: 'weapons', tier: 1, hours: 5.5, needs: ['pd'], blocks: [BT.AUTO], what: 'Auto guns: short range, very fast fire.' },
+  { key: 'guided', name: 'Guided missiles', side: 'weapons', tier: 1, hours: 5.5, needs: ['pd'], blocks: [BT.GUIDED], what: 'Guided missile launchers: missiles that steer.' },
+  { key: 'bay', name: 'Fighter bays', side: 'weapons', tier: 1, hours: 5.5, needs: ['pd'], blocks: [BT.BAY], what: 'Fighter bays: carriers launching fighters.' },
+  { key: 'plasma', name: 'Plasma cannons', side: 'weapons', tier: 2, hours: 10.5, needs: ['cannon', 'auto', 'guided', 'bay'], blocks: [BT.LANCE], what: 'Plasma cannons: bolts that carve through ships.' },
+  { key: 'flak', name: 'Flak cannons', side: 'weapons', tier: 2, hours: 10.5, needs: ['cannon', 'auto', 'guided', 'bay'], blocks: [BT.FLAK], what: 'Flak cannons: bursts that shred fighters and light ships.' },
+  { key: 'shield', name: 'Shield generators', side: 'weapons', tier: 2, hours: 10.5, needs: ['cannon', 'auto', 'guided', 'bay'], blocks: [BT.SHIELD], what: 'Shield generators: a regenerating shield for big ships.' },
+  { key: 'doomsday', name: 'Doomsday Rift Engine', side: 'weapons', tier: 3, hours: 21, needs: ['plasma', 'flak', 'shield'], blocks: [BT.RIFT], what: 'The Doomsday Interdimensional Rift Engine superweapon.' },
+  { key: 'dome', name: 'Housing domes', side: 'economy', tier: 1, hours: 3.5, needs: ['pd'], blocks: [], what: 'Buy housing domes on your worlds (more room for citizens).' },
+  { key: 'vats', name: 'Cloning vats', side: 'economy', tier: 2, hours: 7, needs: ['dome'], blocks: [BT.CLONE], what: 'Buy cloning vats on your worlds, and the cloning vats block for merchant ships.' },
+  { key: 'merchant', name: 'Merchant shipyards', side: 'economy', tier: 3, hours: 10.5, needs: ['vats'], blocks: [BT.CARGO], what: 'Merchant shipyards, trade routes and the cargo hold block.' },
+  { key: 'pirates', name: 'Pirates', side: 'economy', tier: 4, hours: 14, needs: ['merchant'], blocks: [], what: 'Hire pirate fleets.' },
+  { key: 'gov', name: 'Government', side: 'economy', tier: 5, hours: 16, needs: ['pirates'], blocks: [], what: 'Choose how your empire is run: Commonwealth, Purist Regime or Liberation Front.' },
 ];
 export const TECH = Object.fromEntries(TECHS.map((t) => [t.key, t]));
 /** Every research in the tree, in hours (5.3 days). */

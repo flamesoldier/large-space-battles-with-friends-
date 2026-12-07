@@ -507,6 +507,10 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
 .rs-card.next { border-style: dashed; border-color: var(--azure); }
 .rs-card.locked { opacity: 0.42; filter: grayscale(1); }
 .rs-root { max-width: 380px; margin: 0 auto 10px; }
+.rs-lane.long .rs-col { min-width: 150px; }
+.gov-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 8px; }
+.gov-row .rs-card .t { float: none; display: block; margin-top: 2px; }
+@media (max-width: 640px) { .gov-row { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .rs-col { min-width: 168px; } .rs-lane > h4 { display: none; } }
 #pirates .head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; } #pirates .head h3 { margin: 0; flex: 1; }
 #pirates h4 { margin: 12px 0 4px; }
