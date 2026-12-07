@@ -56,7 +56,7 @@ the trade route. When the merchant fleet sets off it does not need to be tracked
 travel time of the route when it returns the player gets the credits and owners collect the tolls and citizens are given out and the fleet
 disappears, the amount is calculated as soon as the trip starts the exact amount will have to be balanced later so just use placeholder
 amounts for the moment. we will do piracy later but the basic idea is that any player other than the owner will plan to attack a merchant
-fleet when it sets off, pirate fleets will be another separate type of fleet")**, on `v3-dev`, **not live**. Asked first (AskUserQuestion;
+fleet when it sets off, pirate fleets will be another separate type of fleet")**, **live 7 Dec 2026** (owner: "great work! Make it live"; only new games get resources and trade: the running save has no `world.goods`; the four diplomacy levels work in any save). On long routes (told him a long route costs only the wait, not throughput): owner, same message: "the last game we played lasted 12 days so if trade routes take long enough that will probably balance it as there is less time to use the money or reinvest it" (kept as is). Asked first (AskUserQuestion;
 changes the decision "every pair of players is allied or enemies"): peace = **"Only war fights"** (Trading and Neutral are peace: warships
 don't attack or fly through those worlds; offered: also pass through / labels for trade only); changing = **"Agree up, drop alone"**
 (everyone starts at war; offered: start Neutral / each decides alone); route worlds = **"Own, allies, trade partners"** (offered: anything
