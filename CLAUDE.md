@@ -50,12 +50,13 @@ their choice of auto guns, guided missile, fighter bay then their choice of plas
 automatically chooses it will always choose the weapon side of the tree first and it will choose it in whatever order you want randomly
 would probably be the easiest .the whole tree should take about 5 days to research with the later items researching slower. if something
 is not researched it should be greyed out and not clickable ,you can't build a design that already has a weapon that's not researched")**,
-on `v3-dev`, **not live**. Asked first (AskUserQuestion): cannons (not in his list) = **"Add cannons to the first weapon tier"** (offered:
+**live 7 Dec 2026** (owner: "great work!… then make it live"; only new games have research). Asked first (AskUserQuestion): cannons (not in his list) = **"Add cannons to the first weapon tier"** (offered:
 open from the start / with point defence); exempt from research = **militia ships and the admiral's ready-made ship** (offered too and
 not chosen: bots, planet defences, so those follow research); late players = **"Catch up to the game's age"** (offered: from nothing /
 everything); timing = **"Use that schedule"**. My defaults, told to him: a weapons step opens once **every** item of the step before is
 done ("their choice of … then their choice of …"); domes still go up by themselves every 6 h (research only gates buying them); ships
-already built keep their weapons; pirates can only be hired from designs whose blocks the hirer has researched (same rule as a shipyard);
+already built keep their weapons; hiring pirates needs Pirates researched but **any design can be hired whatever weapons it carries** (owner, 7 Dec 2026, after
+the preview: "pirates can be hired from any design research doesn't matter for them"; my first version also checked the design's blocks);
 the cloning vats block unlocks with Cloning vats, the cargo hold with Merchant shipyards; the Battle simulator (and the designer's Test
 battle) can still try any block; nothing is logged when research finishes (the page shows a toast); only new games (2.0 and earlier 3.0
 saves have no `world.research`: everything stays open there).
@@ -72,7 +73,7 @@ saves have no `world.research`: everything stays open there).
   next). `hasTech` (true with no research and for militia), `techOpen`, `lockedBlocks`, `missingTechs`, `researchProblem`, `needTech`,
   `techProgress`, `researchView` (for the page). `done` times are tested with `!= null` (a 0 counts).
 - **Enforced** in `buildShipyard`, `editShipyard`, `buildDefense`, `setFlagship` (custom only; `readyShip` untouched), `buyBuildings`
-  (dome / vats), `buildMerchantYard` (merchant + blocks), `hirePirates` (pirates + the design's blocks). Bots (`bots.js`): `botDesigns` cached
+  (dome / vats), `buildMerchantYard` (merchant + blocks), `hirePirates` (Pirates only, any design). Bots (`bots.js`): `botDesigns` cached
   per locked set; `adapt` turns locked cannons / point defence into lasers, guided into plain launchers, other locked blocks (plasma, auto…)
   into armour, so their generated ships stay valid and grow into the real designs as research comes in.
 - **Server**: action `research { tech: key | null, now }` (`game.mjs`).

@@ -2666,6 +2666,14 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(!T.buildMerchantYard(w, 0, ah, mer).ok, 'no merchant shipyard before its research');
   const hireId = registerDesign(w, 1, laserShip);
   ok(!T.hirePirates(w, 0, hireId, 1).ok, 'no pirates before their research');
+  { // owner: "pirates can be hired from any design research doesn't matter for them"
+    const pw = createResearchWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 94 });
+    pw.players[0].credits += 1e6;
+    const r0 = pw.research.p[0];
+    for (const k of ['pd', 'dome', 'vats', 'merchant', 'pirates']) r0.done[k] = 1;
+    const cid = registerDesign(pw, 1, cannonShip);
+    ok(!RS.hasTech(pw, 0, 'cannon') && T.hirePirates(pw, 0, cid, 1).ok, 'with Pirates researched, any design can be hired, unresearched weapons and all');
+  }
   // Save and load keeps it.
   const w2 = JSON.parse(JSON.stringify(w)); upgradeWorld(w2);
   ok(JSON.stringify(w2.research) === JSON.stringify(w.research), 'research survives save/load');

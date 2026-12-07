@@ -2283,8 +2283,8 @@ function renderPirateHire() {
   $('pir-into').innerHTML = `<option value="">A new pirate fleet</option>${mine.map((F) => `<option value="${esc(F.id)}">${esc(F.name)}</option>`).join('')}`;
   $('pir-list').innerHTML = list.length ? list.slice(0, 60).map((id) => {
     const D = world.designs[id], c = pirateCost(world, id), by = D.owner === null || D.owner === undefined ? 'militia' : esc(playerName(world, D.owner));
-    // 3.0 research: Pirates researched, and only ships whose weapons you have researched (as for your own shipyards)
-    const m = hasTech(world, ui.me, 'pirates') ? missingTechs(world, ui.me, designOf(world, id)) : ['pirates'];
+    // 3.0 research: Pirates must be researched; the ship's own weapons don't matter (owner)
+    const m = hasTech(world, ui.me, 'pirates') ? [] : ['pirates'];
     const why = m.length ? `Not researched yet: ${m.map((k) => TECH[k].name).join(', ')}` : '';
     return `<div class="pir-hire${why ? ' locked' : ''}" data-pd="${esc(id)}"><span><b>${esc(D.name)}</b> <span class="hint">${by} · map speed ${(D.speed ?? 0).toFixed(1)}${why ? ` · <span class="why">${esc(why)}</span>` : ''}</span></span><span>${fmt(c)} cr each</span><input type="number" min="1" max="${MAX_PIRATE_HIRE}" value="1" inputmode="numeric" aria-label="How many"><button class="small go" data-pa="hire" ${busy || me().eliminated || cr < c || why ? 'disabled' : ''} title="${esc(why)}">Hire</button></div>`;
   }).join('') + (list.length > 60 ? `<p class="hint">${list.length - 60} more: type to narrow it down.</p>` : '')

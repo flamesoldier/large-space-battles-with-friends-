@@ -110,7 +110,7 @@ export function tutorialPages(click = 'Click') {
       <ul><li>First <b>point defence</b> (${TECH.pd.hours} hours): the answer to rocket fleets.</li>
       <li>Then two branches. <b>Weapons</b>: cannons, auto guns, guided missiles and fighter bays (${TECH.cannon.hours} hours each), then plasma, flak and shields (${TECH.plasma.hours} each), then the <b>Doomsday engine</b> (${TECH.doomsday.hours}). Each step opens when everything before it is done. <b>Economy</b>: housing domes (${TECH.dome.hours}), cloning vats (${TECH.vats.hours}), merchant shipyards (${TECH.merchant.hours}), pirates (${TECH.pirates.hours}).</li>
       <li>Research never stops and picks for you (weapons first). To choose yourself, press <b>Research now</b> (what you leave keeps its progress) or <b>Next</b>. The whole tree takes about ${Math.round(RESEARCH_HOURS / 24)} days.</li>
-      <li>Blocks you haven't researched are <b>greyed out</b> in the designers, and a design using one can't be built (nor its defences, merchant ships or pirates). Ships you already have keep their weapons.</li></ul>` },
+      <li>Blocks you haven't researched are <b>greyed out</b> in the designers, and a design using one can't be built (as a ship, defence or merchant ship; hired pirates can be any design once Pirates is researched). Ships you already have keep their weapons.</li></ul>` },
 
     { title: 'Admirals lead your fleets', art: ART.fleets, html: `
       <p>Every world with a shipyard has an <b>admiral</b>. He commands a special ship of his own and leads <b>every ship built on his world</b> as one fleet, <b>along the hyperlanes, one world at a time</b>, deciding again at every world he reaches. Ships built while he's away wait at home for him: they can't leave without him.</p>
