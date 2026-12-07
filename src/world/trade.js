@@ -28,6 +28,7 @@ import { travelSpeed, laneSpeed } from './routes.js';
 import { playerSpecies } from './citizens.js';
 import { log, allied, relationOf, registerDesign, worldLanes } from './world.js';
 import { noteIncome } from './stats.js';
+import { needTech, researchProblem } from './research.js';
 
 export const MERCHANT_MS = MERCHANT_INTERVAL_MIN * 60 * 1000;
 
@@ -133,7 +134,7 @@ export function buildMerchantYard(world, pid, planetId, design) {
   if (!P || !pl) return { ok: false, error: 'No such world or player.' };
   if (pl.eliminated) return { ok: false, error: `${pl.name} is out of the game.` };
   if (P.owner !== pid) return { ok: false, error: `You don't hold ${P.name}.` };
-  const why = merchantProblem(design);
+  const why = needTech(world, pid, 'merchant') || merchantProblem(design) || researchProblem(world, pid, design); // 3.0 research
   if (why) return { ok: false, error: why };
   let id;
   try { id = registerDesign(world, pid, design); } catch (e) { return { ok: false, error: e.message }; }

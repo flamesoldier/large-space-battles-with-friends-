@@ -13,6 +13,7 @@ import {
 } from '../shared/economy.js';
 import { BATTLE_HOLD_MIN, BATTLE_MAX_TIME, LOCK_HOURS } from '../world/rules.js';
 import { ADMIRAL_SHIP_VALUE, ADMIRAL_FIRST_LEVEL } from '../shared/flagship.js';
+import { TECH, RESEARCH_HOURS } from '../world/research.js';
 
 const n = (v) => Math.round(v).toLocaleString('en-AU');
 const pct = (v) => `${Math.round(v * 100)}%`;
@@ -103,6 +104,13 @@ export function tutorialPages(click = 'Click') {
       <li>Pick a <b>stance</b>: how the ship behaves in battle (Front line, Artillery, Flanker, Raider, Charge, Skirmisher).</li>
       <li>Changed your mind later? <b>Fleet stances</b> at the top of the screen changes the stance and start position of every ship of a design you already have in play, at once.</li>
       <li>Press <b>Test battle</b> to try the design before you pay. The <b>Battle simulator</b> button at the top pits any designs against each other, for free.</li></ul>` },
+
+    { title: 'Research', art: ART.design, html: `
+      <p>You start with <b>lasers, rockets (missile launchers), thrusters and armour</b>. Everything else has to be researched first: press <b>Research</b> at the top to see the tree.</p>
+      <ul><li>First <b>point defence</b> (${TECH.pd.hours} hours): the answer to rocket fleets.</li>
+      <li>Then two branches. <b>Weapons</b>: cannons, auto guns, guided missiles and fighter bays (${TECH.cannon.hours} hours each), then plasma, flak and shields (${TECH.plasma.hours} each), then the <b>Doomsday engine</b> (${TECH.doomsday.hours}). Each step opens when everything before it is done. <b>Economy</b>: housing domes (${TECH.dome.hours}), cloning vats (${TECH.vats.hours}), merchant shipyards (${TECH.merchant.hours}), pirates (${TECH.pirates.hours}).</li>
+      <li>Research never stops and picks for you (weapons first). To choose yourself, press <b>Research now</b> (what you leave keeps its progress) or <b>Next</b>. The whole tree takes about ${Math.round(RESEARCH_HOURS / 24)} days.</li>
+      <li>Blocks you haven't researched are <b>greyed out</b> in the designers, and a design using one can't be built (nor its defences, merchant ships or pirates). Ships you already have keep their weapons.</li></ul>` },
 
     { title: 'Admirals lead your fleets', art: ART.fleets, html: `
       <p>Every world with a shipyard has an <b>admiral</b>. He commands a special ship of his own and leads <b>every ship built on his world</b> as one fleet, <b>along the hyperlanes, one world at a time</b>, deciding again at every world he reaches. Ships built while he's away wait at home for him: they can't leave without him.</p>

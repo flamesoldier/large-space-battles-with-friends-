@@ -1,0 +1,220 @@
+// Version 3.0 research (owner, 7 Dec 2026: "my players want research and early game lasers were way stronger than other
+// weapons and doing anything else other than build shipyards would be a bad idea… research that automatically researches a
+// tech tree but if players want they can choose what to research next. so when players first start they have access to
+// lasers, thrusters, defence blocks and rockets then they have to research point defence… from there they can choose to
+// research into economy which will be being able to build housing dome then after that cloning vats then merchant shipyards
+// then pirates. on the other side of the research tree it would their choice of auto guns, guided missile, fighter bay then
+// their choice of plasma, flak, shield then finally doomsday. when the research automatically chooses it will always choose the
+// weapon side of the tree first… randomly… the whole tree should take about 5 days to research with the later items
+// researching slower. if something is not researched it should be greyed out and not clickable, you can't build a design that
+// already has a weapon that's not researched").
+//
+// Owner's answers (AskUserQuestion): cannons go in the first weapon tier; militia and the admiral's ready-made ship ignore
+// research (bots and defences don't); a late player catches up with what automatic research would have done in the time the
+// game has run; times as below (5.3 days in all).
+//
+// Data: world.research = { since, p: { [pid]: { done: { key: game time }, cur: key | null, start, spent: { key: ms }, next } } }.
+// `cur` is being researched since `start`, with `spent[cur]` ms done before that (switching keeps progress). It finishes at
+// researchEnds(); a 'research' event (dueEvent) then starts `next` if it's open, else the automatic pick. Saves from before
+// research have no world.research: everything is open there.
+
+import { BT } from '../shared/blocks.js';
+import { hash32 } from '../shared/rng.js';
+import { HOUR_MS } from './rules.js';
+
+/**
+ * The tree. tier: weapons 1..4 in order (every item of a tier opens the next one), economy is a chain. blocks: what it unlocks
+ * in the designers. Times in hours of game time.
+ */
+export const TECHS = [
+  { key: 'pd', name: 'Point defence', side: 'core', tier: 0, hours: 3, needs: [], blocks: [BT.PD], what: 'Anti-missile point defence: the answer to rocket fleets.' },
+  { key: 'cannon', name: 'Cannons', side: 'weapons', tier: 1, hours: 6, needs: ['pd'], blocks: [BT.CANNON], what: 'Cannons: explosive shells, the main damage dealer.' },
+  { key: 'auto', name: 'Auto guns', side: 'weapons', tier: 1, hours: 6, needs: ['pd'], blocks: [BT.AUTO], what: 'Auto guns: short range, very fast fire.' },
+  { key: 'guided', name: 'Guided missiles', side: 'weapons', tier: 1, hours: 6, needs: ['pd'], blocks: [BT.GUIDED], what: 'Guided missile launchers: missiles that steer.' },
+  { key: 'bay', name: 'Fighter bays', side: 'weapons', tier: 1, hours: 6, needs: ['pd'], blocks: [BT.BAY], what: 'Fighter bays: carriers launching fighters.' },
+  { key: 'plasma', name: 'Plasma cannons', side: 'weapons', tier: 2, hours: 12, needs: ['cannon', 'auto', 'guided', 'bay'], blocks: [BT.LANCE], what: 'Plasma cannons: bolts that carve through ships.' },
+  { key: 'flak', name: 'Flak cannons', side: 'weapons', tier: 2, hours: 12, needs: ['cannon', 'auto', 'guided', 'bay'], blocks: [BT.FLAK], what: 'Flak cannons: bursts that shred fighters and light ships.' },
+  { key: 'shield', name: 'Shield generators', side: 'weapons', tier: 2, hours: 12, needs: ['cannon', 'auto', 'guided', 'bay'], blocks: [BT.SHIELD], what: 'Shield generators: a regenerating shield for big ships.' },
+  { key: 'doomsday', name: 'Doomsday Rift Engine', side: 'weapons', tier: 3, hours: 24, needs: ['plasma', 'flak', 'shield'], blocks: [BT.RIFT], what: 'The Doomsday Interdimensional Rift Engine superweapon.' },
+  { key: 'dome', name: 'Housing domes', side: 'economy', tier: 1, hours: 4, needs: ['pd'], blocks: [], what: 'Buy housing domes on your worlds (more room for citizens).' },
+  { key: 'vats', name: 'Cloning vats', side: 'economy', tier: 2, hours: 8, needs: ['dome'], blocks: [BT.CLONE], what: 'Buy cloning vats on your worlds, and the cloning vats block for merchant ships.' },
+  { key: 'merchant', name: 'Merchant shipyards', side: 'economy', tier: 3, hours: 12, needs: ['vats'], blocks: [BT.CARGO], what: 'Merchant shipyards, trade routes and the cargo hold block.' },
+  { key: 'pirates', name: 'Pirates', side: 'economy', tier: 4, hours: 16, needs: ['merchant'], blocks: [], what: 'Hire pirate fleets.' },
+];
+export const TECH = Object.fromEntries(TECHS.map((t) => [t.key, t]));
+/** Every research in the tree, in hours (5.3 days). */
+export const RESEARCH_HOURS = TECHS.reduce((s, t) => s + t.hours, 0);
+/** Block type → the research that unlocks it (blocks not listed are open from the start). */
+export const BLOCK_TECH = {};
+for (const t of TECHS) for (const b of t.blocks) BLOCK_TECH[b] = t.key;
+
+export const researchOn = (world) => !!world?.research;
+const R = (world, pid) => world.research?.p?.[pid] ?? null;
+
+/** Has `pid` researched `key`? Always true with no research (old saves) and for militia (pid null). */
+export function hasTech(world, pid, key) {
+  if (!world?.research || pid === null || pid === undefined || pid < 0) return true;
+  const r = R(world, pid);
+  return !r || r.done[key] != null;
+}
+
+/** Can `pid` start researching `key` now (not done, everything it needs is)? */
+export function techOpen(world, pid, key) {
+  const r = R(world, pid), t = TECH[key];
+  return !!(r && t && r.done[key] == null && t.needs.every((n) => r.done[n] != null));
+}
+
+/** Block types `pid` can't use yet (a Set; empty with no research). */
+export function lockedBlocks(world, pid) {
+  const s = new Set();
+  if (!world?.research) return s;
+  for (const [b, key] of Object.entries(BLOCK_TECH)) if (!hasTech(world, pid, key)) s.add(Number(b));
+  return s;
+}
+
+/** The research a design still needs before `pid` may build it (list of tech keys, in tree order). */
+export function missingTechs(world, pid, design) {
+  if (!world?.research || !design?.cells) return [];
+  const need = new Set();
+  for (const c of design.cells) { const k = BLOCK_TECH[c]; if (k && !hasTech(world, pid, k)) need.add(k); }
+  return TECHS.filter((t) => need.has(t.key)).map((t) => t.key);
+}
+
+/** Why `pid` can't build this design yet, or null. */
+export function researchProblem(world, pid, design) {
+  const m = missingTechs(world, pid, design);
+  if (!m.length) return null;
+  return `Not researched yet: ${m.map((k) => TECH[k].name).join(', ')}. Research ${m.length > 1 ? 'them' : 'it'} first (Research button).`;
+}
+
+/** Why `pid` can't do something that needs research `key`, or null. */
+export function needTech(world, pid, key) {
+  return hasTech(world, pid, key) ? null : `Research ${TECH[key].name} first (Research button).`;
+}
+
+// ---------------------------------------------------------------- timing
+
+const total = (key) => TECH[key].hours * HOUR_MS;
+const strHash = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0; return h; };
+
+/** Game time the current research of `pid` finishes (Infinity if none). */
+export function researchEnds(world, pid) {
+  const r = R(world, pid);
+  if (!r || !r.cur) return Infinity;
+  return r.start + total(r.cur) - (r.spent[r.cur] || 0);
+}
+
+/** How far `pid` is with research `key` at game time t: ms done (0..total). */
+export function techProgress(world, pid, key, t = world.clock) {
+  const r = R(world, pid);
+  if (!r) return 0;
+  if (r.done[key] != null) return total(key);
+  let ms = r.spent[key] || 0;
+  if (r.cur === key) ms += Math.max(0, t - r.start);
+  return Math.min(total(key), ms);
+}
+
+/**
+ * The automatic pick (owner: "it will always choose the weapon side of the tree first… randomly"): weapons (point defence,
+ * then each tier) before economy, in an order fixed per game and player, so the page and the server agree.
+ */
+export function autoPick(world, pid, done) {
+  const open = TECHS.filter((t) => done[t.key] == null && t.needs.every((n) => done[n] != null));
+  if (!open.length) return null;
+  const rank = (t) => (t.side === 'economy' ? 1 : 0) * 1e3 + t.tier * 10 + hash32((world.seed * 7919 + pid * 104729 + strHash(t.key)) | 0) / 4294967296;
+  return open.reduce((a, b) => (rank(b) < rank(a) ? b : a)).key;
+}
+
+function startNext(world, pid) {
+  const r = R(world, pid);
+  let key = r.next && techOpen(world, pid, r.next) ? r.next : null;
+  r.next = null;
+  key ??= autoPick(world, pid, r.done);
+  r.cur = key; r.start = world.clock;
+}
+
+/** A blank research record for a player at game time t, researching the first item. */
+function blank(world, pid) {
+  return { done: {}, cur: null, start: world.clock, spent: {}, next: null };
+}
+
+/** New games (createWorld): everyone starts researching. */
+export function setupResearch(world) {
+  world.research = { since: world.clock, p: {} };
+  for (const pl of world.players) { world.research.p[pl.id] = blank(world, pl.id); startNext(world, pl.id); }
+}
+
+/**
+ * A late player (owner: "catch up to the game's age"): they get what automatic research would have finished in the time the
+ * game has run, and are part way through the next item.
+ */
+export function addLateResearch(world, pid) {
+  if (!world.research) return;
+  const r = (world.research.p[pid] = blank(world, pid));
+  let left = Math.max(0, world.clock - (world.research.since ?? world.clock)), t = world.research.since ?? world.clock;
+  for (let guard = 0; guard < TECHS.length + 1; guard++) {
+    const key = autoPick(world, pid, r.done);
+    if (!key) break;
+    if (total(key) > left) { r.spent[key] = left; break; }
+    left -= total(key); t += total(key); r.done[key] = t;
+  }
+  startNext(world, pid);
+}
+
+/** The next research to finish at or before t: { kind: 'research', player, at }, or null. */
+export function researchDue(world, t) {
+  if (!world.research) return null;
+  let ev = null;
+  for (const pl of world.players) {
+    if (pl.eliminated) continue;
+    const at = researchEnds(world, pl.id);
+    if (at <= t && (!ev || at < ev.at)) ev = { kind: 'research', player: pl.id, at };
+  }
+  return ev;
+}
+
+/** The research event: `pid`'s current item is done; the next one starts. Returns the key finished. */
+export function finishResearch(world, pid) {
+  const r = R(world, pid);
+  if (!r || !r.cur) return null;
+  const key = r.cur;
+  r.done[key] = world.clock;
+  delete r.spent[key];
+  startNext(world, pid);
+  return key;
+}
+
+/**
+ * The player picks what to research (owner: "if players want they can choose what to research next"). now = true: switch to
+ * it at once (progress on the one left is kept); now = false: start it when the current one is done. Returns { ok, error? }.
+ */
+export function chooseResearch(world, pid, key, now = true) {
+  if (!world.research) return { ok: false, error: 'This galaxy has no research (it was started before version 3 research).' };
+  const r = R(world, pid);
+  if (!r) return { ok: false, error: 'No such player.' };
+  if (world.players[pid]?.eliminated) return { ok: false, error: 'You are out of the game.' };
+  if (key === null) { r.next = null; return { ok: true }; }
+  const t = TECH[key];
+  if (!t) return { ok: false, error: 'Unknown research.' };
+  if (r.done[key] != null) return { ok: false, error: `${t.name} is already researched.` };
+  if (!techOpen(world, pid, key)) return { ok: false, error: `Research ${t.needs.filter((n) => r.done[n] == null).map((n) => TECH[n].name).join(', ')} first.` };
+  if (r.cur === key) { if (r.next === key) r.next = null; return { ok: true }; }
+  if (!now) { r.next = key; return { ok: true }; }
+  if (r.cur) r.spent[r.cur] = (r.spent[r.cur] || 0) + Math.max(0, world.clock - r.start);
+  r.cur = key; r.start = world.clock;
+  if (r.next === key) r.next = null;
+  return { ok: true };
+}
+
+/** Everything about `pid`'s research for the page: per tech { key, state: 'done'|'cur'|'next'|'open'|'locked', ms, total }. */
+export function researchView(world, pid, t = world.clock) {
+  const r = R(world, pid);
+  if (!r) return null;
+  return {
+    cur: r.cur, next: r.next, ends: researchEnds(world, pid),
+    techs: TECHS.map((x) => ({
+      ...x, total: total(x.key), ms: techProgress(world, pid, x.key, t), doneAt: r.done[x.key] ?? null,
+      state: r.done[x.key] != null ? 'done' : r.cur === x.key ? 'cur' : r.next === x.key ? 'next' : techOpen(world, pid, x.key) ? 'open' : 'locked',
+    })),
+  };
+}

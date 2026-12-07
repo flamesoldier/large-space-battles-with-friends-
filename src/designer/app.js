@@ -109,6 +109,7 @@ for (const [t, key] of PALETTE) {
 }
 function setBlock(t) {
   if (isThruster(t) && defenseMode()) { toast("Defences can't have thrusters: they never move."); return; }
+  if (researchLocked.has(t)) { toast(`${BLOCKS[t].name}: not researched yet. Research ${researchLocked.get(t)} first (Research button on the galaxy map).`); return; }
   if (isMerchantBlock(t) && !merchantMode()) { toast('Cargo holds and cloning vats are for merchant ships: build them from Merchant shipyards on your world.'); return; }
   block = t;
   if ((MULTIBLOCK[t] || t === BT.HUB || tool === 'pan') && tool !== 'pencil') setTool('pencil'); // picking a block leaves the Hand tool
@@ -1582,9 +1583,47 @@ function showCredits(price) {
   $('have-box').classList.toggle('short', short);
   $('have-after').textContent = short ? `${fmt(price - c)} short` : `${fmt(c - price)} left after building`;
 }
+// 3.0 research (owner, 7 Dec 2026: "if something is not researched it should be greyed out and not clickable, you can't build a
+// design that already has a weapon that's not researched"): the galaxy sends { block: research name } for every block this player
+// hasn't researched. Those palette buttons are greyed out, and a design using one can be drawn but not built. The Battle simulator
+// is for trying things, so it gets no list and everything stays open there.
+let researchLocked = new Map(), lockSig = '';
+function applyResearch(locked) {
+  const sig = JSON.stringify(locked || {});
+  if (sig === lockSig) return;
+  lockSig = sig;
+  const old = researchLocked;
+  researchLocked = new Map(Object.entries(locked || {}).map(([b, n]) => [Number(b), n]));
+  for (const t of new Set([...old.keys(), ...researchLocked.keys()])) {
+    const b = document.querySelector(`.blk[data-block="${t}"]`);
+    if (!b) continue;
+    if (researchLocked.has(t)) { b.dataset.title ??= b.title; b.disabled = true; b.classList.add('locked'); b.title = `${BLOCKS[t].name}: not researched yet. Research ${researchLocked.get(t)} first (Research button on the galaxy map).`; }
+    else if (b.classList.contains('locked')) { b.classList.remove('locked'); b.disabled = false; if (b.dataset.title != null) b.title = b.dataset.title; }
+  }
+  if (researchLocked.has(block)) setBlock(BT.ARMOR);
+}
+/** Research names this design still needs (from the blocks on it), or []. */
+function lockedIn(d) {
+  if (!researchLocked.size || !d) return [];
+  const need = new Set();
+  for (const c of d.cells) if (researchLocked.has(c)) need.add(researchLocked.get(c));
+  return [...need];
+}
+/** After the mode's own rules: a design with unresearched blocks can't be built. */
+function researchGate() {
+  const need = lockedIn(design), b = $('use-design');
+  if (!need.length || b.hidden) return;
+  b.disabled = true;
+  b.title = `Not researched yet: ${need.join(', ')}. Research ${need.length > 1 ? 'them' : 'it'} first, or take those blocks off.`;
+  $('yard-hint').textContent = `${b.title} ${$('yard-hint').textContent}`;
+}
 function syncEmbed() {
   if (!embed || !design) return;
   if (simMode()) { $('use-design').hidden = true; showCredits(null); return; }
+  syncEmbedMode();
+  researchGate();
+}
+function syncEmbedMode() {
   if (defenseMode()) {
     const price = defensePrice(design), thr = (info.byType[BT.THRUSTER] || 0) + (info.byType[BT.MEGA] || 0);
     const b = $('use-design');
@@ -1658,6 +1697,7 @@ if (window.parent !== window) {
     if (e.source !== window.parent || e.data?.type !== 'lsb-designer-embed') return;
     if (e.data.designs && !embed?.designs?.length) addYardTemplates(e.data.designs, e.data.mode === 'defense');
     embed = { ...e.data, designs: e.data.designs || embed?.designs || [] }; // designs come with the first message only
+    if (e.data.mode !== 'sim') applyResearch(e.data.locked); // 3.0 research
     // 3.0: redesigning an admiral's ship starts from the ship he has now (sent with the first message).
     if (e.data.start && !startShown) {
       startShown = true;
@@ -1673,6 +1713,7 @@ if (window.parent !== window) {
   $('use-design').addEventListener('click', () => {
     refresh(true);
     if (!info.ok || (merchantMode() && designErrs)) return;
+    if (lockedIn(design).length) return toast($('use-design').title);
     window.parent.postMessage({ type: 'lsb-design-chosen', design: encodeDesign({ ...design, name: design.name || 'Unnamed' }) }, '*');
   });
 }

@@ -15,6 +15,7 @@ import { BT, isThruster } from '../shared/blocks.js';
 import { mulberry32 } from '../shared/rng.js';
 import { defensePrice } from '../shared/economy.js';
 import { HOUR_MS } from './rules.js';
+import { lockedBlocks } from './research.js';
 import {
   quoteShipyard, buildShipyard, buildDefense, defenseProblem, declineAlliance, proposalsFor,
   pinned, jobsAt, incomeOf,
@@ -25,17 +26,24 @@ const BOT_EVERY_MS = BOT_EVERY_MIN * 60000;
 const SHIP_CLASSES = ['frigate', 'destroyer', 'destroyer', 'cruiser', 'cruiser', 'battleship'];
 const DEFENCE_GAP_MS = 3 * HOUR_MS;
 
-const cache = new Map(); // `${seed}:${pid}` → { ships, defence }
+// 3.0 research: a bot builds only what it has researched (owner: bots aren't exempt). Its generated designs use cannons,
+// lasers, point defence, missiles and plasma; until those are researched, cannons and point defence become lasers, guided
+// launchers plain ones, and big units (plasma) armour, so the hull and the arcs stay the same.
+const SWAP = { [BT.CANNON]: BT.LASER, [BT.PD]: BT.LASER, [BT.GUIDED]: BT.MISSILE, [BT.AUTO]: BT.ARMOR };
+const adapt = (d, locked) => (locked.size ? { ...d, cells: d.cells.map((t) => (locked.has(t) ? SWAP[t] ?? BT.ARMOR : t)) } : d);
+
+const cache = new Map(); // `${seed}:${pid}:${locked}` → { ships, defence }
 function botDesigns(world, pid) {
-  const key = `${world.seed}:${pid}`;
+  const locked = lockedBlocks(world, pid);
+  const key = `${world.seed}:${pid}:${[...locked].sort().join(',')}`;
   if (cache.has(key)) return cache.get(key);
   const name = world.players[pid].name;
   const base = (world.seed * 7919 + pid * 101) >>> 0;
-  const ships = ['frigate', 'destroyer', 'cruiser', 'battleship'].map((cls, k) => ({ ...makeDesign(cls, base + k), name: `${name} ${cls}` }));
+  const ships = ['frigate', 'destroyer', 'cruiser', 'battleship'].map((cls, k) => adapt({ ...makeDesign(cls, base + k), name: `${name} ${cls}` }, locked));
   let defence = null;
   for (let k = 0; k < 20 && !defence; k++) {
     const d = makeDesign('cruiser', base + 50 + k);
-    const fort = { ...d, cells: d.cells.map((t) => (isThruster(t) ? BT.ARMOR : t)), name: `${name} fort` };
+    const fort = adapt({ ...d, cells: d.cells.map((t) => (isThruster(t) ? BT.ARMOR : t)), name: `${name} fort` }, locked);
     if (!defenseProblem(fort)) defence = fort;
   }
   const v = { ships, defence };

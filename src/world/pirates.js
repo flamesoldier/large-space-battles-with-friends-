@@ -29,6 +29,7 @@ import { tradeOn, quoteTrip, fleetOf, merchantsLeave } from './trade.js';
 import { log, hostile, playerName, worthOf, siegeParties, countShips, designOf, newBattleId } from './world.js';
 import { makeBattleScenario } from './battleSetup.js';
 import { BATTLE_MAX_TIME } from './rules.js';
+import { needTech, researchProblem } from './research.js';
 
 export const PIRATE = -1; // the owner battle records show for pirate ships
 // Pirate sides' colours in replays (bone white and greys: none of them is a player colour).
@@ -69,7 +70,7 @@ export function hirePirates(world, pid, designId, count = 1, fleetId = null) {
   const pl = world.players[pid];
   if (!pl) return { ok: false, error: 'No such player.' };
   if (pl.eliminated) return { ok: false, error: `${pl.name} is out of the game.` };
-  const why = hireProblem(world, designId);
+  const why = hireProblem(world, designId) || needTech(world, pid, 'pirates') || researchProblem(world, pid, designOf(world, designId)); // 3.0 research
   if (why) return { ok: false, error: why };
   const n = Math.floor(Number(count));
   if (!Number.isFinite(n) || n < 1 || n > MAX_PIRATE_HIRE) return { ok: false, error: `Hire 1 to ${MAX_PIRATE_HIRE} at a time.` };

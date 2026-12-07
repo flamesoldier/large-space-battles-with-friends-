@@ -32,6 +32,7 @@ import {
   worldIncome, buyBuildings, renameSpecies, setSpeciesPortrait, homeChoices, mayChooseHome, chooseHome,
   relationOf, RELATIONS, RELATION_NAME, proposalOf, proposalLevel, dropRelation, atPeace,
   tradeOn, goodsAt, RESOURCES, RESOURCE, resourceValue, mayTradeAt, routeProblem, setRoute, quoteTrip, buildMerchantYard, merchantProblem, tripsOf, worldLanes, MERCHANT_MS,
+  researchOn, researchView, chooseResearch, lockedBlocks, missingTechs, hasTech, TECH, TECHS, BLOCK_TECH, RESEARCH_HOURS,
   PIRATE, PIRATE_COLOR, MAX_PIRATE_HIRE, piratesOn, pirateFleetsOf, hireableDesigns, pirateCost, hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates, merchantTargets, battleTargets, pirateSummary,
 } from '../world/world.js';
 import { MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TRADE_BASE, RESOURCE_VALUE, TOLL_SHARE, CLONES_PER_VAT, MAX_ROUTE_STOPS, shipyardPrice } from '../shared/economy.js';
@@ -736,6 +737,7 @@ function renderPanel(force = false) {
 // What the panel shows, coarsely: rebuild only when it changes (timers update in place).
 function panelSignature() {
   const s = [ui.me, sel?.kind, sel?.id, destPick, move ? `${move.from}>${move.to}:${move.picking}:${move.lanes}:${move.avoid}:${JSON.stringify(move.ships)}` : '', busy];
+  s.push(Object.keys(world.research?.p?.[ui.me]?.done || {}).length); // 3.0 research: buttons open as research finishes
   if (sel?.kind === 'planet') {
     const P = world.planets[sel.id];
     const PC = world.citizens?.[P.id];
@@ -903,7 +905,7 @@ function resChip(key, extra = '') {
 function tradePanel(P, mine) {
   if (!tradeOn(world)) return '';
   const g = goodsAt(world, P.id), Y = P.myards || [];
-  let html = `<h2>Trade${mine ? `<button class="small go" data-act="mbuild" ${busy || me().eliminated ? 'disabled' : ''} title="A merchant shipyard makes ${MERCHANT_SHIPS} merchant ships every ${MERCHANT_INTERVAL_MIN} min that sail this world's trade route">Build merchant shipyard</button>` : ''}</h2>`;
+  let html = `<h2>Trade${mine ? `<button class="small go" data-act="mbuild" ${busy || me().eliminated || !hasTech(world, ui.me, 'merchant') ? 'disabled' : ''} title="${hasTech(world, ui.me, 'merchant') ? '' : 'Not researched yet: research Merchant shipyards first (Research button). '}A merchant shipyard makes ${MERCHANT_SHIPS} merchant ships every ${MERCHANT_INTERVAL_MIN} min that sail this world's trade route">Build merchant shipyard</button>` : ''}</h2>`;
   html += `<dl class="kv"><dt>Makes</dt><dd>${g.m.map((k) => resChip(k)).join(' ') || '—'}</dd><dt>Wants</dt><dd>${g.w.map((k) => resChip(k)).join(' ') || '—'}</dd></dl>`;
   if (mine) {
     for (const y of Y) { const d = world.designs[y.design]; html += `<div class="yard"><b>${esc(d?.name ?? '?')}</b><span>merchant · ${fmt(d?.cargo || 0)} cargo hold${d?.cargo === 1 ? '' : 's'}${d?.clones ? ` · ${fmt(d.clones)} cloning vat${d.clones === 1 ? '' : 's'}` : ''} a ship · ${fmt(y.built)} sailed · paid ${fmt(y.paid)}</span></div>`; }
@@ -938,8 +940,8 @@ function citizensPanel(P, mine) {
   html += `<p class="hint">Every citizen pays whoever holds this world ${CITIZEN_TAX} cr/h, and pays the player whose species it is ${CITIZEN_ROYALTY} cr/h on top, wherever it lives.</p>`;
   if (mine && !me().eliminated) {
     const cr = me().credits;
-    html += `<div class="row"><button class="small go" data-act="buy" data-kind="dome" data-n="1" ${busy || cr < DOME_PRICE ? 'disabled' : ''} title="+${DOME_CAPACITY} housing. Pays for itself in about ${BUILDING_PAYBACK_HOURS} h when it fills with your own species.">Housing dome · ${fmt(DOME_PRICE)} cr</button><button class="small" data-act="buy" data-kind="dome" data-n="10" ${busy || cr < DOME_PRICE * 10 ? 'disabled' : ''}>×10 · ${fmt(DOME_PRICE * 10)} cr</button>
-      <button class="small go" data-act="buy" data-kind="vat" data-n="1" ${busy || (cr < VAT_PRICE && !me().freeVats) ? 'disabled' : ''} title="Makes ${VAT_RATE} of your own species an hour while there is empty housing. Pays for itself in about ${BUILDING_PAYBACK_HOURS} h. Destroyed if the world is taken.">Cloning vat · ${me().freeVats ? `free (${fmt(me().freeVats)} left)` : `${fmt(VAT_PRICE)} cr`}</button></div>`;
+    html += `<div class="row"><button class="small go" data-act="buy" data-kind="dome" data-n="1" ${busy || cr < DOME_PRICE || !hasTech(world, ui.me, 'dome') ? 'disabled' : ''} title="${hasTech(world, ui.me, 'dome') ? '' : 'Not researched yet: research Housing domes first (Research button). '}+${DOME_CAPACITY} housing. Pays for itself in about ${BUILDING_PAYBACK_HOURS} h when it fills with your own species.">Housing dome · ${fmt(DOME_PRICE)} cr</button><button class="small" data-act="buy" data-kind="dome" data-n="10" ${busy || cr < DOME_PRICE * 10 || !hasTech(world, ui.me, 'dome') ? 'disabled' : ''}>×10 · ${fmt(DOME_PRICE * 10)} cr</button>
+      <button class="small go" data-act="buy" data-kind="vat" data-n="1" ${busy || (cr < VAT_PRICE && !me().freeVats) || !hasTech(world, ui.me, 'vats') ? 'disabled' : ''} title="${hasTech(world, ui.me, 'vats') ? '' : 'Not researched yet: research Cloning vats first (Research button). '}Makes ${VAT_RATE} of your own species an hour while there is empty housing. Pays for itself in about ${BUILDING_PAYBACK_HOURS} h. Destroyed if the world is taken.">Cloning vat · ${me().freeVats ? `free (${fmt(me().freeVats)} left)` : `${fmt(VAT_PRICE)} cr`}</button></div>`;
     html += `<p class="hint">${C.v ? `<b>${fmt(C.v)} cloning vat${C.v === 1 ? '' : 's'}</b> here. ` : ''}Cloning vats are how you bring your own species to a world you took. They need empty housing, so build domes too. Vats are destroyed if the world is taken; domes and citizens stay.</p>`;
   }
   return html;
@@ -1524,6 +1526,76 @@ function renderSpecies() {
   $('species-body').innerHTML = html;
 }
 $('species-btn').addEventListener('click', () => openSpecies());
+
+// ------------------------------------------------------------ 3.0 research (owner, 7 Dec 2026)
+// A tree that researches itself (weapons first, in a random order fixed per game) unless you pick what's next. Point
+// defence first, then two branches: weapons (cannons, auto guns, guided missiles, fighter bays → plasma, flak, shields →
+// Doomsday) and economy (housing domes → cloning vats → merchant shipyards → pirates). Anything not researched is greyed out.
+const START_BLOCKS = 'Lasers · Missile launchers (rockets) · Thrusters · Mega thrusters · Armour · Heavy armour · Frame · Hub';
+let researchSig = '', researchDoneN = null, researchFor = null;
+function openResearch() {
+  if (!researchOn(world)) return toast('This galaxy has no research: it was started before research went in, so everything is open.', true);
+  researchSig = '';
+  renderResearch();
+  if (!$('research').open) $('research').showModal();
+}
+function rsCard(x, v) {
+  const left = x.total - x.ms, pct = Math.round((x.ms / x.total) * 100);
+  const st = x.state === 'done' ? `✓ Researched${x.doneAt != null ? ` (${clockText(x.doneAt)})` : ''}`
+    : x.state === 'cur' ? `Researching: ${inText(v.ends - world.clock)} left`
+    : x.state === 'next' ? `Next, chosen by you${x.ms ? ` · ${pct}% done` : ''}`
+    : x.state === 'open' ? (x.ms ? `Paused at ${pct}% · ${inText(left)} left` : 'Ready to research')
+    : `Needs ${x.needs.filter((n) => v.techs.find((t) => t.key === n).state !== 'done').map((n) => TECH[n].name).join(', ')}`;
+  const can = !me().eliminated && (x.state === 'open' || x.state === 'next');
+  const btns = can ? `<div class="row"><button class="small go" data-rs="now" data-k="${x.key}" ${busy ? 'disabled' : ''} title="Switch to this now: what you're researching keeps its progress">Research now</button>${x.state === 'next' ? `<button class="small" data-rs="clear" ${busy ? 'disabled' : ''} title="Let research pick for you again">Don't pick it</button>` : `<button class="small" data-rs="next" data-k="${x.key}" ${busy ? 'disabled' : ''} title="Research this when the current one is done">Next</button>`}</div>` : '';
+  const bar = x.state !== 'done' && x.ms > 0 ? `<div class="bar"><i style="width:${pct}%"></i></div>` : '';
+  return `<div class="rs-card ${x.state}"><span class="t">${x.hours} h</span><b>${esc(x.name)}</b><p>${esc(x.what)}</p><div class="st">${st}</div>${bar}${btns}</div>`;
+}
+function renderResearch() {
+  const v = researchView(world, ui.me);
+  if (!v) { $('research-body').innerHTML = '<p class="hint">You have no research in this galaxy.</p>'; return; }
+  const by = Object.fromEntries(v.techs.map((x) => [x.key, x]));
+  const cur = v.cur ? by[v.cur] : null, done = v.techs.filter((x) => x.state === 'done').length;
+  const leftAll = v.techs.reduce((s, x) => s + (x.total - x.ms), 0);
+  let h = `<div class="rs-sum">${cur ? `Researching <b>${esc(cur.name)}</b>: done in <b>${inText(v.ends - world.clock)}</b>.<div class="bar" style="height:4px;background:rgba(255,255,255,.08);margin-top:6px"><i style="display:block;height:100%;width:${Math.round((cur.ms / cur.total) * 100)}%;background:var(--azure)"></i></div>` : '<b>Everything is researched.</b>'}
+    <div class="rs-line hint">${v.next ? `Next: <b>${esc(TECH[v.next].name)}</b> (your pick).` : cur ? 'Next: picked for you (weapons first, then economy). Pick one yourself with <b>Next</b> or <b>Research now</b>.' : ''} ${done} of ${v.techs.length} researched${leftAll > 0 ? ` · the rest takes ${inText(leftAll)}` : ''}.</div></div>`;
+  h += `<div class="rs-start">Researched from the start: ${START_BLOCKS.split(' · ').map((x) => `<span>${esc(x)}</span>`).join('')}</div>`;
+  h += `<div class="rs-root">${rsCard(by.pd, v)}</div>`;
+  const lane = (name, cols) => `<div class="rs-lane"><h4>${name}</h4>${cols.map((c) => `<div class="rs-col">${c.map((k) => rsCard(by[k], v)).join('')}</div>`).join('<div class="rs-arrow">→</div>')}</div>`;
+  h += lane('Weapons', [['cannon', 'auto', 'guided', 'bay'], ['plasma', 'flak', 'shield'], ['doomsday']]);
+  h += lane('Economy', [['dome'], ['vats'], ['merchant'], ['pirates']]);
+  h += `<p class="hint">Research never stops: when one finishes the next starts by itself. Each weapons step opens once every item before it is done. Anything not researched yet is greyed out in the designers and can't be built; ships you already have keep their weapons. ${CLICK} <b>Research now</b> to switch (the one you leave keeps its progress) or <b>Next</b> to queue it.</p>`;
+  $('research-body').innerHTML = h;
+}
+function syncResearch() {
+  const on = researchOn(world) && !!world.research.p[ui.me];
+  $('research-btn').hidden = !on;
+  if (!on) return;
+  const v = researchView(world, ui.me);
+  $('research-now').textContent = v.cur ? `${TECH[v.cur].name} ${inText(v.ends - world.clock)}` : '✓';
+  const doneN = v.techs.filter((x) => x.state === 'done').length;
+  if (researchFor !== ui.me) { researchFor = ui.me; researchDoneN = null; } // hot-seat: another player picked
+  if (researchDoneN !== null && doneN > researchDoneN) {
+    const last = v.techs.filter((x) => x.state === 'done').sort((a, b) => b.doneAt - a.doneAt)[0];
+    toast(`Research finished: ${last.name}.${v.cur ? ` Now researching ${TECH[v.cur].name}.` : ' Everything is researched.'}`);
+  }
+  researchDoneN = doneN;
+  if ($('research').open) {
+    const sig = `${Math.floor(world.clock / 60000)}|${v.cur}|${v.next}|${doneN}|${busy}`;
+    if (sig !== researchSig) { researchSig = sig; renderResearch(); }
+  }
+}
+$('research-btn').addEventListener('click', () => openResearch());
+$('research-close').addEventListener('click', () => $('research').close());
+$('research-body').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-rs]');
+  if (!b) return;
+  const kind = b.dataset.rs, key = kind === 'clear' ? null : b.dataset.k, now = kind === 'now';
+  const r = await perform({ type: 'research', tech: key, now }, () => chooseResearch(world, ui.me, key, now));
+  if (!r.ok) return toast(r.error, true);
+  toast(key === null ? 'Research picks for you again.' : now ? `Researching ${TECH[key].name} now.` : `${TECH[key].name} is next.`);
+  save(); researchSig = ''; renderResearch(); syncResearch();
+});
 $('species-close').addEventListener('click', () => $('species').close());
 $('species-body').addEventListener('click', (e) => {
   const card = e.target.closest('[data-sp]');
@@ -1638,19 +1710,21 @@ function openYardDialog(planetId, mode = yardMode, editId = yardEdit) {
     } catch { /* skip broken entries */ }
   });
   const hidden = all.filter((it) => prefs.hidden.includes(it.key));
-  const ready = (it) => ((def && defenseProblem(it.design)) || (mer && merchantProblem(it.design)) ? 0 : 1);
+  // 3.0 research: a design with a block not researched yet is greyed out and can't be built (owner).
+  const notYet = (d) => { const m = missingTechs(world, ui.me, d); return m.length ? `Not researched yet: ${m.map((k) => TECH[k].name).join(', ')}` : null; };
+  const ready = (it) => ((def && defenseProblem(it.design)) || (mer && merchantProblem(it.design)) || notYet(it.design) ? 0 : 1);
   const items = all.filter((it) => !prefs.hidden.includes(it.key))
     .sort((a, b) => (prefs.fav.includes(b.key) ? 1 : 0) - (prefs.fav.includes(a.key) ? 1 : 0) || ready(b) - ready(a));
   const list = $('yard-list');
   list.innerHTML = '';
   if (!items.length) list.innerHTML = `<p class="empty">No designs on your list. Press <b>${mer ? 'Design a new merchant ship…' : def ? 'Design a new defence…' : 'Design a new ship…'}</b> (its <b>Save</b> button keeps a design in your library, and it shows up here), or bring back ones you removed below.</p>`;
   for (const it of items) {
-    const why = def ? defenseProblem(it.design) : mer ? merchantProblem(it.design) : null;
+    const why = (def ? defenseProblem(it.design) : mer ? merchantProblem(it.design) : null) || notYet(it.design);
     const q = def ? null : mer ? { price: shipyardPrice(it.design) } : edit ? quoteEdit(world, EY, it.design) : quoteShipyard(world, planetId, it.design);
     const price = def ? defensePrice(it.design) * count : q.price, afford = me().credits >= price;
     const same = edit && world.designs[EY.design]?.name === it.design.name && world.designs[EY.design]?.data.cells === encodeDesign(it.design).cells;
     const row = document.createElement('div');
-    row.className = 'design';
+    row.className = why ? 'design locked' : 'design';
     const fav = prefs.fav.includes(it.key);
     const priceTxt = def
       ? `<span class="price">${fmt(price)} cr</span>${count > 1 ? ` <span>(${fmt(defensePrice(it.design))} each)</span>` : ''}`
@@ -1749,6 +1823,11 @@ function designerInfo(withDesigns = false) {
   // The battle simulator (designerFor -1) has no world: it only tests, nothing is built.
   const info = P ? { type: 'lsb-designer-embed', mode: designerMode, planet: P.name, existing: yardListValue(P), credits: Math.floor(me().credits), yards: P.yards.length }
     : { type: 'lsb-designer-embed', mode: 'sim', credits: Math.floor(me().credits) };
+  if (P) { // 3.0 research: blocks this player can't use yet, greyed out in the palette ({ block: research name })
+    const locked = {};
+    for (const b of lockedBlocks(world, ui.me)) locked[b] = TECH[BLOCK_TECH[b]].name;
+    info.locked = locked;
+  }
   if (P && designerMode === 'edit') { const y = P.yards.find((x) => x.id === designerArg); if (y) Object.assign(info, { editFrom: quoteEdit(world, y, designOf(world, y.design)).from, editName: world.designs[y.design].name }); }
   if (P && designerMode === 'flagship') {
     const A = world.admirals[designerArg];
@@ -2204,7 +2283,10 @@ function renderPirateHire() {
   $('pir-into').innerHTML = `<option value="">A new pirate fleet</option>${mine.map((F) => `<option value="${esc(F.id)}">${esc(F.name)}</option>`).join('')}`;
   $('pir-list').innerHTML = list.length ? list.slice(0, 60).map((id) => {
     const D = world.designs[id], c = pirateCost(world, id), by = D.owner === null || D.owner === undefined ? 'militia' : esc(playerName(world, D.owner));
-    return `<div class="pir-hire" data-pd="${esc(id)}"><span><b>${esc(D.name)}</b> <span class="hint">${by} · map speed ${(D.speed ?? 0).toFixed(1)}</span></span><span>${fmt(c)} cr each</span><input type="number" min="1" max="${MAX_PIRATE_HIRE}" value="1" inputmode="numeric" aria-label="How many"><button class="small go" data-pa="hire" ${busy || me().eliminated || cr < c ? 'disabled' : ''}>Hire</button></div>`;
+    // 3.0 research: Pirates researched, and only ships whose weapons you have researched (as for your own shipyards)
+    const m = hasTech(world, ui.me, 'pirates') ? missingTechs(world, ui.me, designOf(world, id)) : ['pirates'];
+    const why = m.length ? `Not researched yet: ${m.map((k) => TECH[k].name).join(', ')}` : '';
+    return `<div class="pir-hire${why ? ' locked' : ''}" data-pd="${esc(id)}"><span><b>${esc(D.name)}</b> <span class="hint">${by} · map speed ${(D.speed ?? 0).toFixed(1)}${why ? ` · <span class="why">${esc(why)}</span>` : ''}</span></span><span>${fmt(c)} cr each</span><input type="number" min="1" max="${MAX_PIRATE_HIRE}" value="1" inputmode="numeric" aria-label="How many"><button class="small go" data-pa="hire" ${busy || me().eliminated || cr < c || why ? 'disabled' : ''} title="${esc(why)}">Hire</button></div>`;
   }).join('') + (list.length > 60 ? `<p class="hint">${list.length - 60} more: type to narrow it down.</p>` : '')
     : `<p class="hint">${all.length ? 'No design matches.' : 'No ship designs in play yet.'}</p>`;
 }
@@ -2612,6 +2694,7 @@ function updateTop() {
   const p = me();
   $('trade-btn').hidden = !tradeOn(world); // 3.0 trade: only galaxies made since trade went in
   $('pirates-btn').hidden = !piratesOn(world); // 3.0 piracy: the same galaxies
+  syncResearch(); // 3.0 research
   if (ONLINE) $('me-name').textContent = p.name;
   $('me-swatch').style.background = p.color;
   document.documentElement.style.setProperty('--me', p.color);

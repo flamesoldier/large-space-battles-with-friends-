@@ -4,7 +4,7 @@
 // its replay served back. Needs dist/play.html (npm run build).
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, existsSync, readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
@@ -216,6 +216,14 @@ try {
   const pw = passwords(admin('new-game', '--players', 'Ann,Ben', '--seed', '7', '--worlds', '4', '--force'));
   ok(pw.Ann && pw.Ben && pw.Ann !== pw.Ben, 'every player gets their own password');
   ok(/already a game/.test((() => { try { admin('new-game', '--players', 'X,Y'); return ''; } catch (e) { return String(e.stderr); } })()), 'new-game refuses to replace a game without --force');
+  // 3.0 research: the tests below build every kind of ship, so this game starts with everything researched except the
+  // Doomsday engine (researched now), as if it were five days in. The research rules have their own tests in test-world.
+  {
+    const f = join(DATA, 'game.json'), G = JSON.parse(readFileSync(f, 'utf8'));
+    ok(G.world.research && G.world.research.p[0].cur === 'pd', 'a new game starts researching point defence');
+    for (const r of Object.values(G.world.research.p)) { r.done = Object.fromEntries(['pd', 'cannon', 'auto', 'guided', 'bay', 'plasma', 'flak', 'shield', 'dome', 'vats', 'merchant', 'pirates'].map((k) => [k, 0])); r.cur = 'doomsday'; r.start = G.world.clock; }
+    writeFileSync(f, JSON.stringify(G));
+  }
 
   await startServer();
   const anon = client();
@@ -252,6 +260,21 @@ try {
   const after = r.body.state.world;
   ok(after.players[0].credits < W.players[0].credits && Math.abs(after.players[1].credits - W.players[1].credits) < 1e4, 'and Ann pays for it, not Ben');
   const yard = after.planets[annHome].yards[0].id;
+  // 3.0 research: picking what's next, refusals, and a design with an unresearched block.
+  r = await ann.act({ type: 'research', tech: 'plasma', now: true });
+  ok(!r.body.ok && /already researched/.test(r.body.error), 'research: already done is refused');
+  ok(!(await ann.act({ type: 'research', tech: 'warp', now: true })).body.ok && !(await ann.act({ type: 'research', tech: 5 })).body.ok, 'research: nonsense refused');
+  r = await ann.act({ type: 'research', tech: 'doomsday', now: false });
+  ok(r.body.ok && r.body.state.world.research.p[0].cur === 'doomsday' && r.body.state.world.research.p[1].cur === 'doomsday', 'research: Ann picks only for herself');
+  {
+    // a 100x100 rift engine in an armour hull
+    const Wd = 104, Hd = 104, cells = new Uint8Array(Wd * Hd).fill(BT.ARMOR);
+    for (let y = 2; y < 102; y++) for (let x = 2; x < 102; x++) cells[y * Wd + x] = BT.RIFT;
+    for (let y = 0; y < Hd; y++) cells[y * Wd] = BT.THRUSTER;
+    cells[1 * Wd + 1] = BT.HUB;
+    r = await ann.act({ type: 'build', planet: annHome, design: encodeDesign({ name: 'Rift test', cls: 'titan', w: Wd, h: Hd, cells, hub: 1 * Wd + 1, stance: 'line' }) });
+    ok(!r.body.ok && /Not researched yet: Doomsday/.test(r.body.error), `a design with an unresearched block is refused: ${r.body.error}`);
+  }
   // 3.0: Edit replaces selling; every world with a shipyard has an admiral.
   const design2 = encodeDesign({ ...makeDesign('frigate', 98), name: 'Test Frigate', stance: 'line' });
   r = await ben.act({ type: 'edit', planet: annHome, yard, design: design2 });

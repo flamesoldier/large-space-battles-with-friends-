@@ -37,6 +37,8 @@ import { setupTrade, tradeDue, merchantsLeave, tripReturns, tradeCapture } from 
 import { PIRATE, piratesOn, planAmbush, ambushEnds, addSiegePirates, siegePiratesEnd, tidyPirates } from './pirates.js';
 export * from './trade.js'; // trade rules live in trade.js; everything is reachable from here like the rest
 export * from './pirates.js'; // piracy (7 Dec 2026)
+import { setupResearch, addLateResearch, researchDue, finishResearch, researchProblem, needTech } from './research.js';
+export * from './research.js'; // research tree (7 Dec 2026)
 import { backfillStats, finalize, noteIncome, noteBuilt, noteCapture, noteBattle, playerStats } from './stats.js';
 import { HOUR_MS, MIN_FLEET_SPEED, NEUTRAL_COLOR, PLAYER_COLORS, CHOOSABLE_COLORS, RECOLOR, COLOR_SWAP, COLOR_SWAP2, MIN_PLAYERS, MAX_PLAYERS, BATTLE_MAX_TIME, BATTLE_HOLD_MIN, LOCK_HOURS, SPACE_VS_LANE, PLANET_SPACING, ARRIVE_TOGETHER_MIN } from './rules.js';
 
@@ -99,6 +101,7 @@ export function createWorld({ players, seed = 1, planetsPerPlayer, clock = 0 }) 
   addMilitia(world);
   setupTrade(world); // 3.0: resources, merchant shipyards and trade routes (trade.js); older saves have no world.goods
   setupCitizens(world); // 3.0: income from citizens (citizens.js); 2.0 saves have no world.citizens and keep fixed incomes
+  setupResearch(world); // 3.0: the research tree (research.js); older saves have no world.research and everything is open
   log(world, 'start', `A new galaxy: ${world.planets.length} worlds, ${world.lanes.length} hyperlanes, ${players.length} players.`);
   return world;
 }
@@ -244,6 +247,8 @@ export function buildShipyard(world, pid, planetId, design) {
   if (pl.eliminated) return { ok: false, error: `${pl.name} is out of the game.` };
   if (p.owner !== pid) return { ok: false, error: `You don't hold ${p.name}.` };
   if (design.cells?.some(isMerchantBlock)) return { ok: false, error: 'Cargo holds and cloning vats are for merchant ships: build a merchant shipyard for this design.' };
+  const rp = researchProblem(world, pid, design); // 3.0 research: no unresearched weapons
+  if (rp) return { ok: false, error: rp };
   let id;
   try { id = registerDesign(world, pid, design); } catch (e) { return { ok: false, error: e.message }; }
   const q = quoteShipyard(world, planetId, design);
@@ -304,6 +309,8 @@ export function editShipyard(world, pid, planetId, yardId, design) {
   if (y.editAt != null) return { ok: false, error: 'That shipyard is already being changed.' };
   if (y.sellAt != null) return { ok: false, error: 'That shipyard is being sold.' };
   if (design.cells?.some(isMerchantBlock)) return { ok: false, error: 'Cargo holds and cloning vats are for merchant ships.' };
+  const rp = researchProblem(world, pid, design); // 3.0 research
+  if (rp) return { ok: false, error: rp };
   let id;
   try { id = registerDesign(world, pid, design); } catch (e) { return { ok: false, error: e.message }; }
   if (id === y.design) return { ok: false, error: 'That shipyard already builds this design.' };
@@ -381,7 +388,7 @@ export function buildDefense(world, pid, planetId, design, count = 1) {
   if (pl.eliminated) return { ok: false, error: `${pl.name} is out of the game.` };
   if (p.owner !== pid) return { ok: false, error: `You don't hold ${p.name}.` };
   if (!Number.isInteger(count) || count < 1 || count > MAX_DEFENSE_ORDER) return { ok: false, error: `Build between 1 and ${MAX_DEFENSE_ORDER} at a time.` };
-  const why = defenseProblem(design);
+  const why = defenseProblem(design) || researchProblem(world, pid, design); // 3.0 research: defences follow it too (owner)
   if (why) return { ok: false, error: why };
   const each = defensePrice(design), price = each * count;
   if (pl.credits + 1e-6 < price) return { ok: false, error: `Needs ${price.toLocaleString()} credits; you have ${Math.floor(pl.credits).toLocaleString()}.` };
@@ -696,6 +703,9 @@ export function dueEvent(world, t) {
     const ut = nextUnlock(world);
     if (ut <= t && (!ev || ut < ev.at)) ev = { kind: 'unlock', at: ut };
   }
+  // 3.0 research finishing (research.js).
+  const re = researchDue(world, t);
+  if (re && (!ev || re.at < ev.at)) ev = re;
   // 3.0 trade: merchants setting off and trips coming home (trade.js).
   const te = tradeDue(world, t);
   if (te && (!ev || te.at < ev.at)) ev = te;
@@ -1590,6 +1600,8 @@ export function setFlagship(world, pid, aid, design) {
   if (design === null) { A.ship = readyShip(world, pid, A.level); A.custom = false; return { ok: true }; }
   const a = analyzeDesign(design);
   if (!a.ok) return { ok: false, error: `“${design.name}” can't be built: ${a.errors[0]}` };
+  const rp = researchProblem(world, pid, design); // 3.0 research: a redesigned ship follows it (the ready-made one doesn't: owner)
+  if (rp) return { ok: false, error: rp };
   const cap = flagshipBudget(A.level);
   if (a.cost > cap) return { ok: false, error: `Admiral ${A.name}'s ship can be worth up to ${cap.toLocaleString()} cr at level ${A.level}; this one is ${a.cost.toLocaleString()} cr.` };
   if (!(a.byType?.[BT.THRUSTER] || a.byType?.[BT.MEGA]) || a.travelSpeed < MIN_FLEET_SPEED) return { ok: false, error: 'His ship needs thrusters: it has to fly with the fleet.' };
@@ -1739,6 +1751,7 @@ export function planEvent(world, ev) {
   if (ev.kind === 'build') return { kind: 'build' };
   if (ev.kind === 'bots') return { kind: 'bots' };
   if (ev.kind === 'unlock') return { kind: 'unlock' };
+  if (ev.kind === 'research') return { kind: 'research' };
   if (ev.kind === 'merchant') return planAmbush(world, ev.planet) || { kind: 'merchant' }; // 3.0 piracy: pirates waiting make the departure a battle
   if (ev.kind === 'trip') return { kind: ev.kind };
   if (ev.kind === 'fleet') {
@@ -1824,6 +1837,7 @@ export function applyEvent(world, ev, plan, result) {
   else if (ev.kind === 'build') entry = null; // advanceTo built the ships; dispatch sends them below
   else if (ev.kind === 'bots') { runBots(world); entry = null; }
   else if (ev.kind === 'unlock') { dropExpiredLocks(world); entry = null; }
+  else if (ev.kind === 'research') { finishResearch(world, ev.player); return null; }
   else if (ev.kind === 'merchant') { // 3.0 trade: nothing else changes; 3.0 piracy: unless pirates were waiting
     if (plan.kind !== 'battle') { merchantsLeave(world, ev.planet); return null; }
     entry = ambushEnds(world, ev.planet, plan, result);
@@ -2421,6 +2435,8 @@ export function buyBuildings(world, pid, planetId, kind, count = 1) {
   if (!P || !C) return { ok: false, error: 'No such world.' };
   if (P.owner !== pid) return { ok: false, error: 'You can only build on your own worlds.' };
   if (kind !== 'dome' && kind !== 'vat') return { ok: false, error: 'Unknown building.' };
+  const nt = needTech(world, pid, kind === 'dome' ? 'dome' : 'vats'); // 3.0 research
+  if (nt) return { ok: false, error: nt };
   const n = Math.floor(Number(count));
   if (!Number.isFinite(n) || n < 1 || n > MAX_BUILDING_ORDER) return { ok: false, error: `Buy 1 to ${MAX_BUILDING_ORDER} at a time.` };
   const pl = world.players[pid];
@@ -2558,6 +2574,7 @@ export function addLatePlayer(world, { x, y, credits } = {}) {
   world.planets.push({ id: planetId, name, x, y, size: 1, income: HOME_INCOME, home: pid, owner: pid, yards: [], garrison: [], late: true });
   world.players.push({ id: pid, name: `Player ${n}`, color, team: '', credits: c, home: planetId, eliminated: false, claimed: false });
   addLateCitizens(world, pid, planetId); // 3.0: their own species on their new world
+  addLateResearch(world, pid); // 3.0: research caught up to the game's age (owner)
   if (world.goods) world.goods[planetId] = { m: ['grain'], w: ['he3', 'copper'] }; // 3.0 trade: something to make and want
   // Keep the whole galaxy on the map.
   world.radius = Math.max(world.radius, Math.round((Math.hypot(x, y) + PLANET_SPACING * 0.6) * 10) / 10);

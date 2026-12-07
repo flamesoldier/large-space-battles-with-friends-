@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { generateGalaxy } from '../src/world/galaxyGen.js';
 import { planRoute, fleetPosition, laneMap, laneSpeed, travelSpeed } from '../src/world/routes.js';
 import {
-  createWorld as createAutoWorld, advanceTo, runWorld, buildShipyard, editShipyard, quoteEdit, quoteShipyard, sendFleet, previewFleet,
+  createWorld as createResearchWorld, advanceTo, runWorld, buildShipyard, editShipyard, quoteEdit, quoteShipyard, sendFleet, previewFleet,
   shipsAt, incomeOf, allied, YARD_MS, HOLD_MS, designOf, upgradeWorld,
   proposeAlliance, acceptAlliance, breakAlliance, proposalsFor, dueEvent, siegeAt, renameDesign, renamePlanet,
   buildDefense, setLayout, saveBlueprint, deleteBlueprint, planEvent, applyEvent, registerDesign, jobsAt, setAdmiralOrder, renameAdmiral, setFlagship, admiralOf, admiralWaits, admiralShips, waitingFor, payBounties, payKillBounties, giveCredits, worthOf, fleetValue, stopFleet, setRally, rallyAll,
@@ -33,6 +33,9 @@ import { HOUR_MS, LOCK_HOURS, HYPERLANE_SPEEDUP, MAX_PLAYERS, PLANET_SPACING, CH
 // 2.0), so they use a world with the fleet brain off. The 2.0 tests at the end use createAutoWorld.
 // 3.0 citizens (income from citizens, species, dynamic bounty) are tested in their own section: the older tests run with
 // the fixed 2.0 incomes a save from before 3.0 keeps (no world.citizens).
+// 3.0 research (7 Dec 2026) has its own section at the end; every other test builds anything, as a save from before research does.
+const noResearch = (w) => { delete w.research; return w; };
+const createAutoWorld = (o) => noResearch(createResearchWorld(o));
 const noCitizens = (w) => { delete w.citizens; delete w.species; delete w.popTick; for (const p of w.players) delete p.homeSet; return w; };
 const createWorld = (o) => { const w = Object.assign(createAutoWorld(o), { auto: false }); delete w.admirals; return noCitizens(w); };
 // 2.0 rules (the fleet brain without admirals) are still what a 2.0 save runs on: those tests use a world with no admirals.
@@ -2588,6 +2591,110 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   const o5 = noCitizens(createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 83 }));
   delete o5.goods; delete o5.routes; delete o5.trips;
   ok(!T.piratesOn(o5) && !T.hirePirates(o5, 0, Object.keys(o5.designs)[0] ?? 'x', 1).ok, 'galaxies without trade have no piracy');
+}
+
+// ---- 3.0: research (owner, 7 Dec 2026: "research that automatically research's a tech tree but if players want they can
+// choose what to research next… start they have access to lasers, thrusters, defence blocks and rockets then they have to
+// research point defence… economy… housing dome then… cloning vats then merchant shipyards then pirates… auto guns, guided
+// missile, fighter bay then… plasma, flak, shield then finally doomsday… automatically… weapon side of the tree first…
+// randomly… about 5 days… later items researching slower… not researched… greyed out… you can't build a design that already
+// has a weapon that's not researched"). Asked first: cannons in the first weapon tier; militia and the admiral's ready-made ship
+// exempt; bots and defences not; late players catch up.
+{
+  const T = await import('../src/world/world.js');
+  const RS = await import('../src/world/research.js');
+  const w = createResearchWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }, { name: 'Cy', bot: true }], seed: 91 });
+  const A = w.players[0], ah = A.home, H = HOUR_MS;
+  A.credits += 2e6; w.players[1].credits += 2e6;
+  w.relations = { '0|1': 'neutral', '0|2': 'neutral', '1|2': 'neutral' }; // at peace, so all three last the 5 days (they still fight militia)
+  ok(RS.RESEARCH_HOURS >= 120 && RS.RESEARCH_HOURS <= 132, `the whole tree takes about 5 days (${RS.RESEARCH_HOURS} h)`);
+  ok(RS.TECH.pd.hours < RS.TECH.cannon.hours && RS.TECH.cannon.hours < RS.TECH.plasma.hours && RS.TECH.plasma.hours < RS.TECH.doomsday.hours && RS.TECH.dome.hours < RS.TECH.pirates.hours, 'later items take longer');
+  ok(w.players.every((p) => w.research.p[p.id].cur === 'pd'), 'everyone starts on point defence');
+  // What's open at the start: lasers, missiles, thrusters, armour; not point defence, cannons or anything later.
+  const L = T.lockedBlocks(w, 0);
+  ok([BT.PD, BT.CANNON, BT.AUTO, BT.GUIDED, BT.BAY, BT.LANCE, BT.FLAK, BT.SHIELD, BT.RIFT, BT.CARGO, BT.CLONE].every((b) => L.has(b)), 'later blocks locked at the start');
+  ok([BT.LASER, BT.MISSILE, BT.THRUSTER, BT.MEGA, BT.ARMOR, BT.HEAVY, BT.FRAME, BT.HUB].every((b) => !L.has(b)), 'lasers, rockets, thrusters and armour are open');
+  const laserShip = { ...makeDesign('destroyer', 31), name: 'Laser boat' };
+  laserShip.cells = laserShip.cells.map((t) => (t === BT.CANNON || t === BT.PD ? BT.LASER : t === BT.LANCE ? BT.ARMOR : t));
+  const cannonShip = { ...makeDesign('destroyer', 32), name: 'Cannon boat' };
+  ok(cannonShip.cells.includes(BT.CANNON), 'the test ship has cannons');
+  const r0 = buildShipyard(w, 0, ah, cannonShip);
+  ok(!r0.ok && /Not researched yet/.test(r0.error), `a design with an unresearched weapon can't get a shipyard: ${r0.error}`);
+  ok(buildShipyard(w, 0, ah, laserShip).ok, 'a laser ship can');
+  const fort = { ...laserShip, name: 'Wall', cells: laserShip.cells.map((t) => (t === BT.THRUSTER || t === BT.MEGA ? BT.ARMOR : t === BT.LASER ? BT.PD : t)) };
+  ok(!buildDefense(w, 0, ah, fort, 1).ok, 'defences follow research too');
+  ok(!buyBuildings(w, 0, ah, 'dome', 1).ok && !buyBuildings(w, 0, ah, 'vat', 1).ok, 'no domes or vats before their research');
+  // The ready-made admiral's ship has point defence and cannons, and is exempt; a redesign isn't.
+  const adm = admiralOf(w, w.planets[ah]);
+  ok(adm && RS.missingTechs(w, 0, designOf(w, adm.ship)).length > 0, 'the ready-made flagship carries weapons not yet researched (exempt)');
+  ok(!setFlagship(w, 0, adm.id, cannonShip).ok, 'a redesigned flagship follows research');
+  ok(setFlagship(w, 0, adm.id, null).ok, 'the ready-made one is always fine');
+  // Militia: its designs carry cannons and point defence and still fight.
+  ok(Object.values(w.designs).some((d) => d.owner === null && designOf(w, d.id).cells.some((t) => t === BT.CANNON || t === BT.PD)), 'militia ships keep their weapons');
+  // Timing: point defence after 3 h, then the automatic pick: a weapon of the first tier.
+  runWorld(w, 3 * H - 1000, resolve);
+  ok(!RS.hasTech(w, 0, 'pd'), 'not done a second early');
+  runWorld(w, 3 * H, resolve);
+  ok(RS.hasTech(w, 0, 'pd') && RS.TECH[w.research.p[0].cur].side === 'weapons' && RS.TECH[w.research.p[0].cur].tier === 1, `point defence done after 3 h; then ${w.research.p[0].cur}`);
+  // The automatic order: weapons first, tier by tier, then economy; differs between players, same every time.
+  const order = (pid) => { const d = {}, o = []; let k; while ((k = RS.autoPick(w, pid, d))) { o.push(k); d[k] = 1; } return o; };
+  const o0 = order(0), o1 = order(1);
+  ok(o0.length === RS.TECHS.length && o0.indexOf('doomsday') < o0.indexOf('dome'), 'automatic research does the weapons side first');
+  ok(o0.indexOf('plasma') > Math.max(o0.indexOf('cannon'), o0.indexOf('auto'), o0.indexOf('guided'), o0.indexOf('bay')), 'a weapons step opens when every item before it is done');
+  ok(JSON.stringify(order(0)) === JSON.stringify(o0), 'the same order every time');
+  ok([0, 1, 2].map((p) => order(p).join()).some((x, i, a) => x !== a[0]), `in a random order per player (${o0.slice(1, 5).join(', ')} / ${o1.slice(1, 5).join(', ')})`);
+  // Picking: Ann switches to housing domes; progress on the one she leaves is kept; Next queues.
+  const was = w.research.p[0].cur;
+  runWorld(w, 4 * H, resolve);
+  ok(T.chooseResearch(w, 0, 'dome', true).ok && w.research.p[0].cur === 'dome', 'Ann switches to housing domes');
+  ok(Math.abs(RS.techProgress(w, 0, was) - H) < 1, 'what she left keeps its hour of progress');
+  ok(!T.chooseResearch(w, 0, 'vats', true).ok, 'cloning vats need housing domes first');
+  ok(!T.chooseResearch(w, 0, 'plasma', false).ok, 'plasma needs every first-tier weapon');
+  ok(T.chooseResearch(w, 0, 'cannon', false).ok && w.research.p[0].next === 'cannon', 'cannons next');
+  runWorld(w, 8 * H, resolve);
+  ok(RS.hasTech(w, 0, 'dome') && w.research.p[0].cur === 'cannon', 'domes done after 4 h, then her pick');
+  ok(buyBuildings(w, 0, ah, 'dome', 1).ok, 'now she can buy domes');
+  runWorld(w, 14 * H, resolve);
+  ok(RS.hasTech(w, 0, 'cannon') && buildShipyard(w, 0, ah, cannonShip).ok, 'after cannons (6 h) the cannon ship gets its shipyard');
+  ok(w.research.p[0].cur === was || RS.TECH[w.research.p[0].cur].tier === 1, 'and research goes back to the weapons');
+  // Merchant shipyards and pirates need their research.
+  const mer = { name: 'Hauler', cls: 'cruiser', w: 13, h: 12, cells: new Uint8Array(156), hub: 10 * 13 + 12, stance: 'line' };
+  for (let y = 0; y < 10; y++) for (let x = 1; x < 11; x++) mer.cells[y * 13 + x] = BT.CARGO;
+  for (let x = 0; x < 13; x++) { mer.cells[130 + x] = BT.FRAME; mer.cells[143 + x] = BT.FRAME; }
+  for (let y = 0; y < 10; y++) { mer.cells[y * 13] = BT.THRUSTER; mer.cells[y * 13 + 11] = BT.FRAME; mer.cells[y * 13 + 12] = BT.FRAME; }
+  mer.cells[142] = BT.HUB;
+  ok(!T.buildMerchantYard(w, 0, ah, mer).ok, 'no merchant shipyard before its research');
+  const hireId = registerDesign(w, 1, laserShip);
+  ok(!T.hirePirates(w, 0, hireId, 1).ok, 'no pirates before their research');
+  // Save and load keeps it.
+  const w2 = JSON.parse(JSON.stringify(w)); upgradeWorld(w2);
+  ok(JSON.stringify(w2.research) === JSON.stringify(w.research), 'research survives save/load');
+  // A whole game: everything done in about 5 days, weapons before economy for anyone who never picks.
+  runWorld(w, (RS.RESEARCH_HOURS + 2) * H, resolve);
+  console.log(`  research: after ${RS.RESEARCH_HOURS + 2} h ${w.players.map((p) => `${p.name} ${Object.keys(w.research.p[p.id].done).length}/${RS.TECHS.length}${p.eliminated ? ' (knocked out)' : ''}`).join(', ')}`);
+  ok(!w.players[1].eliminated, 'Bo is still in');
+  for (const p of w.players) ok(RS.TECHS.every((t) => RS.hasTech(w, p.id, t.key)) && w.research.p[p.id].cur === null, `${p.name}: everything researched after ${RS.RESEARCH_HOURS + 2} h`);
+  const r1 = w.research.p[1].done;
+  ok(r1.doomsday < r1.dome, 'Bo (who never picked) got the Doomsday engine before housing domes');
+  ok(T.buildMerchantYard(w, 0, ah, mer).ok && T.hirePirates(w, 0, hireId, 1).ok, 'merchant shipyards and pirates once researched');
+  // Bots research like anyone and only build what they have: every shipyard design of the bot was legal when built.
+  const botYards = w.planets.flatMap((P) => P.yards.filter(() => P.owner === 2).map((y) => y.design));
+  ok(botYards.length > 0, `the bot built ${botYards.length} shipyards`);
+  const early = Object.values(w.designs).filter((d) => d.owner === 2 && !d.flagship);
+  ok(early.some((d) => !designOf(w, d.id).cells.some((t) => t === BT.CANNON || t === BT.PD || t === BT.LANCE)), 'its early designs had no cannons, point defence or plasma');
+  // A late player catches up with what automatic research would have done in the game's time.
+  const late = createResearchWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 92 });
+  runWorld(late, 20 * H, () => { throw new Error('no battles'); });
+  const spot = (() => { for (let a = 0; a < 6.28; a += 0.05) for (let r = late.radius * 0.3; r < late.radius * 1.35; r += 4) { const x = Math.cos(a) * r, y = Math.sin(a) * r; if (!lateSpotProblem(late, x, y)) return { x, y }; } return null; })();
+  const lp = addLatePlayer(late, { ...spot, credits: 40000 });
+  ok(lp.ok, 'a late player joins');
+  const LR = late.research.p[lp.player];
+  ok(LR.done.pd != null && Object.keys(LR.done).length === 3 && LR.cur && Math.abs(RS.techProgress(late, lp.player, LR.cur) - 5 * H) < 1,
+    `after 20 h a late player has 3 researched (3 + 6 + 6 h) and is 5 h into the 4th (${Object.keys(LR.done).join(', ')}, ${LR.cur})`);
+  // Saves from before research: everything open.
+  const old = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 93 });
+  old.players[0].credits += 1e6;
+  ok(!old.research && buildShipyard(old, 0, old.players[0].home, cannonShip).ok && RS.lockedBlocks(old, 0).size === 0, 'a galaxy from before research builds anything');
 }
 
 console.log(`world: ${checks} checks passed`);

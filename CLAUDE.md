@@ -37,8 +37,64 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; fleet bonuses per admiral level come later (owner). Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; fleet bonuses per admiral level come later (owner). Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
+
+**Research tree: point defence, then weapons and economy branches; unresearched blocks greyed out (owner, 7 Dec 2026: "my players
+want research and early game lasers were way stronger than other weapons and doing anything else other than build shipyards would be a
+bad idea so i was thinking, research that automatically research's a tech tree but if players want they can choose what to research
+next. so when players first start they have access to lasers, thrusters ,defence blocks and rockets then they have to research point
+defence this will be the answer to early rocket builds from there they can choose to research into economy which will be being able to
+build housing dome then after that cloning vats then merchant shipyards then pirates. on the other side of the research tree it would
+their choice of auto guns, guided missile, fighter bay then their choice of plasma, flak, shield then finally doomsday when the research
+automatically chooses it will always choose the weapon side of the tree first and it will choose it in whatever order you want randomly
+would probably be the easiest .the whole tree should take about 5 days to research with the later items researching slower. if something
+is not researched it should be greyed out and not clickable ,you can't build a design that already has a weapon that's not researched")**,
+on `v3-dev`, **not live**. Asked first (AskUserQuestion): cannons (not in his list) = **"Add cannons to the first weapon tier"** (offered:
+open from the start / with point defence); exempt from research = **militia ships and the admiral's ready-made ship** (offered too and
+not chosen: bots, planet defences, so those follow research); late players = **"Catch up to the game's age"** (offered: from nothing /
+everything); timing = **"Use that schedule"**. My defaults, told to him: a weapons step opens once **every** item of the step before is
+done ("their choice of … then their choice of …"); domes still go up by themselves every 6 h (research only gates buying them); ships
+already built keep their weapons; pirates can only be hired from designs whose blocks the hirer has researched (same rule as a shipyard);
+the cloning vats block unlocks with Cloning vats, the cargo hold with Merchant shipyards; the Battle simulator (and the designer's Test
+battle) can still try any block; nothing is logged when research finishes (the page shows a toast); only new games (2.0 and earlier 3.0
+saves have no `world.research`: everything stays open there).
+- **Tree** (`src/world/research.js`, re-exported from `world.js`; `TECHS`, `TECH`, `BLOCK_TECH`, `RESEARCH_HOURS` 127 h = 5.3 days): start
+  open = hub, armour, heavy armour, frame, thruster, mega thruster, laser, missile launcher. `pd` Point defence 3 h → weapons tier 1
+  `cannon` / `auto` / `guided` / `bay` 6 h each (need pd) → tier 2 `plasma` / `flak` / `shield` 12 h each (need all of tier 1) → `doomsday`
+  24 h (needs all of tier 2); economy `dome` 4 h (needs pd) → `vats` 8 h (+ CLONE block) → `merchant` 12 h (+ CARGO block) → `pirates` 16 h.
+- **Data**: `world.research = { since, p: { [pid]: { done: { key: game time }, cur, start, spent: { key: ms }, next } } }` (top level; made
+  by `setupResearch` in `createWorld`, everyone on `pd`). `researchEnds` = start + hours − spent; `dueEvent` takes `researchDue` (kind
+  `'research'`, skips knocked-out players) → `applyEvent` → `finishResearch` → `startNext` (`next` if still open, else `autoPick`).
+  `autoPick`: weapons before economy, tier by tier, within a tier ordered by `hash32(seed, pid, key)` (random per game and player, the same
+  on page and server). `chooseResearch(world, pid, key, now)`: now = switch (time on the one left goes to `spent`, kept), else `next`;
+  key null clears `next`. `addLateResearch` (from `addLatePlayer`) replays the automatic order for `clock − since` (done items + part of the
+  next). `hasTech` (true with no research and for militia), `techOpen`, `lockedBlocks`, `missingTechs`, `researchProblem`, `needTech`,
+  `techProgress`, `researchView` (for the page). `done` times are tested with `!= null` (a 0 counts).
+- **Enforced** in `buildShipyard`, `editShipyard`, `buildDefense`, `setFlagship` (custom only; `readyShip` untouched), `buyBuildings`
+  (dome / vats), `buildMerchantYard` (merchant + blocks), `hirePirates` (pirates + the design's blocks). Bots (`bots.js`): `botDesigns` cached
+  per locked set; `adapt` turns locked cannons / point defence into lasers, guided into plain launchers, other locked blocks (plasma, auto…)
+  into armour, so their generated ships stay valid and grow into the real designs as research comes in.
+- **Server**: action `research { tech: key | null, now }` (`game.mjs`).
+- **Page**: **Research** button after Tutorial with the current item and time left (`syncResearch` from `updateTop`; toast when one
+  finishes); `#research` dialog (`renderResearch`/`rsCard`: summary + bar, "Researched from the start" chips, Point defence card, Weapons and
+  Economy lanes with arrows, cards done ✓ / researching (azure, bar) / next (dashed) / open (Research now, Next) / locked (greyed, "Needs …"),
+  re-rendered each game minute while open). Greyed out: designer palette blocks (`locked` { block: research name } in the embed message,
+  not in the Battle simulator; designer `applyResearch` disables the `.blk` buttons, `setBlock` refuses them, `researchGate` disables Build /
+  Change / Use with "Not researched yet: …"), shipyard / defence / edit / merchant dialog rows (`.design.locked`, "Not researched yet"),
+  Housing dome / ×10 / Cloning vat / Build merchant shipyard buttons, Pirates hire rows; panel signature counts finished research. Tutorial
+  page "Research" (numbers from `TECH`); two Research lines at the top of the Version 3.0 patch notes.
+- Tests: `tools/test-world.mjs` "3.0: research" (5 days, later slower, start on pd, start blocks, cannon design refused / laser design built,
+  defences and domes/vats refused, ready-made flagship exempt / redesign refused, militia keeps cannons, pd done at exactly 3 h then a tier-1
+  weapon, automatic order (weapons first, step gating, same every time, differs by player), switch keeps progress, refusals, Next, domes then
+  buyable, cannons then buildable, merchant yard / pirates refused then allowed, save/load, 129 h game (players at peace with a bot):
+  everyone 13/13, Doomsday before domes for someone who never picked, the bot's early designs had no cannons / pd / plasma, late player after
+  20 h has pd + 2 weapons and 5 h of the third, a pre-research save builds anything). The older sections strip `world.research` (`noResearch`,
+  like `noCitizens`). `tools/test-server.mjs`: the Ann/Ben game is given everything but the Doomsday engine on disk before the server starts
+  (a new game starts on point defence), then research refusals (already done, nonsense), Ann's pick only changes her research, a rift design
+  refused. Checked in headless Chrome on `dist/galaxy.html` (1300×850 and 412×915: Research window, 3600× through point defence, Next on
+  Housing domes, greyed dome/vat/merchant buttons, empty shipyard list, designer palette greyed with Build shipyard disabled; no page errors).
+  No battle code changed (bench and replays not needed).
 
 **Piracy: pirate fleets rob merchants and join battles, anonymously (owner, 7 Dec 2026: "I want to add piracy. Pirate ships can be
 hired from any ship desgin(not defence or merchant or admiral) in the game and cost exactly the ship cost this immediately adds the ship
