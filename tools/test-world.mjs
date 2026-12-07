@@ -2763,18 +2763,38 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   runWorld(w, w.clock + 24 * H, resolve);
   ok(JSON.stringify(w.planets[ah].garrison) === held, 'and never leave');
 
-  // Liberation Front: Bo's species on a world Ann holds; they rise for Bo, which declares war (they were at peace).
+  // Liberation Front, "Take up arms" (owner, 8 Dec 2026): never declares war; on your own or an ally's world the ships
+  // guard it for good; on a world you're at war with they rise up as rebels.
   const w2 = createResearchWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 96 });
   w2.relations = { '0|1': 'neutral' };
   for (const pid of [0, 1]) for (const t of RS.TECHS) w2.research.p[pid].done[t.key] = 0;
   const a2 = w2.players[0].home, b2 = w2.players[1].home;
   ok(T.chooseGovernment(w2, 1, 'liberation').ok, 'Bo picks the Liberation Front');
-  ok(/already hold/.test(T.inciteProblem(w2, 1, b2)), 'not on his own world');
   ok(/None of your species/.test(T.inciteProblem(w2, 1, a2)), 'only where his species lives');
   w2.citizens[a2].p[playerSpecies(1)] = 100;
   ok(/Purist/.test(T.purgeProblem(w2, 1, b2, playerSpecies(0))), 'he can\'t purge: that\'s the Purist Regime');
+  ok(/at war with/.test(T.inciteProblem(w2, 1, a2) || '') && T.relationOf(w2, 0, 1) === 'neutral', 'not on a neutral player\'s world, and no war');
+  // His own home: the ships join his garrison at once, no siege, and never leave.
+  const before = T.countShips(T.shipsAt(w2.planets[b2], 1));
+  const rOwn = T.inciteRebellion(w2, 1, b2);
+  const after = T.countShips(T.shipsAt(w2.planets[b2], 1));
+  ok(rOwn.ok && rOwn.garrison > 0 && after === before + rOwn.garrison && !siegeAt(w2, b2).length && !(playerSpecies(1) in w2.citizens[b2].p),
+    `his home's citizens took up arms: ${rOwn.garrison} ships guard it, no battle`);
+  ok(w2.planets[b2].garrison.filter((g) => g.owner === 1 && g.adm === undefined).length > 0, 'with no admiral');
+  // An ally's world: guest ships, no war, no siege.
+  w2.relations = { '0|1': 'ally' };
+  const rAlly = T.inciteRebellion(w2, 1, a2);
+  ok(rAlly.ok && rAlly.garrison > 0 && T.relationOf(w2, 0, 1) === 'ally' && !siegeAt(w2, a2).length
+    && T.countShips(T.shipsAt(w2.planets[a2], 1)) === rAlly.garrison, `on Ann's world (allied) his ${rAlly.garrison} ships guard it with her`);
+  const gA = JSON.stringify(w2.planets[a2].garrison.filter((g) => g.owner === 1));
+  runWorld(w2, w2.clock + 6 * H, resolve);
+  ok(JSON.stringify(w2.planets[a2].garrison.filter((g) => g.owner === 1)) === gA, 'and stay there');
+  w2.planets[a2].garrison = w2.planets[a2].garrison.filter((g) => g.owner !== 1);
+  // At war: a rebellion on Ann's home (no new war: they're already at war).
+  w2.relations = {};
+  w2.citizens[a2].p[playerSpecies(1)] = 100;
   const r2 = T.inciteRebellion(w2, 1, a2);
-  ok(r2.ok && !(playerSpecies(1) in w2.citizens[a2].p) && T.relationOf(w2, 0, 1) === 'war', 'his 100 citizens rose up on Ann\'s home; they are at war now');
+  ok(r2.ok && r2.siege && !(playerSpecies(1) in w2.citizens[a2].p) && T.relationOf(w2, 0, 1) === 'war', 'at war, his 100 citizens rise up on Ann\'s home');
   const rf = w2.fleets.find((f) => f.rebel);
   ok(rf.owner === 1 && Math.abs(T.fleetValue(w2, rf.ships) - 100 * 2 * 72) <= 100 * 2 * 72 * 0.2, `a fleet of Bo's worth 72 h of tax + royalty (${T.fleetValue(w2, rf.ships)} of ${100 * 144} cr)`);
   // Ann defends with real ships: a real battle; the rebels lose and are gone.
@@ -2787,12 +2807,28 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   const M = w2.planets.find((X) => X.owner === null && X.garrison.length);
   M.garrison = [{ owner: null, design: M.garrison[0].design, n: 1 }];
   w2.citizens[M.id].p[playerSpecies(1)] = 300;
-  ok(T.inciteRebellion(w2, 1, M.id).ok, 'Bo incites his species on a militia world');
+  ok(T.inciteRebellion(w2, 1, M.id).siege, 'Bo\'s species take up arms on a militia world: a rebellion');
   runWorld(w2, w2.clock + HOLD_MS + 1000, resolve);
   ok(w2.planets[M.id].owner === 1 && w2.planets[M.id].garrison.some((g) => g.owner === 1 && g.adm === undefined), `Bo's rebels took ${M.name}`);
   const g2 = JSON.stringify(w2.planets[M.id].garrison.filter((g) => g.owner === 1));
   runWorld(w2, w2.clock + 12 * H, resolve);
   ok(JSON.stringify(w2.planets[M.id].garrison.filter((g) => g.owner === 1)) === g2, 'his rebel ships never leave');
+  // A purge still declares war (owner, 8 Dec 2026), and rebel fleets are topped up with militia ships (owner: "if that
+  // player has no designs worth less than that or does not equal right use militia designs too").
+  const w4 = createResearchWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 97 });
+  w4.relations = { '0|1': 'trade' };
+  for (const pid of [0, 1]) for (const t of RS.TECHS) w4.research.p[pid].done[t.key] = 0;
+  ok(T.chooseGovernment(w4, 0, 'purist').ok, 'Ann picks the Purist Regime');
+  const a4 = w4.players[0].home;
+  w4.citizens[a4].p[playerSpecies(1)] = 50;
+  ok(T.purgeSpecies(w4, 0, a4, playerSpecies(1)).ok && T.relationOf(w4, 0, 1) === 'war', 'purging Bo\'s species (trading partners) declares war');
+  const mil = Object.keys(w4.designs).filter((id) => w4.designs[id].owner === null);
+  const big = registerDesign(w4, 1, { ...makeDesign('titan', 7), name: 'Too dear' });
+  const budget = Math.floor(T.worthOf(w4, big) * 0.6);
+  const f1 = T.rebelFleet(w4, 1, budget);
+  ok(!f1[big] && Object.keys(f1).every((d) => mil.includes(d)) && T.fleetValue(w4, f1) > budget * 0.8, `every design of his is dearer than the money: all militia ships (${T.countShips(f1)}, ${T.fleetValue(w4, f1)} of ${budget} cr)`);
+  const f2 = T.rebelFleet(w4, 1, Math.floor(T.worthOf(w4, big) * 2.6));
+  ok(f2[big] === 2 && Object.keys(f2).some((d) => mil.includes(d)) && T.fleetValue(w4, f2) > T.worthOf(w4, big) * 2.6 * 0.9, `2 of his titans and the change in militia ships (${T.fleetValue(w4, f2)} cr)`);
   // Save and load.
   const w3 = JSON.parse(JSON.stringify(w2)); upgradeWorld(w3);
   ok(JSON.stringify(w3.gov) === JSON.stringify(w2.gov) && T.govOf(w3, 1) === 'liberation', 'governments survive save/load');

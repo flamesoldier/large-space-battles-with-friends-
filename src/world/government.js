@@ -25,8 +25,8 @@ export const GOVS = [
     what: `Citizens on every world you hold grow ${COMMONWEALTH_GROWTH * 100}% of the empty housing an hour instead of ${POP_GROWTH * 100}%.` },
   { key: 'purist', name: 'Purist Regime', short: 'Purge a species',
     what: 'Drive a species (not your own) off one of your worlds. They rise up against you: a rebel fleet worth 72 hours of their income fights you for the world. Natives rebel as militia, a player\'s species as that player\'s fleet.' },
-  { key: 'liberation', name: 'Liberation Front', short: 'Incite rebellions',
-    what: 'Incite your own species to rise up on any world you don\'t hold. They leave their homes and become a fleet of yours worth 72 hours of their income, which fights for the world and stays there if it wins.' },
+  { key: 'liberation', name: 'Liberation Front', short: 'Take up arms',
+    what: 'Your own species take up arms: on your worlds and your allies\' they become ships guarding the world for good; on a world you\'re at war with they rise up and fight for it. A fleet worth 72 hours of their income. Never declares war.' },
 ];
 export const GOV = Object.fromEntries(GOVS.map((g) => [g.key, g]));
 export const GOV_SWITCH_MS = GOV_SWITCH_HOURS * HOUR_MS;

@@ -96,6 +96,23 @@ window lists everyone's).
   old one). Checked in headless Chrome on `dist/galaxy.html` (1300×850 and 412×915: Research window with the Government section, purge
   arm + confirm starts the siege, Bo's incite button and quote, war declared; no page errors). Replays sent: "Rebellion - Liberation
   Front - Bo rebels vs Ann", "Rebellion - Purist Regime - militia rebels vs Ann".
+- **Take up arms; militia top-up (owner, 8 Dec 2026: "incite rebellion should be called take up arms and does not declare war on
+  the world owner this enables the player to create garrison fleets at a friend's world or their own worlds. Purge should still
+  declare war on that player if they are not at war already. If a rebellion gives 150,000 worth of credits of ships and that
+  player has no designs worth less than that or does not equal right use milita designs too")**, on `v3-dev`, **not live**
+  (shown to the owner 8 Dec 2026). Supersedes "starting a rebellion … declares war" for the Liberation Front (purges still do).
+  `inciteProblem`/`inciteRebellion` (names kept; server action still `incite`): any world where your species lives that is
+  **yours, an ally's, or at war with you (militia's too)**; on yours / an ally's the ships go straight into the garrison
+  (`addShips`, no `adm`, so they never leave; no siege; logged kind `fleet` "took up arms: N ships … now guard it for good";
+  returns `garrison`); at war it's a rebellion siege as before; never declares war. My default, told to him: **refused on a
+  trading or neutral player's world** (nothing could fight there and guests only stay with allies). Guests on an ally's world
+  still go home if the alliance ends, like any guest (told him). `rebelFleet`: `spendOn` the player's designs (equal share each,
+  then the rest in the cheapest that fits, then the next), whatever is left `spendOn` militia designs (`militiaDesigns`);
+  natives / militia rebels are militia only. Page: "Take up arms…" (own and allied worlds too), quote says guard for good or
+  rise up; government card, tutorial and patch notes reworded. Tests: neutral refused with no war, own home → garrison with no
+  admiral and no siege, ally's world → guests that stay 6 h, at war → siege with no new war, purge of a trading partner's species
+  → war, a titan dearer than the money → all militia ships, 2.6 titans' worth → 2 titans + militia change. Checked in headless
+  Chrome (Bo on allied Ann's home: 120 citizens → 11 ships, 16,607 of 17,280 cr; no page errors). No battle code changed.
 
 **Research tree: point defence, then weapons and economy branches; unresearched blocks greyed out (owner, 7 Dec 2026: "my players
 want research and early game lasers were way stronger than other weapons and doing anything else other than build shipyards would be a

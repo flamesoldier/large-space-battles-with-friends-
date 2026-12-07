@@ -970,10 +970,13 @@ function rebellionRows(P, list) {
     }
     if (h) h = `<p class="hint">Purist Regime: drive a species off this world. They rise up as a rebel fleet worth ${GOV_REBEL_HOURS} hours of their income and fight you for it.</p>${h}`;
   }
-  if (g === 'liberation' && P.owner !== ui.me && !inciteProblem(world, ui.me, P.id)) {
-    const key = playerSpecies(ui.me), q = rebellionQuote(world, P.id, key), k = `${P.id}|${key}`, war = P.owner !== null && relationOf(world, ui.me, P.owner) !== 'war';
-    h += `<p class="hint">Liberation Front: your ${fmt(q.n)} ${esc(world.species[key].name)} here can rise up as ${rebelText(q)}. They fight for this world after the usual ${Math.round(HOLD_MS / HOUR_MS)}-hour hold and stay if they win.${war ? ` This declares war on ${esc(playerName(world, P.owner))}.` : ''}</p>
-      <div class="row"><button class="small ${rebelArm === k ? 'go' : ''}" data-act="incite" ${busy ? 'disabled' : ''}>${rebelArm === k ? 'Click again: start the rebellion' : 'Incite a rebellion…'}</button></div>`;
+  if (g === 'liberation' && !inciteProblem(world, ui.me, P.id)) {
+    const key = playerSpecies(ui.me), q = rebellionQuote(world, P.id, key), k = `${P.id}|${key}`;
+    const guard = P.owner === ui.me || allied(world, ui.me, P.owner), n = countShips(q.ships), v = fleetValue(world, q.ships);
+    h += `<p class="hint">Liberation Front: your ${fmt(q.n)} ${esc(world.species[key].name)} here can take up arms as ${fmt(n)} ship${n === 1 ? '' : 's'} (${fmt(v)} cr) of yours. ${guard
+      ? 'They join the ships here at once and guard this world for good: they never leave it.'
+      : `They rise up and fight for this world after the usual ${Math.round(HOLD_MS / HOUR_MS)}-hour hold, and stay for good if they win.`}</p>
+      <div class="row"><button class="small ${rebelArm === k ? 'go' : ''}" data-act="incite" ${busy ? 'disabled' : ''}>${rebelArm === k ? `Click again: take up arms (${fmt(q.n)} citizens leave their homes)` : 'Take up arms…'}</button></div>`;
   }
   return h;
 }
@@ -984,6 +987,7 @@ async function startRebel(planetId, key) {
   const r = key ? await perform({ type: 'purge', planet: planetId, species: key }, () => purgeSpecies(world, ui.me, planetId, key))
     : await perform({ type: 'incite', planet: planetId }, () => inciteRebellion(world, ui.me, planetId));
   if (!r.ok) { renderPanel(true); return toast(r.error, true); }
+  if (r.garrison) { toast(`${fmt(r.garrison)} ship${r.garrison === 1 ? '' : 's'} now guard ${world.planets[planetId].name} for good.`); save(); renderPanel(true); return; }
   toast(`Rebellion at ${world.planets[planetId].name}: the battle starts in ${fmtHours(HOLD_MS / HOUR_MS)}.`);
   save(); renderPanel(true);
 }

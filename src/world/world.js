@@ -1762,32 +1762,42 @@ export function rebelOwner(world, key) {
 /** The credit value of the fleet `n` citizens of species `key` make (owner: 72 hours of their income). */
 export const rebelValue = (world, key, n) => Math.round(n * citizenWorth(world, key) * REBEL_HOURS);
 
-/**
- * Designs a rebel fleet is made from: the player's own warships (those their shipyards build first, else any they have
- * registered), or the militia's. Never defences, merchants or admirals' ships.
- */
-function rebelDesigns(world, owner) {
-  const ok = (id) => { const D = world.designs[id]; return D && !D.fixed && !D.merchant && !D.flagship && D.speed > 0; };
-  if (owner !== null) {
-    const yards = [...new Set(world.planets.filter((P) => P.owner === owner).flatMap((P) => P.yards.map((y) => y.design)))].filter(ok);
-    if (yards.length) return yards;
-    const own = Object.keys(world.designs).filter((id) => world.designs[id].owner === owner && ok(id));
-    if (own.length) return own;
-  }
-  return Object.keys(world.designs).filter((id) => world.designs[id].owner === null && ok(id));
-}
+/** Designs a rebel fleet may use: not defences, merchants or admirals' ships. */
+const rebelOk = (world, id) => { const D = world.designs[id]; return !!D && !D.fixed && !D.merchant && !D.flagship && D.speed > 0; };
 
-/** A mixed fleet worth about `budget` (owner: "a mixed fleet"): an equal share of the money for each design, the rest in the cheapest. */
-export function rebelFleet(world, owner, budget) {
-  const ids = rebelDesigns(world, owner).sort((a, b) => worthOf(world, a) - worthOf(world, b));
-  const ships = {};
-  if (!ids.length) return ships;
+/** The player's own warships (those their shipyards build first, else any they have registered); [] for militia. */
+function rebelDesigns(world, owner) {
+  if (owner === null) return [];
+  const yards = [...new Set(world.planets.filter((P) => P.owner === owner).flatMap((P) => P.yards.map((y) => y.design)))].filter((id) => rebelOk(world, id));
+  if (yards.length) return yards;
+  return Object.keys(world.designs).filter((id) => world.designs[id].owner === owner && rebelOk(world, id));
+}
+const militiaDesigns = (world) => Object.keys(world.designs).filter((id) => world.designs[id].owner === null && rebelOk(world, id));
+
+/** `budget` cr spread over designs `ids`: an equal share each, then the rest in the cheapest that fits. Adds to `ships`; returns what's left. */
+function spendOn(world, ids, budget, ships) {
+  ids = ids.slice().sort((a, b) => worthOf(world, a) - worthOf(world, b));
+  if (!ids.length || budget <= 0) return budget;
   let left = budget;
   const share = budget / ids.length;
-  for (const id of ids) { const n = Math.floor(share / worthOf(world, id)); if (n > 0) { ships[id] = n; left -= n * worthOf(world, id); } }
-  const cheap = ids[0], c = worthOf(world, cheap);
-  if (left >= c) { const n = Math.floor(left / c); ships[cheap] = (ships[cheap] || 0) + n; }
-  if (!countShips(ships)) ships[cheap] = 1;
+  for (const id of ids) { const n = Math.floor(share / worthOf(world, id)); if (n > 0) { ships[id] = (ships[id] || 0) + n; left -= n * worthOf(world, id); } }
+  for (const id of ids) { const c = worthOf(world, id), n = Math.floor(left / c); if (n > 0) { ships[id] = (ships[id] || 0) + n; left -= n * c; } }
+  return left;
+}
+
+/**
+ * A mixed fleet worth about `budget` (owner: "a mixed fleet"): the player's own designs first, an equal share of the money
+ * each; what they can't use (every design dearer than its share, or money left over that doesn't divide evenly) buys
+ * militia ships (owner, 8 Dec 2026). Natives' and militia rebels are militia ships only.
+ */
+export function rebelFleet(world, owner, budget) {
+  const ships = {}, mil = militiaDesigns(world);
+  const left = spendOn(world, rebelDesigns(world, owner), budget, ships);
+  spendOn(world, mil, left, ships);
+  if (!countShips(ships)) {
+    const any = [...rebelDesigns(world, owner), ...mil].sort((a, b) => worthOf(world, a) - worthOf(world, b));
+    if (any.length) ships[any[0]] = 1;
+  }
   return ships;
 }
 
@@ -1862,29 +1872,45 @@ export function purgeSpecies(world, pid, planetId, key) {
   return { ok: true, siege: s.id };
 }
 
-/** Why `pid` can't incite a rebellion at world P now, or null (Liberation Front). */
+/**
+ * Why `pid` can't take up arms at world P now, or null (Liberation Front). Owner, 8 Dec 2026: "take up arms … does not declare
+ * war on the world owner, this enables the player to create garrison fleets at a friend's world or their own worlds". So:
+ * your own worlds, your allies' (straight into the garrison), and worlds you're already at war with, militia's included (a
+ * siege). Never a world of someone you're at peace but not allied with (trading or neutral): nothing could fight there.
+ */
 export function inciteProblem(world, pid, planetId) {
   const e = govProblem(world, pid, 'liberation');
   if (e) return e;
   const P = world.planets[planetId];
   if (!P) return 'No such world.';
-  if (P.owner === pid) return 'You already hold this world.';
   const key = playerSpecies(pid);
   if (!((world.citizens[planetId]?.p?.[key] || 0) >= 1)) return `None of your species (${world.species[key]?.name ?? 'yours'}) live on ${P.name}.`;
+  if (P.owner !== pid && !allied(world, pid, P.owner) && !hostile(world, pid, P.owner))
+    return `You can only take up arms on your own worlds, your allies' and worlds you're at war with (you're ${RELATION_NAME[relationOf(world, pid, P.owner)].toLowerCase()} with ${playerName(world, P.owner)}).`;
   return null;
 }
 
-/** Liberation Front: `pid`'s own species on world P rise up as a fleet of theirs. Returns { ok, error?, siege? }. */
+/**
+ * Liberation Front, "Take up arms": `pid`'s own species on world P become a fleet of theirs. On their own or an ally's world
+ * the ships join the garrison at once and stay there for good (no admiral ever takes them); on a world they're at war with
+ * they rise up as rebels (a siege, as before). Never declares war. Returns { ok, error?, siege?, garrison? }.
+ */
 export function inciteRebellion(world, pid, planetId) {
   const e = inciteProblem(world, pid, planetId);
   if (e) return { ok: false, error: e };
   const key = playerSpecies(pid), P = world.planets[planetId], q = rebellionQuote(world, planetId, key);
   if (!countShips(q.ships)) return { ok: false, error: 'They have no ships to rise up with.' };
   delete world.citizens[planetId].p[key];
-  const war = rebelWar(world, pid, P.owner);
+  const n = countShips(q.ships), v = fleetValue(world, q.ships), sp = world.species[key].name;
+  if (P.owner === pid || allied(world, pid, P.owner)) {
+    for (const [d, k] of Object.entries(q.ships)) addShips(P, pid, d, k);
+    log(world, 'fleet', `${playerName(world, pid)}'s ${q.n.toLocaleString()} ${sp} on ${P.name} took up arms: ${n.toLocaleString()} ship${n === 1 ? '' : 's'} (${Math.round(v).toLocaleString()} cr) now guard it for good.`,
+      { planet: P.id, players: [pid], rebellion: { species: key, n: q.n, garrison: true } });
+    return { ok: true, garrison: n };
+  }
   const s = startRebellion(world, P, pid, q.ships, key, q.n);
   const f = world.fleets.find((x) => x.rebel && x.wait === s.id && x.rebel.species === key && x.depart === world.clock);
-  rebelLog(world, P, s, f, `${playerName(world, pid)}'s Liberation Front incited ${q.n.toLocaleString()} ${world.species[key].name} on ${P.name} to rise up against ${playerName(world, P.owner)}.${war}`);
+  rebelLog(world, P, s, f, `${playerName(world, pid)}'s ${q.n.toLocaleString()} ${sp} on ${P.name} took up arms against ${playerName(world, P.owner)}.`);
   return { ok: true, siege: s.id };
 }
 
