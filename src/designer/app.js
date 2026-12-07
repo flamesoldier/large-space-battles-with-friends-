@@ -2,12 +2,12 @@
 // All game numbers come from src/shared (blocks.js, shipStats.js, economy.js), the same code the
 // battle sim and server use.
 
-import { BT, BLOCKS, WEAPON, MULTIBLOCK, HULL_CLASSES, COOKOFF, SHIELD, FLAK_POP, RIFT_POP, shieldRegen, shieldCap, isThruster, BATTLE_SPEED_MULT } from '../shared/blocks.js';
+import { BT, BLOCKS, WEAPON, MULTIBLOCK, HULL_CLASSES, COOKOFF, SHIELD, FLAK_POP, RIFT_POP, shieldRegen, shieldCap, isThruster, isMerchantBlock, BATTLE_SPEED_MULT } from '../shared/blocks.js';
 import { ARC_BINS, binAngle, binOpen, arcCentre } from '../shared/arcs.js';
 import { openDir, unitDir, lookAngle } from '../shared/weaponLook.js';
 import { routeLength } from '../shared/bayRoute.js';
-import { analyzeDesign, encodeDesign, decodeDesign, designCost, countBlocks, hullClassFor, STANCE_INFO, PLACE_INFO } from '../shared/shipStats.js';
-import { shipyardPrice, shipyardPriceAt, crowdingSurcharge, SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, defensePrice, DEFENSE_PRICE_SHARE, DEFENSE_BUILD_HOURS } from '../shared/economy.js';
+import { analyzeDesign, encodeDesign, decodeDesign, designCost, countBlocks, hullClassFor, STANCE_INFO, PLACE_INFO, merchantProblem } from '../shared/shipStats.js';
+import { shipyardPrice, shipyardPriceAt, crowdingSurcharge, SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, defensePrice, DEFENSE_PRICE_SHARE, DEFENSE_BUILD_HOURS, MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, CLONES_PER_VAT } from '../shared/economy.js';
 import { makeDesign, CLASSES } from '../shared/designs.js';
 import { FORTRESSES, loadFortress } from '../shared/fortresses.js';
 import { Battle, DT } from '../sim/battle.js';
@@ -32,12 +32,12 @@ function numSlot(el, text, min = 7) {
 // Same colours as the replay viewer's Azure side, so a design looks like it will in battle.
 const COLOR = {
   [BT.HUB]: '#86e8ff', [BT.ARMOR]: '#5c7ea3', [BT.HEAVY]: '#41597a', [BT.FRAME]: '#90a6c0', [BT.THRUSTER]: '#3d434f', [BT.MEGA]: '#4a3f5c',
-  [BT.LASER]: '#d8f4ff', [BT.CANNON]: '#9aa1ab', [BT.MISSILE]: '#b9b16c', [BT.PD]: '#c2413f', [BT.LANCE]: '#2c3150', [BT.GUIDED]: '#8fb79e', [BT.BAY]: '#c9a23c', [BT.FLAK]: '#5d574b', [BT.SHIELD]: '#2b6f7a', [BT.AUTO]: '#a7a08e', [BT.RIFT]: '#24382d',
+  [BT.LASER]: '#d8f4ff', [BT.CANNON]: '#9aa1ab', [BT.MISSILE]: '#b9b16c', [BT.PD]: '#c2413f', [BT.LANCE]: '#2c3150', [BT.GUIDED]: '#8fb79e', [BT.BAY]: '#c9a23c', [BT.FLAK]: '#5d574b', [BT.SHIELD]: '#2b6f7a', [BT.AUTO]: '#a7a08e', [BT.RIFT]: '#24382d', [BT.CARGO]: '#8a6a3c', [BT.CLONE]: '#3c8a5c',
 };
 // Palette order and number keys.
 const PALETTE = [
   [BT.FRAME, '1'], [BT.ARMOR, '2'], [BT.HEAVY, '3'], [BT.THRUSTER, '4'], [BT.MEGA, 't'], [BT.LASER, '5'],
-  [BT.CANNON, '6'], [BT.AUTO, 'u'], [BT.PD, '7'], [BT.MISSILE, '8'], [BT.GUIDED, 'g'], [BT.BAY, 'c'], [BT.LANCE, '9'], [BT.FLAK, 'k'], [BT.SHIELD, 'e'], [BT.RIFT, 'v'], [BT.HUB, '0'], [0, 'x'],
+  [BT.CANNON, '6'], [BT.AUTO, 'u'], [BT.PD, '7'], [BT.MISSILE, '8'], [BT.GUIDED, 'g'], [BT.BAY, 'c'], [BT.LANCE, '9'], [BT.FLAK, 'k'], [BT.SHIELD, 'e'], [BT.RIFT, 'v'], [BT.CARGO, 'o'], [BT.CLONE, 'n'], [BT.HUB, '0'], [0, 'x'],
 ];
 const WEAPON_ORDER = [BT.LASER, BT.CANNON, BT.AUTO, BT.PD, BT.MISSILE, BT.GUIDED, BT.BAY, BT.LANCE, BT.FLAK, BT.RIFT];
 
@@ -83,6 +83,8 @@ const BLOCK_HINT = {
   [BT.LANCE]: (W) => `${every(W)} Its bolt burns through ship after ship; best against big ships. WARNING: it hits your own ships too, and its blocks explode.`,
   [BT.FLAK]: (W) => `Range ${W.range}, a burst every ${W.cooldown === 1 ? 'second' : `${W.cooldown} s`} hitting everything within ${W.radius} blocks. Goes for fighter swarms first, then lightly armoured ships; armour skins and shields resist it.`,
   [BT.SHIELD]: () => `A ${nf(shieldCap(1))} shield refilling ${nf(shieldRegen(1))}/s; each extra generator adds less. Explodes if a block dies, so protect it.`,
+  [BT.CARGO]: () => `Merchant ships only. Every hold on a merchant fleet earns credits each trade trip; routes that link a world making a resource with one wanting it earn far more.`,
+  [BT.CLONE]: () => `Merchant ships only. Each unit makes ${CLONES_PER_VAT} citizens of your species at every world on the trade route, each trip.`,
   [BT.RIFT]: (W) => `Every minute it opens a rift of ${nf(W.count)} projectiles among the enemy, at any range. Detonates after ${RIFT_POP.after} lost blocks, so protect it.`,
 };
 const PLASMA_WARNING = "WARNING: HUGE FRIENDLY FIRE. ITS BOLT CARVES THROUGH YOUR OWN SHIPS AS WELL AS THE ENEMY'S, AND ITS BLOCKS EXPLODE WHEN DESTROYED, WRECKING YOUR SHIP AND ANY ALLY NEARBY.";
@@ -98,6 +100,7 @@ function blockTitle(t) {
 }
 for (const [t, key] of PALETTE) {
   const b = document.createElement('button');
+  if (isMerchantBlock(t)) b.hidden = true; // shown only in the merchant designer (enterMerchantMode)
   b.className = 'blk'; b.dataset.block = t; b.title = `${blockTitle(t)} (${key.toUpperCase()})`;
   const n = MULTIBLOCK[t] ? MULTIBLOCK[t].size : 1, cost = !t ? '' : `${BLOCKS[t].cost * n * n}`;
   b.innerHTML = `<i style="background:${t ? COLOR[t] : 'transparent'};${t ? '' : 'box-shadow:inset 0 0 0 1px var(--bad)'}"></i><span>${t ? BLOCKS[t].name + (n > 1 ? ` ${n}×${n}` : '') : 'Erase'}</span><em>${cost ? cost + ' cr' : ''}</em>`;
@@ -106,6 +109,7 @@ for (const [t, key] of PALETTE) {
 }
 function setBlock(t) {
   if (isThruster(t) && defenseMode()) { toast("Defences can't have thrusters: they never move."); return; }
+  if (isMerchantBlock(t) && !merchantMode()) { toast('Cargo holds and cloning vats are for merchant ships: build them from Merchant shipyards on your world.'); return; }
   block = t;
   if ((MULTIBLOCK[t] || t === BT.HUB || tool === 'pan') && tool !== 'pencil') setTool('pencil'); // picking a block leaves the Hand tool
   document.querySelectorAll('.blk').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.block) === t)));
@@ -249,6 +253,11 @@ function refresh(force = false) {
   $('stance-hint').textContent = STANCE_INFO[ed.stance].hint;
   $('place-hint').textContent = PLACE_INFO[ed.place][defenseMode() ? 'defHint' : 'hint'];
   const errs = [...a.errors], warns = [...a.warnings];
+  if (merchantMode()) {
+    const why = a.ok ? merchantProblem(design) : null;
+    if (why) errs.unshift(why);
+    for (let k = warns.length - 1; k >= 0; k--) if (/^No weapons|^Only/.test(warns[k])) warns.splice(k, 1);
+  } else if ((a.byType[BT.CARGO] || 0) + (a.byType[BT.CLONE] || 0)) errs.unshift('Cargo holds and cloning vats are for merchant ships only (Merchant shipyards on your world).');
   if (defenseMode()) {
     const n = (a.byType[BT.THRUSTER] || 0) + (a.byType[BT.MEGA] || 0);
     if (n) errs.unshift(`Defences can't have thrusters: remove ${n === 1 ? 'the' : `all ${n}`} thruster${n > 1 ? 's' : ''}.`);
@@ -256,7 +265,8 @@ function refresh(force = false) {
     warns.push('A defence never moves or turns: its front (the right-hand side here) always faces the enemy. Put the guns where you want them to fire, e.g. all facing front, or armour in front and guns on the sides to hit ships flying past.');
   }
   const items = [...errs.map((s) => `<li class="err">${s}</li>`), ...warns.map((s) => `<li class="warn">${s}</li>`)];
-  $('issues').innerHTML = items.join('') || '<li class="ok">Ready for battle.</li>';
+  $('issues').innerHTML = items.join('') || `<li class="ok">${merchantMode() ? 'Ready to trade.' : 'Ready for battle.'}</li>`;
+  designErrs = errs.length;
   $('test-btn').disabled = !a.ok;
   $('test-btn').title = a.ok ? '' : 'Fix the red issues first';
   syncEmbed();
@@ -374,12 +384,13 @@ function draw() {
   if (info) {
     const ox = design.x0, oy = design.y0;
     const visible = (x0, y0, x1, y1) => x1 + ox >= vx0 && x0 + ox <= vx1 && y1 + oy >= vy0 && y0 + oy <= vy1;
-    for (const w of [...info.weapons, ...info.gens.map((gr) => ({ group: gr }))]) {
+    for (const w of [...info.weapons, ...info.gens.map((gr) => ({ group: gr })), ...(info.merch || []).map((gr) => ({ group: gr }))]) {
       if (!w.group) continue;
       const gr = w.group;
       if (!visible(gr.x0, gr.y0, gr.x1, gr.y1)) continue;
       const x = sx(gr.x0 + ox), y = sy(gr.y0 + oy), ww = (gr.x1 - gr.x0 + 1) * z, hh = (gr.y1 - gr.y0 + 1) * z;
-      if (gr.ok && ww > 12) (gr.type === BT.BAY ? bayUnit : gr.type === BT.AUTO ? autoUnit : gr.type === BT.FLAK ? flakUnit : gr.type === BT.SHIELD ? shieldUnit : gr.type === BT.RIFT ? riftUnit : plasmaUnit)(x, y, ww, hh, z, w);
+      if (gr.ok && ww > 12 && isMerchantBlock(gr.type)) merchantUnit(x, y, ww, hh, gr.type);
+      else if (gr.ok && ww > 12) (gr.type === BT.BAY ? bayUnit : gr.type === BT.AUTO ? autoUnit : gr.type === BT.FLAK ? flakUnit : gr.type === BT.SHIELD ? shieldUnit : gr.type === BT.RIFT ? riftUnit : plasmaUnit)(x, y, ww, hh, z, w);
       g.strokeStyle = gr.ok ? 'rgba(200,205,255,0.4)' : '#ff6b6b'; g.lineWidth = Math.max(1, dpr());
       g.strokeRect(x + 0.5, y + 0.5, ww - 1, hh - 1);
     }
@@ -620,6 +631,30 @@ function flakUnit(x, y, ww, hh, z, wp) {
   for (const [dx, dy] of [[0.11, 0.11], [0.89, 0.11], [0.11, 0.89], [0.89, 0.89]]) { g.beginPath(); g.arc(x + ww * dx, y + hh * dy, R * 0.025, 0, Math.PI * 2); g.fill(); }
 }
 
+/** A cargo hold (crates under a hatch) or cloning vats (rows of green-lit tanks): merchant units (trade, 7 Dec 2026). */
+function merchantUnit(x, y, ww, hh, type) {
+  const R = Math.min(ww, hh);
+  if (type === BT.CARGO) {
+    g.fillStyle = '#3a2e1e'; g.fillRect(x, y, ww, hh);
+    g.fillStyle = '#5b4528'; g.fillRect(x + R * 0.05, y + R * 0.05, ww - R * 0.1, hh - R * 0.1);
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) {
+      const cx = x + R * (0.12 + i * 0.27), cy = y + R * (0.12 + j * 0.27);
+      g.fillStyle = (i + j) % 2 ? '#a07a3f' : '#8a6a3c'; g.fillRect(cx, cy, R * 0.22, R * 0.22);
+      g.strokeStyle = '#3a2e1e'; g.lineWidth = R * 0.012; g.strokeRect(cx, cy, R * 0.22, R * 0.22);
+      g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + R * 0.22, cy + R * 0.22); g.stroke();
+    }
+  } else {
+    g.fillStyle = '#16302a'; g.fillRect(x, y, ww, hh);
+    g.fillStyle = '#21463b'; g.fillRect(x + R * 0.05, y + R * 0.05, ww - R * 0.1, hh - R * 0.1);
+    for (let j = 0; j < 2; j++) for (let i = 0; i < 3; i++) {
+      const cx = x + R * (0.22 + i * 0.28), cy = y + R * (0.3 + j * 0.4), gr = g.createRadialGradient(cx, cy, 0, cx, cy, R * 0.12);
+      gr.addColorStop(0, '#d9ffe8'); gr.addColorStop(0.5, '#5be39a'); gr.addColorStop(1, '#1e5a40');
+      g.fillStyle = gr; g.beginPath(); g.ellipse(cx, cy, R * 0.1, R * 0.15, 0, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#9fc9b4'; g.lineWidth = R * 0.012; g.stroke();
+    }
+  }
+}
+
 /** A shield generator unit: a teal emitter dish in a ring of coils, glowing cyan. */
 function shieldUnit(x, y, ww, hh, z) {
   const cx = x + ww / 2, cy = y + hh / 2, R = Math.min(ww, hh);
@@ -842,7 +877,7 @@ canvas.addEventListener('pointerdown', (e) => {
   last = null;
   if (tool === 'pencil' || MULTIBLOCK[type] || type === BT.HUB) {
     ed.checkpoint(); drag.started = true;
-    if (MULTIBLOCK[type]) { if (!ed.stamp(x, y, type)) toast(type === BT.BAY ? `A fighter bay needs a clear ${MULTIBLOCK[type].size}×${MULTIBLOCK[type].size} space inside the grid, away from the hub.` : `A ${type === BT.AUTO ? 'auto gun' : type === BT.FLAK ? 'flak cannon' : type === BT.SHIELD ? 'shield generator' : type === BT.RIFT ? 'rift engine' : 'plasma cannon'} needs a clear ${MULTIBLOCK[type].size}×${MULTIBLOCK[type].size} space inside the grid, away from the hub.`); drag.once = true; }
+    if (MULTIBLOCK[type]) { if (!ed.stamp(x, y, type)) toast(type === BT.BAY ? `A fighter bay needs a clear ${MULTIBLOCK[type].size}×${MULTIBLOCK[type].size} space inside the grid, away from the hub.` : `A ${type === BT.CARGO ? 'cargo hold' : type === BT.CLONE ? 'cloning vat unit' : type === BT.AUTO ? 'auto gun' : type === BT.FLAK ? 'flak cannon' : type === BT.SHIELD ? 'shield generator' : type === BT.RIFT ? 'rift engine' : 'plasma cannon'} needs a clear ${MULTIBLOCK[type].size}×${MULTIBLOCK[type].size} space inside the grid, away from the hub.`); drag.once = true; }
     else if (type === BT.HUB) { ed.setCell(x, y, BT.HUB); drag.once = true; }
     else strokeTo(x, y, type);
   } else if (tool === 'fill') {
@@ -1493,6 +1528,35 @@ function enterDefenseMode() {
   if (saved) { try { const d = decodeDesign(saved); if (d.cells.some((c) => c && c !== BT.HUB)) { ed.load(d); ed.resetHistory(); loaded = true; } } catch { /* use the one on screen */ } }
   if (loaded) { syncFields(); fit(); dropThrusters(); } else { ed.removeType([BT.THRUSTER, BT.MEGA]); ed.resetHistory(); }
 }
+// 3.0 trade (owner, 7 Dec 2026): the merchant designer, opened from a world's Merchant shipyards. Cargo holds and
+// cloning vats show in the palette only here; no stance, no test battle (merchant ships never fight, yet).
+const merchantMode = () => embed?.mode === 'merchant';
+let merchantShown = false, designErrs = 0;
+const MER_CUR_KEY = 'lsb.designer.merchant.current.v1';
+function enterMerchantMode() {
+  document.title = 'Merchant Designer';
+  $('brand-name').textContent = 'Merchant Designer';
+  $('brand-sub').textContent = 'A merchant ship: cargo holds earn credits, cloning vats spread your species. It needs thrusters.';
+  for (const t of [BT.CARGO, BT.CLONE]) { const b = document.querySelector(`.blk[data-block="${t}"]`); if (b) b.hidden = false; }
+  $('test-btn').hidden = true;
+  $('stance-row').hidden = true; $('stance-hint').hidden = true; $('stance-head').hidden = true;
+  clearTimeout(saveTimer);
+  CUR_KEY = MER_CUR_KEY;
+  const saved = store.get(MER_CUR_KEY, null);
+  let loaded = false;
+  if (saved) { try { const d = decodeDesign(saved); if (d.cells.some((c) => c && c !== BT.HUB)) { ed.load(d); ed.resetHistory(); loaded = true; } } catch { /* start fresh */ } }
+  if (!loaded) { ed.load(sampleMerchant()); ed.resetHistory(); }
+  syncFields(); fit(); setBlock(BT.CARGO);
+}
+/** A ready-made merchant: one cargo hold behind a frame bridge with the hub, thrusters at the back. */
+function sampleMerchant() {
+  const W = 14, H = 12, cells = new Uint8Array(W * H);
+  for (let y = 0; y < 10; y++) for (let x = 2; x < 12; x++) cells[y * W + x] = BT.CARGO;
+  for (let y = 0; y < H; y++) { cells[y * W] = BT.THRUSTER; cells[y * W + 1] = BT.FRAME; cells[y * W + 12] = BT.ARMOR; cells[y * W + 13] = BT.ARMOR; }
+  for (let x = 1; x < 13; x++) { cells[10 * W + x] = BT.FRAME; cells[11 * W + x] = BT.ARMOR; }
+  cells[10 * W + 7] = BT.HUB;
+  return { name: 'My merchant', cls: 'cruiser', w: W, h: H, cells, hub: 10 * W + 7, stance: 'line' };
+}
 const simMode = () => embed?.mode === 'sim';
 let simShown = false;
 /** Opened from the galaxy's Battle simulator button: no shipyard to build, straight into a test battle. */
@@ -1533,6 +1597,19 @@ function syncEmbed() {
     $('yard').textContent = fmt(price);
     $('yard-hint').textContent = `At ${embed.planet}: takes ${DEFENSE_BUILD_HOURS < 1 ? `${Math.round(DEFENSE_BUILD_HOURS * 60)} minutes` : `${DEFENSE_BUILD_HOURS} hours`} to build and costs ${Math.round(DEFENSE_PRICE_SHARE * 100)}% of the blocks' price. It never moves, and when it's destroyed it's gone.`;
     $('stance-row').hidden = true; $('stance-hint').hidden = true; $('stance-head').hidden = true;
+    showCredits(price);
+    return;
+  }
+  if (merchantMode()) { // 3.0 trade: a merchant shipyard for this design
+    const price = shipyardPrice(design), b = $('use-design');
+    b.hidden = false;
+    $('use-label').textContent = 'Build merchant shipyard';
+    numSlot($('use-price'), fmt(price));
+    b.disabled = designErrs > 0 || price > embed.credits;
+    b.title = designErrs ? 'Fix the red issues first' : price > embed.credits ? `You have ${fmt(embed.credits)} credits` : `Build a merchant shipyard for this design at ${embed.planet}`;
+    $('yard-label').textContent = 'Merchant shipyard';
+    $('yard').textContent = fmt(price);
+    $('yard-hint').textContent = `At ${embed.planet}: makes ${MERCHANT_SHIPS} of these every ${MERCHANT_INTERVAL_MIN} min, which sail its trade route and come back with credits (${info.cargo} cargo hold${info.cargo === 1 ? '' : 's'}${info.clones ? `, ${info.clones} cloning vat unit${info.clones === 1 ? '' : 's'}` : ''} a ship).`;
     showCredits(price);
     return;
   }
@@ -1591,10 +1668,11 @@ if (window.parent !== window) {
     if (defenseMode() && !defenseShown) { defenseShown = true; enterDefenseMode(); seenVersion = -1; refresh(true); } // re-check the issues list for defences
     syncEmbed();
     if (simMode() && !simShown) { simShown = true; enterSimMode(); }
+    if (merchantMode() && !merchantShown) { merchantShown = true; enterMerchantMode(); seenVersion = -1; refresh(true); }
   });
   $('use-design').addEventListener('click', () => {
     refresh(true);
-    if (!info.ok) return;
+    if (!info.ok || (merchantMode() && designErrs)) return;
     window.parent.postMessage({ type: 'lsb-design-chosen', design: encodeDesign({ ...design, name: design.name || 'Unnamed' }) }, '*');
   });
 }

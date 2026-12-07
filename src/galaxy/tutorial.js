@@ -9,6 +9,7 @@ import {
   PLANET_INCOME_PER_LANE, STARTING_CREDITS, NEUTRAL_GARRISON_BASE, NEUTRAL_GARRISON_HOURS,
   HOME_CITIZENS, CITIZEN_TAX, CITIZEN_ROYALTY, DOME_CAPACITY, DOME_PRICE, VAT_PRICE, VAT_RATE, AUTO_DOME_HOURS, POP_GROWTH,
   BUILDING_PAYBACK_HOURS, BOUNTY_MIN, BOUNTY_EVEN, BOUNTY_MAX, BOUNTY_SPAN,
+  MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TOLL_SHARE, CLONES_PER_VAT, MAX_ROUTE_STOPS,
 } from '../shared/economy.js';
 import { BATTLE_HOLD_MIN, BATTLE_MAX_TIME, LOCK_HOURS } from '../world/rules.js';
 import { ADMIRAL_SHIP_VALUE, ADMIRAL_FIRST_LEVEL } from '../shared/flagship.js';
@@ -137,14 +138,23 @@ export function tutorialPages(click = 'Click') {
       <li>They line up in rows in front of the world. A defence's nose (the right-hand side in the designer) always faces the attackers, so put your armour there.</li>
       <li>If the world falls, its defences are destroyed.</li></ul>` },
 
-    { title: 'Allies and enemies', art: ART.allies, html: `
-      <p>Open <b>Diplomacy</b> at the top of the screen. Every other player is either an ally or an enemy, and that can change during the game.</p>
-      <ul><li>An alliance needs both players: one proposes, the other accepts.</li>
-      <li>Allies' ships defend each other's worlds and join each other's attacks.</li>
-      <li>A world taken together goes to whoever got there first. If allies arrive at the same moment, it goes by lot, weighted by the value of the ships each brought: 70,000 cr against 30,000 cr is a 70% chance.</li>
-      <li>Either side can break an alliance alone. Each side's ships on the other's worlds then fly home.</li>
+    { title: 'Allies, trading partners and enemies', art: ART.allies, html: `
+      <p>Open <b>Diplomacy</b> at the top of the screen. You and every other player are <b>Allied</b>, <b>Trading</b>, <b>Neutral</b> or <b>At war</b>, and that can change during the game. Everyone starts at war.</p>
+      <ul><li><b>Only players at war fight.</b> Trading and Neutral are peace: fleets never attack a peaceful player's worlds or fly through them.</li>
+      <li><b>Trading</b> also lets your merchants call at each other's worlds (they pay a toll there).</li>
+      <li>Moving to a friendlier level needs both players: one proposes, the other accepts. Either one can drop to a lower level alone, declaring war included.</li>
+      <li>Allies' ships defend each other's worlds and join each other's attacks. A world taken together goes to whoever got there first. If allies arrive at the same moment, it goes by lot, weighted by the value of the ships each brought: 70,000 cr against 30,000 cr is a 70% chance.</li>
+      <li>When an alliance ends, each side's ships on the other's worlds fly home.</li>
       <li>You can also gift credits to another player.</li>
       <li><b>How to win:</b> the galaxy is won the moment one alliance holds every world, militia worlds included. Everyone in that alliance wins.</li></ul>` },
+
+    { title: 'Trade', art: ART.allies, html: `
+      <p>Every world <b>makes</b> some resources and <b>wants</b> others (see its Trade section). Worlds want what's made far away or by few worlds, so the rare ones are wanted almost everywhere.</p>
+      <ul><li>Build a <b>merchant shipyard</b> on one of your worlds and design a merchant ship for it: <b>Cargo holds</b> earn credits each trip, <b>Cloning vats</b> make ${n(CLONES_PER_VAT)} of your citizens at every world on the route each trip. It needs thrusters.</li>
+      <li>Open <b>Trade</b> at the top and plan the world's <b>trade route</b>: worlds joined by hyperlanes, up to ${n(MAX_ROUTE_STOPS)}, through your own worlds and those of your allies and trading partners. One route per world; more merchant shipyards there make a bigger fleet.</li>
+      <li>Every ${n(MERCHANT_INTERVAL_MIN)} minutes each merchant shipyard sends ${n(MERCHANT_SHIPS)} ships along the route and back. When they get home you're paid. A route with a world making a resource another world on it wants pays far more.</li>
+      <li>Each world on the route held by another player takes a ${pct(TOLL_SHARE)} toll of the trip's profit, so other players' merchants earn you money too.</li>
+      <li>Losing the world destroys its merchant shipyards. Trips already out still come home and are paid.</li></ul>` },
 
     { title: 'Watching the battles', art: ART.replays, html: `
       <p>Every battle is recorded so you can watch it like a film.</p>

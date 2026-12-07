@@ -155,3 +155,21 @@ export function bountyRate(killerWorlds, victimWorlds) {
 // militia of ~21.5–24k holds against 2 waves and falls to 3, ~1.5 attacks a world on average.
 export const NEUTRAL_GARRISON_BASE = 20000;
 export const NEUTRAL_GARRISON_HOURS = 12;
+
+// ---------------------------------------------------------------- 3.0: trade (owner, 7 Dec 2026)
+// Every number here is a placeholder (owner: "the exact amount will have to be balanced later").
+// A merchant shipyard costs what a shipyard for the same design would (shipyardPrice) and makes
+// MERCHANT_SHIPS ships every MERCHANT_INTERVAL_MIN minutes; they set off at once on their world's trade
+// route and are paid when they get back (the amount is fixed when they leave).
+export const MERCHANT_SHIPS = 5;
+export const MERCHANT_INTERVAL_MIN = 90;
+/** Credits a cargo hold earns every trip, whatever the route. */
+export const TRADE_BASE = 60;
+/** Extra credits a cargo hold earns for each world on the route that wants a resource another world on the route makes. */
+export const RESOURCE_VALUE = { common: 40, uncommon: 100, rare: 300 };
+/** Share of a trip's profit each world on the route held by another player takes as a toll. */
+export const TOLL_SHARE = 0.05;
+/** Citizens of the owner's species a Cloning vats unit makes at every world on the route, each trip. */
+export const CLONES_PER_VAT = 10;
+/** Longest route: worlds on it, its home included. */
+export const MAX_ROUTE_STOPS = 8;

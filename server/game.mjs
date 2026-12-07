@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import {
   advanceTo, dueEvent, planEvent, applyEvent, upgradeWorld, sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, dispatchAll, buildShipyard, editShipyard, cancelSale, setAdmiralOrder, renameAdmiral, setFlagship, renameDesign, setDesignOrders, renamePlanet, setLayout, saveBlueprint, deleteBlueprint, buildDefense, giveCredits,
-  proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, playerName, claimPlayer, buyBuildings, chooseHome, renameSpecies,
+  proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, dropRelation, buildMerchantYard, setRoute, playerName, claimPlayer, buyBuildings, chooseHome, renameSpecies,
 } from '../src/world/world.js';
 import { decodeDesign } from '../src/shared/shipStats.js';
 import { writeJsonAtomic } from './accounts.mjs';
@@ -446,8 +446,28 @@ export class Game {
       case 'propose': case 'accept': case 'decline': case 'break': {
         const other = index(a.player, nPl);
         if (other === null || other === pid) return { ok: false, error: 'No such player.' };
-        const fn = { propose: proposeAlliance, accept: acceptAlliance, decline: declineAlliance, break: breakAlliance }[a.type];
+        if (a.type === 'propose') return proposeAlliance(W, pid, other, a.level === undefined ? 'ally' : String(a.level)); // 3.0 trade: { level: 'ally' | 'trade' | 'neutral' }
+        const fn = { accept: acceptAlliance, decline: declineAlliance, break: breakAlliance }[a.type];
         return fn(W, pid, other);
+      }
+      case 'drop': { // 3.0 trade: drop alone to a less friendly relation { player, level: 'trade' | 'neutral' | 'war' }
+        const other = index(a.player, nPl);
+        if (other === null || other === pid) return { ok: false, error: 'No such player.' };
+        return dropRelation(W, pid, other, String(a.level));
+      }
+      case 'mbuild': { // 3.0 trade: a merchant shipyard { planet, design }
+        const planet = index(a.planet, nP);
+        if (planet === null) return { ok: false, error: 'No such world.' };
+        let design;
+        try { design = decodeDesign(a.design); } catch (e) { return { ok: false, error: e.message }; }
+        return buildMerchantYard(W, pid, planet, design);
+      }
+      case 'route': { // 3.0 trade: a world's trade route { planet, stops: [planet ids] | null }
+        const planet = index(a.planet, nP);
+        if (planet === null) return { ok: false, error: 'No such world.' };
+        if (a.stops === null) return setRoute(W, pid, planet, null);
+        if (!Array.isArray(a.stops) || a.stops.length > 50 || !a.stops.every((x) => Number.isInteger(x))) return { ok: false, error: 'No such route.' };
+        return setRoute(W, pid, planet, a.stops);
       }
       case 'gift': {
         const other = index(a.player, nPl);

@@ -19,6 +19,8 @@ export const BT = {
   SHIELD: 14, // shield generator (owner, 15 Nov 2026): a 10x10 unit that gives its ship a regenerating shield pool
   AUTO: 15, // auto gun (owner, 20 Nov 2026): a 2x2 unit, short range, fires fast inaccurate bullets every 0.2 s
   MEGA: 17, // mega thruster (owner, 22 Nov 2026: big ships couldn't fit enough thrusters): one block, 10x a thruster's thrust and price, 5x its hp. The viewer draws it as shader type 5 (thruster) with var 8+
+  CARGO: 18, // cargo hold (owner, 7 Dec 2026, trade): a 10x10 unit only merchant ships can carry; more holds, more credits a trip
+  CLONE: 19, // cloning vats (owner, 7 Dec 2026, trade): a 10x10 merchant unit; makes citizens of its owner's species at every world on the route
   RIFT: 16, // Doomsday Interdimensional Rift Engine (owner, 22 Nov 2026): a 100x100 superweapon that opens a rift among the enemy. The viewer's shape code holds 4 type bits, so it draws this one as shader type 0 (empty cells are never drawn)
 };
 
@@ -30,6 +32,8 @@ export const MULTIBLOCK = {
   [BT.SHIELD]: { size: 10, minIntact: 1 }, // shield generator: the whole unit goes up when any block dies
   [BT.AUTO]: { size: 2, minIntact: 0.5 }, // auto gun: keeps firing while 2 of its 4 blocks survive
   [BT.RIFT]: { size: 100, minIntact: 0.5 }, // rift engine: blows up long before half of it is gone (RIFT_POP)
+  [BT.CARGO]: { size: 10, minIntact: 1 }, // merchant only (trade): never in battle
+  [BT.CLONE]: { size: 10, minIntact: 1 }, // merchant only (trade): never in battle
   [BT.FLAK]: { size: 10, minIntact: 0.5 }, // flak cannon: same footprint as the plasma cannon // fighter bay (owner: big, it takes up space inside ships): keeps launching while 18 of its 36 blocks survive
 };
 
@@ -61,6 +65,8 @@ export const BLOCKS = {
   [BT.AUTO]: { name: 'Auto gun', hp: 300, mass: 2, cost: 125 }, // owner, 20 Nov 2026: 500 cr a 2x2 unit (first 250), 300 hp a block
   [BT.SHIELD]: { name: 'Shield generator', hp: 45, mass: 4, cost: 15 }, // owner, 15 Nov 2026: plasma's price, extremely weak blocks
   [BT.RIFT]: { name: 'Doomsday Interdimensional Rift Engine', hp: 20, mass: 1, cost: 30 }, // owner, 6 Dec 2026: 300,000 cr a unit (was 150,000); owner, 22 Nov 2026: 150,000 cr a 100x100 unit, fragile and explosive (RIFT_POP)
+  [BT.CARGO]: { name: 'Cargo hold', hp: 45, mass: 2, cost: 20 }, // trade (owner, 7 Dec 2026): 2,000 cr a 10x10 unit, placeholder price
+  [BT.CLONE]: { name: 'Cloning vats', hp: 45, mass: 2, cost: 50 }, // trade (owner, 7 Dec 2026): 5,000 cr a 10x10 unit, placeholder price
   [BT.FLAK]: { name: 'Flak cannon', hp: 200, mass: 4, cost: 15 }, // owner, 14 Nov 2026: plasma's size and price, 1,500 a 10x10 unit; it doesn't explode when destroyed, so 200 hp (owner, 15 Nov: plasma's 750 makes up for its chain explosion) // hp was 120 (owner, Nov 2026: plasma ships lost their guns at once); 1,500 a 10x10 unit (was 3,500): an anti-capital weapon, see CLAUDE.md
 };
 // Version 3.0 (owner, 6 Dec 2026: "To survive the new combat system change all ship blocks to double the health thats
@@ -216,6 +222,8 @@ export const WEAPON = {
 
 /** Thruster or mega thruster: anything that pushes the ship (and that a defence can't have). */
 export const isThruster = (t) => t === BT.THRUSTER || t === BT.MEGA;
+/** Merchant-only blocks (trade, owner 7 Dec 2026): cargo holds and cloning vats. Warships and defences can't carry them. */
+export const isMerchantBlock = (t) => t === BT.CARGO || t === BT.CLONE;
 export const isWeapon = (t) => (t >= BT.LASER && t <= BT.FLAK) || t === BT.AUTO || t === BT.RIFT;
 
 // Hull classes come from block count (the ship designer shows which one a design falls in).

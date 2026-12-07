@@ -16,7 +16,7 @@
 // readBattle()'s result to applyEvent().
 
 import { analyzeDesign, decodeDesign, encodeDesign, designCost, STANCE_INFO, PLACE_INFO } from '../shared/shipStats.js';
-import { BT, isThruster } from '../shared/blocks.js';
+import { BT, isThruster, isMerchantBlock } from '../shared/blocks.js';
 import { makeDesign } from '../shared/designs.js';
 import { mulberry32, hash32 } from '../shared/rng.js';
 import {
@@ -33,6 +33,8 @@ import { planRoute, travelSpeed, laneMap, laneSpeed } from './routes.js';
 import { makeBattleScenario } from './battleSetup.js';
 import { cleanLayout, shapeOf } from './defenceLayout.js';
 import { botsDue, runBots } from './bots.js';
+import { setupTrade, tradeDue, merchantsLeave, tripReturns, tradeCapture } from './trade.js';
+export * from './trade.js'; // trade rules live in trade.js; everything is reachable from here like the rest
 import { backfillStats, finalize, noteIncome, noteBuilt, noteCapture, noteBattle, playerStats } from './stats.js';
 import { HOUR_MS, MIN_FLEET_SPEED, NEUTRAL_COLOR, PLAYER_COLORS, CHOOSABLE_COLORS, RECOLOR, COLOR_SWAP, COLOR_SWAP2, MIN_PLAYERS, MAX_PLAYERS, BATTLE_MAX_TIME, BATTLE_HOLD_MIN, LOCK_HOURS, SPACE_VS_LANE, PLANET_SPACING, ARRIVE_TOGETHER_MIN } from './rules.js';
 
@@ -93,6 +95,7 @@ export function createWorld({ players, seed = 1, planetsPerPlayer, clock = 0 }) 
   // Starting teams only decide who begins allied; diplomacy can change it later.
   for (const a of world.players) for (const b of world.players) if (a.id < b.id && a.team && a.team === b.team) world.relations[`${a.id}|${b.id}`] = 'ally';
   addMilitia(world);
+  setupTrade(world); // 3.0: resources, merchant shipyards and trade routes (trade.js); older saves have no world.goods
   setupCitizens(world); // 3.0: income from citizens (citizens.js); 2.0 saves have no world.citizens and keep fixed incomes
   log(world, 'start', `A new galaxy: ${world.planets.length} worlds, ${world.lanes.length} hyperlanes, ${players.length} players.`);
   return world;
@@ -140,6 +143,21 @@ export function allied(world, a, b) {
   if (a === b) return true;
   return world.relations?.[a < b ? `${a}|${b}` : `${b}|${a}`] === 'ally';
 }
+
+// Diplomacy levels (owner, 7 Dec 2026, with trade): Allied, Trading, Neutral, At war. Only players at war fight
+// (militia is at war with everyone); Trading and Neutral are peace, and Trading also opens each other's worlds to
+// merchant routes. world.relations["a|b"] = 'ally' | 'trade' | 'neutral'; no entry = at war (as before).
+export const RELATIONS = ['war', 'neutral', 'trade', 'ally'];
+export const RELATION_NAME = { war: 'At war', neutral: 'Neutral', trade: 'Trading', ally: 'Allied' };
+/** 'ally' | 'trade' | 'neutral' | 'war' between two players ('ally' for the same player; militia is 'war' with everyone). */
+export function relationOf(world, a, b) {
+  if (a === null || b === null || a === undefined || b === undefined) return 'war';
+  if (a === b) return 'ally';
+  const r = world.relations?.[a < b ? `${a}|${b}` : `${b}|${a}`];
+  return r === 'ally' || r === 'trade' || r === 'neutral' ? r : 'war';
+}
+/** At peace: neither allied nor at war (Trading or Neutral). Peaceful players never fight or fly through each other's worlds. */
+export const atPeace = (world, a, b) => { const r = relationOf(world, a, b); return r === 'trade' || r === 'neutral'; };
 
 export const playerName = (world, id) => (id === null || id === undefined ? 'Militia' : world.players[id]?.name ?? '?');
 
@@ -222,6 +240,7 @@ export function buildShipyard(world, pid, planetId, design) {
   if (!p || !pl) return { ok: false, error: 'No such world or player.' };
   if (pl.eliminated) return { ok: false, error: `${pl.name} is out of the game.` };
   if (p.owner !== pid) return { ok: false, error: `You don't hold ${p.name}.` };
+  if (design.cells?.some(isMerchantBlock)) return { ok: false, error: 'Cargo holds and cloning vats are for merchant ships: build a merchant shipyard for this design.' };
   let id;
   try { id = registerDesign(world, pid, design); } catch (e) { return { ok: false, error: e.message }; }
   const q = quoteShipyard(world, planetId, design);
@@ -281,6 +300,7 @@ export function editShipyard(world, pid, planetId, yardId, design) {
   if (!y) return { ok: false, error: 'No such shipyard.' };
   if (y.editAt != null) return { ok: false, error: 'That shipyard is already being changed.' };
   if (y.sellAt != null) return { ok: false, error: 'That shipyard is being sold.' };
+  if (design.cells?.some(isMerchantBlock)) return { ok: false, error: 'Cargo holds and cloning vats are for merchant ships.' };
   let id;
   try { id = registerDesign(world, pid, design); } catch (e) { return { ok: false, error: e.message }; }
   if (id === y.design) return { ok: false, error: 'That shipyard already builds this design.' };
@@ -341,6 +361,7 @@ export const sellValue = (yard) => Math.round(yard.paid * SHIPYARD_SELL_REFUND);
 
 /** Why a design can't be a defence, or null if it can (it has to have no thrusters). */
 export function defenseProblem(design) {
+  if (design.cells.some(isMerchantBlock)) return 'Defences can\'t carry cargo holds or cloning vats: those are for merchant ships.';
   const n = design.cells.reduce((s, t) => s + (isThruster(t) ? 1 : 0), 0);
   return n ? `Defences can't have thrusters: remove its ${n} thruster${n > 1 ? 's' : ''} in the designer.` : null;
 }
@@ -672,6 +693,9 @@ export function dueEvent(world, t) {
     const ut = nextUnlock(world);
     if (ut <= t && (!ev || ut < ev.at)) ev = { kind: 'unlock', at: ut };
   }
+  // 3.0 trade: merchants setting off and trips coming home (trade.js).
+  const te = tradeDue(world, t);
+  if (te && (!ev || te.at < ev.at)) ev = te;
   // Bot players take a turn every BOT_EVERY_MIN (bots.js), after anything else due at that moment.
   const bt = botsDue(world);
   if (bt <= t && (!ev || bt < ev.at)) ev = { kind: 'bots', at: bt };
@@ -694,6 +718,8 @@ export function runWorld(world, t, resolveBattle) {
 
 const laneCache = new WeakMap();
 const lanesOf = (world) => { let m = laneCache.get(world); if (!m) laneCache.set(world, (m = laneMap(world.lanes))); return m; };
+/** Lane adjacency of this world: Map(planet id → Set of ids). */
+export const worldLanes = (world) => lanesOf(world);
 
 /**
  * Owner, 24 Nov 2026 ("two outside planets don't connect… I would like them to connect in my live game"):
@@ -941,7 +967,7 @@ export function pinned(world, P, who, ignore = null) {
   for (const f of world.fleets) {
     if (f.wait != null || ignore?.includes(f)) continue;
     const L = f.legs[f.leg];
-    if (L && L.to === P.id && hostile(world, f.owner, who) && !allied(world, f.owner, P.owner) && countShips(f.ships)) return true;
+    if (L && L.to === P.id && hostile(world, f.owner, who) && hostile(world, f.owner, P.owner) && countShips(f.ships)) return true;
   }
   return siegeAt(world, P.id).some((s) => siegeFleets(world, s).some((f) => hostile(world, f.owner, who) && countShips(f.ships)));
 }
@@ -993,6 +1019,7 @@ function dropExpiredLocks(world) {
  */
 export function nextHop(world, from, who, goal = null, ships = null, foe = undefined) {
   const planets = world.planets, adj = lanesOf(world), n = planets.length;
+  if (goal !== null && planets[goal] && atPeace(world, planets[goal].owner, who)) goal = null; // 3.0: never head for a peaceful player's world
   // Seeking with ships known (owner, 18 Nov 2026): skip any target with a siege whose battle starts
   // before these ships could get there, and go for the nearest one they can reach in time instead.
   // (A fleet heading for its own goal doesn't redirect: it waits, see lateForSiege.)
@@ -1009,7 +1036,7 @@ export function nextHop(world, from, who, goal = null, ships = null, foe = undef
   const best = new Float64Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1), done = new Uint8Array(n);
   best[from] = 0;
   // 3.0 "fight a player" orders (foe): only that player's worlds are targets.
-  const isTarget = (id) => (goal !== null ? id === goal : foe !== undefined ? planets[id].owner === foe : !allied(world, planets[id].owner, who) || underThreat(world, planets[id], who));
+  const isTarget = (id) => (goal !== null ? id === goal : foe !== undefined ? planets[id].owner === foe : hostile(world, planets[id].owner, who) || underThreat(world, planets[id], who));
   let found = -1, blocked = false;
   const locks = locksOf(world, who);
   const locked = locks.length ? new Set(locks.map((l) => l.from * 100000 + l.to)) : null;
@@ -1025,6 +1052,7 @@ export function nextHop(world, from, who, goal = null, ships = null, foe = undef
     // goal goes straight through, fighting whatever is on the way.
     // 3.0 "fight a player" orders go through anything on the way to that player's nearest world, like a goal.
     if (u !== from && goal === null && foe === undefined && !allied(world, planets[u].owner, who)) continue;
+    if (u !== from && u !== goal && atPeace(world, planets[u].owner, who)) continue; // 3.0: never through a peaceful player's world
     for (const v of adj.get(u) || []) {
       if (done[v]) continue;
       // Turn-taking: no attack along a locked lane (it's fine to go there once the world is friendly).
@@ -1239,6 +1267,7 @@ export function setDestination(world, pid, planetId, to) {
   }
   if (!world.planets[to]) return { ok: false, error: 'No such world.' };
   if (to === planetId) return { ok: false, error: 'Pick another world.' };
+  if (atPeace(world, world.planets[to].owner, pid)) return { ok: false, error: `You're at peace with ${playerName(world, world.planets[to].owner)}.` };
   P.dest = { to, owner: pid };
   log(world, 'fleet', `${playerName(world, pid)}: fleets from ${P.name} will head for ${world.planets[to].name}.`, { planet: P.id, players: [pid] });
   return { ok: true };
@@ -1409,7 +1438,7 @@ function admiralPlan(world, A, P, ships) {
   const o = A.order || { kind: 'none' }, W = world.planets[o.to];
   const drop = (why) => { A.order = { kind: 'none' }; log(world, 'admiral', `Admiral ${A.name}'s orders are done: ${why}. He goes for the nearest enemy now.`, { planet: A.planet, players: [A.owner], admiral: A.id }); };
   if (o.kind === 'defend') { if (W && allied(world, W.owner, A.owner)) return P.id === W.id ? null : { goal: W.id }; drop(`${W?.name ?? 'that world'} isn't a friendly world any more`); }
-  else if (o.kind === 'attack') { if (W && !allied(world, W.owner, A.owner)) return { goal: W.id }; drop(`${W?.name ?? 'the world he was sent to'} is in friendly hands`); }
+  else if (o.kind === 'attack') { if (W && hostile(world, W.owner, A.owner)) return { goal: W.id }; drop(`${W?.name ?? 'the world he was sent to'} ${W && atPeace(world, W.owner, A.owner) ? 'belongs to a player you\'re at peace with' : 'is in friendly hands'}`); }
   else if (o.kind === 'player') {
     const X = world.players[o.to];
     if (X && !X.eliminated && hostile(world, A.owner, X.id) && world.planets.some((Q) => Q.owner === X.id)) return { goal: null, foe: X.id };
@@ -1519,13 +1548,14 @@ export function setAdmiralOrder(world, pid, aid, order = {}) {
     const W = Number.isInteger(to) ? world.planets[to] : null;
     if (!W) return { ok: false, error: 'No such world.' };
     const friendly = allied(world, W.owner, pid);
+    if (kind === 'attack' && atPeace(world, W.owner, pid)) return { ok: false, error: `You're at peace with ${playerName(world, W.owner)}: declare war in Diplomacy first.` };
     if (kind === 'attack' && friendly) return { ok: false, error: `${W.name} is held by you or an ally: you can only attack enemy or militia worlds.` };
     if (kind === 'defend' && !friendly) return { ok: false, error: `${W.name} isn't yours or an ally's: pick Attack to take it.` };
     A.order = { kind, to: W.id }; text = `${me}: Admiral ${A.name} will ${kind} ${W.name}.`;
   } else if (kind === 'player') {
     const X = Number.isInteger(to) ? world.players[to] : null;
     if (!X || X.id === pid) return { ok: false, error: 'No such player.' };
-    if (!hostile(world, pid, X.id)) return { ok: false, error: `You're allied with ${X.name}.` };
+    if (!hostile(world, pid, X.id)) return { ok: false, error: `You aren't at war with ${X.name}.` };
     A.order = { kind, to: X.id }; text = `${me}: Admiral ${A.name} will fight ${X.name}.`;
   } else return { ok: false, error: 'No such order.' };
   if (kind !== 'home') A.recall = false;
@@ -1634,7 +1664,8 @@ export function defendersAt(world, P, attackers) {
 }
 
 /** Are two parties (player ids, null = militia) at war? */
-export const hostile = (world, a, b) => a !== b && !allied(world, a, b);
+/** At war (3.0 trade: only these fight; Trading and Neutral players are at peace). Militia is at war with everyone. */
+export const hostile = (world, a, b) => a !== b && relationOf(world, a, b) === 'war';
 
 export const siegeAt = (world, planetId) => world.sieges.filter((s) => s.planet === planetId);
 const siegeFleets = (world, s) => s.fleets.map((id) => world.fleets.find((f) => f.id === id)).filter(Boolean);
@@ -1705,9 +1736,11 @@ export function planEvent(world, ev) {
   if (ev.kind === 'build') return { kind: 'build' };
   if (ev.kind === 'bots') return { kind: 'bots' };
   if (ev.kind === 'unlock') return { kind: 'unlock' };
+  if (ev.kind === 'merchant' || ev.kind === 'trip') return { kind: ev.kind };
   if (ev.kind === 'fleet') {
     const f = ev.fleet, L = f.legs[f.leg], final = f.leg >= f.legs.length - 1, P = world.planets[L.to];
     if (allied(world, f.owner, P.owner)) return { kind: final ? 'join' : 'pass' };
+    if (atPeace(world, f.owner, P.owner)) return { kind: 'peace' }; // 3.0: peace was made while it flew there: it turns for home
     if (f.adm && !countShips(f.ships)) return { kind: 'strand' }; // 3.0: an admiral alone reached a hostile world
     const s = siegeAt(world, P.id)[0];
     if (s) return final || enemyHere(world, P, f.owner) ? { kind: 'hold', siege: s.id } : { kind: 'pass' };
@@ -1720,7 +1753,7 @@ export function planEvent(world, ev) {
   const parties = siegeParties(world, s), fighters = parties.filter((q) => q.enemy);
   if (!fighters.length) {
     // Nobody to fight. Fleets at war with the owner (who has no ships here) take the world.
-    const cands = parties.filter((q) => q.fleets.length && !allied(world, q.owner, P.owner)).map((q) => q.owner);
+    const cands = parties.filter((q) => q.fleets.length && hostile(world, q.owner, P.owner)).map((q) => q.owner);
     const winner = pickWinner(world, s, cands, (o) => parties.find((q) => q.owner === o).ships);
     return winner === null ? { kind: 'release' } : { kind: 'capture', winner };
   }
@@ -1780,6 +1813,8 @@ export function applyEvent(world, ev, plan, result) {
   else if (ev.kind === 'build') entry = null; // advanceTo built the ships; dispatch sends them below
   else if (ev.kind === 'bots') { runBots(world); entry = null; }
   else if (ev.kind === 'unlock') { dropExpiredLocks(world); entry = null; }
+  else if (ev.kind === 'merchant') { merchantsLeave(world, ev.planet); return null; } // 3.0 trade: nothing else changes
+  else if (ev.kind === 'trip') { tripReturns(world, ev.trip); checkPlayers(world); return null; }
   else if (ev.kind === 'fleet') entry = fleetArrives(world, ev.fleet, plan);
   else entry = siegeEnds(world, ev.siege, plan, result);
   // 2.0 (owner): after a battle, whoever holds that world moves first (a successful defender gets
@@ -1795,6 +1830,12 @@ function fleetArrives(world, f, plan) {
   const L = f.legs[f.leg], P = world.planets[L.to], me = playerName(world, f.owner);
   if (plan.kind === 'pass') { f.leg++; f.next = f.legs[f.leg].at; return null; }
   if (plan.kind === 'strand') { dropFleet(world, f); sendAdmiralHome(world, world.admirals[f.adm], P, {}); return null; }
+  if (plan.kind === 'peace') { // 3.0: its owner made peace with this world's holder while it was on the way
+    if (f.adm && world.admirals?.[f.adm]) { dropFleet(world, f); sendAdmiralHome(world, world.admirals[f.adm], P, f.ships, `${me} is at peace with ${playerName(world, P.owner)}`); return null; }
+    const out = fallBack(world, f, P);
+    log(world, 'fleet', `${countShips(f.ships)} of ${me}'s ships turned back at ${P.name}: ${me} is at peace with ${playerName(world, P.owner)}.`, { planet: P.id, players: [f.owner, P.owner] });
+    return lastLog(world);
+  }
   if (plan.kind === 'join' && world.auto) { moveOn(world, f, P); return null; }
   if (plan.kind === 'join') {
     dropFleet(world, f);
@@ -1895,7 +1936,7 @@ function siegeEnds(world, s, plan, result) {
   world.sieges.splice(world.sieges.indexOf(s), 1);
   if (plan.kind === 'release') { for (const f of all) release(world, f); return null; }
   if (plan.kind === 'capture') {
-    const d = togetherDraw(world, s, parties.filter((q) => q.fleets.length && !allied(world, q.owner, P.owner)).map((q) => q.owner));
+    const d = togetherDraw(world, s, parties.filter((q) => q.fleets.length && hostile(world, q.owner, P.owner)).map((q) => q.owner));
     const entry = capture(world, P, plan.winner, {}, null);
     if (d && d.winner === plan.winner) entry.text += drawText(world, d);
     for (const f of all) release(world, f); // the winner and its allies garrison it or fly on
@@ -1948,7 +1989,7 @@ function siegeEnds(world, s, plan, result) {
   // ships): a defender only holds the world against attackers it is at war with. The owner keeps it if no
   // attacker holds the field, or if a defender still holding is at war with one still holding (e.g. time limit).
   const holdDef = per.filter((q) => holds(q) && defends(q.id)), holdAtk = per.filter((q) => holds(q) && !defends(q.id));
-  const kept = holdDef.length > 0 && (!holdAtk.length || holdDef.some((d) => holdAtk.some((a) => !allied(world, d.id, a.id))));
+  const kept = holdDef.length > 0 && (!holdAtk.length || holdDef.some((d) => holdAtk.some((a) => hostile(world, d.id, a.id))));
   const cands = kept ? [] : holdAtk.map((q) => q.id);
   const winner = pickWinner(world, s, cands, (o) => per.find((q) => q.id === o).survived);
   const won = winner !== null;
@@ -2120,6 +2161,7 @@ function capture(world, P, owner, ships, battleInfo) {
   // its own player royalties, the new holder gets their tax).
   const C = world.citizens?.[P.id], vats = C?.v || 0;
   if (C) C.v = 0;
+  const myards = tradeCapture(world, P); // 3.0 trade: merchant shipyards are destroyed too, and the world's route ends
   P.owner = owner;
   noteCapture(world, owner);
   // Defences can't leave: any not on the new owner's side are destroyed with the world.
@@ -2139,7 +2181,7 @@ function capture(world, P, owner, ships, battleInfo) {
   const me = playerName(world, owner);
   const from = old === null ? '' : ` from ${playerName(world, old)}`;
   const how = battleInfo ? 'won the battle for' : 'took';
-  const ruin = (yards ? ` ${yards} shipyard${yards > 1 ? 's' : ''} destroyed.` : '') + (razed ? ` ${razed} defence${razed > 1 ? 's' : ''} destroyed.` : '') + (unbuilt ? ` ${unbuilt} unfinished defence${unbuilt > 1 ? 's' : ''} lost.` : '') + (vats ? ` ${vats} cloning vat${vats > 1 ? 's' : ''} destroyed.` : '');
+  const ruin = (yards ? ` ${yards} shipyard${yards > 1 ? 's' : ''} destroyed.` : '') + (razed ? ` ${razed} defence${razed > 1 ? 's' : ''} destroyed.` : '') + (unbuilt ? ` ${unbuilt} unfinished defence${unbuilt > 1 ? 's' : ''} lost.` : '') + (vats ? ` ${vats} cloning vat${vats > 1 ? 's' : ''} destroyed.` : '') + (myards ? ` ${myards} merchant shipyard${myards > 1 ? 's' : ''} destroyed.` : '');
   const tail = fled.length ? ` ${fled.join('; ')}.` : '';
   log(world, battleInfo ? 'battle' : 'capture', `${me} ${how} ${P.name}${from}.${ruin} +${Math.round(worldIncome(world, P)).toLocaleString()} cr/h.${tail}`, { planet: P.id, players: old === null ? [owner] : [owner, old], capture: { by: owner, from: old, yards }, ...(battleInfo || {}) });
   return world.log[world.log.length - 1];
@@ -2222,43 +2264,64 @@ function checkPlayers(world) {
 
 // ---------------------------------------------------------------- diplomacy
 //
-// Every pair of players is either allied or enemies, and it can change at any time. Starting
-// teams only set who begins allied. An alliance needs both sides: one proposes, the other accepts.
-// Either side can end it alone. When an alliance ends, each side's ships stationed on the other's
-// worlds are sent home. Fleets waiting in a siege stay: sides are decided when the battle starts.
+// Every pair of players is Allied, Trading, Neutral or At war (owner, 7 Dec 2026, with trade; before: allied or
+// enemies), and it can change at any time. Starting teams only set who begins allied; everyone else starts at war.
+// Moving up to a friendlier level needs both sides: one proposes, the other accepts (a proposal carries its level).
+// Either side can drop to any lower level alone (declaring war included). When an alliance ends, each side's ships
+// stationed on the other's worlds are sent home. Fleets waiting in a siege stay: sides are decided when the battle
+// starts, and only players at war fight.
 
 const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+const rank = (r) => RELATIONS.indexOf(r);
+/** The level a proposal asks for (proposals from before 3.0 trade are alliances). */
+export const proposalLevel = (p) => (p.level === 'trade' || p.level === 'neutral' ? p.level : 'ally');
 
-function setAllied(world, a, b, on) {
+function setRelation(world, a, b, level) {
   const k = pairKey(a, b);
-  if (on) world.relations[k] = 'ally'; else delete world.relations[k];
+  if (level === 'war') delete world.relations[k]; else world.relations[k] = level;
   world.proposals = world.proposals.filter((p) => !((p.from === a && p.to === b) || (p.from === b && p.to === a)));
 }
 
-/** Alliance proposals waiting for player pid to answer. */
+/** Proposals waiting for player pid to answer. */
 export const proposalsFor = (world, pid) => world.proposals.filter((p) => p.to === pid);
 export const hasProposed = (world, from, to) => world.proposals.some((p) => p.from === from && p.to === to);
+/** The proposal from → to, or null. */
+export const proposalOf = (world, from, to) => world.proposals.find((p) => p.from === from && p.to === to) || null;
 
-/** Propose an alliance (or accept one, if they already proposed). Returns { ok, error?, allied? }. */
-export function proposeAlliance(world, from, to) {
+const LEVEL_WORD = { ally: 'an alliance', trade: 'a trade agreement', neutral: 'peace (neutral)' };
+const LEVEL_NOW = { ally: 'are now allies', trade: 'now trade with each other', neutral: 'are now at peace (neutral)', war: 'are at war' };
+
+/**
+ * Propose a friendlier relation (default an alliance), or accept theirs if they already proposed the same.
+ * Returns { ok, error?, allied?, level?, agreed? }.
+ */
+export function proposeAlliance(world, from, to, level = 'ally') {
   const A = world.players[from], B = world.players[to];
   if (!A || !B || from === to) return { ok: false, error: 'No such player.' };
   if (A.eliminated || B.eliminated) return { ok: false, error: 'That player is out of the game.' };
-  if (allied(world, from, to)) return { ok: false, error: `You're already allied with ${B.name}.` };
-  if (hasProposed(world, to, from)) return acceptAlliance(world, from, to);
-  if (hasProposed(world, from, to)) return { ok: false, error: `You've already proposed an alliance to ${B.name}.` };
-  world.proposals.push({ from, to, t: world.clock });
-  log(world, 'diplomacy', `${A.name} proposed an alliance to ${B.name}.`, { players: [from, to], diplomacy: { kind: 'propose', from, to } });
-  return { ok: true, allied: false };
+  if (!LEVEL_WORD[level]) return { ok: false, error: 'No such relation.' };
+  const now = relationOf(world, from, to);
+  if (rank(level) <= rank(now)) return { ok: false, error: now === level ? `You're already ${RELATION_NAME[now].toLowerCase()} with ${B.name}.` : `You're already ${RELATION_NAME[now].toLowerCase()} with ${B.name}: drop down to it instead.` };
+  const theirs = proposalOf(world, to, from);
+  if (theirs && proposalLevel(theirs) === level) return acceptAlliance(world, from, to);
+  const mine = proposalOf(world, from, to);
+  if (mine && proposalLevel(mine) === level) return { ok: false, error: `You've already proposed ${LEVEL_WORD[level]} to ${B.name}.` };
+  world.proposals = world.proposals.filter((p) => p !== mine);
+  world.proposals.push({ from, to, t: world.clock, level });
+  log(world, 'diplomacy', `${A.name} proposed ${LEVEL_WORD[level]} to ${B.name}.`, { players: [from, to], diplomacy: { kind: 'propose', from, to, level } });
+  return { ok: true, allied: false, level, agreed: false };
 }
 
-/** Player `pid` accepts `from`'s proposal. */
+/** Player `pid` accepts `from`'s proposal (whatever level it asks for). */
 export function acceptAlliance(world, pid, from) {
-  if (!hasProposed(world, from, pid)) return { ok: false, error: 'There is no proposal to accept.' };
-  setAllied(world, pid, from, true);
-  log(world, 'diplomacy', `${world.players[pid].name} and ${world.players[from].name} are now allies.`, { players: [pid, from], diplomacy: { kind: 'ally', a: pid, b: from } });
+  const p = proposalOf(world, from, pid);
+  if (!p) return { ok: false, error: 'There is no proposal to accept.' };
+  const level = proposalLevel(p);
+  if (rank(level) <= rank(relationOf(world, pid, from))) { world.proposals = world.proposals.filter((x) => x !== p); return { ok: false, error: 'That proposal is out of date.' }; }
+  setRelation(world, pid, from, level);
+  log(world, 'diplomacy', `${world.players[pid].name} and ${world.players[from].name} ${LEVEL_NOW[level]}.`, { players: [pid, from], diplomacy: { kind: level === 'ally' ? 'ally' : level, a: pid, b: from } });
   checkPlayers(world);
-  return { ok: true, allied: true };
+  return { ok: true, allied: level === 'ally', level, agreed: true };
 }
 
 /** Turn down (or withdraw) a proposal between two players. */
@@ -2266,7 +2329,7 @@ export function declineAlliance(world, pid, other) {
   const had = world.proposals.length;
   world.proposals = world.proposals.filter((p) => !((p.from === other && p.to === pid) || (p.from === pid && p.to === other)));
   if (world.proposals.length === had) return { ok: false, error: 'There is no proposal.' };
-  log(world, 'diplomacy', `${world.players[pid].name} and ${world.players[other].name} won't be allies for now.`, { players: [pid, other], diplomacy: { kind: 'decline', a: pid, b: other } });
+  log(world, 'diplomacy', `${world.players[pid].name} and ${world.players[other].name} won't change their relations for now.`, { players: [pid, other], diplomacy: { kind: 'decline', a: pid, b: other } });
   return { ok: true };
 }
 
@@ -2466,6 +2529,7 @@ export function addLatePlayer(world, { x, y, credits } = {}) {
   world.planets.push({ id: planetId, name, x, y, size: 1, income: HOME_INCOME, home: pid, owner: pid, yards: [], garrison: [], late: true });
   world.players.push({ id: pid, name: `Player ${n}`, color, team: '', credits: c, home: planetId, eliminated: false, claimed: false });
   addLateCitizens(world, pid, planetId); // 3.0: their own species on their new world
+  if (world.goods) world.goods[planetId] = { m: ['grain'], w: ['he3', 'copper'] }; // 3.0 trade: something to make and want
   // Keep the whole galaxy on the map.
   world.radius = Math.max(world.radius, Math.round((Math.hypot(x, y) + PLANET_SPACING * 0.6) * 10) / 10);
   laneCache.delete(world);
@@ -2490,22 +2554,39 @@ export function giveCredits(world, from, to, amount) {
   return { ok: true, amount: n };
 }
 
-/** End an alliance: the two players are enemies from now on. */
+/** End an alliance: the two players are at war from now on. */
 export function breakAlliance(world, pid, other) {
   if (!allied(world, pid, other) || pid === other) return { ok: false, error: 'You aren\'t allied with them.' };
-  setAllied(world, pid, other, false);
+  return dropRelation(world, pid, other, 'war');
+}
+
+/**
+ * Drop to a less friendly relation, alone (3.0 trade: any lower level, 'war' declares war). Ending an alliance sends
+ * each side's ships on the other's worlds home. Returns { ok, error?, level? }.
+ */
+export function dropRelation(world, pid, other, level) {
+  const A = world.players[pid], B = world.players[other];
+  if (!A || !B || pid === other) return { ok: false, error: 'No such player.' };
+  if (!RELATIONS.includes(level)) return { ok: false, error: 'No such relation.' };
+  const now = relationOf(world, pid, other);
+  if (rank(level) >= rank(now)) return { ok: false, error: `You're ${RELATION_NAME[now].toLowerCase()} with ${B.name}: you can only drop to a lower level alone. Propose a higher one instead.` };
+  setRelation(world, pid, other, level);
   const sentHome = [];
-  // Guests on the other side's worlds go home (to the nearest world still friendly to them).
-  for (const P of world.planets) {
-    for (const [guest, host] of [[pid, other], [other, pid]]) {
-      if (P.owner !== host || allied(world, P.owner, guest)) continue;
-      const msg = sendHome(world, P, guest);
-      if (msg) sentHome.push(msg);
+  if (now === 'ally') {
+    // Guests on the other side's worlds go home (to the nearest world still friendly to them).
+    for (const P of world.planets) {
+      for (const [guest, host] of [[pid, other], [other, pid]]) {
+        if (P.owner !== host || allied(world, P.owner, guest)) continue;
+        const msg = sendHome(world, P, guest);
+        if (msg) sentHome.push(msg);
+      }
     }
   }
   // Fleets waiting in a siege stay: who fights whom is worked out when the battle starts.
   const tail = sentHome.length ? ` ${sentHome.join('; ')}.` : '';
-  log(world, 'diplomacy', `${world.players[pid].name} broke the alliance with ${world.players[other].name}. They are enemies now.${tail}`, { players: [pid, other], diplomacy: { kind: 'break', a: pid, b: other } });
+  const what = level === 'war' ? (now === 'ally' ? `broke the alliance with ${B.name}. They are at war now.` : `declared war on ${B.name}.`)
+    : `dropped relations with ${B.name} to ${RELATION_NAME[level]}.`;
+  log(world, 'diplomacy', `${A.name} ${what}${tail}`, { players: [pid, other], diplomacy: { kind: level === 'war' ? 'break' : 'drop', a: pid, b: other, level } });
   checkPlayers(world);
-  return { ok: true };
+  return { ok: true, level };
 }

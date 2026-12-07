@@ -2312,4 +2312,129 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   }
 }
 
+
+// ---- 3.0: diplomacy levels and trade (owner, 7 Dec 2026: "diplomacy options should be allied, trading, neutral and at
+// war/enemies… merchant shipyard… 5 ships every 90 minutes… a route chosen by the player… every planet will have a list of
+// resources some they need and some they produce… the owner of every planet the ships go through will get paid a toll…
+// cargo hold block… cloning vats block… makes 10 citizens… at every world on the trade route… the amount is calculated as
+// soon as the trip starts"). Asked first: only war fights, peace worlds are walls; agree up, drop alone, start at war; route
+// worlds = own, allies', trading partners'; vats 10 per unit per trip, no housing limit.
+{
+  const T = await import('../src/world/world.js');
+  const E = await import('../src/shared/economy.js');
+  // Diplomacy levels.
+  const w = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }, { name: 'Cy' }], seed: 71 });
+  ok(T.relationOf(w, 0, 1) === 'war' && T.hostile(w, 0, 1) && T.relationOf(w, 0, null) === 'war', 'everyone starts at war; militia is always at war');
+  ok(!T.proposeAlliance(w, 0, 1, 'war').ok && !T.proposeAlliance(w, 0, 1, 'bogus').ok, 'war or nonsense can\'t be proposed');
+  ok(T.proposeAlliance(w, 0, 1, 'trade').ok && T.relationOf(w, 0, 1) === 'war' && T.proposalLevel(T.proposalOf(w, 0, 1)) === 'trade', 'a trade proposal waits for the other player');
+  ok(T.acceptAlliance(w, 1, 0).ok && T.relationOf(w, 0, 1) === 'trade' && !T.hostile(w, 0, 1) && T.atPeace(w, 0, 1) && !allied(w, 0, 1), 'accepted: trading, at peace, not allied');
+  ok(!T.proposeAlliance(w, 0, 1, 'neutral').ok && !T.dropRelation(w, 0, 1, 'ally').ok, 'can\'t propose a lower level or drop to a higher one');
+  ok(T.proposeAlliance(w, 1, 0, 'ally').ok && T.proposeAlliance(w, 0, 1, 'ally').agreed && allied(w, 0, 1), 'proposing back the same level accepts it');
+  ok(T.dropRelation(w, 0, 1, 'neutral').ok && T.relationOf(w, 0, 1) === 'neutral' && T.atPeace(w, 0, 1), 'either side drops alone (ally to neutral)');
+  ok(T.dropRelation(w, 1, 0, 'war').ok && T.hostile(w, 0, 1), 'and can declare war alone');
+  const old = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 72 });
+  old.proposals.push({ from: 0, to: 1, t: 0 }); // a proposal from before trade: an alliance
+  ok(T.acceptAlliance(old, 1, 0).ok && allied(old, 0, 1), 'proposals from before the levels are alliances');
+  ok(breakAlliance(old, 0, 1).ok && T.relationOf(old, 0, 1) === 'war', 'breaking an alliance still means war');
+
+  // Peace: fleets never head for or through a peaceful player's world, and a fleet arriving after peace was made turns back.
+  const pw = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 73 });
+  const L = T.worldLanes(pw), home = pw.players[0].home;
+  for (const v of L.get(home)) pw.planets[v].owner = 1; // Bo holds every world next to Ann's home
+  ok(nextHop(pw, home, 0) !== null && pw.planets[nextHop(pw, home, 0).hop].owner === 1, 'at war: Ann goes for Bo\'s world next door');
+  T.proposeAlliance(pw, 0, 1, 'neutral'); T.acceptAlliance(pw, 1, 0);
+  ok(nextHop(pw, home, 0) === null, 'at peace: Bo\'s worlds are neither targets nor a way through');
+  const nb = [...L.get(home)][0];
+  const f = { id: 999, owner: 0, ships: {}, legs: [{ from: home, to: nb, lane: true, at: 0 }], leg: 0 };
+  ok(planEvent(pw, { kind: 'fleet', fleet: f }).kind === 'peace', 'a fleet reaching a peaceful player\'s world turns back');
+
+  // Resources.
+  const tw = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }, { name: 'Cy' }, { name: 'Di' }], seed: 74 });
+  ok(T.tradeOn(tw) && tw.planets.every((P) => tw.goods[P.id].m.length >= 1 && tw.goods[P.id].m.length <= 4 && tw.goods[P.id].w.length >= 1), 'every world makes and wants something');
+  ok(tw.planets.every((P) => !tw.goods[P.id].w.some((k) => tw.goods[P.id].m.includes(k))), 'no world wants what it makes');
+  for (const R of T.RESOURCES.filter((x) => x.tier === 'rare')) {
+    const mk = tw.planets.filter((P) => tw.goods[P.id].m.includes(R.key)).length, wt = tw.planets.filter((P) => tw.goods[P.id].w.includes(R.key)).length;
+    ok(mk >= 1 && mk <= 2 && wt >= tw.planets.length / 3, `${R.name} is rare (${mk} make it) and widely wanted (${wt})`);
+  }
+  const same = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }, { name: 'Cy' }, { name: 'Di' }], seed: 74 });
+  ok(JSON.stringify(same.goods) === JSON.stringify(tw.goods), 'same seed, same resources');
+
+  // Merchant designs and shipyards.
+  const Wd = 13, Hd = 12, cells = new Uint8Array(Wd * Hd);
+  for (let y = 0; y < 10; y++) for (let x = 1; x < 11; x++) cells[y * Wd + x] = BT.CARGO;
+  for (let x = 0; x < Wd; x++) { cells[10 * Wd + x] = BT.FRAME; cells[11 * Wd + x] = BT.FRAME; }
+  for (let y = 0; y < 10; y++) { cells[y * Wd] = BT.THRUSTER; cells[y * Wd + 11] = BT.FRAME; cells[y * Wd + 12] = BT.FRAME; }
+  cells[10 * Wd + 12] = BT.HUB;
+  const hauler = { name: 'Hauler', cls: 'cruiser', w: Wd, h: Hd, cells, hub: 10 * Wd + 12, stance: 'line' };
+  const vatter = { ...hauler, name: 'Vatter', cells: cells.map((t) => (t === BT.CARGO ? BT.CLONE : t)) };
+  const noCargo = { ...hauler, name: 'Empty', cells: cells.map((t) => (t === BT.CARGO ? BT.FRAME : t)) };
+  const A = tw.players[0], ah = A.home;
+  ok(!buildShipyard(tw, 0, ah, hauler).ok, 'a warship shipyard refuses cargo holds');
+  ok(T.defenseProblem(hauler), 'defences can\'t carry cargo holds');
+  ok(!T.buildMerchantYard(tw, 0, ah, noCargo).ok && T.merchantProblem(noCargo), 'a merchant ship needs a cargo hold or cloning vats');
+  ok(!T.buildMerchantYard(tw, 1, ah, hauler).ok, 'only on your own world');
+  const c0 = A.credits, r1 = T.buildMerchantYard(tw, 0, ah, hauler);
+  ok(r1.ok && Math.abs(c0 - A.credits - shipyardPrice(hauler)) < 1e-6 && tw.designs[r1.yard.design].merchant && tw.designs[r1.yard.design].cargo === 1, 'a merchant shipyard costs what a shipyard for it would');
+  A.credits += 100000;
+  ok(T.buildMerchantYard(tw, 0, ah, vatter).ok && tw.planets[ah].myards.length === 2, 'more merchant shipyards on one world');
+
+  // Routes.
+  const TL = T.worldLanes(tw), n1 = [...TL.get(ah)][0], n2 = [...TL.get(n1)].find((v) => v !== ah);
+  const far = tw.planets.find((P) => P.id !== ah && !TL.get(ah).has(P.id)).id;
+  ok(!T.setRoute(tw, 0, ah, [ah, n1]).ok, 'militia worlds aren\'t on routes');
+  tw.planets[n1].owner = 0; tw.planets[n2].owner = 1;
+  ok(T.setRoute(tw, 0, ah, [ah, n1]).ok, 'a route to your own world next door');
+  ok(!T.setRoute(tw, 0, ah, [ah, far]).ok && !T.setRoute(tw, 0, ah, [ah, n1, ah]).ok && !T.setRoute(tw, 1, ah, [ah, n1]).ok, 'no jumps without a hyperlane, no world twice, only from your own world');
+  ok(!T.setRoute(tw, 0, ah, [ah, n1, n2]).ok, 'an enemy\'s world can\'t be on a route');
+  T.proposeAlliance(tw, 0, 1, 'neutral'); T.acceptAlliance(tw, 1, 0);
+  ok(!T.setRoute(tw, 0, ah, [ah, n1, n2]).ok, 'nor a neutral player\'s');
+  T.proposeAlliance(tw, 0, 1, 'trade'); T.acceptAlliance(tw, 1, 0);
+  ok(T.setRoute(tw, 0, ah, [ah, n1, n2]).ok, 'a trading partner\'s world can');
+  const long = Array.from({ length: E.MAX_ROUTE_STOPS + 1 }, (_, k) => k);
+  ok(T.routeProblem(tw, 0, long), 'routes have a length limit');
+
+  // A route with a match pays more: make n2 want what n1 makes.
+  tw.goods[n1].m = ['he3']; tw.goods[n2].w = ['he3']; tw.goods[ah].w = []; tw.goods[ah].m = ['ice']; tw.goods[n1].w = []; tw.goods[n2].m = ['ore'];
+  const q = T.quoteTrip(tw, 0, ah);
+  const holds = E.MERCHANT_SHIPS * 1, profit = holds * (E.TRADE_BASE + E.RESOURCE_VALUE.rare), toll = Math.round(profit * E.TOLL_SHARE);
+  ok(q.ok && q.matches.length === 1 && q.holds === holds && q.profit === profit && q.tolls.length === 1 && q.tolls[0][0] === 1 && q.tolls[0][1] === toll && q.net === profit - toll, `quote: ${holds} holds × (${E.TRADE_BASE} + ${E.RESOURCE_VALUE.rare}) = ${profit}, ${toll} toll to Bo`);
+  ok(q.clones === E.MERCHANT_SHIPS * E.CLONES_PER_VAT && q.hours > 0 && Number.isFinite(q.hours), 'the vats ship makes citizens; the trip has a length');
+  const noMatch = T.quoteTrip(tw, 0, ah, [ah, n1]);
+  ok(noMatch.profit === holds * E.TRADE_BASE && noMatch.tolls.length === 0, 'without a match each hold earns only the base');
+
+  // Trips: leave every interval, come home at the timer, pay the owner, the tolls and the citizens.
+  const a0 = A.credits, b0 = tw.players[1].credits;
+  const popBefore = tw.citizens[n2].p[playerSpecies(0)] || 0, housing = housingOf(tw.citizens[n2]);
+  const firstOff = tw.planets[ah].mnext;
+  runWorld(tw, firstOff, () => { throw new Error('no battles here'); });
+  ok(tw.trips.length === 1 && tw.trips[0].net === q.net && tw.trips[0].back === firstOff + Math.round(q.hours * HOUR_MS), 'the first merchants leave on time, their pay fixed when they leave');
+  const back = tw.trips[0].back;
+  runWorld(tw, back - 1, () => { throw new Error('no battles here'); });
+  ok(!(A.trade?.trips), 'nothing is paid before they get home');
+  const aMid = A.credits, bMid = tw.players[1].credits;
+  runWorld(tw, back, () => { throw new Error('no battles here'); });
+  ok(A.trade.trips === 1 && A.trade.earned === q.net && Math.abs(A.credits - aMid - q.net) < 1, 'home: Ann is paid profit less tolls');
+  ok(tw.players[1].trade.tolls === toll && Math.abs(tw.players[1].credits - bMid - toll) < 1, 'Bo is paid the toll');
+  ok(Math.abs((tw.citizens[n2].p[playerSpecies(0)] || 0) - popBefore - q.clones) < 1e-6 && tw.citizens[ah].p[playerSpecies(0)] > 0, 'the vats\' citizens appear at every world on the route');
+  const many = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 75 }), mh = many.players[0].home, mn = [...T.worldLanes(many).get(mh)][0];
+  many.planets[mn].owner = 0; many.players[0].credits += 100000; T.buildMerchantYard(many, 0, mh, vatter); T.setRoute(many, 0, mh, [mh, mn]);
+  many.citizens[mn].d = 0; // no housing at all: vats' citizens still arrive (owner's choice)
+  runWorld(many, 30 * HOUR_MS, () => { throw new Error('no battles here'); });
+  ok((many.citizens[mn].p[playerSpecies(0)] || 0) > 0 && popOf(many.citizens[mn]) > housingOf(many.citizens[mn]), 'cloning vats on merchant ships ignore housing');
+  ok(many.players[0].trade.trips >= 10 && many.trips.length >= 1, `trips keep leaving every ${E.MERCHANT_INTERVAL_MIN} min (${many.players[0].trade.trips} home in 30 h)`);
+  void a0; void b0; void housing;
+
+  // A blocked route sails only as far as it can; a captured world loses its merchant shipyards and route.
+  T.dropRelation(tw, 1, 0, 'neutral');
+  const qb = T.quoteTrip(tw, 0, ah);
+  ok(qb.ok && qb.blocked && qb.stops.length === 2, 'trade ended: merchants stop short of Bo\'s world');
+  const loaded = JSON.parse(JSON.stringify(tw));
+  ok(T.quoteTrip(loaded, 0, ah).net === qb.net, 'trade survives a save and load');
+  T.tradeCapture(tw, tw.planets[ah]);
+  ok(!tw.planets[ah].myards && !tw.routes[ah] && T.tradeDue(tw, Infinity)?.kind === 'trip', 'a captured world loses its merchant shipyards and route; trips out still come home');
+  const o2 = noCitizens(createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 76 }));
+  delete o2.goods; delete o2.routes; delete o2.trips; upgradeWorld(o2);
+  ok(!T.tradeOn(o2) && T.tradeDue(o2, Infinity) === null && !T.buildMerchantYard(o2, 0, o2.players[0].home, hauler).ok, 'saves from before trade have no trade');
+}
+
 console.log(`world: ${checks} checks passed`);

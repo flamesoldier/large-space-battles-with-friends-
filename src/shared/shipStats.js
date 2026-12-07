@@ -7,7 +7,7 @@
 // the two agree; if you change the formulas in battle.js, change them here too.
 
 import { bayRoute } from './bayRoute.js';
-import { BT, BLOCKS, WEAPON, MULTIBLOCK, HULL_CLASSES, MAX_BLOCKS, MAX_W, MAX_H, COOKOFF, RIFT_POP, SHIELD, shieldRegen as shieldRegenOf, shieldCap, isWeapon, isThruster, flakBurstValue, mobility, BATTLE_SPEED_MULT } from './blocks.js';
+import { BT, BLOCKS, WEAPON, MULTIBLOCK, isMerchantBlock, HULL_CLASSES, MAX_BLOCKS, MAX_W, MAX_H, COOKOFF, RIFT_POP, SHIELD, shieldRegen as shieldRegenOf, shieldCap, isWeapon, isThruster, flakBurstValue, mobility, BATTLE_SPEED_MULT } from './blocks.js';
 import { lineOfFire, openDegrees } from './arcs.js';
 
 // Escort and Brawler were taken out (owner, Nov 2026). A design saved with either loads as Front
@@ -130,7 +130,7 @@ export function analyzeDesign(d) {
   const groups = multiblockGroups(cells, w, h);
   const gens = groups.filter((g) => g.type === BT.SHIELD); // shield generators aren't guns
   for (const g of groups) {
-    if (g.type === BT.SHIELD) continue;
+    if (g.type === BT.SHIELD || isMerchantBlock(g.type)) continue; // shields, cargo holds and cloning vats aren't guns
     let sx = 0, sy = 0;
     for (const c of g.cells) { sx += (c % w) + 0.5; sy += ((c / w) | 0) + 0.5; }
     if (g.type === BT.RIFT) { // needs no line of sight: works from deep inside the ship
@@ -172,6 +172,8 @@ export function analyzeDesign(d) {
   if (badGroups.some((g) => g.type === BT.SHIELD)) errors.push('Shield generators must be whole 10×10 units, not touching each other.');
   if (badGroups.some((g) => g.type === BT.AUTO)) errors.push('Auto guns must be whole 2×2 units, not touching each other.');
   if (badGroups.some((g) => g.type === BT.RIFT)) errors.push('Rift engines must be whole 100×100 units, not touching each other.');
+  if (badGroups.some((g) => g.type === BT.CARGO)) errors.push('Cargo holds must be whole 10×10 units, not touching each other.');
+  if (badGroups.some((g) => g.type === BT.CLONE)) errors.push('Cloning vats must be whole 10×10 units, not touching each other.');
   if (badGroups.some((g) => g.type === BT.BAY)) errors.push(`Fighter bays must be whole ${MULTIBLOCK[BT.BAY].size}×${MULTIBLOCK[BT.BAY].size} units, not touching each other.`);
 
   if (!weapons.length) warnings.push('No weapons: the ship counts as a disarmed hulk in battle.');
@@ -204,11 +206,21 @@ export function analyzeDesign(d) {
 
   return {
     shield, shieldRegen, gens,
+    merch: groups.filter((g) => isMerchantBlock(g.type)), cargo: groups.filter((g) => g.type === BT.CARGO && g.ok).length, clones: groups.filter((g) => g.type === BT.CLONE && g.ok).length, // trade: whole merchant units
     blocks, cost, mass, hp, thrust, maxSpeed, travelSpeed, turn, turnDeg: (turn * 180) / Math.PI,
     hullClass: cls, byType, weapons, fire, dps, alpha,
     minRange: ranges.length ? ranges.reduce((a, b) => Math.min(a, b)) : 0, maxRange: ranges.length ? ranges.reduce((a, b) => Math.max(a, b)) : 0, // not Math.min(...): a giant ship can have more guns than a call takes arguments
     loose, badGroups, errors, warnings, ok: errors.length === 0,
   };
+}
+
+/** Why a design can't be a merchant ship (trade, 7 Dec 2026), or null: at least one whole Cargo hold or Cloning vats unit, and thrusters. */
+export function merchantProblem(design) {
+  const a = analyzeDesign(design);
+  if (!a.ok) return a.errors[0];
+  if (!a.cargo && !a.clones) return 'A merchant ship needs at least one whole Cargo hold or Cloning vats unit (10×10).';
+  if (!design.cells.some(isThruster)) return 'A merchant ship needs thrusters to travel.';
+  return null;
 }
 
 /**

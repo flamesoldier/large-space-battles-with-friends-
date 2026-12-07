@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { makeDesign } from '../src/shared/designs.js';
+import { BT } from '../src/shared/blocks.js';
 import { encodeDesign } from '../src/shared/shipStats.js';
 import { unpackReplay } from '../src/shared/replayFormat.js';
 import { WorldCopy } from '../src/galaxy/worldDelta.js';
@@ -418,6 +419,35 @@ try {
     ok(data.records.some((x) => x.kind === 'snapshot' && x.players.length === 2 && x.players.every((p) => typeof p.credits === 'number')), 'hourly economy snapshots are recorded');
     ok(data.designs[rec.groups[0].design]?.blockCounts && data.summary.weapons.length && data.summary.designs.length, 'with a catalogue of every design and summary tables');
     ok(!JSON.stringify((await ann.state()).body).includes('lostTo'), 'none of it is sent to players');
+  }
+
+  // ---- 3.0: diplomacy levels and trade (owner, 7 Dec 2026)
+  {
+    const W0 = (await ann.state()).body.world;
+    ok(W0.goods && W0.routes && Array.isArray(W0.trips), 'a new game has resources, routes and trips');
+    const rel = (w) => w.relations['0|1'] || 'war';
+    if (rel(W0) === 'ally') await ann.act({ type: 'break', player: 1 });
+    ok((await ann.act({ type: 'propose', player: 1, level: 'trade' })).body.ok, 'Ann proposes trading');
+    const acc = await ben.act({ type: 'accept', player: 0 });
+    ok(acc.body.ok && rel(acc.body.state.world) === 'trade', 'Ben accepts: they trade');
+    ok(!(await ann.act({ type: 'propose', player: 1, level: 'castle' })).body.ok, 'nonsense levels refused');
+    const dr = await ben.act({ type: 'drop', player: 0, level: 'neutral' });
+    ok(dr.body.ok && rel(dr.body.state.world) === 'neutral', 'Ben drops to neutral alone');
+    ok(!(await ben.act({ type: 'drop', player: 0, level: 'ally' })).body.ok, 'nobody drops up');
+    const Wd = 13, Hd = 12, cells = new Uint8Array(Wd * Hd);
+    for (let y = 0; y < 10; y++) for (let x = 1; x < 11; x++) cells[y * Wd + x] = BT.CARGO;
+    for (let x = 0; x < Wd; x++) { cells[10 * Wd + x] = BT.FRAME; cells[11 * Wd + x] = BT.FRAME; }
+    for (let y = 0; y < 10; y++) { cells[y * Wd] = BT.THRUSTER; cells[y * Wd + 11] = BT.FRAME; cells[y * Wd + 12] = BT.FRAME; }
+    cells[10 * Wd + 12] = BT.HUB;
+    const hauler = encodeDesign({ name: 'Hauler', cls: 'cruiser', w: Wd, h: Hd, cells, hub: 10 * Wd + 12, stance: 'line' });
+    const home = W0.players[0].home;
+    ok(!(await ann.act({ type: 'build', planet: home, design: hauler })).body.ok, 'cargo holds can\'t go in a warship shipyard');
+    ok(!(await ben.act({ type: 'mbuild', planet: home, design: hauler })).body.ok, 'Ben can\'t build a merchant shipyard on Ann\'s world');
+    const mb = await ann.act({ type: 'mbuild', planet: home, design: hauler });
+    ok(mb.body.ok && mb.body.state.world.planets[home].myards.length === 1, 'Ann builds a merchant shipyard at home');
+    const W1 = mb.body.state.world, lanes = W1.lanes.filter(([a, b]) => a === home || b === home).map(([a, b]) => (a === home ? b : a));
+    ok(!(await ann.act({ type: 'route', planet: home, stops: [home, lanes[0]] })).body.ok, 'a militia world can\'t be on a route');
+    ok(!(await ben.act({ type: 'route', planet: home, stops: null })).body.ok && !(await ann.act({ type: 'route', planet: home, stops: 'x' })).body.ok, 'others\' routes and nonsense refused');
   }
 
   // ---- 3.0: citizens, species names and pictures (owner, 7 Dec 2026)

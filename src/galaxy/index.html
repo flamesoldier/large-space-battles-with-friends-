@@ -182,22 +182,22 @@ td input[type=number] { width: 64px; padding: 3px 5px; text-align: right; }
 /* 3.0: an admiral's progress to his next level */
 .adm-bar { height: 5px; background: rgba(110,190,255,.15); margin: 6px 0 3px; }
 .adm-bar i { display: block; height: 100%; background: var(--azure); }
-#diplomacy { width: min(640px, calc(100% - 24px)); }
+#diplomacy { width: min(820px, calc(100% - 24px)); }
 #diplomacy .head, #combat .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
 #diplomacy .head h3 { margin: 0; flex: 1; }
 .dips { display: grid; gap: 6px; margin-top: 10px; }
-.dip { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; border: 1px solid var(--line); padding: 7px 10px; }
+.dip { display: grid; grid-template-columns: minmax(9em, 1fr) minmax(7em, auto) minmax(0, 2.2fr); gap: 10px; align-items: center; border: 1px solid var(--line); padding: 7px 10px; }
 .dip .who-col { display: grid; gap: 2px; min-width: 0; }
 .dip .who-col .hint { margin: 0; }
 .dip .acts { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
-.dip .res, .res.good, .res.bad { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 700; }
+.dip .res, .res.good, .res.bad, .res.trade, .res.neutral { white-space: nowrap;  font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 700; }
 .res.good { color: var(--azure); } .res.bad { color: var(--bad); }
 .grid-wrap { overflow-x: auto; }
 table.grid td, table.grid th { text-align: center; padding: 3px 6px; }
 table.grid td:first-child { text-align: left; white-space: nowrap; }
 .ally-dot { color: var(--azure); } .enemy-dot { color: var(--bad); opacity: 0.7; }
 .rels { display: grid; gap: 6px; }
-.rel-row { border: 1px solid var(--line); padding: 7px 10px; display: grid; grid-template-columns: minmax(11em, 0.8fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: start; }
+.rel-row { border: 1px solid var(--line); padding: 7px 10px; display: grid; grid-template-columns: minmax(11em, 0.45fr) minmax(0, 2fr); gap: 10px; align-items: start; }
 .rel-row.mine { border-color: var(--azure); }
 .rel-who { font-weight: 600; min-width: 0; overflow: hidden; }
 .rel-who .who { white-space: normal; overflow-wrap: anywhere; }
@@ -465,6 +465,34 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
 #app.map-only .nav { right: max(12px, env(safe-area-inset-right, 0px)); bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
 #app.map-only #events-win { top: max(12px, env(safe-area-inset-top, 0px)); left: max(12px, env(safe-area-inset-left, 0px)); }
 @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+
+/* 3.0 trade (7 Dec 2026): relation colours, resource chips, the trade map */
+.res.trade { color: #e6c35a; } .res.neutral { color: #b9c2d0; }
+.rel-lab.trade { color: #e6c35a; } .rel-lab.neutral { color: #b9c2d0; }
+.rel-chip.trade { border-color: color-mix(in srgb, #e6c35a 60%, transparent); }
+.rel-chip.neutral { border-color: color-mix(in srgb, #b9c2d0 50%, transparent); }
+.rel-lines { display: grid; gap: 4px; }
+.res-chip { display: inline-block; padding: 0 5px; margin: 1px 2px 1px 0; border: 1px solid var(--line); border-radius: 2px; font-size: 11.5px; white-space: nowrap; }
+.res-chip.common { color: #c9d3e0; } .res-chip.uncommon { color: #8fd3ff; border-color: color-mix(in srgb, #8fd3ff 45%, transparent); }
+.res-chip.rare { color: #ffd166; border-color: color-mix(in srgb, #ffd166 60%, transparent); font-weight: 600; }
+.res-chip.hit { background: color-mix(in srgb, #ffd166 22%, transparent); }
+#trade { width: min(1180px, 97vw); }
+#trade .head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+#trade .head h3 { margin: 0; flex: 1; }
+.trade-wrap { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr); gap: 12px; align-items: start; }
+#trade-map { width: 100%; aspect-ratio: 1; background: #070b12; border: 1px solid var(--line); user-select: none; }
+#trade-map .lanes line { stroke: rgba(140, 170, 210, 0.3); }
+#trade-map [data-w] { cursor: pointer; }
+#trade-map .nextok { stroke: #ffd166; stroke-dasharray: 3 2; }
+#trade-map text { fill: #e8eef8; font: 600 11px system-ui, sans-serif; pointer-events: none; paint-order: stroke; stroke: #070b12; stroke-width: 3px; }
+#trade-side { max-height: 78vh; overflow: auto; font-size: 13px; }
+#trade-side h4 { margin: 10px 0 4px; }
+#trade-side .stop { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; padding: 4px 0; border-bottom: 1px solid var(--line); }
+#trade-side .stop b { min-width: 1.4em; }
+#trade-side table { width: 100%; border-collapse: collapse; } #trade-side td { padding: 2px 4px; border-bottom: 1px solid var(--line); }
+#trade-side .route-btn { display: block; width: 100%; text-align: left; margin: 4px 0; }
+#trade-side .res-row { cursor: pointer; } #trade-side .res-row.on td { background: color-mix(in srgb, #ffd166 14%, transparent); }
+@media (max-width: 640px) { .trade-wrap { grid-template-columns: minmax(0, 1fr); } #trade-side { max-height: none; } }
 </style>
 
 <div id="app">
@@ -482,7 +510,8 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
     <button id="orders-btn" title="Change the stance and start position of every ship of a design you have in play">Fleet stances</button>
     <button id="notes-btn" title="What's changed in each update">Patch notes<span class="badge" id="notes-badge" hidden>new</span></button>
     <button id="species-btn" title="Your species (name and picture) and everyone else's">Species</button>
-    <button id="dip-btn" title="Allies and enemies">Diplomacy<span class="badge" id="dip-badge" hidden>0</span></button>
+    <button id="trade-btn" title="Trade routes, resources and merchant shipyards" hidden>Trade</button>
+    <button id="dip-btn" title="Allies, trading partners, neutrals and enemies">Diplomacy<span class="badge" id="dip-badge" hidden>0</span></button>
     <button id="combat-btn" title="Every battle and captured world, with replays">Combat log<span class="badge" id="combat-badge" hidden>0</span></button>
     <button id="lb-btn" title="Every player's worlds, ships, kills, deaths, credits and more, ranked">Leaderboards</button>
     <span id="net" hidden role="status">Reconnecting…</span>
@@ -553,9 +582,9 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
     </div>
     <p class="sub" id="dip-who"></p>
     <div id="dip-list" class="dips"></div>
-    <h2>Everyone's allies and enemies</h2>
+    <h2>Everyone's relations</h2>
     <div id="dip-grid" class="grid-wrap"></div>
-    <p class="hint">Allies can station ships on each other's worlds, defend them together and join each other's attacks. Everyone else is an enemy. An alliance needs both players to agree; either one can break it, which sends their ships on each other's worlds home.</p>
+    <p class="hint"><b>Allied:</b> station ships on each other's worlds, defend them together and join each other's attacks. <b>Trading:</b> at peace, and your merchants may call at each other's worlds (paying tolls). <b>Neutral:</b> at peace, no trade. <b>At war:</b> your fleets fight (everyone starts at war). Only players at war fight; fleets never attack or fly through a peaceful player's worlds. Moving to a friendlier level needs both players to agree; either one can drop to a lower level alone. Ending an alliance sends their ships on each other's worlds home.</p>
   </dialog>
 
   <dialog id="orders" aria-labelledby="orders-title">
@@ -652,6 +681,11 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
     <p class="hint" id="claim-err" style="color:var(--bad);min-height:1.4em"></p>
     <div class="actions"><button class="go" id="claim-go" type="submit">Join the game</button></div>
   </form>
+</dialog>
+
+<dialog id="trade" aria-labelledby="trade-title">
+  <div class="head"><h3 id="trade-title">Trade routes</h3><button class="small" id="trade-close">Close</button></div>
+  <div class="trade-wrap"><div class="trade-mapcol"><svg id="trade-map" role="img" aria-label="Trade map: worlds, hyperlanes and your trade routes"></svg><p class="hint" id="trade-key"></p></div><div id="trade-side"></div></div>
 </dialog>
 
 <dialog id="species" aria-labelledby="species-title">

@@ -30,7 +30,10 @@ import {
   proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, proposalsFor, hasProposed, giveCredits,
   isOpenSeat, freeColors, renameDesign, setDesignOrders, renamePlanet, setLayout, layoutAt, saveBlueprint, deleteBlueprint, buildDefense, defenseProblem, cancelSale, jobsAt,
   worldIncome, buyBuildings, renameSpecies, setSpeciesPortrait, homeChoices, mayChooseHome, chooseHome,
+  relationOf, RELATIONS, RELATION_NAME, proposalOf, proposalLevel, dropRelation, atPeace,
+  tradeOn, goodsAt, RESOURCES, RESOURCE, resourceValue, mayTradeAt, routeProblem, setRoute, quoteTrip, buildMerchantYard, merchantProblem, tripsOf, worldLanes, MERCHANT_MS,
 } from '../world/world.js';
+import { MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TRADE_BASE, RESOURCE_VALUE, TOLL_SHARE, CLONES_PER_VAT, MAX_ROUTE_STOPS, shipyardPrice } from '../shared/economy.js';
 import { readBattle, shipColors, battleOptions } from '../world/battleSetup.js';
 import { fleetPosition } from '../world/routes.js';
 import { PlanetSprites, planetLook } from './planetArt.js';
@@ -57,7 +60,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 // Same block colours as the designer, for design thumbnails.
 const BLOCK_COLOR = {
-  [BT.HUB]: '#86e8ff', [BT.ARMOR]: '#5c7ea3', [BT.HEAVY]: '#41597a', [BT.FRAME]: '#90a6c0', [BT.THRUSTER]: '#3d434f', [BT.MEGA]: '#4a3f5c',
+  [BT.HUB]: '#86e8ff', [BT.ARMOR]: '#5c7ea3', [BT.HEAVY]: '#41597a', [BT.FRAME]: '#90a6c0', [BT.THRUSTER]: '#3d434f', [BT.MEGA]: '#4a3f5c', [BT.CARGO]: '#8a6a3c', [BT.CLONE]: '#3c8a5c',
   [BT.LASER]: '#d8f4ff', [BT.CANNON]: '#9aa1ab', [BT.MISSILE]: '#b9b16c', [BT.PD]: '#7fc4e0', [BT.LANCE]: '#5b5f9c', [BT.GUIDED]: '#8fb79e', [BT.BAY]: '#c9a23c', [BT.FLAK]: '#6e6656', [BT.AUTO]: '#a7a08e', [BT.SHIELD]: '#2b6f7a', [BT.RIFT]: '#24382d',
 };
 const SPEEDS = [[0, 'Pause'], [1, '1×'], [60, '60×'], [600, '600×'], [3600, '3600×']];
@@ -736,7 +739,7 @@ function panelSignature() {
     const P = world.planets[sel.id];
     const PC = world.citizens?.[P.id];
     s.push(PC ? `${PC.d}:${PC.v}:${Math.floor(popOf(PC))}:${JSON.stringify(world.species)}` : '');
-    s.push(P.owner, JSON.stringify(P.garrison), P.yards.map((y) => `${y.id}:${y.sellAt ?? ''}:${y.editAt ?? ''}:${y.design}`).join(), JSON.stringify(Object.values(world.admirals || {}).filter((A) => A.planet === P.id || A.at === P.id)), admPick?.kind, jobsAt(world, P.id).map((j) => j.id).join(), Math.floor(me().credits / 500), nextSaleAt(world, ui.me) > world.clock ? nextSaleAt(world, ui.me) : 0, JSON.stringify(siegeAt(world, P.id).map((x) => x.fleets)), JSON.stringify(world.relations));
+    s.push(P.owner, JSON.stringify(P.garrison), P.yards.map((y) => `${y.id}:${y.sellAt ?? ''}:${y.editAt ?? ''}:${y.design}`).join(), JSON.stringify(Object.values(world.admirals || {}).filter((A) => A.planet === P.id || A.at === P.id)), admPick?.kind, jobsAt(world, P.id).map((j) => j.id).join(), Math.floor(me().credits / 500), nextSaleAt(world, ui.me) > world.clock ? nextSaleAt(world, ui.me) : 0, JSON.stringify(siegeAt(world, P.id).map((x) => x.fleets)), JSON.stringify(world.relations), JSON.stringify(P.myards || []), JSON.stringify(world.routes?.[P.id] || null), (world.trips || []).filter((T) => T.from === P.id).length);
   } else if (sel?.kind === 'fleet') { const f = world.fleets.find((x) => x.id === sel.id); s.push(world.fleets.length, f?.wait, f?.leg, f ? fleetsStackedWith(f).map((o) => `${o.id}:${countShips(o.ships)}`).join() : ''); }
   else s.push(world.log.length, Object.keys(world.relations).join(), world.planets.map((p) => p.owner).join(), world.fleets.length, world.planets.reduce((a, p) => a + shipTotal(p), 0));
   return s.join('|');
@@ -807,6 +810,7 @@ function planetPanel(P) {
       })()}
     </dl>`;
   html += citizensPanel(P, mine);
+  html += tradePanel(P, mine);
 
   // Siege: everyone at the world, and whether they'll fight when the battle starts (free-for-all:
   // each player fights the players they're at war with; anyone with no enemy here sits it out).
@@ -885,6 +889,32 @@ function planetPanel(P) {
     }
   }
   if (!world.admirals) html += world.auto ? destPanel(P, mine) : rallyPanel(P, mine, friendly);
+  return html;
+}
+
+// 3.0 trade (owner, 7 Dec 2026): what this world makes and wants; on your worlds its merchant shipyards and trade route.
+const TIER_NAME = { common: 'common', uncommon: 'uncommon', rare: 'rare' };
+function resChip(key, extra = '') {
+  const R = RESOURCE[key];
+  if (!R) return '';
+  return `<span class="res-chip ${R.tier}${extra}" title="${esc(R.name)}: ${TIER_NAME[R.tier]}, worth +${fmt(resourceValue(key))} cr a cargo hold for each world on a route that wants it">${esc(R.name)}</span>`;
+}
+function tradePanel(P, mine) {
+  if (!tradeOn(world)) return '';
+  const g = goodsAt(world, P.id), Y = P.myards || [];
+  let html = `<h2>Trade${mine ? `<button class="small go" data-act="mbuild" ${busy || me().eliminated ? 'disabled' : ''} title="A merchant shipyard makes ${MERCHANT_SHIPS} merchant ships every ${MERCHANT_INTERVAL_MIN} min that sail this world's trade route">Build merchant shipyard</button>` : ''}</h2>`;
+  html += `<dl class="kv"><dt>Makes</dt><dd>${g.m.map((k) => resChip(k)).join(' ') || '—'}</dd><dt>Wants</dt><dd>${g.w.map((k) => resChip(k)).join(' ') || '—'}</dd></dl>`;
+  if (mine) {
+    for (const y of Y) { const d = world.designs[y.design]; html += `<div class="yard"><b>${esc(d?.name ?? '?')}</b><span>merchant · ${fmt(d?.cargo || 0)} cargo hold${d?.cargo === 1 ? '' : 's'}${d?.clones ? ` · ${fmt(d.clones)} cloning vat${d.clones === 1 ? '' : 's'}` : ''} a ship · ${fmt(y.built)} sailed · paid ${fmt(y.paid)}</span></div>`; }
+    const R = world.routes?.[P.id], q = R ? quoteTrip(world, ui.me, P.id) : null, out = (world.trips || []).filter((T) => T.from === P.id);
+    if (R) {
+      html += `<p class="hint"><b>Route:</b> ${R.stops.map((id) => esc(world.planets[id].name)).join(' → ')} and back.</p>`;
+      if (q?.ok) html += `<p class="hint">${Y.length ? `Every ${MERCHANT_INTERVAL_MIN} min ${fmt(q.ships)} ships set off (next in <span data-arrive="${P.mnext}"></span>), take ${fmtHours(q.hours)} there and back and bring <b>${fmt(q.net)} cr</b>${q.tolls.length ? ` (after ${fmt(q.profit - q.net)} cr of tolls)` : ''}${q.clones ? ` and ${fmt(q.clones)} of your citizens at each world` : ''}.` : 'Build a merchant shipyard here to start trading on it.'}${q.blocked ? ` <b>Blocked part way:</b> they only sail as far as ${esc(world.planets[q.stops[q.stops.length - 1]].name)} now.` : ''}</p>`;
+      else if (q) html += `<p class="hint"><b>${esc(q.error)}</b> No merchants sail until the route is open again.</p>`;
+    } else html += `<p class="hint">${Y.length ? '<b>No trade route yet:</b> plan one on the trade map, or the merchant ships stay in port.' : `Merchant ships carry cargo along a trade route you choose and come back with credits. Routes through a world that makes a resource and one that wants it earn far more.`}</p>`;
+    if (out.length) html += `<p class="hint">${out.length} trip${out.length === 1 ? '' : 's'} out: the next one is back in <span data-arrive="${Math.min(...out.map((T) => T.back))}"></span>.</p>`;
+    html += `<div class="row"><button class="small go" data-act="trade-map" ${busy ? 'disabled' : ''}>${R ? 'Change route on the trade map…' : 'Plan a route on the trade map…'}</button></div>`;
+  } else if (P.owner !== null && mayTradeAt(world, ui.me, P.id)) html += `<p class="hint">Your merchants may call here (${P.owner === ui.me ? 'yours' : allied(world, P.owner, ui.me) ? 'an ally' : 'a trading partner'}); ${esc(playerName(world, P.owner))} takes a ${Math.round(TOLL_SHARE * 100)}% toll of each trip's profit.</p>`;
   return html;
 }
 
@@ -1115,7 +1145,8 @@ function fleetPanel(f) {
 
 function alliesText(pid) {
   const al = world.players.filter((p) => p.id !== pid && allied(world, p.id, pid));
-  return al.length ? `Allied with ${al.map((p) => esc(p.name)).join(', ')}` : 'No allies';
+  const peace = world.players.filter((p) => p.id !== pid && !p.eliminated && atPeace(world, p.id, pid));
+  return (al.length ? `Allied with ${al.map((p) => esc(p.name)).join(', ')}` : 'No allies') + (peace.length ? ` · at peace with ${peace.map((p) => esc(p.name)).join(', ')}` : '');
 }
 
 function overviewPanel() {
@@ -1159,6 +1190,8 @@ $('panel').addEventListener('click', (e) => {
   if (act === 'goto') { const P = world.planets[Number(b.dataset.planet)]; cam.x = P.x; cam.y = P.y; cam.zoom = Math.max(cam.zoom, 1.6); select({ kind: 'planet', id: P.id }); }
   else if (act === 'fleet') select({ kind: 'fleet', id: Number(b.dataset.fleet) });
   else if (act === 'yard') openYardDialog(sel.id, 'yard');
+  else if (act === 'mbuild') openYardDialog(sel.id, 'merchant');
+  else if (act === 'trade-map') openTradeMap(sel.id);
   else if (act === 'defend') { $('yard-count').value = 1; openYardDialog(sel.id, 'defense'); }
   else if (act === 'arrange') openArranger(sel.id);
   else if (act === 'buy') buyHere(sel.id, b.dataset.kind, Number(b.dataset.n) || 1);
@@ -1557,16 +1590,18 @@ let yardPlanet = null, yardMode = 'yard', yardEdit = null;
 /** The New shipyard / New defences / Edit shipyard dialog (mode 'yard', 'defense' or 'edit' with the yard's id). */
 function openYardDialog(planetId, mode = yardMode, editId = yardEdit) {
   yardPlanet = planetId; yardMode = mode; yardEdit = mode === 'edit' ? editId : null;
-  const def = mode === 'defense', edit = mode === 'edit';
+  const def = mode === 'defense', edit = mode === 'edit', mer = mode === 'merchant';
   const P = world.planets[planetId], existing = yardListValue(P);
   const EY = edit ? P.yards.find((y) => y.id === editId) : null;
   if (edit && !EY) return;
-  $('yard-title').textContent = def ? `New defences at ${P.name}` : edit ? `Change the ${world.designs[EY.design].name} shipyard at ${P.name}` : `New shipyard at ${P.name}`;
-  $('yard-design').textContent = def ? 'Design a new defence…' : 'Design a new ship…';
+  $('yard-title').textContent = mer ? `New merchant shipyard at ${P.name}` : def ? `New defences at ${P.name}` : edit ? `Change the ${world.designs[EY.design].name} shipyard at ${P.name}` : `New shipyard at ${P.name}`;
+  $('yard-design').textContent = mer ? 'Design a new merchant ship…' : def ? 'Design a new defence…' : 'Design a new ship…';
   $('yard-count-row').hidden = !def;
   const count = def ? Math.max(1, Math.min(MAX_DEFENSE_ORDER, Math.floor(Number($('yard-count').value)) || 1)) : 1;
   const pct = Math.round((crowdingMult(existing) - 1) * 100);
-  $('yard-info').innerHTML = def
+  $('yard-info').innerHTML = mer
+    ? `A merchant shipyard costs ${SHIPYARD_PRICE_MULT}× the ship it makes and makes ${MERCHANT_SHIPS} every ${MERCHANT_INTERVAL_MIN} min, which sail ${esc(P.name)}'s trade route and come back with credits (more merchant shipyards here make the fleet bigger; one route per world). Merchant ships carry Cargo holds and/or Cloning vats and need thrusters. Destroyed if the world falls. You have <b>${fmt(me().credits)}</b> credits.`
+    : def
     ? `A defence takes <b>${fmtHours(DEFENSE_BUILD_HOURS)}</b> to build (paid now) and costs <b>${Math.round(DEFENSE_PRICE_SHARE * 100)}%</b> of its blocks' price, paid once. It can't have thrusters, never moves or turns (its front, the right-hand side in the designer, always faces the enemy) and never leaves ${esc(P.name)}. Destroyed is gone for good, and all of them, finished or not, are lost if the world falls. You have <b>${fmt(me().credits)}</b> credits.`
     : edit
       ? `Pick the design this shipyard builds instead. You pay the difference in shipyard price if the new one is dearer (a shipyard costs ${SHIPYARD_PRICE_MULT}× the ship it builds) and get nothing back if it's cheaper. It stops building for <b>${fmtHours(EDIT_HOURS)}</b>, then builds the new design. You have <b>${fmt(me().credits)}</b> credits.`
@@ -1576,16 +1611,16 @@ function openYardDialog(planetId, mode = yardMode, editId = yardEdit) {
   // Your designs already in the game, then your designer library. Each can be starred (goes to
   // the top) or removed from this list; removed ones can be brought back. Defences are listed
   // only for defences, ships only for shipyards.
-  const seen = new Set(), all = [], prefs = yardPrefs(), tag = def ? 'def|' : '';
+  const seen = new Set(), all = [], prefs = yardPrefs(), tag = def ? 'def|' : mer ? 'mer|' : '';
   for (const d of Object.values(world.designs)) {
-    if (d.owner !== ui.me || !!d.fixed !== def) continue;
+    if (d.owner !== ui.me || !!d.fixed !== def || !!d.merchant !== mer) continue;
     const key = `${tag}${d.name}|${d.data.cells}`;
     if (seen.has(key)) continue;
     seen.add(key);
     all.push({ design: designOf(world, d.id), src: d.fixed ? 'Your defence' : 'In use', key });
   }
   if (def) for (const d of Object.values(world.designs)) { // your ships, as defences if they have no thrusters
-    if (d.owner !== ui.me || d.fixed) continue;
+    if (d.owner !== ui.me || d.fixed || d.merchant) continue;
     const key = `${tag}${d.name}|${d.data.cells}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -1595,19 +1630,20 @@ function openYardDialog(planetId, mode = yardMode, editId = yardEdit) {
     try {
       const d = decodeDesign(o), key = `${tag}${d.name}|${o.cells}`;
       if (seen.has(key) || !analyzeDesign(d).ok) return;
+      if (mer !== d.cells.some((t) => t === BT.CARGO || t === BT.CLONE)) return; // merchant designs only for merchant shipyards, and only there
       all.push({ design: d, src: 'Library', key, lib: k });
     } catch { /* skip broken entries */ }
   });
   const hidden = all.filter((it) => prefs.hidden.includes(it.key));
-  const ready = (it) => (def && defenseProblem(it.design) ? 0 : 1);
+  const ready = (it) => ((def && defenseProblem(it.design)) || (mer && merchantProblem(it.design)) ? 0 : 1);
   const items = all.filter((it) => !prefs.hidden.includes(it.key))
     .sort((a, b) => (prefs.fav.includes(b.key) ? 1 : 0) - (prefs.fav.includes(a.key) ? 1 : 0) || ready(b) - ready(a));
   const list = $('yard-list');
   list.innerHTML = '';
-  if (!items.length) list.innerHTML = `<p class="empty">No designs on your list. Press <b>${def ? 'Design a new defence…' : 'Design a new ship…'}</b> (its <b>Save</b> button keeps a design in your library, and it shows up here), or bring back ones you removed below.</p>`;
+  if (!items.length) list.innerHTML = `<p class="empty">No designs on your list. Press <b>${mer ? 'Design a new merchant ship…' : def ? 'Design a new defence…' : 'Design a new ship…'}</b> (its <b>Save</b> button keeps a design in your library, and it shows up here), or bring back ones you removed below.</p>`;
   for (const it of items) {
-    const why = def ? defenseProblem(it.design) : null;
-    const q = def ? null : edit ? quoteEdit(world, EY, it.design) : quoteShipyard(world, planetId, it.design);
+    const why = def ? defenseProblem(it.design) : mer ? merchantProblem(it.design) : null;
+    const q = def ? null : mer ? { price: shipyardPrice(it.design) } : edit ? quoteEdit(world, EY, it.design) : quoteShipyard(world, planetId, it.design);
     const price = def ? defensePrice(it.design) * count : q.price, afford = me().credits >= price;
     const same = edit && world.designs[EY.design]?.name === it.design.name && world.designs[EY.design]?.data.cells === encodeDesign(it.design).cells;
     const row = document.createElement('div');
@@ -1625,7 +1661,7 @@ function openYardDialog(planetId, mode = yardMode, editId = yardEdit) {
     row.querySelector('[data-k=hide]').addEventListener('click', () => { toggleYardPref('hidden', it.key, true); openYardDialog(planetId); });
     row.querySelector('[data-k=build]').addEventListener('click', async (e) => {
       e.currentTarget.disabled = true;
-      const ok = def ? await buildDef(planetId, it.design, count) : edit ? await editYard(planetId, editId, it.design) : await build(planetId, it.design);
+      const ok = mer ? await buildMerchant(planetId, it.design) : def ? await buildDef(planetId, it.design, count) : edit ? await editYard(planetId, editId, it.design) : await build(planetId, it.design);
       if (ok) $('yard-dlg').close(); else e.currentTarget.disabled = false;
     });
     list.append(row);
@@ -1671,6 +1707,15 @@ async function build(planetId, design) {
   return true;
 }
 
+async function buildMerchant(planetId, design) { // 3.0 trade
+  const r = await perform({ type: 'mbuild', planet: planetId, design: encodeDesign(design) }, () => buildMerchantYard(world, ui.me, planetId, design));
+  if (!r.ok) { toast(r.error, true); return false; }
+  const P = world.planets[planetId];
+  toast(world.routes?.[planetId] ? `Merchant shipyard built at ${P.name}: the first ${MERCHANT_SHIPS} set off in ${fmtHours((P.mnext - world.clock) / HOUR_MS)}.` : `Merchant shipyard built at ${P.name}. Plan its trade route on the trade map so its ships have somewhere to sail.`);
+  save(); renderPanel(true); renderEvents(); updateTop();
+  return true;
+}
+
 async function buildDef(planetId, design, count) {
   const r = await perform({ type: 'defend', planet: planetId, design: encodeDesign(design), count }, () => buildDefense(world, ui.me, planetId, design, count));
   if (!r.ok) { toast(r.error, true); return false; }
@@ -1710,7 +1755,7 @@ function designerInfo(withDesigns = false) {
   // against the ships people are really building. Sent once, when the designer opens.
   if (withDesigns) {
     const myYards = new Set(world.planets.filter((p) => p.owner === ui.me).flatMap((p) => p.yards.map((y) => y.design)));
-    info.designs = Object.values(world.designs).map((d) => ({ name: d.name, owner: d.owner === null ? 'Militia' : playerName(world, d.owner), mine: d.owner === ui.me, yard: myYards.has(d.id), defence: d.owner === ui.me && !!d.fixed, fixed: !!d.fixed, data: d.data }));
+    info.designs = Object.values(world.designs).filter((d) => !!d.merchant === (designerMode === 'merchant')).map((d) => ({ name: d.name, owner: d.owner === null ? 'Militia' : playerName(world, d.owner), mine: d.owner === ui.me, yard: myYards.has(d.id), defence: d.owner === ui.me && !!d.fixed, fixed: !!d.fixed, data: d.data }));
   }
   return info;
 }
@@ -1723,6 +1768,8 @@ function openDesigner(planetId, mode = 'yard', arg = null) {
     ? `Designing a new ship for the shipyard at ${world.planets[planetId].name}. Nothing is spent until you press Change shipyard.`
     : mode === 'sim'
     ? 'Battle simulator: pick any ships in the game for each side, then Fight. A practice battle with the real battle sim; nothing is spent and nothing happens in the galaxy.'
+    : mode === 'merchant'
+    ? `Designing a merchant ship for a new merchant shipyard at ${world.planets[planetId].name}. Nothing is spent until you press Build merchant shipyard.`
     : mode === 'defense'
     ? `Designing a defence for ${world.planets[planetId].name}: no thrusters, it never moves. Nothing is spent until you press Build defence.`
     : `Designing a ship for a new shipyard at ${world.planets[planetId].name}. Nothing is spent until you press Build shipyard.`;
@@ -1743,7 +1790,8 @@ addEventListener('message', (e) => {
   if (e.data?.type === 'lsb-design-chosen' && designerMode !== 'sim') {
     let d;
     try { d = decodeDesign(e.data.design); } catch (err) { return toast(err.message, true); }
-    (designerMode === 'defense' ? buildDef(designerFor, d, Math.max(1, Math.floor(e.data.count) || 1))
+    (designerMode === 'merchant' ? buildMerchant(designerFor, d)
+      : designerMode === 'defense' ? buildDef(designerFor, d, Math.max(1, Math.floor(e.data.count) || 1))
       : designerMode === 'edit' ? editYard(designerFor, designerArg, d)
       : designerMode === 'flagship' ? setFlag(designerArg, d)
       : build(designerFor, d)).then((ok) => { if (ok) closeDesigner(); });
@@ -1904,27 +1952,37 @@ function syncEventsWin() {
 $('ev-toggle').addEventListener('click', () => { ui.evOpen = !ui.evOpen; syncEventsWin(); store.set(UI_KEY, ui); });
 
 // ------------------------------------------------------------ diplomacy
-// Allies station ships on each other's worlds, defend them together and join each other's
-// attacks. Anyone else is an enemy. An alliance needs both players to agree; either can end it.
+// Four levels since 3.0 trade (owner, 7 Dec 2026): Allied, Trading, Neutral, At war. Only players at war fight.
+// Moving up needs both players to agree (propose, accept); either one can drop to any lower level alone.
 let armedBreak = null, giftTo = null;
+const REL_CLASS = { ally: 'good', trade: 'trade', neutral: 'neutral', war: 'bad' };
+const REL_UP = { ally: 'Propose alliance', trade: 'Propose trading', neutral: 'Propose peace' };
+const REL_DOWN = { trade: 'Drop to trading', neutral: 'Drop to neutral', war: 'Declare war' };
+const REL_WANTS = { ally: 'wants an alliance', trade: 'wants to trade', neutral: 'wants peace' };
 function renderDiplomacy() {
   const meP = me(), others = world.players.filter((p) => p.id !== ui.me && !p.eliminated);
   $('dip-who').innerHTML = `${who(ui.me)} · ${alliesText(ui.me)}`;
   $('dip-list').innerHTML = others.map((p) => {
-    const al = allied(world, ui.me, p.id), theyAsked = hasProposed(world, p.id, ui.me), iAsked = hasProposed(world, ui.me, p.id);
+    const rel = relationOf(world, ui.me, p.id), theirs = proposalOf(world, p.id, ui.me), mine = proposalOf(world, ui.me, p.id);
     const out = p.eliminated || meP.eliminated;
     const worlds = world.planets.filter((x) => x.owner === p.id).length;
-    let status = al ? '<span class="res good">Allied</span>' : '<span class="res bad">Enemy</span>';
-    if (theyAsked) status += ' <span class="tag">wants an alliance</span>';
-    if (iAsked) status += ' <span class="tag">you proposed</span>';
+    let status = `<span class="res ${REL_CLASS[rel]}">${RELATION_NAME[rel]}</span>`;
+    if (theirs) status += ` <span class="tag">${REL_WANTS[proposalLevel(theirs)]}</span>`;
+    if (mine) status += ` <span class="tag">you proposed ${RELATION_NAME[proposalLevel(mine)].toLowerCase()}</span>`;
     if (p.bot) status += ' <span class="tag">bot</span>';
     let acts = '';
+    const r = RELATIONS.indexOf(rel);
     if (out) acts = '<span class="hint">Out of the game</span>';
-    else if (al) acts = `<button class="small danger" data-dip="break" data-p="${p.id}">${armedBreak === p.id ? `${CLICK} again: declare war` : 'Break alliance'}</button>`;
-    else if (theyAsked) acts = `<button class="small go" data-dip="accept" data-p="${p.id}">Accept</button><button class="small" data-dip="decline" data-p="${p.id}">Decline</button>`;
-    else if (iAsked) acts = `<button class="small" data-dip="decline" data-p="${p.id}">Withdraw</button>`;
-    else if (p.bot) acts = '<span class="hint">Bots never make alliances</span>';
-    else acts = `<button class="small go" data-dip="propose" data-p="${p.id}">Propose alliance</button>`;
+    else {
+      if (theirs) acts += `<button class="small go" data-dip="accept" data-p="${p.id}">Accept ${RELATION_NAME[proposalLevel(theirs)].toLowerCase()}</button><button class="small" data-dip="decline" data-p="${p.id}">Decline</button>`;
+      else if (mine) acts += `<button class="small" data-dip="decline" data-p="${p.id}">Withdraw</button>`;
+      if (p.bot && !theirs) acts += '<span class="hint">Bots never make agreements</span>';
+      else for (const lv of RELATIONS.slice(r + 1)) if (!(theirs && proposalLevel(theirs) === lv) && !(mine && proposalLevel(mine) === lv)) acts += `<button class="small go" data-dip="propose" data-level="${lv}" data-p="${p.id}">${REL_UP[lv]}</button>`;
+      for (const lv of RELATIONS.slice(0, r).reverse()) {
+        const key = `${p.id}:${lv}`, armed = armedBreak === key;
+        acts += `<button class="small${lv === 'war' ? ' danger' : ''}" data-dip="drop" data-level="${lv}" data-p="${p.id}">${armed ? `${CLICK} again: ${REL_DOWN[lv].toLowerCase()}` : REL_DOWN[lv]}</button>`;
+      }
+    }
     // Credit gifts (owner, Nov 2026): to anyone, ally or enemy.
     if (!out) acts += `<button class="small" data-dip="gift" data-p="${p.id}">Send credits</button>`;
     const gift = giftTo === p.id && !out
@@ -1932,20 +1990,157 @@ function renderDiplomacy() {
       : '';
     return `<div class="dip ${p.eliminated ? 'out' : ''}"><div class="who-col">${who(p.id)}<span class="hint">${worlds} world${worlds === 1 ? '' : 's'} · ${fmt(incomeOf(world, p.id))} cr/h</span></div><div>${status}</div><div class="acts">${acts}</div>${gift}</div>`;
   }).join('');
-  // Everyone's relations at a glance (owner, 5 Dec 2026: the grid was hard to read near the end of
-  // a game; he then dropped the "still at war" list): each player still in with their allies and
-  // enemies as name chips. Players knocked out are left out of both.
+  // Everyone's relations at a glance (owner, 5 Dec 2026: easy to read; knocked-out players left out): name chips per level.
   const ps = world.players.filter((p) => !p.eliminated);
   const chip = (id, cls) => `<span class="rel-chip ${cls}" title="${esc(playerName(world, id))}"><span class="swatch" style="background:${colorOf(id)}"></span>${esc(playerName(world, id))}</span>`;
+  const LINES = [['ally', 'Allies', 'good', 'ally'], ['trade', 'Trading', 'trade', 'trade'], ['neutral', 'Neutral', 'neutral', 'neutral'], ['war', 'At war', 'bad', 'foe']];
   const rows = ps.map((a) => {
-    const fr = ps.filter((b) => b.id !== a.id && allied(world, a.id, b.id)), en = ps.filter((b) => b.id !== a.id && !allied(world, a.id, b.id));
-    return `<div class="rel-row ${a.id === ui.me ? 'mine' : ''}"><div class="rel-who">${who(a.id)}</div>`
-      + `<div class="rel-line"><span class="rel-lab good">Allies</span>${fr.length ? fr.map((b) => chip(b.id, 'ally')).join('') : '<span class="hint">none</span>'}</div>`
-      + `<div class="rel-line"><span class="rel-lab bad">Enemies</span>${en.length ? en.map((b) => chip(b.id, 'foe')).join('') : '<span class="hint">none</span>'}</div></div>`;
+    let h = `<div class="rel-row ${a.id === ui.me ? 'mine' : ''}"><div class="rel-who">${who(a.id)}</div><div class="rel-lines">`;
+    for (const [lv, lab, cls, chipCls] of LINES) {
+      const list = ps.filter((b) => b.id !== a.id && relationOf(world, a.id, b.id) === lv);
+      if (!list.length && (lv === 'trade' || lv === 'neutral')) continue;
+      h += `<div class="rel-line"><span class="rel-lab ${cls}">${lab}</span>${list.length ? list.map((b) => chip(b.id, chipCls)).join('') : '<span class="hint">none</span>'}</div>`;
+    }
+    return `${h}</div></div>`;
   }).join('');
   const gone = world.players.filter((p) => p.eliminated);
   $('dip-grid').innerHTML = `<div class="rels">${rows}</div>` + (gone.length ? `<p class="hint">Out of the game (not shown): ${gone.map((p) => esc(p.name)).join(', ')}</p>` : '');
 }
+// ------------------------------------------------------------ 3.0 trade map
+// Owner, 7 Dec 2026: routes are chosen "probably on a separate galaxy screen". Pick one of your worlds, then click
+// worlds joined to the last stop by a hyperlane (yours, an ally's or a trading partner's) to add them; click the last
+// stop to take it off. The side panel shows each stop's resources and what a trip would bring, worked out by the same
+// code as the real trips (quoteTrip). Click a resource in the key to light up the worlds making and wanting it.
+let tradeHome = null, tradeDraft = [], tradeFocus = null, tradeRes = null;
+function openTradeMap(planetId = null) {
+  if (!tradeOn(world)) return;
+  tradeHome = null; tradeDraft = []; tradeFocus = null;
+  if (planetId !== null && world.planets[planetId]?.owner === ui.me) editRoute(planetId);
+  renderTradeMap();
+  if (!$('trade').open) $('trade').showModal();
+}
+function editRoute(id) {
+  tradeHome = id; tradeFocus = id;
+  tradeDraft = world.routes?.[id]?.stops ? [...world.routes[id].stops] : [id];
+}
+/** Worlds the draft could go to next: joined to its last stop by a lane, allowed, not on it yet. */
+function tradeNext() {
+  if (tradeHome === null || tradeDraft.length >= MAX_ROUTE_STOPS) return new Set();
+  const last = tradeDraft[tradeDraft.length - 1], out = new Set();
+  for (const v of worldLanes(world).get(last) || []) if (!tradeDraft.includes(v) && mayTradeAt(world, ui.me, v)) out.add(v);
+  return out;
+}
+/** Quote for the draft with this world's merchant shipyards, or (none yet) one sample 1-hold merchant fleet. */
+function tradeQuote() {
+  if (tradeHome === null || tradeDraft.length < 2) return null;
+  const P = world.planets[tradeHome];
+  if (P.myards?.length) return { q: quoteTrip(world, ui.me, tradeHome, tradeDraft), sample: false };
+  return { q: quoteTrip(world, ui.me, tradeHome, tradeDraft, { ships: MERCHANT_SHIPS, holds: MERCHANT_SHIPS, vats: 0, speed: 11 }), sample: true };
+}
+function renderTradeMap() {
+  const R = world.radius * 1.08, next = tradeNext(), r0 = R * 0.017;
+  const lanes = world.lanes.map(([a, b]) => { const A = world.planets[a], B = world.planets[b]; return `<line x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}"/>`; }).join('');
+  const path = (stops, cls, w) => stops.length > 1 ? `<polyline points="${stops.map((id) => `${world.planets[id].x},${world.planets[id].y}`).join(' ')}" fill="none" stroke="${cls}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round" opacity="0.9"/>` : '';
+  let routes = '';
+  for (const [id, Rt] of Object.entries(world.routes || {})) if (Rt.owner === ui.me && Number(id) !== tradeHome) routes += path(Rt.stops, 'rgba(255,209,102,0.45)', R * 0.006);
+  routes += path(tradeDraft, '#ffd166', R * 0.011);
+  const resMake = tradeRes ? new Set(world.planets.filter((P) => goodsAt(world, P.id).m.includes(tradeRes)).map((P) => P.id)) : null;
+  const resWant = tradeRes ? new Set(world.planets.filter((P) => goodsAt(world, P.id).w.includes(tradeRes)).map((P) => P.id)) : null;
+  const dots = world.planets.map((P) => {
+    const home = P.home >= 0, onRoute = tradeDraft.indexOf(P.id), ok = P.owner !== null && mayTradeAt(world, ui.me, P.id);
+    const rr = home ? r0 * 1.6 : r0;
+    let ring = '';
+    if (next.has(P.id)) ring = `<circle cx="${P.x}" cy="${P.y}" r="${rr * 1.9}" fill="none" class="nextok" stroke-width="${R * 0.004}"/>`;
+    if (resMake?.has(P.id)) ring += `<circle cx="${P.x}" cy="${P.y}" r="${rr * 2.4}" fill="none" stroke="#5be39a" stroke-width="${R * 0.005}"/>`;
+    if (resWant?.has(P.id)) ring += `<circle cx="${P.x}" cy="${P.y}" r="${rr * 2.9}" fill="none" stroke="#ff9f43" stroke-width="${R * 0.004}" stroke-dasharray="2 2"/>`;
+    const g = goodsAt(world, P.id), tip = `${P.name}${P.owner === null ? ' (militia)' : ` (${playerName(world, P.owner)})`}\nMakes: ${g.m.map((k) => RESOURCE[k].name).join(', ') || '—'}\nWants: ${g.w.map((k) => RESOURCE[k].name).join(', ') || '—'}`;
+    const label = onRoute >= 0 ? `<text x="${P.x + rr * 1.6}" y="${P.y - rr * 1.6}">${onRoute === 0 ? '⌂' : onRoute}</text>` : '';
+    return `${ring}<circle cx="${P.x}" cy="${P.y}" r="${rr}" fill="${colorOf(P.owner)}" opacity="${ok || onRoute >= 0 ? 1 : 0.45}" stroke="${P.id === tradeFocus ? '#fff' : 'none'}" stroke-width="${R * 0.004}" data-w="${P.id}"><title>${esc(tip)}</title></circle>${label}`;
+  }).join('');
+  $('trade-map').setAttribute('viewBox', `${-R} ${-R} ${2 * R} ${2 * R}`);
+  $('trade-map').innerHTML = `<g class="lanes" stroke-width="${R * 0.004}">${lanes}</g>${routes}${dots}`;
+  $('trade-key').innerHTML = tradeHome === null ? `${CLICK} one of your worlds to plan its trade route. Faded worlds are ones your merchants can't call at (not yours, an ally's or a trading partner's).`
+    : `${CLICK} a world with a dashed gold ring to add it (it must be joined to the last stop by a hyperlane), or the last stop to take it off. Up to ${MAX_ROUTE_STOPS} worlds.`;
+  $('trade-side').innerHTML = tradeSide();
+}
+function tradeSide() {
+  let h = '';
+  const P = tradeHome === null ? null : world.planets[tradeHome];
+  if (!P) {
+    const mine = world.planets.filter((Q) => Q.owner === ui.me);
+    const trading = mine.filter((Q) => Q.myards?.length || world.routes?.[Q.id]);
+    h += `<h4>Your trade</h4>`;
+    const tr = me().trade;
+    h += `<p class="hint">${tr ? `${fmt(tr.trips)} trips home so far: ${fmt(tr.earned)} cr earned, ${fmt(tr.tolls)} cr of tolls from other players' merchants${tr.clones ? `, ${fmt(tr.clones)} citizens cloned` : ''}.` : 'No trips home yet.'} ${tripsOf(world, ui.me).length} trip${tripsOf(world, ui.me).length === 1 ? '' : 's'} out now.</p>`;
+    h += trading.length ? trading.map((Q) => { const Rt = world.routes?.[Q.id]; return `<button class="small route-btn" data-tw="${Q.id}"><b>${esc(Q.name)}</b> · ${fmt(Q.myards?.length || 0)} merchant shipyard${Q.myards?.length === 1 ? '' : 's'} · ${Rt ? `${Rt.stops.length - 1} stop${Rt.stops.length === 2 ? '' : 's'}` : 'no route'}</button>`; }).join('')
+      : `<p class="hint">None of your worlds trade yet. Select one of your worlds on the galaxy map and press <b>Build merchant shipyard</b> in its Trade section, then plan its route here (you can plan routes first too).</p>`;
+  } else {
+    h += `<h4>Route from ${esc(P.name)}</h4>`;
+    h += tradeDraft.map((id, k) => { const Q = world.planets[id], g = goodsAt(world, id); return `<div class="stop"><b>${k === 0 ? '⌂' : k}</b><span>${esc(Q.name)} <span class="hint">${Q.owner === ui.me ? 'yours' : `${esc(playerName(world, Q.owner))} · toll ${Math.round(TOLL_SHARE * 100)}%`}</span></span><span>${g.m.map((x) => resChip(x)).join('')}<span class="hint"> → wants </span>${g.w.map((x) => resChip(x)).join('')}</span></div>`; }).join('');
+    const T = tradeQuote(), q = T?.q;
+    if (!q) h += `<p class="hint">Add at least one more world.</p>`;
+    else if (!q.ok) h += `<p class="hint"><b>${esc(q.error)}</b></p>`;
+    else {
+      h += `<h4>Each trip${T.sample ? ' <span class="hint">(no merchant shipyard here yet: shown for one with a 1-hold ship)</span>' : ''}</h4><table>`;
+      h += `<tr><td>Ships</td><td>${fmt(q.ships)} every ${MERCHANT_INTERVAL_MIN} min, ${fmt(q.holds)} cargo hold${q.holds === 1 ? '' : 's'}</td></tr>`;
+      h += `<tr><td>There and back</td><td>${fmtHours(q.hours)}</td></tr>`;
+      h += `<tr><td>A cargo hold earns</td><td>${fmt(q.perHold)} cr (${TRADE_BASE} + resources)</td></tr>`;
+      h += `<tr><td>Profit</td><td>${fmt(q.profit)} cr</td></tr>`;
+      if (q.tolls.length) h += `<tr><td>Tolls</td><td>${q.tolls.map(([o, c]) => `${esc(playerName(world, o))} ${fmt(c)}`).join(', ')} cr</td></tr>`;
+      h += `<tr><td><b>You get</b></td><td><b>${fmt(q.net)} cr</b> a trip${Number.isFinite(q.hours) ? ` · about ${fmt((q.net * 60) / MERCHANT_INTERVAL_MIN)} cr/h once trips come back` : ''}</td></tr>`;
+      if (q.clones) h += `<tr><td>Cloning vats</td><td>${fmt(q.clones)} of your citizens at each of the ${q.stops.length} worlds</td></tr>`;
+      h += `</table>`;
+      h += q.matches.length ? `<p class="hint"><b>Trade goods:</b> ${q.matches.map((m) => `${resChip(m.res, ' hit')} ${esc(world.planets[m.from].name)} → ${esc(world.planets[m.to].name)}`).join('; ')}.</p>`
+        : `<p class="hint">No world on this route wants a resource another one on it makes: each hold earns only the basic ${TRADE_BASE} cr. Look for a world making something a nearby world wants (click a resource below).</p>`;
+    }
+    const saved = world.routes?.[P.id]?.stops, same = saved && saved.length === tradeDraft.length && saved.every((x, k) => x === tradeDraft[k]);
+    const why = tradeDraft.length >= 2 ? routeProblem(world, ui.me, tradeDraft) : 'Add at least one more world.';
+    h += `<div class="row"><button class="small go" data-tact="save" ${why || same || busy ? 'disabled' : ''} title="${esc(why || (same ? 'This is the route already' : 'Merchants sail this route from their next departure'))}">Save route</button>
+      <button class="small" data-tact="undo" ${tradeDraft.length < 2 ? 'disabled' : ''}>Remove last stop</button>
+      ${saved ? `<button class="small danger" data-tact="clear" ${busy ? 'disabled' : ''}>Delete route</button>` : ''}
+      <button class="small" data-tact="back">All your routes</button></div>`;
+  }
+  if (tradeFocus !== null && tradeFocus !== tradeHome) {
+    const Q = world.planets[tradeFocus], g = goodsAt(world, Q.id);
+    h += `<h4>${esc(Q.name)}</h4><p class="hint">${Q.owner === null ? 'Militia' : `${esc(playerName(world, Q.owner))} · ${RELATION_NAME[relationOf(world, ui.me, Q.owner)]}`}${mayTradeAt(world, ui.me, Q.id) ? '' : ' · your merchants can\'t call here'}</p><p>Makes ${g.m.map((x) => resChip(x)).join('') || '—'}<br>Wants ${g.w.map((x) => resChip(x)).join('') || '—'}</p>`;
+  }
+  // The resources: value and how many worlds make and want each (click to light them up on the map).
+  h += `<h4>Resources</h4><table>${RESOURCES.map((x) => {
+    const mk = world.planets.filter((Q) => goodsAt(world, Q.id).m.includes(x.key)).length, wt = world.planets.filter((Q) => goodsAt(world, Q.id).w.includes(x.key)).length;
+    return `<tr class="res-row${tradeRes === x.key ? ' on' : ''}" data-tres="${x.key}"><td>${resChip(x.key)}</td><td>+${fmt(RESOURCE_VALUE[x.tier])} cr</td><td>${mk} make</td><td>${wt} want</td></tr>`;
+  }).join('')}</table><p class="hint">${tradeRes ? `<b>${esc(RESOURCE[tradeRes].name)}</b>: green rings make it, orange dashed rings want it. ` : ''}A world on a route that wants a resource another world on it makes adds that resource's value to every cargo hold, each trip. Every world held by another player takes a ${Math.round(TOLL_SHARE * 100)}% toll. Placeholder numbers, to be balanced.</p>`;
+  return h;
+}
+$('trade-btn').addEventListener('click', () => openTradeMap(sel?.kind === 'planet' && world.planets[sel.id]?.owner === ui.me ? sel.id : null));
+$('trade-close').addEventListener('click', () => $('trade').close());
+$('trade-map').addEventListener('click', (e) => {
+  const t = e.target.closest('[data-w]');
+  if (!t) return;
+  const id = Number(t.dataset.w), P = world.planets[id];
+  tradeFocus = id;
+  if (tradeHome !== null && id === tradeDraft[tradeDraft.length - 1] && tradeDraft.length > 1) tradeDraft.pop();
+  else if (tradeHome !== null && tradeNext().has(id)) tradeDraft.push(id);
+  else if (P.owner === ui.me && (tradeHome === null || tradeDraft.length <= 1)) editRoute(id); // another of your worlds: plan its route instead
+  renderTradeMap();
+});
+$('trade-side').addEventListener('click', async (e) => {
+  const rw = e.target.closest('[data-tw]');
+  if (rw) { editRoute(Number(rw.dataset.tw)); renderTradeMap(); return; }
+  const rs = e.target.closest('[data-tres]');
+  if (rs) { tradeRes = tradeRes === rs.dataset.tres ? null : rs.dataset.tres; renderTradeMap(); return; }
+  const b = e.target.closest('[data-tact]');
+  if (!b || busy) return;
+  const act = b.dataset.tact;
+  if (act === 'back') { tradeHome = null; tradeDraft = []; tradeFocus = null; renderTradeMap(); return; }
+  if (act === 'undo') { if (tradeDraft.length > 1) tradeDraft.pop(); renderTradeMap(); return; }
+  const stops = act === 'clear' ? null : [...tradeDraft], home = tradeHome;
+  const r = await perform({ type: 'route', planet: home, stops }, () => setRoute(world, ui.me, home, stops));
+  if (!r.ok) return toast(r.error, true);
+  if (act === 'clear') tradeDraft = [home];
+  toast(act === 'clear' ? `Trade route from ${world.planets[home].name} deleted.` : `Trade route from ${world.planets[home].name} saved.`);
+  save(); renderTradeMap(); renderPanel(true);
+});
+
 function syncDipBadge() {
   const n = proposalsFor(world, ui.me).length, b = $('dip-badge');
   b.hidden = !n; b.textContent = String(n);
@@ -2067,8 +2262,11 @@ $('dip-close').addEventListener('click', () => $('diplomacy').close());
 $('dip-list').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-dip]');
   if (!b || busy) return;
-  const other = Number(b.dataset.p), act = b.dataset.dip;
-  if (act === 'break' && armedBreak !== other) { armedBreak = other; renderDiplomacy(); setTimeout(() => { if (armedBreak === other) { armedBreak = null; if ($('diplomacy').open) renderDiplomacy(); } }, 3000); return; }
+  const other = Number(b.dataset.p), act = b.dataset.dip, level = b.dataset.level;
+  if (act === 'drop' && armedBreak !== `${other}:${level}`) { // two clicks to drop (owner: "declare war" was one click away)
+    const key = (armedBreak = `${other}:${level}`);
+    renderDiplomacy(); setTimeout(() => { if (armedBreak === key) { armedBreak = null; if ($('diplomacy').open) renderDiplomacy(); } }, 3000); return;
+  }
   armedBreak = null;
   if (act === 'gift') { giftTo = other; renderDiplomacy(); $('gift-amt')?.focus(); return; }
   if (act === 'nogift') { giftTo = null; renderDiplomacy(); return; }
@@ -2081,13 +2279,19 @@ $('dip-list').addEventListener('click', async (e) => {
     renderDiplomacy(); afterEvent();
     return;
   }
-  const fn = { propose: proposeAlliance, accept: acceptAlliance, decline: declineAlliance, break: breakAlliance }[act];
-  if (!fn) return;
-  const r = await perform({ type: act, player: other }, () => fn(world, ui.me, other));
-  if (!r.ok) return toast(r.error, true);
   const name = world.players[other].name;
-  toast(act === 'propose' ? (r.allied ? `You and ${name} are now allies.` : `Alliance proposed. ${name} has to accept it.`)
-    : act === 'accept' ? `You and ${name} are now allies.` : act === 'break' ? `You and ${name} are enemies now.` : 'Done.');
+  let r;
+  if (act === 'propose') r = await perform({ type: 'propose', player: other, level }, () => proposeAlliance(world, ui.me, other, level));
+  else if (act === 'drop') r = await perform({ type: 'drop', player: other, level }, () => dropRelation(world, ui.me, other, level));
+  else {
+    const fn = { accept: acceptAlliance, decline: declineAlliance }[act];
+    if (!fn) return;
+    r = await perform({ type: act, player: other }, () => fn(world, ui.me, other));
+  }
+  if (!r.ok) return toast(r.error, true);
+  const now = relationOf(world, ui.me, other);
+  toast(act === 'propose' && !r.agreed ? `Proposed ${RELATION_NAME[level].toLowerCase()} to ${name}. They have to accept it.`
+    : act === 'propose' || act === 'accept' || act === 'drop' ? `You and ${name}: ${RELATION_NAME[now]}.` : 'Done.');
   renderDiplomacy(); afterEvent();
 });
 
@@ -2284,6 +2488,7 @@ $('me').addEventListener('change', () => {
 });
 function updateTop() {
   const p = me();
+  $('trade-btn').hidden = !tradeOn(world); // 3.0 trade: only galaxies made since trade went in
   if (ONLINE) $('me-name').textContent = p.name;
   $('me-swatch').style.background = p.color;
   document.documentElement.style.setProperty('--me', p.color);

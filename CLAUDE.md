@@ -37,8 +37,97 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; fleet bonuses per admiral level come later (owner). Citizens and species (7 Dec 2026, below) are the economy; a trade system and an immigration system come later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; fleet bonuses per admiral level come later (owner). Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy ("pirate fleets will be another separate type of fleet") and an immigration system come later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
+
+**Diplomacy levels (Allied / Trading / Neutral / At war) and trade: resources, merchant shipyards, routes, tolls (owner, 7 Dec
+2026: "my players wanted a deeper economy system so I want to add trade and piracy. Firstly diplomacy options should be allied, trading,
+neutral and at war/enemies. Players should have the option to build a merchant shipyard similar to the normal shipyard this will make 5
+ships every 90 minutes but these ships will travel on a route chosen by the player probably on a separate galaxy screen. every planet will
+have a list of resources some they need and some they produce several resources will be very rare to find a planet producing and most
+planets will want those resources, some resources are worth more, how to decide what resources a planet wants; planets naturally want a
+resource if a planet that produces that resource is far away or if there is not many planets producing that resource, trade ships that go
+on a route that contains a resource produced by a planet and a planet that want the same something make way more credits. The owner of
+every planet the ships go through will get paid a toll by the merchant fleet (this comes out of the total profits) by building more
+merchant shipyards on the same planet the merchant fleet is only increased it can only have 1 route per planet. Unique to merchant shipyard
+designer is the cargo hold block a 10*10 block that costs a certain amount and how many you have determines how much a merchant fleet will
+make from each trip also unique is the cloning vats block also 10*10 block this makes 10 citizens of the players species at every world on
+the trade route. When the merchant fleet sets off it does not need to be tracked it will just have a timer till it returns based on the
+travel time of the route when it returns the player gets the credits and owners collect the tolls and citizens are given out and the fleet
+disappears, the amount is calculated as soon as the trip starts the exact amount will have to be balanced later so just use placeholder
+amounts for the moment. we will do piracy later but the basic idea is that any player other than the owner will plan to attack a merchant
+fleet when it sets off, pirate fleets will be another separate type of fleet")**, on `v3-dev`, **not live**. Asked first (AskUserQuestion;
+changes the decision "every pair of players is allied or enemies"): peace = **"Only war fights"** (Trading and Neutral are peace: warships
+don't attack or fly through those worlds; offered: also pass through / labels for trade only); changing = **"Agree up, drop alone"**
+(everyone starts at war; offered: start Neutral / each decides alone); route worlds = **"Own, allies, trade partners"** (offered: anything
+not at war incl. militia / any world); vats = **"10 per block, no limit"** (per 10×10 unit per trip, ignores housing; offered: only if room /
+10 per trip in total). My defaults, told to him: route = a chain of worlds joined by hyperlanes from the world, there and back (so every
+world on it is "gone through" and pays a toll once); a match = a world on the route wanting a resource another world on it makes (either
+direction, since they come back the same way); every number below is a placeholder.
+- **Diplomacy** (`world.js` "diplomacy"): `world.relations["a|b"]` = `'ally' | 'trade' | 'neutral'`, no entry = war (so 2.0 saves read as
+  before). `relationOf`, `RELATIONS` (war < neutral < trade < ally), `RELATION_NAME`, `atPeace`; **`hostile()` now means at war**
+  (`relationOf === 'war'`), so everything that went through it (battle sides `hostile`/`campHostile`, `siegeParties` sitting out, pinned,
+  tie-break, bounty, `kept`, admiral Fight-a-player) follows. `!allied` → `hostile` where it meant "enemy": `nextHop` targets, siege
+  capture candidates, `togetherDraw`, `kept`, `pinned` (fleet heading in must be at war with the holder), admiral Attack. **Peace worlds
+  are walls**: `nextHop` never passes through one (goal/foe routes too) and a goal at one is dropped; `planEvent` → `{ kind: 'peace' }` for
+  a fleet arriving at a peaceful player's world (peace made while it flew): admiral fleets `sendAdmiralHome`, others `fallBack`, logged
+  "turned back"; `setDestination` / admiral Attack refuse peace worlds. Proposals carry `level` (`proposalLevel`: old ones = 'ally');
+  `proposeAlliance(world, from, to, level = 'ally')` (must be above the current level; proposing back the same level accepts; a new one
+  replaces your old one), `acceptAlliance`, `declineAlliance`, **`dropRelation(world, pid, other, level)`** (alone, any lower level; ending
+  an alliance sends guests home as before), `breakAlliance` = drop to war. Victory unchanged (one alliance holds every world).
+- **Resources** (`src/world/trade.js` `setupTrade`, from `createWorld`, own seeded rng so nothing else changes): `RESOURCES` 12 (5 common,
+  4 uncommon, 3 rare: Water ice, Iron ore, Silicates, Grain, Hydrocarbons / Copper, Rare earths, Spices, Medical gel / Helium-3, Exotic
+  crystals, Antimatter). Each world makes 1–2 (weighted common 10, uncommon 4), each rare goes to 1–2 non-home worlds, floors: commons ≥ 4
+  worlds, uncommons ≥ 3. Wants: score = N ÷ (makers × 8) + distance to nearest maker ÷ 120 + tier (rare 1.2, uncommon 0.4) + noise 0–0.8;
+  up to 2 rares scoring ≥ 2 and up to 2 others ≥ 1.3 (at least 1 want). Measured (31-world 4-player maps, 3 seeds): each rare wanted by
+  ~7–30 worlds (mostly 20–30), uncommons 0–25, commons 0–6. `world.goods[planetId] = { m, w }` (top level, never changes). Late players'
+  worlds get grain / he3 + copper.
+- **Blocks**: `BT.CARGO` 18 and `BT.CLONE` 19, 10×10 `MULTIBLOCK` (minIntact 1), 45 hp, mass 2, **cargo 2,000 cr a unit, vats 5,000**
+  (placeholders); `isMerchantBlock`. `analyzeDesign` skips them as guns, errors for broken units, returns `cargo`/`clones` (whole units)
+  and `merch` groups; `merchantProblem(design)` (shipStats.js) = needs a whole cargo or vats unit and thrusters. `buildShipyard`,
+  `editShipyard` and `defenseProblem` refuse merchant blocks. They never reach a battle (merchant designs aren't sent to the battle
+  simulator), so the sim/viewer have no art for them.
+- **Merchant shipyards** (`buildMerchantYard`): holder only, price = `shipyardPrice` (10× the ship), design flagged `merchant`, `cargo`,
+  `clones`; `P.myards = [{ id, design, list, paid, since, built }]`, `P.mnext` (first departure an interval after the first one is built).
+  `capture` → `tradeCapture`: merchant shipyards destroyed (logged "N merchant shipyards destroyed"), route deleted; trips out still come home.
+- **Routes** (`setRoute`, `routeProblem`, `liveStops`): `world.routes[planetId] = { owner, stops }`, stops[0] = the world, each next stop a
+  hyperlane neighbour, no repeats, ≤ `MAX_ROUTE_STOPS` 8, own / allied / trading-partner worlds (`mayTradeAt`). At departure the route sails
+  only as far as it still can (`liveStops`: stops at the first world no longer allowed); fewer than 2 = no trip.
+- **Trips** (events): `dueEvent` takes `tradeDue` (kind `'merchant'` at `P.mnext`, `'trip'` at `T.back`); `planEvent` passes them through;
+  `applyEvent` → `merchantsLeave` (every `MERCHANT_INTERVAL_MIN` 90, even with no route: then nothing sails) / `tripReturns`. `quoteTrip`
+  works it out at departure: ships = `MERCHANT_SHIPS` 5 per merchant yard, holds/vats = ships × units, speed = slowest design, hours = 2 ×
+  lane length ÷ `laneSpeed(travelSpeed)`; per hold `TRADE_BASE` 60 + Σ over matches of `RESOURCE_VALUE` (common 40 / uncommon 100 / rare
+  300); profit = holds × per hold; toll `TOLL_SHARE` 5% of profit per stop held by another player (militia can't be on a route); net =
+  profit − tolls; clones = vats × `CLONES_PER_VAT` 10 at every stop (home included). `world.trips = [{ id, owner, from, stops, ships, holds,
+  vats, depart, back, profit, tolls [[pid, cr]], net, clones, matches }]`; on return net → owner, tolls → owners (both `noteIncome`), clones
+  added to `world.citizens[stop].p[p<owner>]` with no housing limit; `player.trade = { trips, earned, tolls, clones }`. Trips overlap (a
+  route longer than 90 min has several out at once), so a long route costs only the wait, not throughput (told the owner: a balance point).
+  No log entries for trips (one every 90 min per trading world would flood the log).
+- **Server** (`game.mjs`): `propose { player, level }` (default ally), `drop { player, level }`, `mbuild { planet, design }`, `route
+  { planet, stops | null }`.
+- **Page**: Diplomacy window rewritten (status per player; Accept/Decline the level they proposed; Propose peace / trading / alliance for
+  every higher level; Drop to trading / neutral / Declare war, two clicks; overview rows Allies / Trading / Neutral / At war, empty
+  Trading/Neutral lines hidden; hint text); world panel **Trade** section (`tradePanel`: Makes / Wants chips (`resChip`, tier colours),
+  your merchant shipyards, route, next departure, per-trip pay and tolls, trips out, Build merchant shipyard, Plan/Change route on the trade
+  map; on allies' / partners' worlds the toll line); yard dialog `'merchant'` mode (merchant designs only, `merchantProblem`); designer
+  **Merchant Designer** (`mode: 'merchant'`: Cargo hold (O) and Cloning vats (N) shown only here, own memory key, a sample 1-hold merchant,
+  no stance/test battle, Build merchant shipyard button, "Ready to trade."; drawn by `merchantUnit`: crates / green tanks); **Trade** button
+  in the top bar (only in trade galaxies) → `#trade` dialog: SVG map (lanes, worlds in owner colours, faded where you can't call, your other
+  routes faint gold, the route being planned bold gold with numbered stops, dashed gold rings = worlds you can add next), side panel (your
+  worlds that trade, each stop's resources, the trip quote, trade goods found, Save / Remove last stop / Delete route / All your routes, the
+  clicked world's info, the resource table: value, worlds making / wanting, click one to ring makers green and wanters orange). Tutorial:
+  "Allies, trading partners and enemies" rewritten, new "Trade" page. Patch notes: three Diplomacy/Trade lines in Version 3.0.
+- Tests: `tools/test-world.mjs` "3.0: diplomacy levels and trade" (start at war, propose/accept/drop rules, old proposals = alliances, peace
+  worlds neither targets nor a way through, arriving after peace turns back, resources: every world makes/wants, never wants what it makes,
+  rares 1–2 makers widely wanted, seeded; merchant design checks, warship yard/defence refusals, price, several yards; route rules incl.
+  neutral refused / trading allowed / length; quote numbers and tolls; first departure on time, nothing before the timer, owner/toll/clone
+  payouts, vats ignore housing, 10+ trips in 30 h, blocked route sails short, save/load, capture, 2.0 save has no trade);
+  `tools/test-server.mjs` (propose trade, accept, nonsense level, drop, can't drop up, merchant yard on own world only, warship yard refuses
+  cargo, route refusals). Checked in headless Chrome on `dist/galaxy.html` (1300×850 and 412×915: panel, merchant yard dialog, merchant
+  designer → built, trade map planning and saving, resource highlight, 3600× for ~24 game hours: trips leave every 90 min, come home after
+  12–15 h with pay, Bo collects tolls; Diplomacy window; no page errors). No battle code changed; bench 1,000 vs 1,000 unchanged (4.30 MB).
+  Not done (told the owner): trade routes aren't drawn on the main galaxy map, merchants carry weapons uselessly (nothing attacks them until
+  piracy), bots don't trade or answer trade proposals (they decline everything as before).
 
 **Citizens, species, dynamic bounty, 40,000 start, choose your starting world (owner, 7 Dec 2026: "can you make it so when a
 player joins the game they can choose their own planet out of the starting planets. my players asked to make their own alien
@@ -2802,7 +2891,7 @@ economy, fleets, captures, with real battles).
   fall back to where they came from (or the nearest friendly world).
 - A ship survives a battle if it keeps its hub and a working weapon, and comes back at full
   strength (no damage carried between battles yet).
-- **Diplomacy** (owner's rule: alliances change during the game): every pair of players is
+- **Diplomacy** (owner's rule: alliances change during the game; **since 7 Dec 2026 (3.0 trade) four levels, Allied / Trading / Neutral / At war, only war fights: see Version 3.0**): every pair of players is
   allied or enemies (`world.relations`, not transitive). Starting team letters only set who begins
   allied. An alliance needs both sides (propose → accept; proposing back counts as accepting);
   either side can break it alone, which sends each side's ships on the other's worlds home. Diplomacy window in the top bar
