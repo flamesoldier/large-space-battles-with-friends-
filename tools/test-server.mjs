@@ -448,6 +448,24 @@ try {
     const W1 = mb.body.state.world, lanes = W1.lanes.filter(([a, b]) => a === home || b === home).map(([a, b]) => (a === home ? b : a));
     ok(!(await ann.act({ type: 'route', planet: home, stops: [home, lanes[0]] })).body.ok, 'a militia world can\'t be on a route');
     ok(!(await ben.act({ type: 'route', planet: home, stops: null })).body.ok && !(await ann.act({ type: 'route', planet: home, stops: 'x' })).body.ok, 'others\' routes and nonsense refused');
+
+    // 3.0 piracy (owner, 7 Dec 2026): hire from any ship design in play, send after merchants, anonymous on screen.
+    const Wp = (await ben.state()).body.world;
+    const ship = Object.keys(Wp.designs).find((id) => !Wp.designs[id].fixed && !Wp.designs[id].merchant && !Wp.designs[id].flagship);
+    const merch = Object.keys(Wp.designs).find((id) => Wp.designs[id].merchant);
+    ok(ship && !(await ben.act({ type: 'hire', design: merch, count: 1, fleet: null })).body.ok, 'merchant ships can\'t be hired as pirates');
+    ok(!(await ben.act({ type: 'hire', design: { x: 1 }, count: 1 })).body.ok && !(await ben.act({ type: 'hire', design: ship, count: 1e9 })).body.ok, 'nonsense hires refused');
+    const cr0 = Wp.players[1].credits, hp = await ben.act({ type: 'hire', design: ship, count: 2, fleet: null });
+    ok(hp.body.ok && typeof hp.body.fleet === 'string' && hp.body.state.world.pirates.fleets.some((F) => F.id === hp.body.fleet && F.owner === 1 && F.ships[ship] === 2), 'Ben hires 2 pirate ships into a new fleet');
+    ok(hp.body.state.world.players[1].credits < cr0, 'and pays for them');
+    const pfid = hp.body.fleet;
+    ok(!(await ann.act({ type: 'pirateOrder', fleet: pfid, target: null })).body.ok, 'Ann can\'t give Ben\'s pirates orders');
+    ok(!(await ann.act({ type: 'hire', design: ship, count: 1, fleet: pfid })).body.ok, 'or hire into his fleet');
+    const po = await ben.act({ type: 'pirateOrder', fleet: pfid, target: { kind: 'merchant', planet: home } });
+    ok(po.body.ok && po.body.state.world.pirates.fleets.find((F) => F.id === pfid).target.planet === home, 'Ben sends them after Ann\'s merchants');
+    ok(!(await ben.act({ type: 'pirateOrder', fleet: pfid, target: { kind: 'battle', siege: 999999, side: 0 } })).body.ok && !(await ben.act({ type: 'pirateOrder', fleet: pfid, target: 'x' })).body.ok, 'no such battle; nonsense orders refused');
+    ok((await ben.act({ type: 'pirateOrder', fleet: pfid, target: null })).body.ok, 'and recalls them');
+    ok((await ben.act({ type: 'pirateRename', fleet: pfid, name: 'Black Flag' })).body.ok && !(await ben.act({ type: 'pirateDisband', fleet: pfid })).body.ok, 'renamed; a fleet with ships can\'t be disbanded');
   }
 
   // ---- 3.0: citizens, species names and pictures (owner, 7 Dec 2026)

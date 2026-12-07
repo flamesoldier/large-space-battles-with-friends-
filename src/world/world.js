@@ -34,7 +34,9 @@ import { makeBattleScenario } from './battleSetup.js';
 import { cleanLayout, shapeOf } from './defenceLayout.js';
 import { botsDue, runBots } from './bots.js';
 import { setupTrade, tradeDue, merchantsLeave, tripReturns, tradeCapture } from './trade.js';
+import { PIRATE, piratesOn, planAmbush, ambushEnds, addSiegePirates, siegePiratesEnd, tidyPirates } from './pirates.js';
 export * from './trade.js'; // trade rules live in trade.js; everything is reachable from here like the rest
+export * from './pirates.js'; // piracy (7 Dec 2026)
 import { backfillStats, finalize, noteIncome, noteBuilt, noteCapture, noteBattle, playerStats } from './stats.js';
 import { HOUR_MS, MIN_FLEET_SPEED, NEUTRAL_COLOR, PLAYER_COLORS, CHOOSABLE_COLORS, RECOLOR, COLOR_SWAP, COLOR_SWAP2, MIN_PLAYERS, MAX_PLAYERS, BATTLE_MAX_TIME, BATTLE_HOLD_MIN, LOCK_HOURS, SPACE_VS_LANE, PLANET_SPACING, ARRIVE_TOGETHER_MIN } from './rules.js';
 
@@ -126,6 +128,7 @@ function addMilitia(world) {
 // ---------------------------------------------------------------- small helpers
 
 const newId = (world) => world.nextId++;
+export const newBattleId = (world) => `b${newId(world)}`;
 
 export function log(world, kind, text, extra = {}) {
   world.log.push({ id: newId(world), t: world.clock, kind, text, ...extra });
@@ -159,7 +162,7 @@ export function relationOf(world, a, b) {
 /** At peace: neither allied nor at war (Trading or Neutral). Peaceful players never fight or fly through each other's worlds. */
 export const atPeace = (world, a, b) => { const r = relationOf(world, a, b); return r === 'trade' || r === 'neutral'; };
 
-export const playerName = (world, id) => (id === null || id === undefined ? 'Militia' : world.players[id]?.name ?? '?');
+export const playerName = (world, id) => (id === null || id === undefined ? 'Militia' : id === PIRATE ? 'Pirates' : world.players[id]?.name ?? '?');
 
 /** Credits per hour from every world a player holds. */
 /** A player's income multiplier: bots earn BOT_INCOME_MULT times as much (owner, 22 Nov 2026). */
@@ -1736,7 +1739,8 @@ export function planEvent(world, ev) {
   if (ev.kind === 'build') return { kind: 'build' };
   if (ev.kind === 'bots') return { kind: 'bots' };
   if (ev.kind === 'unlock') return { kind: 'unlock' };
-  if (ev.kind === 'merchant' || ev.kind === 'trip') return { kind: ev.kind };
+  if (ev.kind === 'merchant') return planAmbush(world, ev.planet) || { kind: 'merchant' }; // 3.0 piracy: pirates waiting make the departure a battle
+  if (ev.kind === 'trip') return { kind: ev.kind };
   if (ev.kind === 'fleet') {
     const f = ev.fleet, L = f.legs[f.leg], final = f.leg >= f.legs.length - 1, P = world.planets[L.to];
     if (allied(world, f.owner, P.owner)) return { kind: final ? 'join' : 'pass' };
@@ -1786,6 +1790,11 @@ export function planEvent(world, ev) {
     if (defends(q.owner)) guestCamps.push(nCamps);
     nCamps++;
   });
+  // 3.0 piracy: pirate fleets sent to join this battle fight beside the player they chose, as sides of their own with
+  // that player's diplomacy (eff = whose diplomacy each side fights with) and that player's camp.
+  const eff = owners.slice();
+  const pirates = piratesOn(world) ? addSiegePirates(world, s, fighters, groups, campOf, eff) : {};
+  const anyPirates = Object.keys(pirates).length > 0;
   // The log's "N-way battle" still counts groups of mutual allies, not players.
   const sides = [];
   for (let t = 0; t < fighters.length; t++) {
@@ -1793,14 +1802,16 @@ export function planEvent(world, ev) {
     if (m) m.push(t); else sides.push([t]);
   }
   const battle = makeBattleScenario(groups, (id) => designOf(world, id), (world.seed * 1000003 + s.id * 131) >>> 0,
-    { teams: fighters.length, campOf, camps: nCamps, guestCamps, layout: layoutAt(world, P.id),
+    { teams: eff.length, campOf, camps: nCamps, guestCamps, layout: layoutAt(world, P.id),
       // which camps are at war, so a battle of 3+ camps can line them up (see battleSetup.js)
       campHostile: owners.flatMap((a, i) => owners.map((b, j) => (i < j && hostile(world, a, b) ? [campOf[i], campOf[j]] : null)).filter(Boolean)) });
   const attackers = owners.filter((o) => !defends(o));
   Object.assign(battle, {
-    maxTime: BATTLE_MAX_TIME, planet: P.id, attacker: s.leader, defender: P.owner, attackers, owners, camps: Math.max(2, sides.length),
-    // hostile pairs as a list of [a, b] team indexes (plain data, so it can go to a worker)
-    hostile: owners.flatMap((a, i) => owners.map((b, j) => (i < j && hostile(world, a, b) ? [i, j] : null)).filter(Boolean)),
+    maxTime: BATTLE_MAX_TIME, planet: P.id, attacker: s.leader, defender: P.owner, attackers, camps: Math.max(2, sides.length),
+    owners: eff.map((o, t) => (pirates[t] ? PIRATE : o)), // pirates show as "Pirates", never who hired them
+    // hostile pairs as a list of [a, b] team indexes (plain data, so it can go to a worker); pirates by their chosen player's diplomacy
+    hostile: eff.flatMap((a, i) => eff.map((b, j) => (i < j && hostile(world, a, b) && !(pirates[i] && pirates[j] && a === b) ? [i, j] : null)).filter(Boolean)),
+    ...(anyPirates ? { pirates } : {}),
     passing: fighters.filter((q) => !defends(q.owner)).every((q) => q.fleets.every((f) => f.leg < f.legs.length - 1)),
   });
   return { kind: 'battle', battle };
@@ -1813,13 +1824,19 @@ export function applyEvent(world, ev, plan, result) {
   else if (ev.kind === 'build') entry = null; // advanceTo built the ships; dispatch sends them below
   else if (ev.kind === 'bots') { runBots(world); entry = null; }
   else if (ev.kind === 'unlock') { dropExpiredLocks(world); entry = null; }
-  else if (ev.kind === 'merchant') { merchantsLeave(world, ev.planet); return null; } // 3.0 trade: nothing else changes
+  else if (ev.kind === 'merchant') { // 3.0 trade: nothing else changes; 3.0 piracy: unless pirates were waiting
+    if (plan.kind !== 'battle') { merchantsLeave(world, ev.planet); return null; }
+    entry = ambushEnds(world, ev.planet, plan, result);
+    tidyPirates(world); checkPlayers(world);
+    return entry;
+  }
   else if (ev.kind === 'trip') { tripReturns(world, ev.trip); checkPlayers(world); return null; }
   else if (ev.kind === 'fleet') entry = fleetArrives(world, ev.fleet, plan);
   else entry = siegeEnds(world, ev.siege, plan, result);
   // 2.0 (owner): after a battle, whoever holds that world moves first (a successful defender gets
   // to strike back before the attacker's waiting fleets go again).
   if (world.auto) dispatchAll(world, ev.kind === 'siege' ? ev.siege.planet : null);
+  if (world.pirates) tidyPirates(world);
   checkPlayers(world);
   return entry;
 }
@@ -1934,6 +1951,7 @@ function siegeEnds(world, s, plan, result) {
   const P = world.planets[s.planet];
   const parties = siegeParties(world, s), all = siegeFleets(world, s);
   world.sieges.splice(world.sieges.indexOf(s), 1);
+  if (plan.kind === 'release' || plan.kind === 'capture') siegePiratesEnd(world, s, null, null); // pirates sent to it: no battle, back with no orders
   if (plan.kind === 'release') { for (const f of all) release(world, f); return null; }
   if (plan.kind === 'capture') {
     const d = togetherDraw(world, s, parties.filter((q) => q.fleets.length && hostile(world, q.owner, P.owner)).map((q) => q.owner));
@@ -1953,11 +1971,11 @@ function siegeEnds(world, s, plan, result) {
   let kills = null;
   const unclaimed = new Map(), shipKills = new Map();
   for (const g of result.groups) {
-    if (!g.killedBy || g.flag) continue; // an admiral's ship teleports out: nobody destroyed it
+    if (!g.killedBy || g.flag || g.pirate !== undefined) continue; // an admiral's ship teleports out: nobody destroyed it; pirate ships: siegePiratesEnd
     kills ??= new Map();
     const cost = worthOf(world, g.design), victim = per[g.team].id;
     g.killedBy.forEach((n, t) => {
-      if (!(n > 0) || !per[t]) return;
+      if (!(n > 0) || !per[t] || per[t].id === PIRATE) return; // pirates earn nothing for what they destroy (owner)
       const m = kills.get(per[t].id) || new Map();
       m.set(victim, (m.get(victim) || 0) + n * cost); kills.set(per[t].id, m);
       shipKills.set(per[t].id, (shipKills.get(per[t].id) || 0) + n);
@@ -1988,13 +2006,14 @@ function siegeEnds(world, s, plan, result) {
   // and not at war with flamesoldier, still held the field, so Cupcake kept the world from flamesoldier's 442
   // ships): a defender only holds the world against attackers it is at war with. The owner keeps it if no
   // attacker holds the field, or if a defender still holding is at war with one still holding (e.g. time limit).
-  const holdDef = per.filter((q) => holds(q) && defends(q.id)), holdAtk = per.filter((q) => holds(q) && !defends(q.id));
+  // 3.0 piracy: pirates never hold or take a world; only the players there decide who keeps it.
+  const holdDef = per.filter((q) => q.id !== PIRATE && holds(q) && defends(q.id)), holdAtk = per.filter((q) => q.id !== PIRATE && holds(q) && !defends(q.id));
   const kept = holdDef.length > 0 && (!holdAtk.length || holdDef.some((d) => holdAtk.some((a) => hostile(world, d.id, a.id))));
   const cands = kept ? [] : holdAtk.map((q) => q.id);
   const winner = pickWinner(world, s, cands, (o) => per.find((q) => q.id === o).survived);
   const won = winner !== null;
-  const attackers = per.filter((q) => !defends(q.id)).map((q) => q.id);
-  const defenders = per.filter((q) => defends(q.id) && q.id !== null).map((q) => q.id);
+  const attackers = per.filter((q) => q.id !== PIRATE && !defends(q.id)).map((q) => q.id);
+  const defenders = per.filter((q) => q.id !== PIRATE && defends(q.id) && q.id !== null).map((q) => q.id);
   const passing = B.passing;
   // Defences that survived the battle but are razed when the world falls still count as lost for
   // the bounty (they're destroyed all the same).
@@ -2002,6 +2021,8 @@ function siegeEnds(world, s, plan, result) {
   if (won) for (const st of P.garrison) if (st.n > 0 && world.designs[st.design]?.fixed && !allied(world, st.owner, winner))
     razed.set(st.owner, (razed.get(st.owner) || 0) + st.n * worthOf(world, st.design));
   const bounty = kills ? payKillBounties(world, per, kills, razed, unclaimed, winner) : payBounties(world, per, razed);
+  // 3.0 piracy: pirates sent to this battle go back with their survivors; whoever destroyed pirate ships gets BOUNTY_MAX for them.
+  if (world.pirates) for (const [o, c] of Object.entries(siegePiratesEnd(world, s, plan, result, (t) => per[t]?.id))) bounty[o] = (bounty[o] || 0) + c;
   // What each player destroyed: credits (`destroyed`) and ships (`kills`, a ship several players hit shared by damage).
   if (kills) for (const q of per) {
     q.destroyed = Math.round([...(kills.get(q.id)?.values() || [])].reduce((a, v) => a + v, 0));
@@ -2013,7 +2034,7 @@ function siegeEnds(world, s, plan, result) {
     camps: B.camps || 2, bounty,
   };
   noteBattle(world, battle, P.name, world.clock);
-  const who = [...new Set(per.map((q) => q.id).filter((x) => x !== null))];
+  const who = [...new Set(per.map((q) => q.id).filter((x) => x !== null && x !== PIRATE))];
   const ownerTxt = P.owner === null ? ' (militia)' : ` (${playerName(world, P.owner)})`;
   // "N-way" counts groups of allies that fought each other, not players.
   const way = (B.camps || 2) > 2 ? ` in a ${B.camps}-way battle` : '';
@@ -2023,7 +2044,7 @@ function siegeEnds(world, s, plan, result) {
   let entry;
   if (won) {
     entry = capture(world, P, winner, {}, { battle });
-    const foes = per.map((q) => q.id).filter((o) => o !== B.defender && hostile(world, o, winner));
+    const foes = per.map((q) => q.id).filter((o) => o !== B.defender && o !== PIRATE && hostile(world, o, winner));
     const vs = foes.length && per.length > 2 ? `, also fighting ${listNames(world, foes)}` : '';
     entry.text = `${playerName(world, winner)} won the battle for ${P.name}${ownerTxt}${way}${vs}. ${entry.text.split('. ').slice(1).join('. ')}`.replace(/\s+$/, '');
     const d = togetherDraw(world, s, cands);
@@ -2065,6 +2086,11 @@ function siegeEnds(world, s, plan, result) {
       const [t, aid] = k.split('|'), q = per[+t], A = world.admirals[aid], tot = dealtT.get(+t);
       if (A && q?.destroyed > 0 && tot > 0) grantAdmiral(world, A, (q.destroyed * d) / tot);
     }
+  }
+  if (B.pirates) { // 3.0 piracy: say they were there, not who sent them
+    const pf = [...new Set(Object.values(B.pirates).map((x) => x.side))];
+    const pl = per.filter((q) => q.id === PIRATE), pn = pl.reduce((a, q) => a + q.ships, 0), pk = pl.reduce((a, q) => a + q.survived, 0);
+    entry.text += ` Pirates (${pn} ship${pn === 1 ? '' : 's'}, ${pk} left) fought for ${listNames(world, pf)}.`;
   }
   const paid = Object.entries(bounty).filter(([, c]) => c > 0);
   if (paid.length) entry.text += ` Bounty (${kills && world.citizens ? '10–20% of what each destroyed, by worlds held' : `${Math.round(BOUNTY_SHARE * 100)}% of ${kills ? 'what each destroyed' : 'enemy losses'}`}): ${paid.map(([id, c]) => `${playerName(world, +id)} +${c.toLocaleString()} cr`).join(', ')}.`;
@@ -2397,13 +2423,16 @@ export function buyBuildings(world, pid, planetId, kind, count = 1) {
   if (kind !== 'dome' && kind !== 'vat') return { ok: false, error: 'Unknown building.' };
   const n = Math.floor(Number(count));
   if (!Number.isFinite(n) || n < 1 || n > MAX_BUILDING_ORDER) return { ok: false, error: `Buy 1 to ${MAX_BUILDING_ORDER} at a time.` };
-  const price = n * (kind === 'dome' ? DOME_PRICE : VAT_PRICE);
   const pl = world.players[pid];
+  // 3.0 piracy: vats taken from merchants make that many of your next vats free.
+  const free = kind === 'vat' ? Math.min(n, pl.freeVats || 0) : 0;
+  const price = (n - free) * (kind === 'dome' ? DOME_PRICE : VAT_PRICE);
   if (pl.credits < price) return { ok: false, error: `That costs ${price.toLocaleString()} cr; you have ${Math.floor(pl.credits).toLocaleString()} cr.` };
   pl.credits -= price;
+  if (free) pl.freeVats -= free;
   if (kind === 'dome') C.d += n; else C.v += n;
   settleHome(world, pid);
-  return { ok: true, price };
+  return { ok: true, price, free };
 }
 
 /** Rename your species: 1–30 characters, not another species' name (any case). Returns { ok, error? }. */

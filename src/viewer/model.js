@@ -743,7 +743,7 @@ function unitPos(d) {
         if (n >= 0 && !seen[n] && cells[n] === T) { seen[n] = 1; stack.push(n); }
     }
     let dir = 0;
-    if (T !== BT.SHIELD && T !== BT.RIFT) { // shields and rift engines don't point
+    if (T !== BT.SHIELD && T !== BT.RIFT && T !== BT.CARGO && T !== BT.CLONE) { // shields, rift engines and merchant holds don't point
       const lf = lineOfFire(cells, null, w, h, group[0], {}, group);
       dir = unitDir({ m0: lf.m0, m1: lf.m1, route: lf.buried && T === BT.BAY ? bayRoute(cells, null, w, h, group) : null });
     }

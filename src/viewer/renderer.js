@@ -67,6 +67,15 @@ vec3 hullBlock(int code, vec2 p) {
     float groove = smoothstep(0.5, 0.56, m) * (1.0 - smoothstep(0.62, 0.68, m));
     float rv = 1.0 - smoothstep(0.05, 0.1, length(abs(p) - 0.78));
     lit += (step(m, 0.56) * (0.06 - sh * 0.06) - groove * 0.25 + rv * 0.15) * d;
+  } else if (type == 4 && var >= 16) { // cloning vats (merchant ships, 7 Dec 2026): a round green tank in a dark cradle
+    float tank = 1.0 - smoothstep(0.52, 0.6, r), rim = smoothstep(0.52, 0.58, r) * (1.0 - smoothstep(0.64, 0.7, r));
+    lit *= mix(1.0, 0.55 + tank * 0.35 + rim * 0.5 - sh * 0.15 * tank, d);
+    if (!dead) glow = vec3(0.25, 0.85, 0.5) * tank * (0.35 + 0.15 * sin(uTime * 0.2 + float(hv))) * d;
+  } else if (type == 4 && var >= 8) { // cargo hold (merchant ships, 7 Dec 2026): a wooden crate, planks and a cross brace
+    float plank = 1.0 - smoothstep(0.03, 0.07, abs(fract(p.y * 1.5 + 0.5) - 0.5));
+    float br = 1.0 - smoothstep(0.06, 0.11, abs(p.x - p.y));
+    float edge = smoothstep(0.7, 0.78, max(abs(p.x), abs(p.y)));
+    lit *= mix(1.0, 0.9 - plank * 0.18 + br * 0.14 + edge * 0.12 - sh * 0.05, d);
   } else if (type == 4) { // frame: open truss, X braces over a dark interior
     float br = min(abs(p.x - p.y), abs(p.x + p.y));
     float bar = 1.0 - smoothstep(0.08, 0.14, br);
@@ -602,7 +611,7 @@ function blockPalette(team, dead) {
   const T = TEAM[team], k = dead ? 0.7 : 1; // wrecks stay readable, just burnt
   const p = [];
   p[BT.HUB] = T.hub; p[BT.ARMOR] = T.armor; p[BT.HEAVY] = T.heavy; p[BT.FRAME] = T.frame;
-  p[BT.THRUSTER] = '#3d434f'; p[BT.MEGA] = '#4a3f5c'; p[BT.LASER] = team ? '#ffd9c9' : '#d8f4ff'; p[BT.CANNON] = '#9aa1ab'; p[BT.MISSILE] = '#b9b16c'; p[BT.PD] = PD_COLOR; p[BT.LANCE] = team ? '#8a4f63' : '#5b5f9c'; p[BT.GUIDED] = '#8fb79e'; p[BT.BAY] = '#c9a23c'; p[BT.FLAK] = '#6e6656'; p[BT.AUTO] = '#a7a08e'; p[BT.SHIELD] = '#2b6f7a'; p[BT.RIFT] = '#3c5a48';
+  p[BT.THRUSTER] = '#3d434f'; p[BT.MEGA] = '#4a3f5c'; p[BT.LASER] = team ? '#ffd9c9' : '#d8f4ff'; p[BT.CANNON] = '#9aa1ab'; p[BT.MISSILE] = '#b9b16c'; p[BT.PD] = PD_COLOR; p[BT.LANCE] = team ? '#8a4f63' : '#5b5f9c'; p[BT.GUIDED] = '#8fb79e'; p[BT.BAY] = '#c9a23c'; p[BT.FLAK] = '#6e6656'; p[BT.AUTO] = '#a7a08e'; p[BT.SHIELD] = '#2b6f7a'; p[BT.RIFT] = '#3c5a48'; p[BT.CARGO] = '#8a6a3c'; p[BT.CLONE] = '#2f7a5a';
   return p.map((c) => (c ? rgba(dead ? shade(c, k) : c) : 0));
 }
 const PAL = [[blockPalette(0, false), blockPalette(1, false)], [blockPalette(0, true), blockPalette(1, true)]];
@@ -627,6 +636,7 @@ function lookFor(hex) {
     p[BT.HUB] = T.hub; p[BT.ARMOR] = T.armor; p[BT.HEAVY] = T.heavy; p[BT.FRAME] = T.frame;
     p[BT.THRUSTER] = '#3d434f'; p[BT.MEGA] = '#4a3f5c'; p[BT.LASER] = mixHex(hex, '#ffffff', 0.75); p[BT.CANNON] = '#9aa1ab'; p[BT.MISSILE] = '#b9b16c';
     p[BT.PD] = PD_COLOR; p[BT.LANCE] = shade(mixHex(hex, '#40404a', 0.5), 0.9); p[BT.GUIDED] = '#8fb79e'; p[BT.BAY] = '#c9a23c'; p[BT.FLAK] = shade(mixHex(hex, '#6e6656', 0.7), 0.95); p[BT.SHIELD] = shade(mixHex(hex, '#2b6f7a', 0.75), 0.95); p[BT.AUTO] = shade(mixHex(hex, '#a7a08e', 0.75), 1); p[BT.RIFT] = shade(mixHex(hex, '#3c5a48', 0.85), 1);
+    p[BT.CARGO] = '#8a6a3c'; p[BT.CLONE] = '#2f7a5a'; // merchant ships (piracy, 7 Dec 2026)
     return p.map((c) => (c ? rgba(dead ? shade(c, 0.7) : c) : 0));
   };
   L = { pal: [make(false), make(true)], lod: rgba(hex), engine: rgba(hex, 150), accent: hex };
@@ -839,6 +849,7 @@ export class Renderer {
             const k = rf ? e.rfEng.blk[i] : -1;
             solid.push(x, y, tr.a, k >= 0 ? rf.chg[k] : 0, k >= 0 ? rf.st[k] : 0, 10 + 16 * mask + 256 * v + deadBit, pal[type]);
           }
+          else if (type === BT.CARGO || type === BT.CLONE) solid.push(x, y, tr.a, 0.5, 0.5, 10 + BT.FRAME + 16 * mask + 256 * ((type === BT.CLONE ? 16 : 8) + (v & 7)) + deadBit, pal[type]); // shader type 4 (frame), var 8+ crate, 16+ vat
           else if (type === BT.MEGA) solid.push(x, y, tr.a, 0.5, 0.5, 10 + BT.THRUSTER + 16 * mask + 256 * (8 + (v & 7)) + deadBit, pal[type]); // shader type 5, var 8+ = mega
           else solid.push(x, y, tr.a, 0.5, 0.5, 10 + type + 16 * mask + 256 * v + deadBit, pal[type]);
           blocks++;

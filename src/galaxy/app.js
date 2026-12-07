@@ -32,6 +32,7 @@ import {
   worldIncome, buyBuildings, renameSpecies, setSpeciesPortrait, homeChoices, mayChooseHome, chooseHome,
   relationOf, RELATIONS, RELATION_NAME, proposalOf, proposalLevel, dropRelation, atPeace,
   tradeOn, goodsAt, RESOURCES, RESOURCE, resourceValue, mayTradeAt, routeProblem, setRoute, quoteTrip, buildMerchantYard, merchantProblem, tripsOf, worldLanes, MERCHANT_MS,
+  PIRATE, PIRATE_COLOR, MAX_PIRATE_HIRE, piratesOn, pirateFleetsOf, hireableDesigns, pirateCost, hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates, merchantTargets, battleTargets, pirateSummary,
 } from '../world/world.js';
 import { MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TRADE_BASE, RESOURCE_VALUE, TOLL_SHARE, CLONES_PER_VAT, MAX_ROUTE_STOPS, shipyardPrice } from '../shared/economy.js';
 import { readBattle, shipColors, battleOptions } from '../world/battleSetup.js';
@@ -103,7 +104,7 @@ function toast(msg, bad = false) {
 }
 
 // ------------------------------------------------------------ helpers
-const colorOf = (pid) => (pid === null || pid === undefined ? NEUTRAL_COLOR : world.players[pid]?.color ?? NEUTRAL_COLOR);
+const colorOf = (pid) => (pid === null || pid === undefined ? NEUTRAL_COLOR : pid === PIRATE ? PIRATE_COLOR : world.players[pid]?.color ?? NEUTRAL_COLOR);
 const who = (pid) => `<span class="who"><span class="swatch" style="background:${colorOf(pid)}"></span>${esc(playerName(world, pid))}</span>`;
 const me = () => world.players[ui.me];
 const shipTotal = (P) => P.garrison.reduce((s, g) => s + g.n, 0);
@@ -914,7 +915,8 @@ function tradePanel(P, mine) {
     } else html += `<p class="hint">${Y.length ? '<b>No trade route yet:</b> plan one on the trade map, or the merchant ships stay in port.' : `Merchant ships carry cargo along a trade route you choose and come back with credits. Routes through a world that makes a resource and one that wants it earn far more.`}</p>`;
     if (out.length) html += `<p class="hint">${out.length} trip${out.length === 1 ? '' : 's'} out: the next one is back in <span data-arrive="${Math.min(...out.map((T) => T.back))}"></span>.</p>`;
     html += `<div class="row"><button class="small go" data-act="trade-map" ${busy ? 'disabled' : ''}>${R ? 'Change route on the trade map…' : 'Plan a route on the trade map…'}</button></div>`;
-  } else if (P.owner !== null && mayTradeAt(world, ui.me, P.id)) html += `<p class="hint">Your merchants may call here (${P.owner === ui.me ? 'yours' : allied(world, P.owner, ui.me) ? 'an ally' : 'a trading partner'}); ${esc(playerName(world, P.owner))} takes a ${Math.round(TOLL_SHARE * 100)}% toll of each trip's profit.</p>`;
+  } else if (P.owner !== null && P.myards?.length && piratesOn(world) && !me().eliminated) html += `<p class="hint">${esc(playerName(world, P.owner))} has ${fmt(P.myards.length)} merchant shipyard${P.myards.length === 1 ? '' : 's'} here: their merchants set off next in <span data-arrive="${P.mnext}"></span>.</p><div class="row"><button class="small" data-act="pirates" data-planet="${P.id}">Send pirates after them…</button></div>`;
+  if (!mine && P.owner !== null && mayTradeAt(world, ui.me, P.id)) html += `<p class="hint">Your merchants may call here (${P.owner === ui.me ? 'yours' : allied(world, P.owner, ui.me) ? 'an ally' : 'a trading partner'}); ${esc(playerName(world, P.owner))} takes a ${Math.round(TOLL_SHARE * 100)}% toll of each trip's profit.</p>`;
   return html;
 }
 
@@ -937,7 +939,7 @@ function citizensPanel(P, mine) {
   if (mine && !me().eliminated) {
     const cr = me().credits;
     html += `<div class="row"><button class="small go" data-act="buy" data-kind="dome" data-n="1" ${busy || cr < DOME_PRICE ? 'disabled' : ''} title="+${DOME_CAPACITY} housing. Pays for itself in about ${BUILDING_PAYBACK_HOURS} h when it fills with your own species.">Housing dome · ${fmt(DOME_PRICE)} cr</button><button class="small" data-act="buy" data-kind="dome" data-n="10" ${busy || cr < DOME_PRICE * 10 ? 'disabled' : ''}>×10 · ${fmt(DOME_PRICE * 10)} cr</button>
-      <button class="small go" data-act="buy" data-kind="vat" data-n="1" ${busy || cr < VAT_PRICE ? 'disabled' : ''} title="Makes ${VAT_RATE} of your own species an hour while there is empty housing. Pays for itself in about ${BUILDING_PAYBACK_HOURS} h. Destroyed if the world is taken.">Cloning vat · ${fmt(VAT_PRICE)} cr</button></div>`;
+      <button class="small go" data-act="buy" data-kind="vat" data-n="1" ${busy || (cr < VAT_PRICE && !me().freeVats) ? 'disabled' : ''} title="Makes ${VAT_RATE} of your own species an hour while there is empty housing. Pays for itself in about ${BUILDING_PAYBACK_HOURS} h. Destroyed if the world is taken.">Cloning vat · ${me().freeVats ? `free (${fmt(me().freeVats)} left)` : `${fmt(VAT_PRICE)} cr`}</button></div>`;
     html += `<p class="hint">${C.v ? `<b>${fmt(C.v)} cloning vat${C.v === 1 ? '' : 's'}</b> here. ` : ''}Cloning vats are how you bring your own species to a world you took. They need empty housing, so build domes too. Vats are destroyed if the world is taken; domes and citizens stay.</p>`;
   }
   return html;
@@ -1192,6 +1194,7 @@ $('panel').addEventListener('click', (e) => {
   else if (act === 'yard') openYardDialog(sel.id, 'yard');
   else if (act === 'mbuild') openYardDialog(sel.id, 'merchant');
   else if (act === 'trade-map') openTradeMap(sel.id);
+  else if (act === 'pirates') openPirates(Number(b.dataset.planet));
   else if (act === 'defend') { $('yard-count').value = 1; openYardDialog(sel.id, 'defense'); }
   else if (act === 'arrange') openArranger(sel.id);
   else if (act === 'buy') buyHere(sel.id, b.dataset.kind, Number(b.dataset.n) || 1);
@@ -1473,7 +1476,7 @@ async function buyHere(planetId, kind, n) {
   const r = await perform({ type: 'buy', planet: planetId, kind, count: n }, () => buyBuildings(world, ui.me, planetId, kind, n));
   if (!r.ok) return toast(r.error, true);
   const what = kind === 'dome' ? (n === 1 ? 'A housing dome' : `${n} housing domes`) : (n === 1 ? 'A cloning vat' : `${n} cloning vats`);
-  toast(`${what} built at ${world.planets[planetId].name} (${fmt(r.price)} cr).`);
+  toast(`${what} built at ${world.planets[planetId].name} (${r.free ? `${fmt(r.free)} free from robbed merchants, ` : ''}${fmt(r.price)} cr).`);
   save(); renderPanel(true);
 }
 
@@ -2141,6 +2144,120 @@ $('trade-side').addEventListener('click', async (e) => {
   save(); renderTradeMap(); renderPanel(true);
 });
 
+// ------------------------------------------------------------ pirates
+// 3.0 piracy (owner, 7 Dec 2026): hire pirate ships from any ship design in play at exactly its price, into as many pirate
+// fleets as you like; send a fleet to lie in wait for another player's merchants or to join an upcoming battle on any
+// player's side. Nobody else is shown who hired them (src/world/pirates.js).
+let pirSearch = '', pirFocus = null; // pirFocus: a merchant world to preselect (from a world panel)
+function openPirates(focusPlanet = null) {
+  if (!piratesOn(world)) return;
+  pirFocus = focusPlanet;
+  renderPirates(true);
+  if (!$('pirates').open) $('pirates').showModal();
+}
+const shipsText = (ships) => Object.entries(ships).filter(([, n]) => n > 0).map(([d, n]) => `${fmt(n)} × ${esc(world.designs[d]?.name ?? '?')}`).join(', ') || 'no ships';
+const fleetWorth = (ships) => Object.entries(ships).reduce((s, [d, n]) => s + (world.designs[d] ? n * worthOf(world, d) : 0), 0);
+function pirateOrderText(F) {
+  const T = F.target;
+  if (!T) return '<b>No orders.</b> Send it after some merchants or into a battle.';
+  if (T.kind === 'merchant') {
+    const P = world.planets[T.planet];
+    return `Lying in wait for ${who(P.owner)}'s merchants at <b>${esc(P.name)}</b>: they set off next in <span data-arrive="${P.mnext}"></span>. It keeps robbing every departure until you recall it or it's beaten.`;
+  }
+  const sg = world.sieges.find((x) => x.id === T.siege), P = sg ? world.planets[sg.planet] : null;
+  return P ? `Will fight for ${who(T.side)} in the battle at <b>${esc(P.name)}</b>, in <span data-arrive="${sg.startsAt}"></span>. Survivors come back here afterwards.` : 'Waiting for its battle.';
+}
+function renderPirates(all = false) {
+  const pl = me(), mine = pirateFleetsOf(world, ui.me), S = pirateSummary(world, ui.me);
+  const mts = merchantTargets(world, ui.me), bts = battleTargets(world).filter((b) => b.sides.length);
+  let h = `<p class="hint" style="font-size:13px">Pirates don't travel: they appear in the battle you send them to and vanish after. Nobody is shown who hired them: battles, the combat log and replays just say <b>Pirates</b>. ${pl.freeVats ? `<b>You have ${fmt(pl.freeVats)} free cloning vat${pl.freeVats === 1 ? '' : 's'}</b> from robbed merchants: your next ${pl.freeVats === 1 ? 'one is' : pl.freeVats + ' are'} free (build them in a world's Citizens section).` : ''}</p>`;
+  h += `<h4>Your pirate fleets${mine.length ? ` <span class="hint">· ${fmt(S.ships)} ships · ${fmtCr(S.value)}</span>` : ''}</h4>`;
+  if (!mine.length) h += '<p class="hint">None yet: hire some below.</p>';
+  for (const F of mine) {
+    const n = countShips(F.ships), st = F.stats || {};
+    h += `<div class="pir-card" data-pf="${esc(F.id)}"><div class="pir-head"><b>${esc(F.name)}</b><span class="hint">${n ? `${shipsText(F.ships)} · ${fmtCr(fleetWorth(F.ships))}` : 'no ships left'}</span><button class="small" data-pa="rename">Rename</button></div>`;
+    h += `<p class="hint">${pirateOrderText(F)}</p>`;
+    if (F.last) h += `<p class="hint"><i>${esc(F.last.text)}</i></p>`;
+    if (st.battles) h += `<p class="hint">${fmt(st.battles)} battle${st.battles === 1 ? '' : 's'} · ${fmt(st.loot)} cr robbed${st.vats ? ` · ${fmt(st.vats)} vats` : ''} · ${fmtCr(st.lost)} of ships lost</p>`;
+    if (n) {
+      const mOpts = mts.map((id) => { const P = world.planets[id]; return `<option value="${id}" ${F.target?.kind === 'merchant' && F.target.planet === id ? 'selected' : !F.target && pirFocus === id ? 'selected' : ''}>${esc(P.name)} (${esc(playerName(world, P.owner))}, ${fmt(P.myards.length)} merchant shipyard${P.myards.length === 1 ? '' : 's'})</option>`; }).join('');
+      const bOpts = bts.flatMap((b) => b.sides.map((o) => `<option value="${b.siege}|${o}" ${F.target?.kind === 'battle' && F.target.siege === b.siege && F.target.side === o ? 'selected' : ''}>${esc(world.planets[b.planet].name)} in ${inText(b.startsAt - world.clock)}: fight for ${esc(playerName(world, o))}${o === ui.me ? ' (you)' : ''}</option>`)).join('');
+      h += `<div class="row pir-row"><select data-pa="msel" ${mts.length ? '' : 'disabled'}><option value="">${mts.length ? 'Merchants to rob…' : 'Nobody has merchant shipyards yet'}</option>${mOpts}</select><button class="small go" data-pa="merchant" ${busy || !mts.length ? 'disabled' : ''}>Intercept</button></div>`;
+      h += `<div class="row pir-row"><select data-pa="bsel" ${bts.length ? '' : 'disabled'}><option value="">${bts.length ? 'An upcoming battle, and whose side…' : 'No upcoming battles right now'}</option>${bOpts}</select><button class="small go" data-pa="battle" ${busy || !bts.length ? 'disabled' : ''}>Join battle</button></div>`;
+    }
+    const others = mine.filter((x) => x !== F);
+    h += `<div class="row pir-row">${F.target ? `<button class="small" data-pa="recall" ${busy ? 'disabled' : ''}>Recall</button>` : ''}${others.length && n ? `<select data-pa="into"><option value="">Merge into…</option>${others.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select><button class="small" data-pa="merge" ${busy ? 'disabled' : ''}>Merge</button>` : ''}${!n ? `<button class="small danger" data-pa="disband" ${busy ? 'disabled' : ''}>Disband</button>` : ''}</div></div>`;
+  }
+  $('pir-fleets').innerHTML = h;
+  if (all) { $('pir-search').value = pirSearch; renderPirateHire(); }
+  else { // keep what's typed; refresh the fleet choices
+    const sel = $('pir-into'), keep = sel.value;
+    sel.innerHTML = `<option value="">A new pirate fleet</option>${mine.map((F) => `<option value="${esc(F.id)}">${esc(F.name)}</option>`).join('')}`;
+    sel.value = [...sel.options].some((o) => o.value === keep) ? keep : '';
+  }
+}
+function renderPirateHire() {
+  const words = searchWords(pirSearch);
+  const all = hireableDesigns(world);
+  const list = all.filter((id) => { const D = world.designs[id], hay = searchWords(`${D.name} ${D.owner === null || D.owner === undefined ? 'militia' : playerName(world, D.owner)}`); return words.every((w) => hay.some((x) => x.startsWith(w))); });
+  const mine = pirateFleetsOf(world, ui.me), cr = me().credits;
+  $('pir-into').innerHTML = `<option value="">A new pirate fleet</option>${mine.map((F) => `<option value="${esc(F.id)}">${esc(F.name)}</option>`).join('')}`;
+  $('pir-list').innerHTML = list.length ? list.slice(0, 60).map((id) => {
+    const D = world.designs[id], c = pirateCost(world, id), by = D.owner === null || D.owner === undefined ? 'militia' : esc(playerName(world, D.owner));
+    return `<div class="pir-hire" data-pd="${esc(id)}"><span><b>${esc(D.name)}</b> <span class="hint">${by} · map speed ${(D.speed ?? 0).toFixed(1)}</span></span><span>${fmt(c)} cr each</span><input type="number" min="1" max="${MAX_PIRATE_HIRE}" value="1" inputmode="numeric" aria-label="How many"><button class="small go" data-pa="hire" ${busy || me().eliminated || cr < c ? 'disabled' : ''}>Hire</button></div>`;
+  }).join('') + (list.length > 60 ? `<p class="hint">${list.length - 60} more: type to narrow it down.</p>` : '')
+    : `<p class="hint">${all.length ? 'No design matches.' : 'No ship designs in play yet.'}</p>`;
+}
+$('pirates-btn').addEventListener('click', () => openPirates());
+$('pirates-close').addEventListener('click', () => $('pirates').close());
+$('pir-search').addEventListener('input', () => { pirSearch = $('pir-search').value; renderPirateHire(); });
+$('pirates').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-pa]');
+  if (!b || busy) return;
+  const act = b.dataset.pa;
+  if (act === 'hire') {
+    const row = b.closest('[data-pd]'), id = row.dataset.pd, n = Math.floor(Number(row.querySelector('input').value)), into = $('pir-into').value || null;
+    const r = await perform({ type: 'hire', design: id, count: n, fleet: into }, () => { const x = hirePirates(world, ui.me, id, n, into); return x.ok ? { ok: true, fleet: x.fleet.id, price: x.price } : x; });
+    if (!r.ok) return toast(r.error, true);
+    toast(`Hired ${fmt(n)} × ${world.designs[id]?.name ?? 'ships'} for ${fmt(r.price)} cr.`);
+    save(); renderPirates(); renderPirateHire(); if (r.fleet) $('pir-into').value = r.fleet; return;
+  }
+  const card = b.closest('[data-pf]');
+  if (!card) return;
+  const fid = card.dataset.pf, F = pirateFleetsOf(world, ui.me).find((x) => x.id === fid);
+  if (!F) return;
+  let action = null, local = null, done = '';
+  if (act === 'merchant') {
+    const v = card.querySelector('[data-pa="msel"]').value;
+    if (v === '') return toast('Pick whose merchants to rob first.', true);
+    const target = { kind: 'merchant', planet: Number(v) };
+    action = { type: 'pirateOrder', fleet: fid, target }; local = () => setPirateTarget(world, ui.me, fid, target);
+    done = `${F.name} will rob the next merchants leaving ${world.planets[target.planet].name}.`;
+  } else if (act === 'battle') {
+    const v = card.querySelector('[data-pa="bsel"]').value;
+    if (v === '') return toast('Pick a battle and a side first.', true);
+    const [siege, side] = v.split('|').map(Number), target = { kind: 'battle', siege, side };
+    action = { type: 'pirateOrder', fleet: fid, target }; local = () => setPirateTarget(world, ui.me, fid, target);
+    done = `${F.name} will fight for ${playerName(world, side)}.`;
+  } else if (act === 'recall') {
+    action = { type: 'pirateOrder', fleet: fid, target: null }; local = () => setPirateTarget(world, ui.me, fid, null); done = `${F.name} recalled.`;
+  } else if (act === 'merge') {
+    const into = card.querySelector('[data-pa="into"]').value;
+    if (!into) return toast('Pick the fleet to merge it into.', true);
+    action = { type: 'pirateMerge', from: fid, into }; local = () => mergePirates(world, ui.me, fid, into); done = 'Fleets merged.';
+  } else if (act === 'disband') {
+    action = { type: 'pirateDisband', fleet: fid }; local = () => disbandPirates(world, ui.me, fid); done = `${F.name} disbanded.`;
+  } else if (act === 'rename') {
+    const name = prompt('Name this pirate fleet', F.name);
+    if (name === null) return;
+    action = { type: 'pirateRename', fleet: fid, name }; local = () => renamePirates(world, ui.me, fid, name); done = 'Renamed.';
+  }
+  if (!action) return;
+  const r = await perform(action, local);
+  if (!r.ok) return toast(r.error, true);
+  toast(done); save(); renderPirates(); renderPirateHire();
+});
+
 function syncDipBadge() {
   const n = proposalsFor(world, ui.me).length, b = $('dip-badge');
   b.hidden = !n; b.textContent = String(n);
@@ -2350,6 +2467,11 @@ const passesFilter = (e, f) => f === 'all' || !f || involves(e, ui.me, f === 'mi
 function verdict(e, pid) {
   if (e.battle) {
     const B = e.battle, captured = B.captured ?? (B.won && !B.passing);
+    if (B.pirates) { // 3.0 piracy: pirates against someone's merchants (who hired them isn't shown, even to them here)
+      const mine = allied(world, B.defender, pid);
+      if (mine) return B.won ? ['bad', B.defender === pid ? 'Merchants robbed' : 'Ally robbed'] : ['good', 'Pirates fought off'];
+      return ['', B.won ? 'Merchants robbed' : 'Pirates fought off'];
+    }
     if (B.players) {
       // Free-for-all battles (Nov 2026): judged by who ended up holding the world.
       const mine = (x) => allied(world, x, pid), took = B.won ? B.winner : null;
@@ -2489,6 +2611,7 @@ $('me').addEventListener('change', () => {
 function updateTop() {
   const p = me();
   $('trade-btn').hidden = !tradeOn(world); // 3.0 trade: only galaxies made since trade went in
+  $('pirates-btn').hidden = !piratesOn(world); // 3.0 piracy: the same galaxies
   if (ONLINE) $('me-name').textContent = p.name;
   $('me-swatch').style.background = p.color;
   document.documentElement.style.setProperty('--me', p.color);
@@ -2603,17 +2726,17 @@ async function pump(now) {
 }
 
 /** Each battle side's name, for the replay viewer (one side per player in a free-for-all). */
-const teamNames = (B) => B.owners?.map((o) => (o === null ? 'Militia' : playerName(world, o))) || null;
+const teamNames = (B) => B.teamNames || B.owners?.map((o) => (o === null ? 'Militia' : playerName(world, o))) || null;
 
 async function fight(ev, plan) {
   busy = true;
   renderPanel(true);
   const B = plan.battle, P = world.planets[B.planet];
   const attackers = B.attackers || [B.attacker];
-  const sides = [attackers.map((a) => playerName(world, a)).join(' + '), P.owner === null ? `${P.name} militia` : playerName(world, B.defender)];
+  const sides = [attackers.map((a) => playerName(world, a)).join(' + '), B.ambush ? playerName(world, B.defender) : P.owner === null ? `${P.name} militia` : playerName(world, B.defender)];
   $('fight').hidden = false;
   const attHtml = attackers.map((a) => who(a)).join(' + ');
-  $('fight-title').innerHTML = B.passing
+  $('fight-title').innerHTML = B.ambush ? `Pirates attack ${who(B.defender)}'s merchants leaving <b>${esc(P.name)}</b>` : B.passing
     ? `Ambush at <b>${esc(P.name)}</b>: ${who(B.defender)} blocks ${attHtml}`
     : `Battle at <b>${esc(P.name)}</b>: ${attHtml} ${attackers.length > 1 ? 'attack' : 'attacks'} ${who(B.defender)}`;
   const b = new Battle({ designs: B.designs, ships: B.ships, seed: B.seed, maxTime: B.maxTime, ...battleOptions(B) });
@@ -2630,7 +2753,7 @@ async function fight(ev, plan) {
   const rep = b.toReplay();
   rep.meta.colors = shipColors(B);
   const entry = applyEvent(world, ev, plan, result);
-  if (entry?.battle) await replays.put({ id: entry.battle.id, t: entry.t, bytes: packReplay(rep.meta, rep.cols), computeMs, sides, teams: teamNames(B), title: `${B.passing ? 'Ambush' : 'Battle'} of ${P.name}` });
+  if (entry?.battle) await replays.put({ id: entry.battle.id, t: entry.t, bytes: packReplay(rep.meta, rep.cols), computeMs, sides, teams: teamNames(B), title: B.title || `${B.passing ? 'Ambush' : 'Battle'} of ${P.name}` });
   $('fight').hidden = true;
   busy = false;
   lastReal = performance.now(); // the clock stood still while the battle ran
@@ -2645,6 +2768,7 @@ function afterEvent() {
   renderEvents(); renderPanel(); updateTop(); syncCombatBadge(); syncDipBadge();
   if ($('combat').open) renderCombat();
   if ($('lb').open) renderLeaderboard();
+  if ($('pirates').open && !$('pir-fleets').contains(document.activeElement)) renderPirates();
   save();
 }
 let knownOut = '';

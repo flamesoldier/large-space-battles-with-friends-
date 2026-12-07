@@ -203,7 +203,7 @@ export function liveStops(world, pid, stops) {
 }
 
 /** Ships, speed, cargo holds and vats a world's merchant shipyards send each time. */
-function fleetOf(world, P) {
+export function fleetOf(world, P) {
   let ships = 0, holds = 0, vats = 0, speed = Infinity;
   for (const y of P.myards || []) {
     const D = world.designs[y.design];
@@ -246,7 +246,7 @@ export function quoteTrip(world, pid, planetId, stops = null, extra = null) {
   for (let k = 1; k < live.length; k++) { const a = world.planets[live[k - 1]], b = world.planets[live[k]]; dist += Math.hypot(a.x - b.x, a.y - b.y); }
   const ls = F.speed > 0 ? laneSpeed(travelSpeed(F.speed)) : 0;
   const hours = ls ? (2 * dist) / ls : Infinity;
-  return { ok: true, stops: live, hours, ships: F.ships, holds: F.holds, vats: F.vats, perHold, profit, tolls, net, clones: F.vats * CLONES_PER_VAT, matches, blocked: live.length < route.length };
+  return { ok: true, stops: live, hours, ships: F.ships, holds: F.holds, vats: F.vats, perHold, profit, tolls, net, clones: Math.round(F.vats * CLONES_PER_VAT * 1000) / 1000, matches, blocked: live.length < route.length };
 }
 
 // ---------------------------------------------------------------- trips (events)
@@ -266,14 +266,25 @@ export function tradeDue(world, t) {
   return ev;
 }
 
-/** A world's merchants set off on its route (if it has one it can sail), and the next ones are due an interval later. */
-export function merchantsLeave(world, planetId) {
+/**
+ * A world's merchants set off on its route (if it has one it can sail), and the next ones are due an interval later.
+ * 3.0 piracy (pirates.js `ambushEnds`): `cut` = { taken: true } (pirates got them: nothing sails) or { left: { ships,
+ * holds, vats } } (they fought pirates off: the trip is worked out with what's left of their cargo holds and vats).
+ */
+export function merchantsLeave(world, planetId, cut = null) {
   const P = world.planets[planetId];
   P.mnext = (P.mnext ?? world.clock) + MERCHANT_MS;
   if (P.owner === null || !P.myards?.length) return null;
-  const q = quoteTrip(world, P.owner, P.id);
+  let q = quoteTrip(world, P.owner, P.id);
   if (!q.ok || !Number.isFinite(q.hours) || q.ships <= 0) return null;
   for (const y of P.myards) y.built += MERCHANT_SHIPS;
+  if (cut?.taken) return null;
+  if (cut?.left) {
+    const L = cut.left;
+    if (!(L.ships > 0) || !(L.holds + L.vats > 0)) return null;
+    q = quoteTrip(world, P.owner, P.id, null, { ...fleetOf(world, P), ships: L.ships, holds: L.holds, vats: L.vats });
+    if (!q.ok) return null;
+  }
   const T = {
     id: world.nextId++, owner: P.owner, from: P.id, stops: q.stops, ships: q.ships, holds: q.holds, vats: q.vats,
     depart: world.clock, back: world.clock + Math.max(60000, Math.round(q.hours * HOUR_MS)),

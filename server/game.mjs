@@ -19,6 +19,7 @@ import { gzipSync } from 'node:zlib';
 import {
   advanceTo, dueEvent, planEvent, applyEvent, upgradeWorld, sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, dispatchAll, buildShipyard, editShipyard, cancelSale, setAdmiralOrder, renameAdmiral, setFlagship, renameDesign, setDesignOrders, renamePlanet, setLayout, saveBlueprint, deleteBlueprint, buildDefense, giveCredits,
   proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, dropRelation, buildMerchantYard, setRoute, playerName, claimPlayer, buyBuildings, chooseHome, renameSpecies,
+  hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates,
 } from '../src/world/world.js';
 import { decodeDesign } from '../src/shared/shipStats.js';
 import { writeJsonAtomic } from './accounts.mjs';
@@ -286,9 +287,9 @@ export class Game {
     const attackers = B.attackers || [B.attacker];
     const meta = {
       sides: [attackers.map((a) => playerName(this.world, a)).join(' + '), B.defender === null ? `${P.name} militia` : playerName(this.world, B.defender)],
-      title: `${B.passing ? 'Ambush' : 'Battle'} of ${P.name}`,
-      // one name per battle side (a free-for-all has a side per player)
-      teams: B.owners ? B.owners.map((o) => (o === null ? 'Militia' : playerName(this.world, o))) : null,
+      title: B.title || `${B.passing ? 'Ambush' : 'Battle'} of ${P.name}`,
+      // one name per battle side (a free-for-all has a side per player); pirates are just "Pirates"
+      teams: B.teamNames || (B.owners ? B.owners.map((o) => (o === null ? 'Militia' : playerName(this.world, o))) : null),
       computeMs: rep.computeMs,
     };
     const id = entry.battle.id;
@@ -486,6 +487,29 @@ export class Game {
         return chooseHome(W, pid, planet);
       }
       case 'speciesName': return renameSpecies(W, pid, typeof a.name === 'string' ? a.name.slice(0, 100) : '');
+      // 3.0 piracy (owner, 7 Dec 2026). Fleet and design ids are short strings ('x12', 'd34').
+      case 'hire': { // { design, count, fleet: id | null }
+        if (typeof a.design !== 'string' || a.design.length > 40) return { ok: false, error: 'No such design.' };
+        const fleet = typeof a.fleet === 'string' && a.fleet.length < 40 ? a.fleet : null;
+        const r = hirePirates(W, pid, a.design, a.count, fleet);
+        return r.ok ? { ok: true, fleet: r.fleet.id, price: r.price } : r;
+      }
+      case 'pirateOrder': { // { fleet, target: null | { kind: 'merchant', planet } | { kind: 'battle', siege, side } }
+        if (typeof a.fleet !== 'string' || a.fleet.length > 40) return { ok: false, error: 'No such fleet.' };
+        const t = a.target;
+        if (t === null) return setPirateTarget(W, pid, a.fleet, null);
+        if (!t || typeof t !== 'object') return { ok: false, error: 'Unknown order.' };
+        if (t.kind === 'merchant') { const planet = index(t.planet, nP); return planet === null ? { ok: false, error: 'No such world.' } : setPirateTarget(W, pid, a.fleet, { kind: 'merchant', planet }); }
+        if (t.kind === 'battle') {
+          const side = index(t.side, nPl);
+          if (side === null || !Number.isInteger(t.siege)) return { ok: false, error: 'No such battle.' };
+          return setPirateTarget(W, pid, a.fleet, { kind: 'battle', siege: t.siege, side });
+        }
+        return { ok: false, error: 'Unknown order.' };
+      }
+      case 'pirateMerge': return typeof a.from === 'string' && typeof a.into === 'string' ? mergePirates(W, pid, a.from, a.into) : { ok: false, error: 'Pick two of your pirate fleets.' };
+      case 'pirateRename': return typeof a.fleet === 'string' ? renamePirates(W, pid, a.fleet, typeof a.name === 'string' ? a.name.slice(0, 100) : '') : { ok: false, error: 'No such fleet.' };
+      case 'pirateDisband': return typeof a.fleet === 'string' ? disbandPirates(W, pid, a.fleet) : { ok: false, error: 'No such fleet.' };
       default: return { ok: false, error: 'Unknown action.' };
     }
   }

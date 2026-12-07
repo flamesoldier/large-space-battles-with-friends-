@@ -477,6 +477,18 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
 .res-chip.rare { color: #ffd166; border-color: color-mix(in srgb, #ffd166 60%, transparent); font-weight: 600; }
 .res-chip.hit { background: color-mix(in srgb, #ffd166 22%, transparent); }
 #trade { width: min(1180px, 97vw); }
+#pirates { width: min(820px, 97vw); }
+#pirates .head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; } #pirates .head h3 { margin: 0; flex: 1; }
+#pirates h4 { margin: 12px 0 4px; }
+.pir-card { border: 1px solid var(--line); border-left: 3px solid #ece4cf; border-radius: 6px; padding: 6px 10px; margin: 6px 0; font-size: 13px; }
+.pir-card p { margin: 4px 0; }
+.pir-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; } .pir-head .hint { flex: 1; }
+.pir-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0; } .pir-row select { flex: 1; min-width: 0; max-width: 100%; } .pir-row button { flex: 0 0 auto; }
+#pir-search { flex: 1; min-width: 12em; }
+#pir-list { max-height: 46vh; overflow: auto; }
+.pir-hire { display: grid; grid-template-columns: minmax(0, 1fr) auto 5.5em auto; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.pir-hire input { width: 100%; }
+@media (max-width: 640px) { .pir-hire { grid-template-columns: minmax(0, 1fr) 5em auto; } .pir-hire > span:nth-child(2) { grid-column: 1 / -1; order: 5; font-size: 12px; } #pirates input, #pirates select { font-size: 16px; } .pir-row select { flex: 1 1 100%; } }
 #trade .head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 #trade .head h3 { margin: 0; flex: 1; }
 .trade-wrap { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr); gap: 12px; align-items: start; }
@@ -511,6 +523,7 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
     <button id="notes-btn" title="What's changed in each update">Patch notes<span class="badge" id="notes-badge" hidden>new</span></button>
     <button id="species-btn" title="Your species (name and picture) and everyone else's">Species</button>
     <button id="trade-btn" title="Trade routes, resources and merchant shipyards" hidden>Trade</button>
+    <button id="pirates-btn" title="Hire pirates to rob merchants or join battles. Nobody sees who sent them." hidden>Pirates</button>
     <button id="dip-btn" title="Allies, trading partners, neutrals and enemies">Diplomacy<span class="badge" id="dip-badge" hidden>0</span></button>
     <button id="combat-btn" title="Every battle and captured world, with replays">Combat log<span class="badge" id="combat-badge" hidden>0</span></button>
     <button id="lb-btn" title="Every player's worlds, ships, kills, deaths, credits and more, ranked">Leaderboards</button>
@@ -686,6 +699,15 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
 <dialog id="trade" aria-labelledby="trade-title">
   <div class="head"><h3 id="trade-title">Trade routes</h3><button class="small" id="trade-close">Close</button></div>
   <div class="trade-wrap"><div class="trade-mapcol"><svg id="trade-map" role="img" aria-label="Trade map: worlds, hyperlanes and your trade routes"></svg><p class="hint" id="trade-key"></p></div><div id="trade-side"></div></div>
+</dialog>
+
+<dialog id="pirates" aria-labelledby="pirates-title">
+  <div class="head"><h3 id="pirates-title">Pirates</h3><button class="small" id="pirates-close">Close</button></div>
+  <div id="pir-fleets"></div>
+  <h4>Hire pirates</h4>
+  <p class="hint">Any ship design in play, anyone's, at exactly the ship's price. They join your fleet at once.</p>
+  <div class="row pir-row"><input id="pir-search" type="search" placeholder="Search designs or players…" aria-label="Search designs"><label class="hint">into <select id="pir-into"></select></label></div>
+  <div id="pir-list"></div>
 </dialog>
 
 <dialog id="species" aria-labelledby="species-title">

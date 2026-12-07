@@ -156,6 +156,15 @@ export function tutorialPages(click = 'Click') {
       <li>Each world on the route held by another player takes a ${pct(TOLL_SHARE)} toll of the trip's profit, so other players' merchants earn you money too.</li>
       <li>Losing the world destroys its merchant shipyards. Trips already out still come home and are paid.</li></ul>` },
 
+    { title: 'Pirates', art: ART.allies, html: `
+      <p>Press <b>Pirates</b> at the top to hire pirate ships: any ship design in play, yours or anyone else's, at exactly the ship's price. They join a pirate fleet at once. Pirates don't travel: they appear in the battle you send them to and vanish after. <b>Nobody is shown who hired them</b>: battles and replays just say Pirates.</p>
+      <ul><li><b>Intercept</b>: send a pirate fleet after another player's merchants (allies too). Every time that world's merchants set off, the pirates attack them. Pirate fleets waiting for the same merchants fight each other as well.</li>
+      <li>Pirates who destroy the merchants take everything the trip would have earned, tolls included, and a free cloning vat for every vat aboard. If the merchants fight them off, they sail on earning less for every cargo hold and vat lost.</li>
+      <li>A pirate fleet keeps robbing until you <b>Recall</b> it or it's beaten; beaten pirates come back to your Pirates screen with the ships that survived.</li>
+      <li><b>Join battle</b>: send pirates into an upcoming battle on any player's side, even an enemy's or your own. They fight with that player's allies and enemies, and come back afterwards.</li>
+      <li>Pirates earn no bounty for what they destroy, and whoever destroys pirate ships always gets the full ${pct(BOUNTY_MAX)}.</li>
+      <li>Merchants already on their way can't be attacked. Arm your merchant ships, or make them fast: pirates have to catch them.</li></ul>` },
+
     { title: 'Watching the battles', art: ART.replays, html: `
       <p>Every battle is recorded so you can watch it like a film.</p>
       <ul><li>The <b>Combat log</b> at the top lists your battles. Each is coloured by how much was destroyed compared with every other battle so far, from Small up to Legendary. <b>Mine</b> shows only your battles, <b>Allies</b> yours and your allies', <b>Everyone</b> all of them.</li>

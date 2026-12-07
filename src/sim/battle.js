@@ -78,6 +78,7 @@ const RIFT_W = WEAPON[BT.RIFT];
 // Reach, spread and shift scale with the swirl (they were set for radius 60; owner made it 120 on 28 Nov 2026).
 const RIFT_SCALE = WEAPON[BT.RIFT].radius / 60;
 const RIFT_PICKS = 40, RIFT_REACH = 70 * RIFT_SCALE, RIFT_OUTER = 110 * RIFT_SCALE, RIFT_CLEAR = 15, RIFT_SHIFT = 40 * RIFT_SCALE, RIFT_APART = 160 * RIFT_SCALE;
+const MERCHANT_ESCAPE = 400, MERCHANT_ESCAPE_MIN = 150, MERCHANT_ESCAPE_EVERY = 10, MERCHANT_SAFE = 20; // 3.0 piracy: how far a merchant ship must run to get away (escapeMerchants)
 const RIFT_FAR = 1500; // furthest from the crowd's middle a rift looks for open space before giving up for a second (4 Dec 2026)
 // Fighters (owner, Nov 2026): launched by fighter bays, kept in their own list (this.Fi), not P.
 const FIGHTER = WEAPON[BT.BAY].fighter;
@@ -224,7 +225,9 @@ export class Battle {
     // 2 missiles shot down.
     this.dmgW = 0; this.dmgSrc = -1;
     this.dealt = new Float32Array(ships.length);
-    this.teleports = []; // [[ship id, tick]]: admirals' ships that teleported out (3.0)
+    this.teleports = []; // [[ship id, tick]]: admirals' ships that teleported out (3.0), and merchant ships that got away from pirates
+    this.cargoTeam = new Uint8Array(16); // sides with merchant ships: they never rout (they run or are destroyed ship by ship)
+    this.hasCargo = false; // 3.0 piracy: any merchant ships here (they can get away: escapeMerchants)
     this.hitW = new Float32Array(ships.length * W_TYPES);
     this.wStat = new Float64Array(MAX_TEAMS * W_TYPES * 3);
     // Sides. fr[(a << 4) | b] is 1 when a and b are friends (the same side, or allies).
@@ -308,6 +311,8 @@ export class Battle {
     e.design = spec.design;
     e.fixed = !!spec.fixed;
     if (e.fixed) this.hasFixed = true;
+    if (spec.cargo) { this.hasCargo = true; this.cargoTeam[spec.team] = 1; }
+    e.cargo = !!spec.cargo; // 3.0 piracy (7 Dec 2026): a merchant ship counts as in the fight while its hull lives, armed or not (pirates chase it, it runs)
     e.flag = !!spec.flag; // 3.0: an admiral's flagship teleports out instead of being destroyed (teleport())
     e.hub = d.hub;
     e.stance = STANCES[d.stance] ? d.stance : 'line';
@@ -337,6 +342,7 @@ export class Battle {
         for (const n of [x > 0 ? c - 1 : -1, x < d.w - 1 ? c + 1 : -1, c - d.w, c + d.w])
           if (n >= 0 && n < e.types.length && !seen[n] && e.types[n] === t) { seen[n] = 1; group.push(n); }
       }
+      if (t === BT.CARGO || t === BT.CLONE) continue; // merchant holds (piracy, 7 Dec 2026): cargo, not guns
       let sx = 0, sy = 0;
       for (const c of group) { sx += (c % d.w) + 0.5 - d.w / 2; sy += ((c / d.w) | 0) + 0.5 - d.h / 2; }
       if (t === BT.SHIELD) { // not a gun: it feeds the ship's shield pool
@@ -377,7 +383,7 @@ export class Battle {
       // Every field declared up front so ships and chunks share one object shape:
       // adding fields later makes V8 deoptimise every entity access (measured ~40% slower).
       _threatTick: -1, _threats: [], _gx0: 0, _gx1: 0, _gy0: 0, _gy1: 0,
-      design: 0, hub: -1, stance: 'line', orbit: 1, targets: [], retarget: 0, weapons: [], track: null, t1: 65535, flag: false,
+      design: 0, hub: -1, stance: 'line', orbit: 1, targets: [], retarget: 0, weapons: [], track: null, t1: 65535, flag: false, cargo: false, escaped: false, escFrom: -1, escT: -1, cargoLeft: 0, vatsLeft: 0,
       escortCount: 0, slot: 0, parent: -1, shoved: false, shoveRec: -1000,
       goal: null, hunters: 0, runPhase: 0, runA: 0, runT: 0, thrA: 0, knife: false, wayX: 0, wayY: 0, // flank / raid steering; thrA: heading offset through the gap ahead (see threadGap); way: a friendly flanker or raider asking this ship to make room (see threadGap, spacing)
       closeIn: false, sepX: 0, sepY: 0, // spacing push away from nearby ships (see `spacing`)
@@ -459,7 +465,7 @@ export class Battle {
       if (T) T[((y / TILE) | 0) * tw + ((x / TILE) | 0)] = 1;
       mass += BLOCKS[t].mass;
       if (isThruster(t)) thrust += BLOCKS[t].thrust;
-      else if (t >= BT.LASER && t !== BT.MEGA && t !== BT.SHIELD && t !== BT.RIFT) gunCost += BLOCKS[t].cost;
+      else if (t >= BT.LASER && t !== BT.MEGA && t !== BT.SHIELD && t !== BT.RIFT && t !== BT.CARGO && t !== BT.CLONE) gunCost += BLOCKS[t].cost;
       else if (t === BT.ARMOR || t === BT.HEAVY || t === BT.FRAME) plating++;
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
     }
@@ -626,6 +632,7 @@ export class Battle {
     if (this.rifts.length) this.stepRifts();
     this.resolveCookoffs();
     this.resolveDamage();
+    if (this.hasCargo && this.tick % MERCHANT_ESCAPE_EVERY === 0) this.escapeMerchants();
     if (this.rifts.length) this.updateRifts();
     if (this.now % TRACK_EVERY === 0) this.recordTracks();
 
@@ -648,7 +655,7 @@ export class Battle {
     if (this.endTick < 0) {
       const nT = this.nT, armed = this.armed, worth = this.armedWorth, R = this.routedTeams;
       for (let t = 0; t < nT; t++) {
-        if (!armed[t].length || R[t]) continue;
+        if (!armed[t].length || R[t] || this.cargoTeam[t]) continue;
         if (worth[t] >= this.teamStartWorth[t] * 0.2) continue;
         // Outgunned 2:1: its enemies against it and its allies together (a small allied
         // contingent doesn't run while its friends are winning).
@@ -697,7 +704,7 @@ export class Battle {
     this.armed = [];
     for (let t = 0; t < nT; t++) { this.armed.push([]); this.armedWorth[t] = 0; }
     for (const e of this.ents)
-      if (e.kind === SHIP && !e.dead && e.weapons.length) { sx[e.team] += e.x; sy[e.team] += e.y; this.armed[e.team].push(e); this.armedWorth[e.team] += e.worth; e.hunters = 0; }
+      if (e.kind === SHIP && !e.dead && (e.weapons.length || e.cargo)) { sx[e.team] += e.x; sy[e.team] += e.y; this.armed[e.team].push(e); this.armedWorth[e.team] += e.worth; e.hunters = 0; }
     // How many close-in ships are going for each ship (their goal), so goals spread out (pickGoal).
     for (let t = 0; t < nT; t++) for (const e of this.armed[t]) if (e.goal && !e.goal.dead) e.goal.hunters++;
     // Dancers: how many enemies have each ship as their partner; and the middle of every armed ship (the couples drift round it).
@@ -733,7 +740,7 @@ export class Battle {
       // broken and run) are only finished off when they're close, so nobody chases a fleeing
       // wreck across the map while the fight goes on.
       const d0 = (o.x - e.x) ** 2 + (o.y - e.y) ** 2;
-      const threat = o.weapons.length && !this.routedTeams[o.team];
+      const threat = (o.weapons.length || o.cargo) && !this.routedTeams[o.team]; // merchant ships are what pirates came for
       if (!threat && d0 > 150 * 150) return;
       const d = d0 * (threat ? 1 : 9);
       let k = best.length;
@@ -3750,6 +3757,32 @@ export class Battle {
    * lost its hub or every weapon vanishes whole, leaving no wreck. The replay lists it in meta.teleports
    * [[ship, tick]] (the viewer draws the effect and no death fireball) and records explosion size 13 there.
    */
+  /**
+   * 3.0 piracy (7 Dec 2026): a merchant ship with no guns (never had any, or lost them) runs from the pirates; once it is
+   * MERCHANT_ESCAPE blocks further from every armed enemy than when it first ran (at least MERCHANT_ESCAPE_MIN), it jumps
+   * away with what's left of its cargo (drawn like an admiral teleporting out) and counts as surviving. Fast merchants
+   * get away; slow ones are hunted down. Battles without merchant ships never call this.
+   */
+  escapeMerchants() {
+    for (const e of this.ents) {
+      if (e.kind !== SHIP || !e.cargo || e.dead || e.weapons.length) continue;
+      let near = Infinity, inReach = false;
+      for (const t of this.foes[e.team]) for (const o of this.armed[t]) {
+        if (o.dead || !o.weapons.length) continue;
+        const d = Math.hypot(o.x - e.x, o.y - e.y) - o.radius - e.radius;
+        if (d < near) near = d;
+        if (d < Math.max(o.reach, 300) + 50) inReach = true;
+      }
+      if (e.escFrom < 0) { e.escFrom = Math.max(MERCHANT_ESCAPE_MIN, Math.min(near, 2000)); continue; }
+      // Out of every pirate gun's reach for MERCHANT_SAFE seconds, or far beyond where it started: it gets away.
+      if (inReach) e.escT = 0; else if (e.escT >= 0) e.escT += MERCHANT_ESCAPE_EVERY * DT; // the clock starts once a pirate has had it in reach
+      if (near - e.escFrom < MERCHANT_ESCAPE && e.escT < MERCHANT_SAFE) continue;
+      for (let i = 0; i < e.types.length; i++) if (e.hp[i] > 0) { if (e.types[i] === BT.CARGO) e.cargoLeft++; else if (e.types[i] === BT.CLONE) e.vatsLeft++; }
+      e.escaped = true;
+      this.teleport(e);
+    }
+  }
+
   teleport(e) {
     e.dead = true;
     if (e.ward) e.ward.escortCount--;

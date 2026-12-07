@@ -12,7 +12,7 @@
 
 import { mulberry32 } from '../shared/rng.js';
 import { assignSpots } from './defenceLayout.js';
-import { BLOCKS } from '../shared/blocks.js';
+import { BLOCKS, BT } from '../shared/blocks.js';
 
 /**
  * groups: [{ side: 0 | 1, team?, owner, design (world design id), n }]
@@ -35,7 +35,7 @@ export function makeBattleScenario(groups, designOf, seed, opts = null) {
     const team = g.team ?? g.side;
     out.push({ ...g, team, start: ships.length });
     for (let k = 0; k < g.n; k++) {
-      if (!g.fixed) { ships.push(g.flag ? { design: index.get(g.design), team, flag: true } : { design: index.get(g.design), team }); continue; }
+      if (!g.fixed) { ships.push(g.flag ? { design: index.get(g.design), team, flag: true } : g.merchant ? { design: index.get(g.design), team, cargo: true } : { design: index.get(g.design), team }); continue; }
       const sh = { design: index.get(g.design), team, fixed: true };
       fixedInfo.set(sh, { wid: g.design, owner: g.owner });
       ships.push(sh);
@@ -547,11 +547,16 @@ export function readBattle(battle, scen) {
     // damage each enemy side did to it (owner, 29 Nov 2026: bounty by ships destroyed). unclaimed: lost
     // ships no enemy damaged (e.g. blown up by their own cook-offs).
     const killedBy = new Array(nT).fill(0);
-    let unclaimed = 0, dealt = 0;
+    let unclaimed = 0, dealt = 0, cargoLeft = 0, vatsLeft = 0; // merchant ships: cargo hold / vat blocks still there
     for (let k = g.start; k < g.start + g.n; k++) {
       const e = battle.byId[k];
       if (battle.dealt) dealt += battle.dealt[k] || 0; // damage it did to enemy ships (3.0: admirals' share of the kills)
-      if (!e.dead && e.weapons.length) { survived++; continue; }
+      if (g.merchant && e.escaped) { survived++; cargoLeft += e.cargoLeft; vatsLeft += e.vatsLeft; continue; } // got away from the pirates
+      if (!e.dead && (e.weapons.length || g.merchant)) { // 3.0 piracy: a merchant ship survives while its hull does
+        survived++;
+        if (g.merchant) for (let i = 0; i < e.types.length; i++) if (e.hp[i] > 0) { if (e.types[i] === BT.CARGO) cargoLeft++; else if (e.types[i] === BT.CLONE) vatsLeft++; }
+        continue;
+      }
       let tot = 0;
       if (H) for (let t = 0; t < nT; t++) tot += H[k * M + t];
       if (tot > 0) for (let t = 0; t < nT; t++) killedBy[t] += H[k * M + t] / tot;
@@ -559,6 +564,7 @@ export function readBattle(battle, scen) {
     }
     if (H) { g = { ...g, killedBy: killedBy.map((x) => Math.round(x * 1000) / 1000), unclaimed }; }
     if (battle.dealt) g = { ...g, dealt: Math.round(dealt) };
+    if (g.merchant) g = { ...g, holdsLeft: cargoLeft / 100, vatsLeft: vatsLeft / 100 }; // in whole 10x10 units' worth
     alive[g.team ?? g.side] += survived;
     return { ...g, survived };
   });

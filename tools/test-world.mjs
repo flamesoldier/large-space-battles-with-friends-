@@ -2437,4 +2437,155 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(!T.tradeOn(o2) && T.tradeDue(o2, Infinity) === null && !T.buildMerchantYard(o2, 0, o2.players[0].home, hauler).ok, 'saves from before trade have no trade');
 }
 
+// ---- 3.0: piracy (owner, 7 Dec 2026: "Pirate ships can be hired from any ship desgin(not defence or merchant or admiral) in
+// the game and cost exactly the ship cost… they are not tied to any planet… send them to intercept when a merchant fleet is
+// created… Pirate fleets are anonymous… If a pirate fleet defeats a merchant fleet they get every credit the fleet would of
+// earned including toll money… For every clone vat… that amount of clone vats… for free… if they fail… income is reduced by the
+// amount of cargo bays and clone vats destroyed… continue to intercept… till recalled or defeated… sent to upcoming battles…
+// join the side requested… will not earn credits for ships they destroy. Destroying Pirate ships always gives max bounty 20%").
+// Asked first: anonymous on screen only; no citizens for pirates (the route's simply aren't made); several pirate fleets at one
+// departure fight each other too; anyone's designs.
+{
+  const T = await import('../src/world/world.js');
+  const E = await import('../src/shared/economy.js');
+  const w = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }, { name: 'Cy' }], seed: 81 });
+  const Wd = 13, Hd = 12, cells = new Uint8Array(Wd * Hd);
+  for (let y = 0; y < 10; y++) for (let x = 1; x < 11; x++) cells[y * Wd + x] = BT.CARGO;
+  for (let x = 0; x < Wd; x++) { cells[10 * Wd + x] = BT.FRAME; cells[11 * Wd + x] = BT.FRAME; }
+  for (let y = 0; y < 10; y++) { cells[y * Wd] = BT.THRUSTER; cells[y * Wd + 11] = BT.FRAME; cells[y * Wd + 12] = BT.FRAME; }
+  cells[10 * Wd + 12] = BT.HUB;
+  const hauler = { name: 'Hauler', cls: 'cruiser', w: Wd, h: Hd, cells, hub: 10 * Wd + 12, stance: 'line' };
+  const vatter = { ...hauler, name: 'Vatter', cells: cells.map((t) => (t === BT.CARGO ? BT.CLONE : t)) };
+  const A = w.players[0], Bo = w.players[1], ah = A.home;
+  A.credits += 300000; Bo.credits += 300000;
+  ok(T.buildMerchantYard(w, 0, ah, hauler).ok && T.buildMerchantYard(w, 0, ah, vatter).ok, 'Ann has merchant shipyards');
+  const n1 = [...T.worldLanes(w).get(ah)][0];
+  w.planets[n1].owner = 0;
+  ok(T.setRoute(w, 0, ah, [ah, n1]).ok, 'and a route');
+  // Hiring: any ship design in play, at exactly its price; not defences, merchants or admirals' ships.
+  const frig = registerDesign(w, 2, makeDesign('frigate', 5)); // Cy's design: anyone's designs can be hired
+  const fort = registerDesign(w, 2, { ...makeDesign('cruiser', 6), name: 'Fort' }, true);
+  const mDesign = w.planets[ah].myards[0].design;
+  buildShipyard(w, 2, w.players[2].home, makeDesign('destroyer', 7)); // brings Cy an admiral with a flagship
+  const flag = Object.keys(w.designs).find((id) => w.designs[id].flagship);
+  ok(!T.hirePirates(w, 1, fort, 1).ok && !T.hirePirates(w, 1, mDesign, 1).ok && (!flag || !T.hirePirates(w, 1, flag, 1).ok), 'defences, merchant ships and admirals\' ships can\'t be hired');
+  ok(T.hireableDesigns(w).includes(frig) && !T.hireableDesigns(w).includes(fort), 'any player\'s ship designs can');
+  const b0 = Bo.credits, h1 = T.hirePirates(w, 1, frig, 12);
+  ok(h1.ok && Math.abs(b0 - Bo.credits - 12 * worthOf(w, frig)) < 1e-6 && h1.fleet.ships[frig] === 12 && h1.fleet.owner === 1, 'pirates cost exactly the ship\'s price and join a new pirate fleet at once');
+  ok(T.hirePirates(w, 1, frig, 3, h1.fleet.id).ok && h1.fleet.ships[frig] === 15 && T.pirateFleetsOf(w, 1).length === 1, 'more can be hired into the same fleet');
+  ok(!T.hirePirates(w, 1, frig, 0).ok && !T.hirePirates(w, 0, frig, 1, h1.fleet.id).ok, 'no zero hires; nobody hires into someone else\'s fleet');
+  // Orders.
+  ok(!T.setPirateTarget(w, 0, h1.fleet.id, { kind: 'merchant', planet: ah }).ok, 'only the fleet\'s owner gives it orders');
+  const own = T.hirePirates(w, 0, frig, 1).fleet;
+  ok(!T.setPirateTarget(w, 0, own.id, { kind: 'merchant', planet: ah }).ok, 'nobody robs their own merchants');
+  ok(!T.setPirateTarget(w, 1, h1.fleet.id, { kind: 'merchant', planet: n1 }).ok, 'only worlds with merchant shipyards');
+  ok(T.setPirateTarget(w, 1, h1.fleet.id, { kind: 'merchant', planet: ah }).ok && T.merchantTargets(w, 1).includes(ah), 'Bo lies in wait for Ann\'s merchants');
+  // The departure is a battle; unarmed merchants are hunted down; Bo takes the whole trip's pay and the vats.
+  const q = T.quoteTrip(w, 0, ah);
+  ok(q.ok && q.vats === E.MERCHANT_SHIPS && q.profit > 0, 'the trip is worth robbing');
+  const firstOff = w.planets[ah].mnext;
+  const bBefore = Bo.credits, aBefore = A.credits, tripsBefore = w.trips.length;
+  const calm = JSON.parse(JSON.stringify(w)); // the same world with the pirates recalled: what Bo would have had anyway
+  calm.pirates.fleets.forEach((F) => { F.target = null; });
+  runWorld(calm, firstOff, () => { throw new Error('no battle without pirates'); });
+  const bCalm = calm.players[1].credits, aCalm = calm.players[0].credits;
+  let seen = null;
+  runWorld(w, firstOff, (scen) => { seen = scen; return resolve(scen); });
+  ok(seen && seen.teams === 2 && seen.owners[1] === T.PIRATE && seen.ambush, 'the merchants\' departure became a battle');
+  ok(seen.ships.some((sh) => sh.cargo) && lastBattle.b.byId.filter((e) => e.cargo).length === 2 * E.MERCHANT_SHIPS, 'merchant ships are in it');
+  const ent = w.log[w.log.length - 1];
+  ok(ent.battle?.pirates && ent.battle.won && w.trips.length === tripsBefore, `pirates won: no trip sails (${ent.battle.seconds} s)`);
+  console.log(`  pirate ambush: ${ent.text}`);
+  ok(Math.abs(Bo.credits - bCalm - q.profit) < 1 && Bo.freeVats === q.vats, `Bo took the whole pay, tolls included (+${q.profit}) and ${q.vats} free cloning vats`);
+  ok(!/Bo/.test(ent.text) && !ent.battle.players.some((x) => x.id === 1) && ent.battle.players.some((x) => x.id === T.PIRATE) && T.playerName(w, T.PIRATE) === 'Pirates', 'anonymous: the log and record say Pirates, never Bo');
+  ok(h1.fleet.target?.planet === ah && countShips(h1.fleet.ships) > 0 && h1.fleet.stats.loot === q.profit, 'the pirates keep waiting for the next merchants');
+  ok(Math.abs(A.credits - aCalm) < 1e-6 && calm.trips.length === tripsBefore + 1, 'Ann got nothing from it (unrobbed, her merchants would have sailed)'); void bBefore; void aBefore;
+  // Free vats: the first ones Bo builds cost nothing.
+  const bv = Bo.credits, r = buyBuildings(w, 1, Bo.home, 'vat', q.vats + 1);
+  ok(r.ok && r.free === q.vats && Math.abs(bv - Bo.credits - E.VAT_PRICE) < 1e-6 && !Bo.freeVats, `${q.vats} free vats, the next one paid for`);
+  // Merchants who hold out sail with what's left; beaten pirates go back with no orders; destroying them pays 20%.
+  const w2 = JSON.parse(JSON.stringify(w)); // also: a save and load keeps pirates
+  const F2 = w2.pirates.fleets.find((F) => F.owner === 1);
+  ok(F2 && F2.target?.kind === 'merchant', 'pirate fleets survive a save and load');
+  const q2 = T.quoteTrip(w2, 0, ah), a2 = w2.players[0].credits;
+  const fake = (scen) => ({ routed: [], seconds: 60, attackerWon: false, groups: scen.groups.map((g) => (g.merchant
+    ? { ...g, survived: g.n, holdsLeft: (w2.designs[g.design].cargo || 0) * g.n * 0.5, vatsLeft: (w2.designs[g.design].clones || 0) * g.n * 0.5, killedBy: [0, 0], unclaimed: 0 }
+    : { ...g, survived: 1, killedBy: [g.n - 1, 0], unclaimed: 0 })) });
+  // pirates lose all but one and break and run
+  runWorld(w2, w2.planets[ah].mnext, (scen) => { const R = fake(scen); R.routed = [0, 1]; return R; });
+  const T2 = w2.trips[w2.trips.length - 1];
+  ok(T2 && T2.holds === q2.holds / 2 && T2.vats === q2.vats / 2 && T2.net < q2.net && T2.clones === q2.clones / 2, 'merchants that held out sail with half their holds and vats: half the pay and citizens');
+  ok(F2.target === null && countShips(F2.ships) === 1 && /Beaten/.test(F2.last.text), 'beaten pirates go back to the pirate screen with their survivors, no orders');
+  const killed = Object.values(w2.log[w2.log.length - 1].battle.bounty)[0];
+  ok(Math.abs(killed - Math.floor((15 - 1) * worthOf(w2, frig) * E.BOUNTY_MAX)) <= 1, `Ann gets ${Math.round(E.BOUNTY_MAX * 100)}% of the pirate ships she destroyed (${killed} cr)`);
+  void a2;
+  // Fast unarmed merchants run and get away from slow pirates (they jump out once out of every pirate gun's reach for a while).
+  {
+    const fw = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 84 }), fh = fw.players[0].home;
+    fw.players[0].credits += 300000; fw.players[1].credits += 300000;
+    const wd = 18, hd = 16, c2 = new Uint8Array(wd * hd);
+    for (let y = 0; y < hd; y++) for (let x = 0; x < wd; x++) c2[y * wd + x] = y === 0 || y === hd - 1 ? (x > 1 ? BT.ARMOR : 0) : x < 2 ? (y > 1 && y < hd - 2 ? BT.THRUSTER : 0) : x >= 3 && x < 13 && y >= 3 && y < 13 ? BT.CLONE : BT.FRAME;
+    c2[8 * wd + 15] = BT.HUB;
+    const runner = { name: 'Runner', cls: 'cruiser', w: wd, h: hd, cells: c2, hub: 8 * wd + 15, stance: 'line' };
+    ok(T.buildMerchantYard(fw, 0, fh, runner).ok, 'Ann builds fast unarmed vat ships');
+    const fn = [...T.worldLanes(fw).get(fh)][0]; fw.planets[fn].owner = 0; T.setRoute(fw, 0, fh, [fh, fn]);
+    const slow = registerDesign(fw, 1, makeDesign('battleship', 3));
+    const sf = T.hirePirates(fw, 1, slow, 3).fleet; T.setPirateTarget(fw, 1, sf.id, { kind: 'merchant', planet: fh });
+    const qf = T.quoteTrip(fw, 0, fh);
+    runWorld(fw, fw.planets[fh].mnext, resolve);
+    const ef = fw.log[fw.log.length - 1], tf = fw.trips[fw.trips.length - 1];
+    ok(!ef.battle.won && lastBattle.b.teleports.length > 0 && lastBattle.b.byId.some((e) => e.escaped), `fast merchants got away from slow pirates (${lastBattle.b.teleports.length} jumped out, ${ef.battle.seconds} s)`);
+    ok(tf && tf.vats > 0 && tf.vats <= qf.vats && sf.target?.planet === fh, 'they sail with their vats; the pirates (not beaten) keep waiting');
+    console.log(`  merchants escape: ${ef.text}`);
+  }
+  // Several pirate fleets at one departure: a free-for-all.
+  const w3 = JSON.parse(JSON.stringify(w));
+  w3.players[2].credits += 200000;
+  const c3 = T.hirePirates(w3, 2, frig, 4).fleet;
+  T.setPirateTarget(w3, 2, c3.id, { kind: 'merchant', planet: ah });
+  const pl3 = T.planAmbush(w3, ah);
+  ok(pl3.battle.teams === 3 && pl3.battle.hostile.some(([a, b]) => a === 1 && b === 2), 'two pirate fleets at one departure fight each other too');
+  ok(T.setPirateTarget(w3, 2, c3.id, null).ok && !c3.target && T.planAmbush(w3, ah).battle.teams === 2, 'a recalled fleet stops waiting');
+  ok(T.mergePirates(w3, 2, c3.id, T.hirePirates(w3, 2, frig, 1).fleet.id).ok && T.pirateFleetsOf(w3, 2).length === 1, 'fleets can be merged');
+  // Merchant shipyards gone (world taken): the order is dropped.
+  const w4 = JSON.parse(JSON.stringify(w));
+  T.tradeCapture(w4, w4.planets[ah]); T.tidyPirates(w4);
+  ok(w4.pirates.fleets.every((F) => !F.target), 'no merchants left to rob: back with no orders');
+
+  // Joining an upcoming battle on a chosen side: their own side with that player's diplomacy, in that player's camp.
+  const s5 = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 82 });
+  s5.players[0].credits += 200000; s5.players[1].credits += 200000;
+  buildShipyard(s5, 0, s5.players[0].home, makeDesign('frigate', 9));
+  let guard = 0;
+  while (!s5.sieges.some((x) => x.startsAt > s5.clock) && guard++ < 400) runWorld(s5, s5.clock + 10 * 60000, resolve);
+  const sg = s5.sieges.find((x) => x.startsAt > s5.clock);
+  ok(sg, 'Ann attacks a world (an upcoming battle)');
+  const bt = T.battleTargets(s5).find((x) => x.siege === sg.id);
+  ok(bt && bt.sides.includes(0), 'it is listed with the players in it');
+  const pf = registerDesign(s5, 1, makeDesign('destroyer', 10));
+  const P5 = T.hirePirates(s5, 1, pf, 6).fleet;
+  ok(!T.setPirateTarget(s5, 1, P5.id, { kind: 'battle', siege: sg.id, side: 1 }).ok, 'only on the side of a player who is there');
+  ok(T.setPirateTarget(s5, 1, P5.id, { kind: 'battle', siege: sg.id, side: 0 }).ok, 'Bo sends pirates to fight for Ann (his enemy) at her battle');
+  const b5 = s5.players[1].credits;
+  let sc5 = null;
+  runWorld(s5, sg.startsAt, (scen) => { sc5 = scen; return resolve(scen); });
+  ok(sc5 && sc5.pirates, 'the battle has a pirate side');
+  const pt = +Object.keys(sc5.pirates)[0], annT = sc5.owners.indexOf(0);
+  const mid = (t) => { const L = sc5.ships.filter((sh) => sh.team === t); return [L.reduce((a, sh) => a + sh.x, 0) / L.length, L.reduce((a, sh) => a + sh.y, 0) / L.length]; };
+  const foeT = sc5.owners.findIndex((o, t) => t !== pt && t !== annT);
+  const [px, py] = mid(pt), [ax, ay] = mid(annT), [fx, fy] = mid(foeT);
+  ok(Math.hypot(px - ax, py - ay) < Math.hypot(px - fx, py - fy), 'pirates start with Ann\'s fleet');
+  ok(sc5.owners[pt] === T.PIRATE && !sc5.hostile.some(([a, b]) => (a === pt && b === annT) || (a === annT && b === pt)) && sc5.hostile.some(([a, b]) => a === pt || b === pt), 'pirates start with Ann, at peace with her, at war with her enemies');
+  ok(sc5.groups.filter((g) => g.pirate).every((g) => g.side === sc5.groups.find((h) => h.team === annT).side), 'and on her side');
+  const e5 = s5.log.filter((e) => e.battle).pop();
+  ok(P5.target === null && P5.last && countShips(P5.ships) <= 6, `afterwards the pirates go back with ${countShips(P5.ships)} of 6, no orders`);
+  ok(!(e5.battle.bounty?.[1] > 0) && !(e5.battle.bounty?.[T.PIRATE] > 0), 'they earn no bounty for what they destroyed');
+  console.log(`  pirates in a siege: ${e5.text}`); void b5;
+  ok(!e5.battle.attackers.includes(T.PIRATE) && !e5.battle.defenders.includes(T.PIRATE) && e5.battle.players.some((x) => x.id === T.PIRATE), 'pirates never take or keep the world');
+  // Saves from before piracy, and 2.0 saves: no pirates.
+  const o5 = noCitizens(createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 83 }));
+  delete o5.goods; delete o5.routes; delete o5.trips;
+  ok(!T.piratesOn(o5) && !T.hirePirates(o5, 0, Object.keys(o5.designs)[0] ?? 'x', 1).ok, 'galaxies without trade have no piracy');
+}
+
 console.log(`world: ${checks} checks passed`);

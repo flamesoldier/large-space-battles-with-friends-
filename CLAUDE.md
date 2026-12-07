@@ -37,8 +37,89 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; fleet bonuses per admiral level come later (owner). Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy ("pirate fleets will be another separate type of fleet") and an immigration system come later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; fleet bonuses per admiral level come later (owner). Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is on `v3-dev`; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
+
+**Piracy: pirate fleets rob merchants and join battles, anonymously (owner, 7 Dec 2026: "I want to add piracy. Pirate ships can be
+hired from any ship desgin(not defence or merchant or admiral) in the game and cost exactly the ship cost this immediately adds the ship
+to a pirate fleet. You can have as many pirate fleets as you want and they are not tied to any planet. You can send them to intercept
+when a merchant fleet is created… Pirate fleets are anonymous you can even send pirate fleets against allies or anyone, they don't
+travel they simply appear in the battle and disappear after. If a pirate fleet defeats a merchant fleet they get every credit the fleet
+would of earned including toll money that is no longer paid to the worlds owners… For every clone vat on the merchant fleet they defeat
+they get that amount of clone vats to add to their worlds for free(when building clone vats the first however many they have will be
+free) if they fail to destroy the merchant fleet the merchant fleets income is reduced by the amount of cargo bays and clone vats
+destroyed. Pirate fleets will continue to intercept merchant fleets created by that planet till recalled or defeated.pirates can never
+intercept merchant fleets already in their journey or returning(if a player changes diplomacy trade ships currently on a journey are
+unaffected,new merchant fleets will automatically continue on a new reduced route). If a pirate fleet is defeated the surviving ships
+will return to the pirate menu. Pirate fleets can also be sent to upcoming battles again anyomously, they will join the side requested,
+any player you wish including yourself… they will fight in player 2's fleet with all the same diplomacy as player 2 but they will not
+earn credits for ships they destroy. Destroying Pirate ships always gives max bounty 20% to the player destroying them")**, on `v3-dev`,
+**not live**. Asked first (AskUserQuestion): anonymity = **"Hidden on screen only"** (offered: truly hidden by the server); citizens =
+**his own words: "Taking cloning vats is the gain here which they can use to make their own citizens, the citizens that would of been
+created on the trade route simply aren't created"**; several pirate fleets at one departure = **"Free-for-all"** (offered: all vs merchants
+with loot split / first come first served); designs = **"Anyone's designs in play"** (offered: only their own). My defaults, told to him:
+nobody may rob their **own** merchants (it would turn a trip into instant cash plus free vats); pirates never hold, take or keep a world
+(only the players there decide it); an ambush puts pirates `AMBUSH_GAP` 140 blocks from the merchants ("they simply appear"); merchant
+sides never rout (each ship is destroyed or gets away); an unarmed (or disarmed) merchant ship runs and **gets away** once it has been out
+of every pirate gun's reach for `MERCHANT_SAFE` 20 s after one had it in reach, or is `MERCHANT_ESCAPE` 400 blocks further from them than
+when it first ran (fast merchants escape, slow ones are hunted down); "defeated" merchants = none left (destroyed; escapers and survivors
+count as made it); the loot goes to the pirate side still holding the field that destroyed most of them; a pirate fleet is "beaten" when
+it doesn't hold the field (all lost or broke and ran); the merchants' owner isn't warned pirates are waiting; bots don't use pirates; only
+trade galaxies (new games since 7 Dec) have piracy.
+- **Data** (`src/world/pirates.js`, re-exported from `world.js`): `world.pirates = { fleets: [{ id 'x…', owner, num, name, ships { designId: n },
+  target null | { kind: 'merchant', planet } | { kind: 'battle', siege, side }, since, stats { battles, loot, vats, lost }, last { t, text } }] }`
+  (made on the first hire; no `upgradeWorld` change); `player.freeVats`. Public records use owner **`PIRATE` (−1)**: `playerName` → "Pirates",
+  the page's `colorOf` → `PIRATE_COLOR`; replays name sides "Pirates" / "Pirates A, B…" (`B.teamNames`) in bone white and greys
+  (`PIRATE_COLORS`). The pirate fleets' owners are in `world.pirates`, which every browser gets (owner chose screen-only anonymity).
+- **Hiring and orders**: `hireProblem` (no `fixed`, `merchant` or `flagship` designs), `hireableDesigns` (every other world design, any
+  owner incl. militia), `pirateCost` = `worthOf` (the ship's block price), `hirePirates(world, pid, design, n ≤ MAX_PIRATE_HIRE 1000,
+  fleet | null)` (null = a new "Pirate fleet N"), `setPirateTarget` (merchant: another player's world with merchant shipyards; battle: a siege
+  still in its hold and a player who is a party there; null = recall), `mergePirates`, `renamePirates`, `disbandPirates` (empty fleets only),
+  `merchantTargets`, `battleTargets`, `tidyPirates` (after every event: merchant shipyards gone, the world now yours, or the siege gone →
+  no orders).
+- **Ambush** (`planAmbush` from `planEvent` for kind `'merchant'`): only if pirates wait there and `quoteTrip` says the merchants really
+  sail; merchants = team 0 (`MERCHANT_SHIPS` per merchant yard, groups flagged `merchant`), each pirate fleet its own team, every pair at war,
+  `closeIn`; `applyEvent` → `ambushEnds`: pirates won → `merchantsLeave(…, { taken: true })` (no trip), winner gets `quote.profit` (tolls
+  included) and `freeVats += quote.vats`; otherwise `merchantsLeave(…, { left: { ships, holds, vats } })` = the trip re-quoted (`quoteTrip`
+  with `extra`) from the cargo hold / vat blocks still on surviving ships ÷ 100 (fractional units; clones rounded to 0.001); beaten pirate
+  fleets lose their order with a note; bounty `BOUNTY_MAX` × value of pirate ships to whoever destroyed them (`piratesBounty`); log entry
+  kind battle, `battle.pirates: true`, `players` = owner + PIRATE rows, title "Pirates attack X's merchants at W". `buyBuildings` 'vat' takes
+  free ones first (returns `free`). `trade.js`: `fleetOf` exported, `merchantsLeave(world, planet, cut)`.
+- **Sieges**: `addSiegePirates` (planEvent): a fleet whose chosen player fights there gets its own team in that player's camp and side;
+  `hostile` pairs from `eff` (the chosen player's diplomacy); `B.owners` shows PIRATE; `B.pirates` = { team: { fleet, owner, side } }.
+  `siegeEnds`: pirate groups skipped for kills (no bounty for what pirates destroy) and for holding/winning/attackers/defenders;
+  `siegePiratesEnd` puts survivors back, clears the order (also for release/capture with no battle) and pays BOUNTY_MAX for pirate ships
+  destroyed; text adds "Pirates (N ships, K left) fought for X."
+- **Sim** (`battle.js`, only when a scenario ship has `cargo`): `e.cargo` counts as in the fight (armed list, `think` threat) while its hull
+  lives, so pirates chase merchants; `cargoTeam` never routs; `escapeMerchants()` every 10 ticks (`hasCargo`) → `e.escaped`,
+  `cargoLeft/vatsLeft` counted, `teleport(e)` (drawn like an admiral jumping out). Multi-block loop and flak's `gunCost` skip CARGO/CLONE.
+  `readBattle`: merchant groups survive by hull (or escape) and report `holdsLeft/vatsLeft`. Bench 1,000 vs 1,000 identical shot for shot
+  (143:81, 244 s, 4.30 MB).
+- **Viewer**: cargo holds drawn as wooden crates and cloning vats as glowing green tanks (shader type 4 frame with var 8+ / 16+,
+  `renderer.js`; palette entries in both palette builders; merchant units don't point in `unitPos`).
+- **Server** (`game.mjs`): `hire { design, count, fleet }` (answers `fleet` id), `pirateOrder { fleet, target }`, `pirateMerge { from, into }`,
+  `pirateRename`, `pirateDisband`; replay meta uses `B.title` / `B.teamNames`.
+- **Page**: **Pirates** button in the top bar (trade galaxies) → `#pirates`: your pirate fleets (ships, value, order text with countdown, last
+  event, stats; Intercept from a list of merchant worlds, Join battle from upcoming battles × sides, Recall, Merge into, Disband, Rename),
+  free vats line, Hire pirates (search by design or player name, count, into a new or existing fleet). World panel Trade section on another
+  player's world with merchant shipyards: next departure + **Send pirates after them…**; Citizens section vat button says "free (N left)";
+  combat log verdicts "Merchants robbed" / "Pirates fought off". Tutorial page "Pirates"; two Piracy lines in the Version 3.0 patch notes.
+- Measured (`/tmp/work/pirate-replay.mjs`: Ann's 10 armed haulers (cargo unit, 4 lasers, 3 PD, 24 thrusters) + 5 unarmed vat tenders
+  (map speed ~24.5) vs 18 pirate frigates (generated, ~23.3), seeds 81–84): 54–97 s battles, 0.2–0.3 s compute; haulers all destroyed,
+  3–5 of 5 tenders got away (trip pays 0, 60–100 of 100 citizens). Two pirate fleets (14 frigates + 8 destroyers): free-for-all, 99 s, the
+  destroyers routed the frigates, all 5 tenders got away. Unarmed slow haulers in the test world: pirates won.
+- Tests: `tools/test-world.mjs` "3.0: piracy" (hire refusals for defences / merchants / flagships, anyone's designs, exact price, new and
+  same fleet, orders refusals incl. own merchants, the departure becomes a battle with merchant ships in it, pirates win → no trip, whole
+  pay to the pirate vs an unrobbed copy, free vats, anonymous log/record, keep waiting; save/load; merchants that held out sail with half
+  holds/vats, beaten pirates idle, 20% bounty to Ann; fast merchants escape slow pirates (teleports) and sail, pirates keep waiting; two
+  fleets fight each other, recall, merge, orders dropped when merchant yards go; a real siege joined on Ann's side: own team, starts with
+  her, at peace with her, no bounty for pirates, never attackers/defenders, back idle after; no piracy without trade);
+  `tools/test-server.mjs` (hire, refusals, others can't order or hire into a fleet, intercept, bad orders, recall, rename, disband refused).
+  Checked in headless Chrome on `dist/galaxy.html` (1300×850 and 412×915: Pirates screen, hire into new then same fleet, rename, search; no
+  errors) and the replay pages (crates, vats, "Pirates" side). Replays sent: "Pirate ambush - one pirate fleet", "Pirate ambush - two pirate
+  fleets".
+- Told the owner: **allies could collude** (one robs the other's cheap vat merchants: instant gross pay + free 8,100 cr vats every 90 min);
+  a balance point to watch. Not done: pirates can't be split into two fleets (only merged), bots don't hire pirates.
 
 **Diplomacy levels (Allied / Trading / Neutral / At war) and trade: resources, merchant shipyards, routes, tolls (owner, 7 Dec
 2026: "my players wanted a deeper economy system so I want to add trade and piracy. Firstly diplomacy options should be allied, trading,
