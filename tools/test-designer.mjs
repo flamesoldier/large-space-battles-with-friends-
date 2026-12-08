@@ -1399,3 +1399,36 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   assert.ok(m.fighter && [...m.fighter.hor].filter(Boolean).length === 1 && m.meta.horror.team === 2, 'the viewer knows the horror');
   console.log(`  horror pods: burst ${burst} projectiles, ${before - friend.alive} blocks of its own side's ship lost to it; horrors shoot both fleets (${hitT.map((x) => Math.round(x / 1000) + 'k').join(' / ')}); a rift lets ${rb.hSpawned} through`);
 }
+
+// ---- Horrors keep their bodies out of ships and wrecks (owner, 8 Dec 2026, third round: "sometimes parts of their body move into
+// other ships… fix the collision and how they avoid ships and debris"). Two generated fleets of 20 with 4 horrors between them: every
+// tick, how far each horror's body (HORROR.r) reaches into the nearest live block of any ship or wreck. Before the fix: up to 7 (its
+// middle on a block), touching ~1–3% of the time.
+{
+  const { makeScenario } = await import('../src/shared/designs.js');
+  let worst = 0, ticks = 0, touching = 0;
+  for (const seed of [1, 2]) {
+    const b = new Battle({ ...makeScenario({ perSide: 20, seed }), seed, maxTime: 150, horrors: 4 });
+    while (b.step()) {
+      const Fi = b.Fi;
+      for (let i = 0; i < Fi.n; i++) {
+        if (!Fi.hor[i] || Fi.hp[i] <= 0) continue;
+        ticks++;
+        const x = Fi.x[i], y = Fi.y[i], R = HORROR.r;
+        let best = Infinity;
+        for (const o of b.ents) {
+          if (o.dead || !o.types || (x - o.x) ** 2 + (y - o.y) ** 2 > (o.radius + R + 2) ** 2) continue;
+          const dx = x - o.x, dy = y - o.y, lx = dx * o.c + dy * o.s + o.w / 2, ly = -dx * o.s + dy * o.c + o.h / 2;
+          for (let gy = Math.max(0, Math.floor(ly - R - 1)); gy <= Math.min(o.h - 1, Math.floor(ly + R + 1)); gy++)
+            for (let gx = Math.max(0, Math.floor(lx - R - 1)); gx <= Math.min(o.w - 1, Math.floor(lx + R + 1)); gx++) {
+              const c = gy * o.w + gx;
+              if (o.types[c] && o.hp[c] > 0) best = Math.min(best, Math.hypot(Math.max(gx - lx, 0, lx - gx - 1), Math.max(gy - ly, 0, ly - gy - 1)));
+            }
+        }
+        if (R - best > 0) { touching++; worst = Math.max(worst, R - best); }
+      }
+    }
+  }
+  assert.ok(ticks > 500 && worst < 1.5, `horrors keep out of ships and wrecks: deepest ${worst.toFixed(2)} blocks in, touching ${touching} of ${ticks} horror-ticks`);
+  console.log(`  horror bodies: deepest ${worst.toFixed(2)} blocks into a ship or wreck, touching in ${touching} of ${ticks} horror-ticks`);
+}

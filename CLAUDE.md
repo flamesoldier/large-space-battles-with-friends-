@@ -78,6 +78,44 @@ asked him); every number is a first guess except the horror's strength, which wa
   2026: Government kept at his 16 h, every other item cut ~8.6% so `RESEARCH_HOURS` = **128**: pd 2.25, tier-1 weapons 5 each, tier 2
   (plasma, flak, shield, horror) 9.5 each, Doomsday 19.25, domes 3.25, vats 6.5, merchant 9.75, pirates 13, government 16. Test now expects
   exactly 128 h; patch notes say 2¼ h and "about 5 days". Supersedes the 10.5 h / 138.5 h numbers below.
+- **A mass of tentacles and mouths; no more clipping into ships; same size at every zoom (owner, 8 Dec 2026, third round: "i'm not
+  happy with how they look and they have some bugs i want them to be much more detailed they should be me a mass of tentacles and
+  mouths, sometimes parts of their body move into other ships maybe make the limbs stick out less so its not as much of an issue and
+  fix the collision and how they avoid ships and debris. they get a lot bigger or smaller when zooming in or out.")**, on `v3-dev`,
+  **not live**. No rule numbers changed (HORROR stats as before). Causes found: (1) the drawing was scaled `k = max(2, minW / 0.3)`
+  with widths × `minW` again, so it was ~2× its battle body zoomed in and grew without limit zoomed out (a blob ~30× too big at
+  0.15 px a block), and its tentacles reached ~19 blocks while its body in the battle (`HORROR.r`) is 7; (2) in the sim a horror
+  steered like a fighter: only its centre point was checked against hulls (pad 1 / 3, looking 0.3 and 0.7 s ahead, while it turns at
+  1.5 rad/s), and the fighter wall check only covers big tile hulls, so its body sat on ship blocks. Measured (`/tmp`-style
+  `hor-overlap.mjs`: generated fleets with horrors between them, depth = `HORROR.r` − distance from its middle to the nearest live
+  block of any ship or wreck): 20 a side + 4 horrors, 3 seeds: touching 1.4–3.1% of horror-ticks, max depth 6.2–7.0 (middle on a
+  block); 60 a side + 6: 7–9%, max 7.0 → **0.0% and 0.00 in all six**.
+  - **Sim** (`battle.js`): `horrorBody(i)` runs after `steerFighter` for horrors (in place of `fighterWall`): if this tick's step
+    would end closer than `HORROR.r` + `HORROR_SKIN` 1.5 to a ship's or wreck's hull (`hullGap`: box of live blocks, real outline for
+    tile hulls; measured against where that ship will be after its own step, `o.vx·DT`, since ships move after fighters; a ship that
+    rammed one used to end up 3–5 blocks in), the step is bent out by the shortfall (2 passes), and horrors closer than 2 × r to
+    each other (found in last tick's `fgrid`, entries with radius `HORROR.r`) each give way half; capped at `HORROR_SHOVE` 3 × its
+    speed. `steerFighter` for horrors: inside check pad 0.6 × body, looks ahead `HORROR_LOOK` 0.5 / 1.1 / 1.8 s with its whole body
+    (`HORROR.r` + skin) and slides along the nearest side of any hull (hullGap normal), not off at ±1.2 rad from its middle.
+    Fighters unchanged. Bench 1,000 vs 1,000 identical shot for shot (143:81, 244 s, 4.30 MB; 10.8 vs 11.9 s compute, noise).
+    Strength (`str.mjs`, 4 horrors vs 20,000 cr coming in, 6 seeds, before → after, horrors won outright / still alive at the end):
+    frigate-destroyer-cruiser mix 0 → 1 win (alive in 3 → 4), cruisers + battleships 4 → 3 (alive 6 → 5), frigate swarms 0 → 0
+    (alive 3 → 2): about the same.
+  - **Look** (`renderer.js` `drawHorror`, new shader shapes 6 / 7 / 8 drawn opaque with the hulls): 6 a wet domed mottled flesh lump,
+    7 a mouth (ragged lip, 9 bone teeth pointing in, dark gullet glowing green), 8 a tentacle segment (capsule, rings, pale suckers
+    along one side, darker along its sides so joints don't show). A horror = 12 tentacles of 5 segments round the rim (tips curl
+    round, glowing tips, dragged 22% toward the back of its motion), a dark mass under 10 + 5 heaving lumps and a crown, 6 pulsing
+    veins, 5 small tentacles squirming on top, 7 mouths gnashing open and shut at their own pace (the biggest in the middle), 8 eyes
+    with slit pupils blinking; everything within `HORROR_REACH` 8.5 blocks (its body r 7 + skin), so tentacles stick out ~half as far.
+    Drawn at true size at every zoom; only under ~12 px across (zoomed far out) it is drawn bigger, with a brighter aura so it can be
+    found. The mass turns slowly by itself (no front), so the heading jump at each 0.3 s path piece never snaps it round. Dying: shrinks
+    with tentacles curling up, mouths open. ~150 quads a horror. Palette `hrFlesh`, `hrTentS`, `hrDark`, `hrLip` added. Explosions,
+    bolts and old replays' claw beams unchanged; old replays draw the new look (the viewer reads the same paths).
+  - Test: `tools/test-designer.mjs` "horror bodies" (2 seeds, 20 a side + 4 horrors, 150 s: deepest < 1.5 blocks; now 0.00 in 3,105
+    horror-ticks, old code 7.00, 71 touching). Checked in headless Chrome (zoom 30 / 8 / 6 / 2 / 0.5 / 0.15, no page errors). Patch
+    notes: Weapons line now says "a slow, heaving green mass of tentacles and gnashing mouths", Horrors line adds "Horrors steer round
+    ships and wreckage and never pass through them". Replays sent: "Horrors BEFORE", "Horrors AFTER - tentacles and mouths, no clipping"
+    (`makeScenario` 25 a side, 5 horrors, seed 3).
 - **Blocks** (`blocks.js`): `BT.HORROR` 20, `MULTIBLOCK` 10 (minIntact 1), 15 cr a block; not `isWeapon`. `HORROR_POD` { after 25, count
   120, damage 150, splash 8, life 5 }; `HORROR` { hp 22,000, speed 45, turn 2.5, r 5 (hit radius), orbit 6, range 20, damage 1,800 a strike
   (spent like a cannon shell, splash 4), cooldown 1, plasma 2,500 (a bolt passing through; it kills a fighter outright), worth 5,000, rift 5 }.

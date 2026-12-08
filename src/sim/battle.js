@@ -83,6 +83,9 @@ const RIFT_FAR = 1500; // furthest from the crowd's middle a rift looks for open
 // Fighters (owner, Nov 2026): launched by fighter bays, kept in their own list (this.Fi), not P.
 const FIGHTER = WEAPON[BT.BAY].fighter;
 const FIGHTER_R = 2; // how close a shot must pass to hit one (blocks)
+const HORROR_SKIN = 1.5; // a horror keeps its body (HORROR.r) this much further off hulls and wrecks (8 Dec 2026, third round)
+const HORROR_SHOVE = 3; // a ship ramming a horror can shove it aside at up to this × its own speed
+const HORROR_LOOK = [0.5, 1.1, 1.8]; // seconds ahead a horror looks for hulls and wrecks in its way (it turns slowly)
 // Fighters hunt enemy fighters (owner, 6 Dec 2026, 3.0: "fighters should really target other fighters"): every
 // FIGHTER_LOOK ticks a fighter looks for an enemy fighter near it (see huntFighter) and chases it, leading it a little;
 // with none about it goes for ships as before.
@@ -2933,7 +2936,7 @@ export class Battle {
         continue;
       }
       if (Fi.rt[i] >= 0) { this.taxiFighter(i); this.fighterPoint(i, this.now); continue; } // every tick: corners stay sharp
-      if (Fi.ln[i] > 0) Fi.ln[i]--; else { this.steerFighter(i); this.fighterWall(i); }
+      if (Fi.ln[i] > 0) Fi.ln[i]--; else { this.steerFighter(i); if (Fi.hor[i]) this.horrorBody(i); else this.fighterWall(i); }
       Fi.x[i] += Fi.vx[i] * DT; Fi.y[i] += Fi.vy[i] * DT;
       if ((this.now - Fi.t0[i]) % MISSILE_EVERY === 0) this.fighterPoint(i, this.now);
     }
@@ -2978,6 +2981,47 @@ export class Battle {
       Fi.vx[i] = vx * 1e-6; Fi.vy[i] = vy * 1e-6;
       return;
     }
+    Fi.vx[i] = vx; Fi.vy[i] = vy;
+  }
+
+  /**
+   * A horror is a body HORROR.r across, not a point (owner, 8 Dec 2026, third round: "sometimes parts of their body move
+   * into other ships… fix the collision and how they avoid ships and debris"). After steering, if this tick's step would
+   * leave it closer than HORROR.r + HORROR_SKIN to any ship's or wreck's hull (the box round its live blocks; the real
+   * outline for big hulls), or closer than 2 × HORROR.r to another horror, the step is bent out by the shortfall, so it
+   * slides round instead of sinking in; a ship ramming it shoves it aside. The step stays a velocity (the replay records
+   * points every 0.3 s and the viewer joins them), at most HORROR_SHOVE × its speed.
+   */
+  horrorBody(i) {
+    const Fi = this.Fi, H = HORROR, R = H.r + HORROR_SKIN, x = Fi.x[i], y = Fi.y[i];
+    let px = x + Fi.vx[i] * DT, py = y + Fi.vy[i] * DT;
+    for (let pass = 0; pass < 2; pass++) {
+      let moved = false;
+      this.grid.queryBox(px - R, py - R, px + R, py + R, (o) => {
+        if (o.dead || !o.types) return;
+        // Against where the ship or wreck will be after its own step this tick (ships move after fighters).
+        const qx = px - (o.vx || 0) * DT, qy = py - (o.vy || 0) * DT;
+        const dx = qx - o.x, dy = qy - o.y, lx = dx * o.c + dy * o.s - o.bcx, ly = -dx * o.s + dy * o.c - o.bcy;
+        if (!(Math.abs(lx) < o.bhw + R && Math.abs(ly) < o.bhh + R)) return;
+        const g = this.hullGap(o, qx, qy);
+        if (g >= R) return;
+        px += this._hnx * (R - g); py += this._hny * (R - g); moved = true;
+      });
+      if (this.hN > 1) { // other horrors, where last tick's fighter grid has them (its own entry is exactly at x, y)
+        const need = 2 * H.r;
+        this.fgrid.queryBox(px - need, py - need, px + need, py + need, (o) => {
+          if (o.radius !== H.r || (o.x === x && o.y === y)) return;
+          const dx = px - o.x, dy = py - o.y, d = Math.hypot(dx, dy);
+          if (d >= need) return;
+          const k = (need - d) / 2 / (d || 1); // each gives way half
+          px += (d ? dx : 1) * k; py += (d ? dy : 0) * k; moved = true;
+        });
+      }
+      if (!moved) break;
+    }
+    let vx = (px - x) / DT, vy = (py - y) / DT;
+    const sp = Math.hypot(vx, vy), cap = H.speed * HORROR_SHOVE;
+    if (sp > cap) { vx *= cap / sp; vy *= cap / sp; }
     Fi.vx[i] = vx; Fi.vy[i] = vy;
   }
 
@@ -3075,13 +3119,17 @@ export class Battle {
     // Already inside one (a ship moved onto it, a wreck broke off over it): turn straight out.
     // Big hulls (tile maps: fortresses, giants) use the outline right there, not the direction from their
     // middle, which across a 700-block fortress can point along or into a wall (owner, 2 Dec 2026).
-    let o = this.solidAt(x, y, 1), boost = 2.5;
+    // Horrors (8 Dec 2026, third round) are a body HORROR.r across and turn slowly: they look further ahead with their whole
+    // body, and slide along the hull's outline (its nearest side), not off at an angle from its middle.
+    const bodyPad = hor ? HORROR.r + HORROR_SKIN : 0;
+    let o = this.solidAt(x, y, hor ? bodyPad * 0.6 : 1), boost = 2.5;
     if (o) {
-      if (o.tiles) { this.hullGap(o, x, y); want = Math.atan2(this._hny, this._hnx); } else want = Math.atan2(y - o.y, x - o.x);
+      if (o.tiles || hor) { this.hullGap(o, x, y); want = Math.atan2(this._hny, this._hnx); } else want = Math.atan2(y - o.y, x - o.x);
     } else {
-      o = this.solidAt(x + Fi.vx[i] * 0.3, y + Fi.vy[i] * 0.3, 3) || this.solidAt(x + Fi.vx[i] * 0.7, y + Fi.vy[i] * 0.7, 3);
+      if (hor) { for (const s of HORROR_LOOK) if ((o = this.solidAt(x + Fi.vx[i] * s, y + Fi.vy[i] * s, bodyPad))) break; }
+      else o = this.solidAt(x + Fi.vx[i] * 0.3, y + Fi.vy[i] * 0.3, 3) || this.solidAt(x + Fi.vx[i] * 0.7, y + Fi.vy[i] * 0.7, 3);
       boost = 1.5;
-      if (o && o.tiles) {
+      if (o && (o.tiles || hor)) {
         // Slide along the hull the way it's already going, angled a little away from it.
         this.hullGap(o, x, y);
         const nx = this._hnx, ny = this._hny, s = -ny * Fi.vx[i] + nx * Fi.vy[i] >= 0 ? 1 : -1;

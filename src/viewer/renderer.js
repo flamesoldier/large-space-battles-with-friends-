@@ -513,6 +513,41 @@ void main(){
     o = vec4(vCol.rgb * a * vCol.a, 0.0);
   } else if (vShape < 3.5) {     // flat (far-zoom ship silhouette)
     o = vec4(vCol.rgb, 1.0);
+  } else if (vShape > 5.5 && vShape < 8.5) { // horror flesh (8 Dec 2026, third round), drawn opaque with the hulls
+    vec2 L = rotd(vec2(-0.6, -0.8), vAng); // the world's light, in this piece's own frame
+    vec3 Ln = normalize(vec3(L, 0.9));
+    vec2 p = vUV; float r = length(p);
+    if (vShape < 6.5) { // 6: a wet lump of flesh, domed and mottled, darker at its edge
+      if (r > 1.0) discard;
+      vec3 n = normalize(vec3(p, sqrt(1.0 - r * r) * 0.9));
+      float lam = 0.42 + 0.58 * max(dot(n, Ln), 0.0);
+      float mott = 0.88 + 0.12 * sin(p.x * 7.0 + 2.5 * sin(p.y * 6.0 + vSize.x * 3.1)) * sin(p.y * 8.0 + vSize.y * 5.3);
+      vec3 col = vCol.rgb * lam * mott;
+      col = mix(col, col * 0.3, smoothstep(0.7, 1.0, r) * 0.85);
+      col += vec3(0.55, 1.0, 0.6) * pow(max(dot(n, normalize(vec3(L, 1.6))), 0.0), 16.0) * 0.3; // wet sheen
+      o = vec4(col, 1.0);
+    } else if (vShape < 7.5) { // 7: a mouth: a fleshy lip, a ring of teeth pointing in, a dark gullet glowing green deep down
+      if (r > 1.0) discard;
+      float an = atan(p.y, p.x), tri = 1.0 - abs(fract(an * 1.4324 + vSize.x * 3.7) * 2.0 - 1.0); // 9 teeth round the ring
+      float lip = 0.7 + 0.07 * sin(an * 3.0 + vSize.x * 7.0) + 0.04 * sin(an * 5.0 + vSize.y * 11.0); // a ragged, uneven lip
+      vec3 col;
+      if (r > lip) { float u = (r - lip) / (1.0 - lip); vec3 n = normalize(vec3(p * (u - 0.4), 0.7)); col = vCol.rgb * (0.4 + 0.6 * max(dot(n, Ln), 0.0)) * (0.85 + 0.15 * sin(an * 11.0 + vSize.x * 5.0)); col = mix(col, col * 0.3, smoothstep(0.75, 1.0, u)); }
+      else if (r > lip - 0.36 * tri * tri) { float sh = 0.6 + 0.4 * dot(normalize(p), -L); col = vec3(0.84, 0.87, 0.68) * sh * (0.7 + 0.3 * (r - lip + 0.36) / 0.36); }
+      else { float d = r / lip; col = mix(vec3(0.3, 0.85, 0.22), vec3(0.04, 0.02, 0.03), smoothstep(0.0, 0.65, d)); }
+      o = vec4(col, 1.0);
+    } else { // 8: a tentacle segment: a capsule, rounded across, faint rings, a row of pale suckers underneath
+      vec2 q = p * vSize; float rad = vSize.y, hl = max(vSize.x - rad, 0.0);
+      float ax = max(abs(q.x) - hl, 0.0), d = length(vec2(ax, q.y)) / rad;
+      if (d > 1.0) discard;
+      vec3 n = normalize(vec3(sign(q.x) * ax / rad, q.y / rad, sqrt(1.0 - d * d)));
+      float lam = 0.42 + 0.58 * max(dot(n, Ln), 0.0);
+      vec3 col = vCol.rgb * lam * (0.9 + 0.1 * sin(q.x * 6.0 / max(rad, 0.2)));
+      float sp = rad * 1.5, u = mod(q.x + 50.0 * sp, sp) - sp * 0.5;
+      float sk = length(vec2(u, q.y + rad * 0.5)) / (rad * 0.3);
+      if (sk < 1.0 && rad > 0.25) col = mix(col, vec3(0.62, 0.78, 0.55) * lam, sk > 0.55 ? 0.9 : 0.35);
+      col = mix(col, col * 0.35, smoothstep(0.7, 1.0, abs(q.y) / rad) * 0.8); // darker along its sides only, so joints don't show
+      o = vec4(col, 1.0);
+    }
   } else if (vShape > 4.5 && vShape < 5.5) { // ring (flak shockwave): a thin bright band at the edge
     float d = length(vUV);
     float a = clamp(1.0 - abs(d - 0.84) / 0.16, 0.0, 1.0); a *= a;
@@ -717,6 +752,7 @@ export function applyColors(model, sideColors) {
 const FLAK_LIFE = 40; // ticks a flak burst is drawn for (its smoke lingers)
 const LANCE_CHARGE = 6, LANCE_LIFE = 16; // heavy laser: charge-up and beam life, in ticks
 const RIFT_BOOM = 60; // ticks a rift engine's detonation is drawn for
+const HORROR_REACH = 8.5; // blocks from a horror's middle its drawing stays within: its body in the battle, HORROR.r 7 + 1.5 skin (8 Dec 2026, third round)
 const HORROR_BOOM = 40; // ticks a horror's death, its coming through, or a pod bursting is drawn for
 const TELE_PRE = 10, TELE_POST = 18; // an admiral's ship teleporting out: ticks of shimmer before, effect after (3.0)
 const FIGHTER_DEATH = 12; // a shot-down fighter tumbles and burns out over this many ticks (1.2 s)
@@ -741,6 +777,7 @@ const C = {
   rfGlow: rgba('#2dff6a', 255), rfBody: rgba('#8dffb0', 255), rfCore: rgba('#effff4', 255), rfDeep: rgba('#0f8a3e', 255), rfTrail: rgba('#3dff86', 255), rfArc: rgba('#c8ffd8', 255),
   // Interdimensional horrors (8 Dec 2026): a dark green armoured hulk, glowing green tentacles and veins, yellow-green eyes.
   hrBody: rgba('#10261a'), hrHide: rgba('#22543a'), hrPlate: rgba('#173a26'), hrVein: rgba('#b8ff4a', 255), hrAura: rgba('#1fff5a', 255), hrTent: rgba('#4dff7a', 255), hrTip: rgba('#d8ff8a', 255), hrEye: rgba('#f4ff5a', 255), hrCore: rgba('#eaffea', 255),
+  hrFlesh: rgba('#2e6a42'), hrTentS: rgba('#1d4a2e'), hrDark: rgba('#07120b'), hrLip: rgba('#3f5a36'), // third round: flesh, tentacles, eye sockets, lips
   autoHalo: rgba('#ff8a1e', 255), autoFlash: rgba('#ffd27a', 255), autoSpark: rgba('#ffb347', 255), flShrap: rgba('#ffc070', 255), tracer: rgba('#ffe58a', 255), tracerHot: rgba('#fffbe8', 255), flSmoke: rgba('#8c8278', 255),
 };
 
@@ -1385,56 +1422,80 @@ export class Renderer {
   }
 
   /**
-   * An interdimensional horror (8 Dec 2026; owner, second round: green, "chunkier and slower"): a heavy armoured hulk of dark
-   * green plates in a green aura, ridged shell plates over its back, four thick tentacles dragging behind, glowing veins, a
-   * maw of yellow-green eyes at the front, breathing slowly as it goes. Shot down (st 2), it curls up and shrinks into its
-   * death burst (explosion 14). A pure function of time, like everything else drawn.
+   * An interdimensional horror (owner, 8 Dec 2026, third round: "much more detailed… a mass of tentacles and mouths… make the
+   * limbs stick out less"): a heaving mound of wet green flesh lumps, gnashing toothed mouths opening and closing all over it,
+   * glowing eyes and veins between them, a ring of short writhing tentacles curling round its rim (dragged a little behind
+   * as it goes) and a few smaller ones squirming on top. Everything stays within about HORROR_REACH blocks of its middle,
+   * so it matches the body the battle uses (HORROR.r 7 + its 1.5 skin). Drawn at its true size at every zoom; only when that
+   * would be under about 12 pixels across (zoomed far out) it is drawn bigger so it can still be seen. The mass turns slowly
+   * by itself instead of pointing along its path, so a new path piece every 0.3 s never snaps it round. Shot down (st 2), it
+   * shrinks into its death burst (explosion 14) with its tentacles curling up. A pure function of time, like everything else.
    */
   drawHorror(P, fid, st, t, vis, minW) {
-    const g = this.glow, sol = this.solid;
+    const g = this.glow, sol = this.solid, h = (j) => hash01(fid, j);
     const piece = P.t1 - P.t0, dt = st === 2 ? t - P.t1 : 0, age = st === 2 ? piece : t - P.t0;
     const x = P.x + P.vx * (age + dt * 0.3), y = P.y + P.vy * (age + dt * 0.3);
-    const k = Math.max(2, minW / 0.3) * (st === 2 ? Math.max(0.05, 1 - dt / FIGHTER_DEATH) : 1); // body about 18 blocks across
-    if (!vis(x, y, 30 * k)) return;
-    const a = Math.atan2(P.vy, P.vx), c = Math.cos(a), s = Math.sin(a), ph = fid * 1.7, breath = 0.94 + 0.06 * Math.sin(t * 0.18 + ph);
-    g.push(x, y, 0, 12 * k * breath, 12 * k * breath, 1, alpha2(C.hrAura, 0.16));
-    // tentacles: four thick ones dragging behind, slow heavy waves
-    for (let j = 0; j < 4; j++) {
-      const base = a + Math.PI + (j - 1.5) * 0.5, sp = j % 2 ? 1 : -1;
-      let px = x + Math.cos(base) * 3.2 * k, py = y + Math.sin(base) * 3.2 * k, dir = base;
-      for (let n = 0; n < 4; n++) {
-        dir += Math.sin(t * 0.13 + ph + j * 1.3 + n * 0.8) * 0.28 * sp;
-        const len = (1.9 - n * 0.3) * k, qx = px + Math.cos(dir) * len, qy = py + Math.sin(dir) * len, f = 1 - n / 4;
-        sol.push((px + qx) / 2, (py + qy) / 2, dir, len / 2 + 0.3 * k, (0.75 * f + 0.25) * k, 3, C.hrBody);
-        g.push((px + qx) / 2, (py + qy) / 2, dir, len / 2 + 0.2, Math.max(0.3, minW) * (0.5 * f + 0.2) * k, 4, alpha2(n === 3 ? C.hrTip : C.hrTent, 0.3 + 0.3 * f));
-        px = qx; py = qy;
+    const die = st === 2 ? Math.max(0.05, 1 - dt / FIGHTER_DEATH) : 1;
+    const k = Math.max(1, (12 * minW / 1.1) / (2 * HORROR_REACH)) * die; // 1 = true size; bigger only when tiny on screen
+    if (!vis(x, y, 14 * k)) return;
+    const ph = fid * 1.7, rot = h(1) * 6.283 + t * 0.004, back = Math.atan2(P.vy, P.vx) + Math.PI;
+    const breath = 0.95 + 0.05 * Math.sin(t * 0.18 + ph), curlUp = st === 2 ? 1 - die : 0;
+    g.push(x, y, 0, 10 * k * breath, 10 * k * breath, 1, alpha2(C.hrAura, 0.13 + 0.3 * Math.min(1, k / die - 1))); // brighter when zoomed far out, to be found
+    const tentacle = (bx, by, dir, segs, len0, w0, sp, j, col, wild) => { // a chain of capsules, tapering, writhing, tip curling round
+      for (let n = 0; n < segs; n++) {
+        const f = n / segs;
+        dir += Math.sin(t * (0.15 + 0.05 * wild) + ph + j * 1.7 + n * 0.9) * (0.3 + 0.15 * wild) + sp * (0.12 + 0.25 * curlUp) * n * (0.7 + 0.5 * Math.sin(t * 0.06 + j + ph));
+        const len = len0 * (1 - f * 0.45) * k, w = w0 * (1 - f * 0.7) * k, qx = bx + Math.cos(dir) * len, qy = by + Math.sin(dir) * len;
+        sol.push((bx + qx) / 2, (by + qy) / 2, dir, len / 2 + w * 0.7, w, 8, col);
+        bx = qx; by = qy;
       }
+      if (st !== 2) g.push(bx, by, 0, 0.9 * k, 0.9 * k, 1, alpha2(C.hrTip, 0.35 + 0.25 * Math.sin(t * 0.25 + j * 2.1 + ph)));
+    };
+    // 12 tentacles round the rim, under the body, pulled a little toward the back of its motion
+    for (let j = 0; j < 12; j++) {
+      const base = rot + j * 0.5236 + (h(j + 10) - 0.5) * 0.4, r0 = 3.6 + 0.4 * h(j + 50);
+      let dd = back - base; dd -= Math.round(dd / 6.283) * 6.283;
+      tentacle(x + Math.cos(base) * r0 * k, y + Math.sin(base) * r0 * k, base + dd * 0.22, 5, 0.85 + 0.25 * h(j + 70), 0.72 + 0.15 * h(j + 80), h(j + 30) < 0.5 ? 1 : -1, j, j % 3 ? C.hrTentS : C.hrFlesh, 0);
     }
-    // the hulk: a broad body of overlapping dark plates, breathing
-    for (let j = 0; j < 8; j++) {
-      const b = a + j * 0.785 + Math.sin(t * 0.1 + ph + j) * 0.06, l = (j % 2 ? 3.6 : 4.4) * k * breath;
-      sol.push(x - c * 0.4 * k + Math.cos(b) * l * 0.4, y - s * 0.4 * k + Math.sin(b) * l * 0.4, b, l * 0.55, 1.5 * k, 3, C.hrBody);
+    // the mound: a dark mass under a ring of ten heaving lumps, five inner ones and a crown
+    sol.push(x, y, rot, 4.6 * k * breath, 4.3 * k * breath, 6, C.hrBody);
+    const lumpCol = [C.hrBody, C.hrFlesh, C.hrHide, C.hrPlate];
+    for (let j = 0; j < 10; j++) {
+      const b = rot + j * 0.628 + (h(j + 90) - 0.5) * 0.3, d = (2.9 + 0.5 * h(j + 110)) * k;
+      const s = (1.35 + 0.55 * h(j + 130)) * (0.92 + 0.08 * Math.sin(t * 0.21 + j * 2.1 + ph)) * k;
+      sol.push(x + Math.cos(b) * d, y + Math.sin(b) * d, b, s * 1.15, s, 6, lumpCol[j % 4]);
     }
-    sol.push(x - c * 0.3 * k, y - s * 0.3 * k, a, 3.4 * k * breath, 2.6 * k * breath, 3, C.hrPlate);
-    // ridged shell plates over its back, in two rows
-    for (let j = 0; j < 4; j++) for (const side of [-1, 1]) {
-      const bx = x - c * (j * 1.3 - 0.8) * k - s * side * 1.15 * k, by = y - s * (j * 1.3 - 0.8) * k + c * side * 1.15 * k;
-      sol.push(bx, by, a + side * 0.35, 1.0 * k, 0.75 * k, 3, C.hrHide);
+    for (let j = 0; j < 5; j++) {
+      const b = rot + j * 1.2566 + 0.3, d = 1.5 * k, s = (1.4 + 0.3 * h(j + 140)) * (0.93 + 0.07 * Math.sin(t * 0.17 + j * 1.3 + ph)) * k;
+      sol.push(x + Math.cos(b) * d, y + Math.sin(b) * d, b, s * 1.1, s, 6, j % 2 ? C.hrFlesh : C.hrHide);
     }
-    for (let j = 0; j < 4; j++) { // glowing veins pulsing slowly between the plates
-      const b = a + Math.PI + (j - 1.5) * 0.55 + Math.sin(t * 0.15 + ph + j) * 0.12;
-      g.push(x + Math.cos(b) * 1.4 * k, y + Math.sin(b) * 1.4 * k, b, 2.2 * k, Math.max(0.25, minW * 0.5) * k * 0.45, 4, alpha2(C.hrVein, 0.35 + 0.25 * Math.sin(t * 0.3 + j * 2 + ph)));
-    }
-    for (let j = 0; j < 3; j++) { // three big horns along its spine
-      const b = a + Math.PI + (j - 1) * 0.6;
-      sol.push(x + Math.cos(b) * 3.4 * k, y + Math.sin(b) * 3.4 * k, b, 1.5 * k, 0.55 * k, 3, C.hrBody);
-    }
-    // the maw: a glowing mouth at the front and a row of eyes above it, blinking now and then
-    g.push(x + c * 2.9 * k, y + s * 2.9 * k, a, 1.6 * k, 0.9 * k, 1, alpha2(C.hrTent, 0.6 * breath));
-    const blink = (Math.floor(t / 7 + fid) % 9) === 0 ? 0.2 : 1;
+    sol.push(x, y, rot, 1.5 * k * breath, 1.4 * k * breath, 6, C.hrHide);
+    // glowing veins pulsing between the lumps
     for (let j = 0; j < 6; j++) {
-      const b = a + (j - 2.5) * 0.3, d = 2.6 * k;
-      g.push(x + Math.cos(b) * d, y + Math.sin(b) * d, 0, Math.max(0.5, minW) * k * 0.8, Math.max(0.5, minW) * k * 0.8, 1, alpha2(C.hrEye, blink));
+      const b = rot + j * 1.047 + 0.25, d = 2.1 * k;
+      g.push(x + Math.cos(b) * d, y + Math.sin(b) * d, b + 0.4, 1.4 * k, Math.max(0.12 * k, minW * 0.5), 4, alpha2(C.hrVein, 0.25 + 0.2 * Math.sin(t * 0.3 + j * 2 + ph)));
+    }
+    // five smaller tentacles squirming out of the top of the mass
+    for (let j = 0; j < 5; j++) {
+      const b = rot + j * 1.2566 + 0.9 + (h(j + 230) - 0.5) * 0.5, d = (1.6 + 1.2 * h(j + 240)) * k;
+      tentacle(x + Math.cos(b) * d, y + Math.sin(b) * d, b + (h(j + 250) - 0.5) * 1.2, 3, 0.75, 0.42, h(j + 260) < 0.5 ? 1 : -1, j + 20, C.hrTentS, 1);
+    }
+    // mouths all over it, each gnashing open and shut at its own pace, the biggest in the middle
+    for (let j = 0; j < 7; j++) {
+      const b = rot + j * 0.8976 + 0.5 + (h(j + 150) - 0.5) * 0.5, d = (j === 0 ? 0.2 : 2.0 + 1.3 * h(j + 170)) * k;
+      const s = (j === 0 ? 1.35 : 0.7 + 0.4 * h(j + 190)) * k, mx = x + Math.cos(b) * d, my = y + Math.sin(b) * d;
+      const open = st === 2 ? 1 : 0.5 + 0.5 * Math.sin(t * (0.1 + 0.08 * h(j + 210)) + j * 2.3 + ph);
+      sol.push(mx, my, b + 1.5708, s * 1.22, s * (0.55 + 0.6 * open), 6, C.hrBody); // the fold of flesh round it
+      sol.push(mx, my, b + 1.5708, s, s * (0.25 + 0.75 * open), 7, C.hrLip);
+      g.push(mx, my, 0, s * 1.5, s * 1.5, 1, alpha2(C.hrAura, 0.22 * open));
+    }
+    // eyes in the gaps between the mouths, blinking now and then
+    for (let j = 0; j < 8; j++) {
+      const b = rot + j * 0.785 + 0.95 + (h(j + 270) - 0.5) * 0.3, d = (1.1 + 2.4 * h(j + 280)) * k, e = (0.3 + 0.22 * h(j + 290)) * k;
+      const ex = x + Math.cos(b) * d, ey = y + Math.sin(b) * d, blink = (Math.floor(t / 7 + fid + j * 3) % 11) === 0 ? 0.15 : 1;
+      sol.push(ex, ey, b, e * 1.4, e * 1.2, 6, C.hrDark);
+      g.push(ex, ey, 0, Math.max(e * 1.1, minW), Math.max(e * 1.1, minW), 1, alpha2(C.hrEye, 0.45 * blink * die));
+      g.push(ex, ey, b + 1.5708, Math.max(e * 0.55, minW * 0.5), Math.max(e * 0.18, minW * 0.3), 1, alpha2(C.hrCore, 0.9 * blink * die)); // a slit pupil of light
     }
     if (st !== 2 && P.first && t - P.t0 < 15) { const fl = 1 - (t - P.t0) / 15; g.push(P.x, P.y, 0, 10 + 14 * fl, 10 + 14 * fl, 1, alpha2(C.hrAura, 0.8 * fl)); }
   }
