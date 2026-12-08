@@ -81,8 +81,8 @@ asked him); every number is a first guess except the horror's strength, which wa
 - **A mass of tentacles and mouths; no more clipping into ships; same size at every zoom (owner, 8 Dec 2026, third round: "i'm not
   happy with how they look and they have some bugs i want them to be much more detailed they should be me a mass of tentacles and
   mouths, sometimes parts of their body move into other ships maybe make the limbs stick out less so its not as much of an issue and
-  fix the collision and how they avoid ships and debris. they get a lot bigger or smaller when zooming in or out.")**, on `v3-dev`,
-  **not live**. No rule numbers changed (HORROR stats as before). Causes found: (1) the drawing was scaled `k = max(2, minW / 0.3)`
+  fix the collision and how they avoid ships and debris. they get a lot bigger or smaller when zooming in or out.")**, **live 8 Dec
+  2026** (owner: "That looks really good! Well done make it live!", with the death burst below). No rule numbers changed (HORROR stats as before). Causes found: (1) the drawing was scaled `k = max(2, minW / 0.3)`
   with widths × `minW` again, so it was ~2× its battle body zoomed in and grew without limit zoomed out (a blob ~30× too big at
   0.15 px a block), and its tentacles reached ~19 blocks while its body in the battle (`HORROR.r`) is 7; (2) in the sim a horror
   steered like a fighter: only its centre point was checked against hulls (pad 1 / 3, looking 0.3 and 0.7 s ahead, while it turns at
@@ -117,7 +117,8 @@ asked him); every number is a first guess except the horror's strength, which wa
     ships and wreckage and never pass through them". Replays sent: "Horrors BEFORE", "Horrors AFTER - tentacles and mouths, no clipping"
     (`makeScenario` 25 a side, 5 horrors, seed 3).
 - **Horrors burst when they die; a new death animation (owner, 8 Dec 2026, fourth round: "the death effect still looks cheap though
-  and when they die they could explode in projectiles too")**, on `v3-dev`, **not live**. My defaults, told to him: `HORROR_DEATH`
+  and when they die they could explode in projectiles too")**, **live 8 Dec 2026** (owner: "That looks really good! Well done make it
+  live!"). My defaults, told to him: `HORROR_DEATH`
   { count **60**, damage 150, life 5 } in `blocks.js` (half a pod's 120; same damage, splash `HORROR_POD.splash` 8, speed, and rule:
   `K_VOID`, hurts every side and wrecks, never horrors; recorded as rift shots kind 8). Sim: a dying horror pushes
   `[tick + HORROR_POP_TICKS 5, x, y]` onto `this.hBursts` (constructor field); `updateFighters` fires due ones (`horrorBurst`, owner −1,
