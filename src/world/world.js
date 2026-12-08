@@ -16,7 +16,7 @@
 // readBattle()'s result to applyEvent().
 
 import { analyzeDesign, decodeDesign, encodeDesign, designCost, STANCE_INFO, PLACE_INFO } from '../shared/shipStats.js';
-import { BT, isThruster, isMerchantBlock, HORROR } from '../shared/blocks.js';
+import { BT, BLOCKS, isThruster, outerThrust, mobility, isMerchantBlock, HORROR } from '../shared/blocks.js';
 import { makeDesign } from '../shared/designs.js';
 import { mulberry32, hash32 } from '../shared/rng.js';
 import {
@@ -920,7 +920,15 @@ export function upgradeWorld(world) {
   // blocks.js, so ship values in the panels and combat log match what a new shipyard for it
   // costs. Shipyards already bought keep what was paid for them.
   for (const d of Object.values(world.designs || {})) {
-    try { const dd = decodeDesign(d.data); d.cost = d.fixed ? defensePrice(dd) : designCost(dd); d.worth = designCost(dd); } catch { /* keep the stored price */ }
+    try {
+      const dd = decodeDesign(d.data); d.cost = d.fixed ? defensePrice(dd) : designCost(dd); d.worth = designCost(dd);
+      // 8 Dec 2026: thrusters inside the hull no longer push, so the map speed follows the working ones.
+      if (!d.fixed && d.speed > 0) {
+        let mass = 0;
+        for (const t of dd.cells) if (t) mass += BLOCKS[t].mass;
+        d.speed = mobility(outerThrust(dd.cells, dd.w, dd.h), Math.max(1, mass), dd.w).travel;
+      }
+    } catch { /* keep the stored price */ }
     d.worth ??= d.cost;
   }
   // Nov 2026: stats for the end-of-game screens. Games from before rebuild theirs from the log.

@@ -1139,6 +1139,30 @@ DANCE.on = false;
   assert.ok(m.ents[0].thrMega.some((x) => x), 'viewer finds the mega thrusters');
   console.log(`  mega thruster: titan top speed ${plain.maxSpeed.toFixed(1)} -> ${mega.maxSpeed.toFixed(1)} with the same blocks`);
 }
+{ // thrusters must be on the outside (owner, 8 Dec 2026: "they work even inside a ship, they should be stackable with other
+  // thrusters but they have to be on the outside of a ship"; "Out of any side")
+  const w = 12, h = 7, cells = new Uint8Array(w * h).fill(BT.ARMOR), hub = 3 * w + 6;
+  cells[hub] = BT.HUB;
+  const at = (x, y, t) => { cells[y * w + x] = t; };
+  at(0, 3, BT.THRUSTER); at(1, 3, BT.THRUSTER); at(2, 3, BT.THRUSTER); // a stack of 3 at the back: all work
+  at(5, 0, BT.THRUSTER);                                                // on the top edge: works (any side)
+  at(8, 3, BT.THRUSTER); at(8, 4, BT.MEGA);                             // buried: no line out
+  const d = { name: 'T', cls: 'frigate', w, h, cells, hub, stance: 'line' };
+  const a = analyzeDesign(d);
+  assert.equal(a.thrust, 4 * BLOCKS[BT.THRUSTER].thrust, 'only outside thrusters push');
+  assert.equal(a.thrIn, 2, 'two thrusters inside');
+  assert.ok(a.warnings.some((x) => x.includes('inside the hull')), 'designer warns');
+  const b = new Battle({ designs: [d], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0 }] });
+  close(a.maxSpeed, b.ents[0].maxSpeed, 'designer and sim agree on speed');
+  // shoot away the armour above the buried ones: they open up and push
+  const e = b.ents[0];
+  for (let y = 0; y < 3; y++) e.hp[y * w + 8] = 0;
+  b.refit(e);
+  const a2 = analyzeDesign({ ...d, cells: cells.map((c, i) => (i % w === 8 && i / w < 3 ? 0 : c)) });
+  close(a2.maxSpeed, e.maxSpeed, 'armour shot away: the buried thruster works');
+  assert.equal(a2.thrust, a.thrust + BLOCKS[BT.THRUSTER].thrust + BLOCKS[BT.MEGA].thrust, 'both open up (stacked through the thruster above)');
+  console.log(`  outside thrusters: speed ${a.maxSpeed.toFixed(2)} (2 buried), ${a2.maxSpeed.toFixed(2)} once they are uncovered`);
+}
 // Ships find their way round their own side's defences (owner, 23 Nov 2026: ships got stuck in the pockets of a
 // fortress they were behind; "get all your friendly ships through a maze of defences"). Two walls with gaps at
 // opposite ends and a dead-end pocket facing the ships; nobody can be hurt; every ship must get past.

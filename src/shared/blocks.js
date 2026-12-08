@@ -90,6 +90,36 @@ export function mobility(thrust, mass, w) {
   return { travel, maxSpeed: travel * M, turn: Math.max(0.05, Math.min(2.5, (1.6 * travel) / w)) * M, agility: Math.max(0.25, Math.min(2, travel / 8)) * M };
 }
 for (const b of Object.values(BLOCKS)) b.hp *= BLOCK_HP_MULT;
+// Thrusters must be on the outside (owner, 8 Dec 2026: "Thrusters are currently bugged they work even inside a ship, they
+// should be stackable with other thrusters but they have to be on the outside of a ship"; asked which way: "Out of any side").
+// A thruster works when a straight line left, right, up or down from it reaches the edge of the ship's grid through only
+// empty cells (or destroyed blocks) and other thrusters. Four passes over the grid, so the cost is a few times one pass.
+let OUT = new Uint8Array(0);
+/** Total thrust of the working thrusters. `alive(i)` absent = every block counts; `mark` (optional Uint8Array) gets 1 per working thruster. */
+export function outerThrust(cells, w, h, hp = null, mark = null) {
+  const n = w * h;
+  if (OUT.length < n) OUT = new Uint8Array(n);
+  const out = OUT;
+  out.fill(0, 0, n);
+  const solid = (i) => { const t = cells[i]; return t && !(hp && hp[i] <= 0) && t !== BT.THRUSTER && t !== BT.MEGA; };
+  for (let y = 0; y < h; y++) {
+    const r = y * w;
+    for (let x = 0, ok = 1; x < w; x++) { const i = r + x; if (ok) out[i] = 1; if (solid(i)) ok = 0; }
+    for (let x = w - 1, ok = 1; x >= 0; x--) { const i = r + x; if (ok) out[i] = 1; if (solid(i)) ok = 0; }
+  }
+  for (let x = 0; x < w; x++) {
+    for (let y = 0, ok = 1; y < h; y++) { const i = y * w + x; if (ok) out[i] = 1; if (solid(i)) ok = 0; }
+    for (let y = h - 1, ok = 1; y >= 0; y--) { const i = y * w + x; if (ok) out[i] = 1; if (solid(i)) ok = 0; }
+  }
+  let thrust = 0;
+  for (let i = 0; i < n; i++) {
+    const t = cells[i];
+    if ((t !== BT.THRUSTER && t !== BT.MEGA) || (hp && hp[i] <= 0)) continue;
+    if (out[i]) { thrust += BLOCKS[t].thrust; if (mark) mark[i] = 1; }
+  }
+  return thrust;
+}
+
 
 
 // A destroyed heavy-laser block explodes: blast damage peak * (1 - d / radius)^2 to every block

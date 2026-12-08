@@ -40,6 +40,23 @@ to it.
 **Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; fleet bonuses per admiral level come later (owner). Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
+**Thrusters must be on the outside (owner, 8 Dec 2026: "Thrusters are currently bugged they work even inside a ship, they should be
+stackable with other thrusters but they have to be on the outside of a ship")**, on `v3-dev`, **not live**. Asked (AskUserQuestion) which
+way the line out must go: **"Out of any side"** (offered: out the back only). Rule: a thruster or mega thruster pushes only if a straight
+line left, right, up or down from it reaches the edge of the ship's grid through empty cells, destroyed blocks or other thrusters.
+`outerThrust(cells, w, h, hp, mark)` in `blocks.js` (four passes over the grid, shared scratch array); sim `refit` (live blocks, so armour
+shot away uncovers a thruster) and `analyzeDesign` (returns `thrOut` per cell and `thrIn`, warns "N thrusters are inside the hull…", "No
+working thrusters" if none push) both use it; `merchantProblem` needs outside thrusters. Designer: red X on buried thrusters, hover says
+"inside the hull…", thruster / mega tooltips say it, defence mode drops the warning. `upgradeWorld` recomputes every ship design's map speed
+(`d.speed`) from its outside thrusters, so ships already built with hidden thrusters slow down at the deploy. Viewer unchanged (flames still
+drawn on any thruster with open space behind it). Measured: every generated design (9 classes × 20 seeds) and every ready-made flagship
+(L1–4) already has all its thrusters outside (unchanged); bench 1,000 vs 1,000 identical shot for shot (143:81, 4.30 MB), compute within
+noise back to back with the old code (10.4–12.9 vs 10.5–11.2 s). Test in `tools/test-designer.mjs` (a stack of 3 at the back and one on the
+top edge push, 2 buried don't, designer = sim, shooting away the armour above them makes both work). `/tmp`-style `work/tpage.mjs`: 25
+generated cruisers with their thrusters swapped for armour deep inside vs 25 normal ones (same price and mass), seed 3: before both 12.0
+speed, hidden side won (6 vs 2 left); after the hidden ones crawl at 3.75 (hub jets) and lose (3 vs 13 left). Patch notes Ships line.
+Replays sent: "Hidden thrusters BEFORE / AFTER".
+
 **Interdimensional horror pods and horrors (owner, 8 Dec 2026: "my players wanted demon creatures. I wanted a weapon that's good when
 outnumbered by the enemy so we could combine the 2 I was thinking another 1500 cost weapon that has no attack but when it's destroyed or
 the ship hub is destroyed it releases an interdimensional horror creature in an explosion of interdimensional projectiles the projectiles

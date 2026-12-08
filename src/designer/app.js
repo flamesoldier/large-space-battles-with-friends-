@@ -71,8 +71,8 @@ const BLOCK_HINT = {
   [BT.ARMOR]: () => 'Everyday hull plating, over twice as tough as frame.',
   [BT.HEAVY]: () => 'The toughest outer skin.',
   [BT.HUB]: () => 'One per ship. Lose it and the ship breaks apart, so protect it.',
-  [BT.THRUSTER]: () => `Top speed = 30 × thrust ÷ mass (max 22) on the galaxy map; ×${BATTLE_SPEED_MULT} in battle.`,
-  [BT.MEGA]: () => { const T = BLOCKS[BT.THRUSTER], M = BLOCKS[BT.MEGA]; return `${M.thrust / T.thrust} thrusters in one block: ${M.thrust / T.thrust}× the thrust, ${M.cost / T.cost}× the cost and ${M.mass / T.mass}× the weight.`; },
+  [BT.THRUSTER]: () => `Top speed = 30 × thrust ÷ mass (max 22) on the galaxy map; ×${BATTLE_SPEED_MULT} in battle. Must be on the outside: it needs a straight line out of the ship (any side) through space or other thrusters.`,
+  [BT.MEGA]: () => { const T = BLOCKS[BT.THRUSTER], M = BLOCKS[BT.MEGA]; return `${M.thrust / T.thrust} thrusters in one block: ${M.thrust / T.thrust}× the thrust, ${M.cost / T.cost}× the cost and ${M.mass / T.mass}× the weight. Must be on the outside, like a thruster.`; },
   [BT.LASER]: (W) => `${every(W)} Never misses; its ${W.damage}-damage beam burns through about ${Math.floor(W.damage / BLOCKS[BT.ARMOR].hp)} armour blocks.`,
   [BT.CANNON]: (W) => `${every(W)} A slow shell that blasts ${W.damage} damage into the blocks it hits.`,
   [BT.AUTO]: (W) => `Range ${W.range}, ${W.damage} damage every ${W.cooldown} s. Rapid-fire but inaccurate: for ships that get close.`,
@@ -263,7 +263,7 @@ function refresh(force = false) {
   if (defenseMode()) {
     const n = (a.byType[BT.THRUSTER] || 0) + (a.byType[BT.MEGA] || 0);
     if (n) errs.unshift(`Defences can't have thrusters: remove ${n === 1 ? 'the' : `all ${n}`} thruster${n > 1 ? 's' : ''}.`);
-    for (let k = warns.length - 1; k >= 0; k--) if (warns[k].startsWith('No thrusters')) warns.splice(k, 1);
+    for (let k = warns.length - 1; k >= 0; k--) if (warns[k].startsWith('No thrusters') || warns[k].includes('inside the hull and won')) warns.splice(k, 1);
     warns.push('A defence never moves or turns: its front (the right-hand side here) always faces the enemy. Put the guns where you want them to fire, e.g. all facing front, or armour in front and guns on the sides to hit ships flying past.');
   }
   const items = [...errs.map((s) => `<li class="err">${s}</li>`), ...warns.map((s) => `<li class="warn">${s}</li>`)];
@@ -403,6 +403,12 @@ function draw() {
     for (const w of info.weapons) {
       if (!w.buried) continue;
       const x = sx(w.x - 0.5 + ox), y = sy(w.y - 0.5 + oy), m = z * 0.22, zz = Math.max(z, 6);
+      g.beginPath(); g.moveTo(x + m, y + m); g.lineTo(x + zz - m, y + zz - m); g.moveTo(x + zz - m, y + m); g.lineTo(x + m, y + zz - m); g.stroke();
+    }
+    // Thrusters inside the hull do nothing (8 Dec 2026): a red X like a buried gun.
+    if (info.thrIn) for (let c = 0; c < design.cells.length; c++) {
+      if (!isThruster(design.cells[c]) || info.thrOut[c]) continue;
+      const x = sx((c % design.w) + ox), y = sy(((c / design.w) | 0) + oy), m = z * 0.22, zz = Math.max(z, 6);
       g.beginPath(); g.moveTo(x + m, y + m); g.lineTo(x + zz - m, y + zz - m); g.moveTo(x + zz - m, y + m); g.lineTo(x + m, y + zz - m); g.stroke();
     }
     // Firing arcs: all of them, or just the weapon under the cursor.
@@ -812,7 +818,9 @@ function describe(x, y) {
       else if (w.route && !w.m0 && !w.m1) s += ` · fighters taxi out along a ${Math.round(routeLength(w.route))}-block tunnel`;
       else s += w.type === BT.BAY ? ` · fighters launch through ${Math.round(w.arcDeg)}°, mainly ${mainSide(w)}` : ` · ${Math.round(w.arcDeg)}° arc, mainly ${mainSide(w)}`;
     }
-    if (info.loose.includes((y - oy) * design.w + (x - ox))) s += ' · not connected to the hub';
+    const ci = (y - oy) * design.w + (x - ox);
+    if (isThruster(t) && info.thrOut && !info.thrOut[ci]) s += ' · inside the hull: no clear line out, so it gives no thrust';
+    if (info.loose.includes(ci)) s += ' · not connected to the hub';
   }
   return s;
 }

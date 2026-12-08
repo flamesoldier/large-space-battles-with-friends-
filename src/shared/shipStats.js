@@ -7,7 +7,7 @@
 // the two agree; if you change the formulas in battle.js, change them here too.
 
 import { bayRoute } from './bayRoute.js';
-import { BT, BLOCKS, WEAPON, MULTIBLOCK, isMerchantBlock, HULL_CLASSES, MAX_BLOCKS, MAX_W, MAX_H, COOKOFF, RIFT_POP, HORROR_POD, SHIELD, shieldRegen as shieldRegenOf, shieldCap, isWeapon, isThruster, flakBurstValue, mobility, BATTLE_SPEED_MULT } from './blocks.js';
+import { BT, BLOCKS, WEAPON, MULTIBLOCK, isMerchantBlock, HULL_CLASSES, MAX_BLOCKS, MAX_W, MAX_H, COOKOFF, RIFT_POP, HORROR_POD, SHIELD, shieldRegen as shieldRegenOf, shieldCap, isWeapon, isThruster, outerThrust, flakBurstValue, mobility, BATTLE_SPEED_MULT } from './blocks.js';
 import { lineOfFire, openDegrees } from './arcs.js';
 
 // Escort and Brawler were taken out (owner, Nov 2026). A design saved with either loads as Front
@@ -104,19 +104,23 @@ export function connectedToHub(cells, w, h, hub) {
 export function analyzeDesign(d) {
   const { w, h, cells } = d;
   const errors = [], warnings = [];
-  let blocks = 0, cost = 0, mass = 0, thrust = 0, hp = 0, hubs = 0;
+  let blocks = 0, cost = 0, mass = 0, thrust = 0, hp = 0, hubs = 0, thrusters = 0;
   const byType = {};
   for (let i = 0; i < cells.length; i++) {
     const t = cells[i];
     if (!t) continue;
     const B = BLOCKS[t];
     blocks++; cost += B.cost; mass += B.mass; hp += B.hp;
-    if (isThruster(t)) thrust += B.thrust;
+    if (isThruster(t)) thrusters++;
     if (t === BT.HUB) hubs++;
     byType[t] = (byType[t] || 0) + 1;
   }
 
-  // Mobility, exactly as Battle.refit() computes it.
+  // Mobility, exactly as Battle.refit() computes it: only thrusters on the outside push.
+  const thrOut = new Uint8Array(cells.length);
+  if (thrusters) thrust = outerThrust(cells, w, h, null, thrOut);
+  let thrIn = 0;
+  for (let i = 0; i < cells.length; i++) if (isThruster(cells[i]) && !thrOut[i]) thrIn++;
   mass = Math.max(1, mass);
   const { travel: travelSpeed, maxSpeed, turn } = mobility(thrust, mass, w); // maxSpeed and turn are in battle; travelSpeed is the galaxy map's
 
@@ -186,7 +190,8 @@ export function analyzeDesign(d) {
   if (buried.length) warnings.push(`${buried.length} weapon${buried.length > 1 ? 's are' : ' is'} buried: every shot would hit your own hull, so ${buried.length > 1 ? 'they' : 'it'} can't fire until the armour around ${buried.length > 1 ? 'them' : 'it'} is shot away.`);
   const narrow = weapons.filter((x) => !x.omni && !x.buried && x.arcDeg < 45 && x.type !== BT.BAY);
   if (narrow.length) warnings.push(`${narrow.length} weapon${narrow.length > 1 ? 's have' : ' has'} a firing arc under 45°. Guns that stick out of the hull can cover more.`);
-  if (!thrust && blocks > 1) warnings.push('No thrusters: the ship crawls on hub jets (2.5 speed).');
+  if (thrIn) warnings.push(`${thrIn} thruster${thrIn > 1 ? 's are' : ' is'} inside the hull and won't push: a thruster needs a straight line out of the ship (up, down, left or right) through empty space or other thrusters.`);
+  if (!thrust && blocks > 1) warnings.push(thrusters ? 'No working thrusters: the ship crawls on hub jets (2.5 speed).' : 'No thrusters: the ship crawls on hub jets (2.5 speed).');
   if (groups.some((g) => g.type === BT.RIFT && g.ok)) warnings.push(`EXPLOSIVE: rift engine blocks have only ${BLOCKS[BT.RIFT].hp} hp, and once ${RIFT_POP.after} of them are destroyed the whole engine detonates (${RIFT_POP.damage} damage within ${RIFT_POP.radius} blocks of its centre, your own ship included). It needs no line of sight, so bury it deep inside heavy armour.`);
   const pods = groups.filter((g) => g.type === BT.HORROR && g.ok).length;
   if (pods) warnings.push(`HORROR POD${pods > 1 ? 'S' : ''}: no attack. When ${pods > 1 ? 'a pod is' : 'the pod is'} destroyed (or the hub is) it bursts in ${HORROR_POD.count} interdimensional projectiles that hurt every ship nearby, yours included, and lets out a horror that attacks every fleet.`);
@@ -210,7 +215,7 @@ export function analyzeDesign(d) {
   return {
     shield, shieldRegen, gens, pods, podGroups: groups.filter((g) => g.type === BT.HORROR), // horror pods (8 Dec 2026)
     merch: groups.filter((g) => isMerchantBlock(g.type)), cargo: groups.filter((g) => g.type === BT.CARGO && g.ok).length, clones: groups.filter((g) => g.type === BT.CLONE && g.ok).length, // trade: whole merchant units
-    blocks, cost, mass, hp, thrust, maxSpeed, travelSpeed, turn, turnDeg: (turn * 180) / Math.PI,
+    blocks, cost, mass, hp, thrust, thrOut, thrIn, maxSpeed, travelSpeed, turn, turnDeg: (turn * 180) / Math.PI,
     hullClass: cls, byType, weapons, fire, dps, alpha,
     minRange: ranges.length ? ranges.reduce((a, b) => Math.min(a, b)) : 0, maxRange: ranges.length ? ranges.reduce((a, b) => Math.max(a, b)) : 0, // not Math.min(...): a giant ship can have more guns than a call takes arguments
     loose, badGroups, errors, warnings, ok: errors.length === 0,
@@ -223,6 +228,7 @@ export function merchantProblem(design) {
   if (!a.ok) return a.errors[0];
   if (!a.cargo && !a.clones) return 'A merchant ship needs at least one whole Cargo hold or Cloning vats unit (10×10).';
   if (!design.cells.some(isThruster)) return 'A merchant ship needs thrusters to travel.';
+  if (!outerThrust(design.cells, design.w, design.h)) return 'A merchant ship needs thrusters on the outside of its hull to travel.';
   return null;
 }
 

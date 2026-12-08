@@ -11,7 +11,7 @@
 //    their position at any time with a formula and nothing has to be recorded.
 //  * Everything is recorded as events + low-rate transform samples (see toReplay()).
 
-import { BT, BLOCKS, WEAPON, MULTIBLOCK, COOKOFF, FLAK_POP, RIFT_POP, HORROR, HORROR_POD, HORROR_DEATH, SHIELD, shieldRegen, shieldCap, isWeapon, isThruster, flakBurstValue, mobility } from '../shared/blocks.js';
+import { BT, BLOCKS, WEAPON, MULTIBLOCK, COOKOFF, FLAK_POP, RIFT_POP, HORROR, HORROR_POD, HORROR_DEATH, SHIELD, shieldRegen, shieldCap, isWeapon, isThruster, outerThrust, flakBurstValue, mobility } from '../shared/blocks.js';
 import { riftParticle, riftSpeedStep } from '../shared/rift.js';
 import { lineOfFire, updateLineOfFire, binOf, binOpen, binAngle, ARC_BINS } from '../shared/arcs.js';
 import { bayRoute } from '../shared/bayRoute.js';
@@ -482,7 +482,7 @@ export class Battle {
 
   /** Recompute mobility and weapon list after blocks are lost. */
   refit(e) {
-    let mass = 0, thrust = 0, range = 0, gunCost = 0, plating = 0;
+    let mass = 0, thrust = 0, range = 0, gunCost = 0, plating = 0, hasThr = false;
     let x0 = e.w, x1 = -1, y0 = e.h, y1 = -1;
     const T = this.prepTiles(e), tw = e.tw; // big hulls: the tile map is filled in the same pass
     if (T) e.tdirty = true;
@@ -491,11 +491,12 @@ export class Battle {
       if (!t || e.hp[i] <= 0) continue;
       if (T) T[((y / TILE) | 0) * tw + ((x / TILE) | 0)] = 1;
       mass += BLOCKS[t].mass;
-      if (isThruster(t)) thrust += BLOCKS[t].thrust;
+      if (isThruster(t)) hasThr = true;
       else if (t >= BT.LASER && t !== BT.MEGA && t !== BT.SHIELD && t !== BT.RIFT && t !== BT.CARGO && t !== BT.CLONE) gunCost += BLOCKS[t].cost;
       else if (t === BT.ARMOR || t === BT.HEAVY || t === BT.FRAME) plating++;
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
     }
+    if (hasThr) thrust = outerThrust(e.types, e.w, e.h, e.hp); // only thrusters with a clear line out of the hull push
     this.setBox(e, x0, x1, y0, y1);
     // Flak goes for lightly armoured ships first (owner, 14 Nov 2026: "a high weapon to armour and
     // frame ratio"): credits of guns per block of armour and frame.

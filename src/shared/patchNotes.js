@@ -29,6 +29,7 @@ export const PATCH_NOTES = [
       "Ships: every block has three times the health it had (missiles and fighters are unchanged), so battles last longer and there is more time to see the fighting.",
       "Ships: heavy armour costs 9 (was 7) and has 810 health (three times 270; it was 240), so plain armour is worth using again.",
       "Ships: ships fly one and a half times as fast in battle and turn faster. Speed on the galaxy map is unchanged; the ship designer shows both.",
+      "Ships: thrusters only work on the outside of a ship: each needs a straight line out (up, down, left or right) through empty space or other thrusters, so you can still stack them. Buried thrusters get a red X in the designer. Armour shot away can uncover one and get it working. Ships already built with hidden thrusters are slower now, on the galaxy map too.",
       "Shields: shield generators give 75% more shield and refill 75% faster.",
       "Weapons: flak blasts now reach 35 blocks (was 20), against ships and fighters alike, and flak goes for swarms of fighters first: if three or more enemy fighters are bunched together in range, the blast goes off in the middle of them. With no swarm about it goes for lightly armoured ships as before.",
       "Weapons: flak barely touches shields now (1% of its damage drains a shield, was 10%), so shields are the answer to enemy flak.",
