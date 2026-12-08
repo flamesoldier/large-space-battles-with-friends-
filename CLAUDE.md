@@ -37,17 +37,17 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; fleet bonuses per admiral level come later (owner). Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; the admirals' war planner (8 Dec 2026, below) is on `v3-dev`; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; fleet bonuses per admiral level come later (owner). Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; the admirals' war planner (8 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
-**Admirals plan fair fights: the war planner (owner, 8 Dec 2026: "for this game to be good i want players who are time poor to be
+**Admirals plan fair fights: the war planner (live 8 Dec 2026 with the second round below; owner, 8 Dec 2026: "for this game to be good i want players who are time poor to be
 able to log in once a day or maybe even less for 1 or 2 minutes and to be at no disadvantage to players who log in all the time. this
 is specifically relevant with the combat system, firstly players want even battles even battles are more exciting. players want to be
 able to control their fleets(this is where we need uncontrolled ai admiral fleets to be just as strong as controlled ai admiral fleets)
 so I'm thinking the admiral ai's need to be very smart they need to look ahead and coordinate with enemy admirals to meet at certain
 planets favoring fair fights we need this to look natural and to still take into account planets the player wants them to attack or
 defend. it can be assumed most wars will be between a player with a stronger fleet power and one with a weaker power(in credit value
-of course as fleet numbers doesn't matter for strength)")**, on `v3-dev`, **not live**. Measured first (`/tmp`-style `fair/run.mjs`: 4
+of course as fleet numbers doesn't matter for strength)")**, **live 8 Dec 2026**. Measured first (`/tmp`-style `fair/run.mjs`: 4
 bots, stand-in battles (Lanchester square law), 5 game days): with the live brain (nearest enemy, no strength check) the median
 player-vs-player battle was 3–5 : 1, only 12–23% within 1.5 : 1, a third to a half 5 : 1 or worse. Asked (AskUserQuestion): fairness
 **"Loose, anything up to 1.5 : 1"** (offered ~1.2 attacker edge / dead even); the stronger side's extra power **"Both"** (offered: more
@@ -88,14 +88,16 @@ take a planet )"** (offered: wait up to ~3 h / as long as it takes / never). So 
   share of player worlds live 28.0% → 26.1% with the script, now 29.0% → 24.2% (K/D 1.41 → 1.17, 1.02 → 0.93): that kind of micro
   already lost to the AI and loses more now; a skilled human wasn't measured.
 - Tests: `tools/test-world.mjs` "3.0: the war planner" (owner's example a / b / b / c with why fair, gang, fair, take, nobody at the
+  10 V fortress; an ordered attack at twice his size draws the free admiral; a 1.1 V admiral defends a world Bo attacks with V, a 5 V one
+  goes elsewhere; the map arrow = the server's choice). No battle code changed (bench not needed).
 - **Secret, map-only, defender's edge (owner, 8 Dec 2026, second round: "all this should be secret from the players. The players
   think they want to win the game, admirals should look/say/act like they are trying to win the game for the player but what players
   actually want is to enjoy the game which means close battles and interesting wars that's where we come in organizing the wars behind
   the scenes secretly… admirals should take into account only what is currently on the galaxy map as most human players won't be online
   to buy defences for every battle and if they do that's ok its always better for the defender to win more, defender advantage is
   important in this game, if the attacker loses everyone gets to keep playing and having fun if the defender loses that player is
-  eliminated. that said players of course still need to be able to take territory to keep things interesting")**, on `v3-dev`, **not
-  live**. **Keep it secret: nothing players see may say admirals look for even/fair fights.** (1) `why` values are now neutral
+  eliminated. that said players of course still need to be able to take territory to keep things interesting")**, **live 8 Dec 2026** (owner: "sounds perfect, make it
+  live!"). **Keep it secret: nothing players see may say admirals look for even/fair fights.** (1) `why` values are now neutral
   (`engage` / `join` / `take` / `support` / `press` / `gather`, were fair / gang / take / pile / unfair / gather); the panel's Heading
   for row says "to engage the enemy there", "to attack with your other admirals", "to capture it while no fleet defends it", "to
   reinforce the battle there", "to press the attack", "to collect the ships waiting at home"; Orders "His own choice"; button tooltip,
@@ -115,8 +117,6 @@ take a planet )"** (offered: wait up to ~3 h / as long as it takes / never). So 
   attackers no longer expect them, so online defenders win more (owner: that's ok). Nobody was knocked out in 5 days in any run.
   Stand-in battles go to the bigger side, so "defender wins" is how often the holder's side was the bigger one; in real battles a
   0.9 : 1 attack against arranged defences is close and usually the defender's. Tests: why strings updated.
-  10 V fortress; an ordered attack at twice his size draws the free admiral; a 1.1 V admiral defends a world Bo attacks with V, a 5 V one
-  goes elsewhere; the map arrow = the server's choice). No battle code changed (bench not needed).
 
 **Thrusters must be on the outside (owner, 8 Dec 2026: "Thrusters are currently bugged they work even inside a ship, they should be
 stackable with other thrusters but they have to be on the outside of a ship")**, **live 8 Dec 2026** (owner: "You did great again, make it live!"). Asked (AskUserQuestion) which
