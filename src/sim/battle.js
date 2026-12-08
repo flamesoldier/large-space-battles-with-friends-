@@ -11,7 +11,7 @@
 //    their position at any time with a formula and nothing has to be recorded.
 //  * Everything is recorded as events + low-rate transform samples (see toReplay()).
 
-import { BT, BLOCKS, WEAPON, MULTIBLOCK, COOKOFF, FLAK_POP, RIFT_POP, HORROR, HORROR_POD, SHIELD, shieldRegen, shieldCap, isWeapon, isThruster, flakBurstValue, mobility } from '../shared/blocks.js';
+import { BT, BLOCKS, WEAPON, MULTIBLOCK, COOKOFF, FLAK_POP, RIFT_POP, HORROR, HORROR_POD, HORROR_DEATH, SHIELD, shieldRegen, shieldCap, isWeapon, isThruster, flakBurstValue, mobility } from '../shared/blocks.js';
 import { riftParticle, riftSpeedStep } from '../shared/rift.js';
 import { lineOfFire, updateLineOfFire, binOf, binOpen, binAngle, ARC_BINS } from '../shared/arcs.js';
 import { bayRoute } from '../shared/bayRoute.js';
@@ -83,6 +83,7 @@ const RIFT_FAR = 1500; // furthest from the crowd's middle a rift looks for open
 // Fighters (owner, Nov 2026): launched by fighter bays, kept in their own list (this.Fi), not P.
 const FIGHTER = WEAPON[BT.BAY].fighter;
 const FIGHTER_R = 2; // how close a shot must pass to hit one (blocks)
+const HORROR_POP_TICKS = 5; // a dead horror bursts this many ticks after it dies (the viewer's HORROR_POP)
 const HORROR_SKIN = 1.5; // a horror keeps its body (HORROR.r) this much further off hulls and wrecks (8 Dec 2026, third round)
 const HORROR_SHOVE = 3; // a ship ramming a horror can shove it aside at up to this × its own speed
 const HORROR_LOOK = [0.5, 1.1, 1.8]; // seconds ahead a horror looks for hulls and wrecks in its way (it turns slowly)
@@ -265,6 +266,7 @@ export class Battle {
     this.teamStartWorth = new Array(nT).fill(0);
     this.armedWorth = new Array(nT).fill(0);
     this._worth = new Map(); // design index -> credit value
+    this.hBursts = []; // [tick, x, y, …]: horrors that died and burst a little later (8 Dec 2026, fourth round)
     this.horX = 0; this.horY = 0; // middle of the live horrors (8 Dec 2026), where ships with no enemy ship left go
     this.foeCx = new Array(nT).fill(0); // centre of each side's armed enemies
     this.danceInit = false; this.midX = 0; this.midY = 0; // the dance: partners given out yet; middle of every armed ship
@@ -2130,6 +2132,21 @@ export class Battle {
   }
 
   /**
+   * A horror dies in a burst of interdimensional projectiles (owner, 8 Dec 2026, fourth round: "when they die they could explode in
+   * projectiles too"): HORROR_DEATH.count of them fly out every way from where it was, like a pod's burst (K_VOID: their blasts hurt
+   * every side and wrecks, never horrors), recorded as rift shots. Projectiles are added to this.P, not the fighters' list, so this
+   * is safe inside updateFighters.
+   */
+  horrorBurst(x, y) {
+    const W = HORROR_DEATH, n = W.count, life = Math.round(W.life / DT), a0 = this.rng() * TWO_PI;
+    for (let k = 0; k < n; k++) {
+      const ang = a0 + ((k + this.rng()) * TWO_PI) / n, step = 170 + ((this.rng() * 61) | 0), v = (RIFT_W.speed * step) / 200;
+      const rec = this.shotStart(K_VOID, this.hT, x, y, ang, false, step);
+      this.addProjectile(K_VOID, BT.HORROR, x, y, Math.cos(ang) * v, Math.sin(ang) * v, life, -1, this.hT, -1, W.damage, 0, rec);
+    }
+  }
+
+  /**
    * A horror fires a green bolt (owner, 8 Dec 2026, second round: "slowly fly round shooting green projectiles"): at the ship it
    * circles if any of its blocks is within HORROR.range, led for the bolt's flight, else at an enemy fighter in reach. The bolt
    * (K_HBOLT, drawn as a rift shot) flies at HORROR.bolt and spends HORROR.damage on the blocks nearest where it hits, like a
@@ -2923,6 +2940,8 @@ export class Battle {
   /** Steer, fly, then shoot. Runs before other shots move, so they see where fighters are now. */
   updateFighters() {
     const Fi = this.Fi, objs = this.fobjs, pool = this._fpool;
+    const HB = this.hBursts; // dead horrors bursting this tick (0.5 s after they died, when the viewer shows the body split open)
+    if (HB.length) { let w = 0; for (let k = 0; k < HB.length; k += 3) { if (HB[k] <= this.now) this.horrorBurst(HB[k + 1], HB[k + 2]); else { HB[w++] = HB[k]; HB[w++] = HB[k + 1]; HB[w++] = HB[k + 2]; } } HB.length = w; }
     this.fFoeLast.set(this.fFoe); // steering (below) reads last tick's count: fFoe is rebuilt after it
     this.fFoe.fill(0);
     if (!Fi.n) { objs.length = 0; return; }
@@ -2931,7 +2950,7 @@ export class Battle {
         this.fighterPoint(i, this.now);
         this.shotEnd(Fi.rec[i], this.now, 2);
         this.recExplosion(Fi.x[i], Fi.y[i], Fi.hor[i] ? 14 : 0); // 14: a horror dying
-        if (Fi.hor[i]) this.hN--;
+        if (Fi.hor[i]) { this.hN--; this.hBursts.push(this.now + HORROR_POP_TICKS, Fi.x[i], Fi.y[i]); } // it bloats, then bursts (horrorBurst)
         this.removeFighter(i--);
         continue;
       }

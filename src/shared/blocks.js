@@ -123,6 +123,9 @@ export const HORROR_POD = { after: 25, count: 120, damage: 150, splash: 8, life:
 // a plasma bolt passing through takes `plasma` off it (it kills a fighter outright). Rift and pod projectiles and rift detonations
 // never hurt it. `rift`: how many come through every time a Doomsday rift releases its projectiles. `worth`: its value for routs
 // and the galaxy (credits).
+// A horror bursts when it dies (owner, 8 Dec 2026, fourth round: "when they die they could explode in projectiles too"): the
+// same interdimensional projectiles as a pod's burst (they hurt every side and wrecks, never horrors), fewer of them. My first guess.
+export const HORROR_DEATH = { count: 60, damage: 150, life: 5 };
 export const HORROR = { hp: 22000, speed: 20, turn: 1.5, r: 7, orbit: 60, range: 120, bolt: 50, damage: 1800, splash: 4, cooldown: 1, plasma: 2500, worth: 5000, rift: 5 };
 // Shield generator (owner, 15 Nov 2026). Each working 10x10 generator adds `capacity` to its ship's shield
 // pool and refills it at `regen` per second, all the time. While the pool holds, every hit on the ship

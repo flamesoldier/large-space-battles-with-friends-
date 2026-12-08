@@ -1429,6 +1429,20 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
       }
     }
   }
+  // A horror bursts in HORROR_DEATH.count interdimensional projectiles (drawn as rift shots) half a second after it dies
+  // (owner, 8 Dec 2026, fourth round: "when they die they could explode in projectiles too").
+  {
+    const { HORROR_DEATH } = await import('../src/shared/blocks.js');
+    const fr = makeDesign('frigate', 5);
+    const b = new Battle({ designs: [fr], ships: [{ design: 0, team: 0, x: -400, y: 0, a: 0, fixed: true }], seed: 2, maxTime: 60, horrors: 1 });
+    for (let k = 0; k < 20; k++) b.step();
+    const rifts = () => b.R.shotKind.done().filter((x) => x === 8).length, before = rifts();
+    for (let i = 0; i < b.Fi.n; i++) if (b.Fi.hor[i]) b.Fi.hp[i] = 0;
+    b.step();
+    assert.equal(rifts(), before, 'nothing yet: it bloats first');
+    for (let k = 0; k < 6; k++) b.step();
+    assert.equal(rifts() - before, HORROR_DEATH.count, `a dead horror bursts in ${HORROR_DEATH.count} projectiles`);
+  }
   assert.ok(ticks > 500 && worst < 1.5, `horrors keep out of ships and wrecks: deepest ${worst.toFixed(2)} blocks in, touching ${touching} of ${ticks} horror-ticks`);
   console.log(`  horror bodies: deepest ${worst.toFixed(2)} blocks into a ship or wreck, touching in ${touching} of ${ticks} horror-ticks`);
 }

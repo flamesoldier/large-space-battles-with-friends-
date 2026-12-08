@@ -116,6 +116,21 @@ asked him); every number is a first guess except the horror's strength, which wa
     notes: Weapons line now says "a slow, heaving green mass of tentacles and gnashing mouths", Horrors line adds "Horrors steer round
     ships and wreckage and never pass through them". Replays sent: "Horrors BEFORE", "Horrors AFTER - tentacles and mouths, no clipping"
     (`makeScenario` 25 a side, 5 horrors, seed 3).
+- **Horrors burst when they die; a new death animation (owner, 8 Dec 2026, fourth round: "the death effect still looks cheap though
+  and when they die they could explode in projectiles too")**, on `v3-dev`, **not live**. My defaults, told to him: `HORROR_DEATH`
+  { count **60**, damage 150, life 5 } in `blocks.js` (half a pod's 120; same damage, splash `HORROR_POD.splash` 8, speed, and rule:
+  `K_VOID`, hurts every side and wrecks, never horrors; recorded as rift shots kind 8). Sim: a dying horror pushes
+  `[tick + HORROR_POP_TICKS 5, x, y]` onto `this.hBursts` (constructor field); `updateFighters` fires due ones (`horrorBurst`, owner −1,
+  team `hT`) half a second after the death, when the viewer shows it splitting open. Viewer (`renderer.js`): the body bloats ×1.3 over
+  `HORROR_POP` 5 ticks (light building inside, mouths open), then is gone in 3; explosion 14 redrawn (`HORROR_BOOM` 40 → 80): a flash, the
+  tear it came through closing, a green fireball, 9 puffs of green mist drifting and thinning (~8 s), 12 ragged flesh chunks (lump + darker
+  torn piece, shape 6) tumbling out and shrinking with drips of ichor behind, 5 severed tentacles (shape 8) curling as they spin off, 22
+  glowing ichor drops flung up to ~75 blocks, 3 eyes going out; palette `hrMist`, `hrIchor`. Old replays get the new animation (no
+  projectiles: they were never recorded). Measured (`str.mjs`, 4 horrors vs 20,000 cr, 6 seeds, third round → now; horror wins, ships left
+  in all): mix 1 → 1 (7 → 6 ships), cruisers + battleships 3 → 4 (5 → 4), **frigate swarms 0 → 0 but 40 → 21 frigates left** (the burst
+  shreds small ships round it). Bench 1,000 vs 1,000 identical shot for shot (143:81, 4.30 MB). Test in `tools/test-designer.mjs` (no
+  projectiles while it bloats, then exactly `HORROR_DEATH.count`). Checked in headless Chrome (death frames −0.2 / 0.3 / 0.7 / 1.4 / 3 / 6 s,
+  no page errors). Patch notes Horrors line adds the burst. Replays sent: "Horror deaths BEFORE / AFTER".
 - **Blocks** (`blocks.js`): `BT.HORROR` 20, `MULTIBLOCK` 10 (minIntact 1), 15 cr a block; not `isWeapon`. `HORROR_POD` { after 25, count
   120, damage 150, splash 8, life 5 }; `HORROR` { hp 22,000, speed 45, turn 2.5, r 5 (hit radius), orbit 6, range 20, damage 1,800 a strike
   (spent like a cannon shell, splash 4), cooldown 1, plasma 2,500 (a bolt passing through; it kills a fighter outright), worth 5,000, rift 5 }.

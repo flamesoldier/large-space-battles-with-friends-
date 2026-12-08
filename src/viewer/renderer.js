@@ -753,7 +753,8 @@ const FLAK_LIFE = 40; // ticks a flak burst is drawn for (its smoke lingers)
 const LANCE_CHARGE = 6, LANCE_LIFE = 16; // heavy laser: charge-up and beam life, in ticks
 const RIFT_BOOM = 60; // ticks a rift engine's detonation is drawn for
 const HORROR_REACH = 8.5; // blocks from a horror's middle its drawing stays within: its body in the battle, HORROR.r 7 + 1.5 skin (8 Dec 2026, third round)
-const HORROR_BOOM = 40; // ticks a horror's death, its coming through, or a pod bursting is drawn for
+const HORROR_POP = 5; // ticks a dying horror bloats before it bursts (8 Dec 2026, fourth round)
+const HORROR_BOOM = 80; // ticks a horror's death, its coming through, or a pod bursting is drawn for
 const TELE_PRE = 10, TELE_POST = 18; // an admiral's ship teleporting out: ticks of shimmer before, effect after (3.0)
 const FIGHTER_DEATH = 12; // a shot-down fighter tumbles and burns out over this many ticks (1.2 s)
 if (FIGHTER_DEATH >= FIGHTER_POST) throw new Error('FIGHTER_POST in model.js must cover FIGHTER_DEATH');
@@ -777,7 +778,7 @@ const C = {
   rfGlow: rgba('#2dff6a', 255), rfBody: rgba('#8dffb0', 255), rfCore: rgba('#effff4', 255), rfDeep: rgba('#0f8a3e', 255), rfTrail: rgba('#3dff86', 255), rfArc: rgba('#c8ffd8', 255),
   // Interdimensional horrors (8 Dec 2026): a dark green armoured hulk, glowing green tentacles and veins, yellow-green eyes.
   hrBody: rgba('#10261a'), hrHide: rgba('#22543a'), hrPlate: rgba('#173a26'), hrVein: rgba('#b8ff4a', 255), hrAura: rgba('#1fff5a', 255), hrTent: rgba('#4dff7a', 255), hrTip: rgba('#d8ff8a', 255), hrEye: rgba('#f4ff5a', 255), hrCore: rgba('#eaffea', 255),
-  hrFlesh: rgba('#2e6a42'), hrTentS: rgba('#1d4a2e'), hrDark: rgba('#07120b'), hrLip: rgba('#3f5a36'), // third round: flesh, tentacles, eye sockets, lips
+  hrFlesh: rgba('#2e6a42'), hrTentS: rgba('#1d4a2e'), hrDark: rgba('#07120b'), hrLip: rgba('#3f5a36'), hrMist: rgba('#3f8a55', 255), hrIchor: rgba('#9dff5a', 255), // third round: flesh, tentacles, eye sockets, lips
   autoHalo: rgba('#ff8a1e', 255), autoFlash: rgba('#ffd27a', 255), autoSpark: rgba('#ffb347', 255), flShrap: rgba('#ffc070', 255), tracer: rgba('#ffe58a', 255), tracerHot: rgba('#fffbe8', 255), flSmoke: rgba('#8c8278', 255),
 };
 
@@ -1435,11 +1436,12 @@ export class Renderer {
     const g = this.glow, sol = this.solid, h = (j) => hash01(fid, j);
     const piece = P.t1 - P.t0, dt = st === 2 ? t - P.t1 : 0, age = st === 2 ? piece : t - P.t0;
     const x = P.x + P.vx * (age + dt * 0.3), y = P.y + P.vy * (age + dt * 0.3);
-    const die = st === 2 ? Math.max(0.05, 1 - dt / FIGHTER_DEATH) : 1;
+    // Dying (fourth round): it bloats for HORROR_POP ticks, then bursts (explosion 14 draws the pieces) and is gone in 3 more.
+    const die = st !== 2 ? 1 : dt < HORROR_POP ? 1 + 0.3 * dt / HORROR_POP : Math.max(0.02, 1 - (dt - HORROR_POP) / 3);
     const k = Math.max(1, (12 * minW / 1.1) / (2 * HORROR_REACH)) * die; // 1 = true size; bigger only when tiny on screen
     if (!vis(x, y, 14 * k)) return;
     const ph = fid * 1.7, rot = h(1) * 6.283 + t * 0.004, back = Math.atan2(P.vy, P.vx) + Math.PI;
-    const breath = 0.95 + 0.05 * Math.sin(t * 0.18 + ph), curlUp = st === 2 ? 1 - die : 0;
+    const breath = 0.95 + 0.05 * Math.sin(t * 0.18 + ph), curlUp = st === 2 ? Math.max(0, 1 - die) : 0;
     g.push(x, y, 0, 10 * k * breath, 10 * k * breath, 1, alpha2(C.hrAura, 0.13 + 0.3 * Math.min(1, k / die - 1))); // brighter when zoomed far out, to be found
     const tentacle = (bx, by, dir, segs, len0, w0, sp, j, col, wild) => { // a chain of capsules, tapering, writhing, tip curling round
       for (let n = 0; n < segs; n++) {
@@ -1531,16 +1533,59 @@ export class Renderer {
     const life = sz === 15 ? 25 : sz === 16 ? 30 : HORROR_BOOM;
     if (age > life || !vis(x, y, 80)) return;
     const u = age / life, k = 1 - u;
-    if (sz === 14) {
-      const R = 8 + 34 * Math.sqrt(u);
-      g.push(x, y, 0, R, R, 1, alpha2(C.hrAura, 0.85 * k));
-      g.push(x, y, 0, R * 0.5, R * 0.5, 1, alpha2(C.hrTip, 0.8 * k * k));
-      if (u < 0.25) g.push(x, y, 0, 12 * (1 - u * 4) + 3, 12 * (1 - u * 4) + 3, 1, alpha2(C.hrCore, 1 - u * 4));
-      for (let j = 0; j < 12; j++) {
-        const ang = hash01(i, j) * 6.283, d = (8 + 40 * hash01(i, j + 30)) * Math.sqrt(u), l = 3 + 7 * k;
-        g.push(x + Math.cos(ang) * d, y + Math.sin(ang) * d, ang + Math.sin(age * 0.4 + j) * 0.5, l, Math.max(0.9, minW * 1.2), 4, alpha2(C.hrTent, k));
+    if (sz === 14) { // a horror dying (fourth round): it bloats, then bursts into flesh, severed tentacles, ichor and green mist
+      const a = age - HORROR_POP, h = (j) => hash01(i, j), sol = this.solid;
+      if (a < 0) { // swelling: light building up inside it
+        const f = age / HORROR_POP;
+        g.push(x, y, 0, 6 + 10 * f, 6 + 10 * f, 1, alpha2(C.hrAura, 0.6 * f));
+        g.push(x, y, 0, 1 + 3 * f, 1 + 3 * f, 1, alpha2(C.hrCore, f));
+        return;
       }
-      for (let j = 0; j < 4; j++) { const ang = hash01(i, j + 60) * 6.283, d = 6 + 20 * u; g.push(x + Math.cos(ang) * d, y + Math.sin(ang) * d, 0, 1.2, 1.2, 1, alpha2(C.hrEye, k)); }
+      const u = a / (HORROR_BOOM - HORROR_POP), k = 1 - u;
+      if (a < 7) { // the flash as it splits open
+        const f = 1 - a / 7;
+        g.push(x, y, 0, 4 + 10 * f, 4 + 10 * f, 1, alpha2(C.hrCore, 0.75 * f));
+        g.push(x, y, 0, 12 + 20 * f, 12 + 20 * f, 1, alpha2(C.rfGlow, 0.45 * f));
+      }
+      if (a < 20) { const f = 1 - a / 20; g.push(x, y, 0.6 + h(1), 2 + 5 * f, 14 * f + 3, 1, alpha2(C.rfCore, 0.8 * f)); } // the tear it came through, closing
+      g.push(x, y, 0, 9 + 16 * Math.sqrt(u), 9 + 16 * Math.sqrt(u), 1, alpha2(C.hrAura, 0.45 * k * k));
+      for (let j = 0; j < 9; j++) { // green mist drifting out and thinning
+        const ang = h(j) * 6.283, d = (5 + 20 * h(j + 20)) * Math.sqrt(u), s = 5 + 9 * u + 3 * h(j + 40);
+        g.push(x + Math.cos(ang) * d, y + Math.sin(ang) * d, 0, s, s, 1, alpha2(C.hrMist, 0.3 * k));
+      }
+      const fly = 1 - Math.exp(-a / 10); // pieces fly out fast and slow down
+      for (let j = 0; j < 12; j++) { // lumps of flesh tumbling away, shrinking, dripping
+        const ang = h(j + 60) * 6.283, D = 14 + 34 * h(j + 80), d = D * fly, sz0 = 0.6 + 1.3 * h(j + 100), s = sz0 * Math.sqrt(Math.max(0, 1 - u * 1.2));
+        if (s < 0.08) continue;
+        const cx = x + Math.cos(ang) * d, cy = y + Math.sin(ang) * d, spin = (h(j + 120) - 0.5) * 0.4 * a;
+        const b = ang + spin, c = Math.cos(b), sn = Math.sin(b); // a ragged chunk: a lump with a torn, darker piece hanging off it
+        sol.push(cx, cy, b, s * 1.2, s, 6, j % 3 ? C.hrFlesh : C.hrBody);
+        sol.push(cx - c * s * 0.8 + sn * s * 0.4, cy - sn * s * 0.8 - c * s * 0.4, b + 0.9, s * 0.7, s * 0.5, 6, C.hrDark);
+        for (let q = 1; q <= 3; q++) { // drips of ichor falling behind it
+          const dd = s * (1 + q * 1.1) + q * 1.5 * fly;
+          g.push(cx - Math.cos(ang) * dd, cy - Math.sin(ang) * dd, 0, 0.5 * (1.2 - q * 0.25), 0.5 * (1.2 - q * 0.25), 1, alpha2(C.hrIchor, 0.7 * k * (1 - q * 0.25)));
+        }
+      }
+      for (let j = 0; j < 5; j++) { // severed tentacles spinning off, curling as they go
+        const ang = h(j + 140) * 6.283, D = 16 + 26 * h(j + 150), d = D * fly, fade = Math.max(0, 1 - u * 1.4);
+        if (fade <= 0) continue;
+        let px = x + Math.cos(ang) * d, py = y + Math.sin(ang) * d, dir = ang + (h(j + 160) - 0.5) * 6 + a * 0.15 * (j % 2 ? 1 : -1);
+        for (let n = 0; n < 4; n++) {
+          const len = (0.9 - n * 0.15) * fade, w = (0.55 - n * 0.1) * fade;
+          dir += (0.5 + 0.4 * u) * (j % 2 ? 1 : -1);
+          const qx = px + Math.cos(dir) * len, qy = py + Math.sin(dir) * len;
+          sol.push((px + qx) / 2, (py + qy) / 2, dir, len / 2 + w * 0.7, w, 8, C.hrTentS);
+          px = qx; py = qy;
+        }
+      }
+      for (let j = 0; j < 22; j++) { // drops of glowing ichor flung far
+        const ang = h(j + 200) * 6.283, d = (20 + 55 * h(j + 230)) * fly, s = 0.4 + 0.6 * h(j + 260);
+        g.push(x + Math.cos(ang) * d, y + Math.sin(ang) * d, 0, s * 1.6, s * 1.6, 1, alpha2(C.hrIchor, 0.8 * k));
+      }
+      for (let j = 0; j < 3; j++) { // a few eyes still glowing as they fly, then going out
+        const ang = h(j + 300) * 6.283, d = (10 + 20 * h(j + 310)) * fly, on = Math.max(0, 1 - u * 2.5);
+        g.push(x + Math.cos(ang) * d, y + Math.sin(ang) * d, 0, 0.8, 0.8, 1, alpha2(C.hrEye, on));
+      }
       return;
     }
     if (sz === 15) { // a slit of light that opens, flares and closes, motes drawn in
