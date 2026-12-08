@@ -1499,15 +1499,28 @@ function admiralPlan(world, A, P, ships) {
 // a world his player ordered another admiral to attack (so that attack gets the help to make it fair).
 // The rules of 2.0 still decide whether he may leave (pinned, turn-taking locks, no arriving late, tie-break).
 // A.aim = the world he's heading for (set when he sets off; it's how other admirals, friend and foe, see him).
+//
+// Second round (owner, 8 Dec 2026): "all this should be secret from the players… admirals should look/say/act like
+// they are trying to win the game for the player but what players actually want is to enjoy the game which means
+// close battles and interesting wars that's where we come in organizing the wars behind the scenes secretly";
+// "admirals should take into account only what is currently on the galaxy map as most human players won't be online
+// to buy defences for every battle and if they do that's ok its always better for the defender to win more, defender
+// advantage is important… if the attacker loses everyone gets to keep playing… if the defender loses that player is
+// eliminated. that said players of course still need to be able to take territory". So: the page and `why` only
+// say what a commander trying to win would say (engage / join / take / support / press / gather); no guess at
+// defences the holder could still buy (ships the world's own shipyards will build before the battle still count:
+// they come whether anyone is online or not); attacks aim a little under even (PLAN_ATTACK), defences a little over.
 
-const PLAN_IDEAL = 1.15; // the best match: a slight edge to whoever comes in, so worlds still change hands
+const PLAN_ATTACK = 0.9; // attacking: the best match, attacker : defender (a little under even: defenders should win more; owner)
+const PLAN_DEFEND = 1.15; // defending: the best match, defender : attacker
+const PLAN_UP = PLAN_FAIR; // attacking: the most an attacker counts as an even fight, attacker : defender
 const PLAN_HOUR = 0.08; // score lost per hour of travel
 const PLAN_KEEP = 0.3; // keeps his course
 const PLAN_ORDERED = 0.5; // helps an attack his player ordered
 const PLAN_ANSWER = 0.5; // joins a friend who went in counting on help (a gang-up)
 const PLAN_GATHER = 0.25; // goes home for the ships waiting there when they'd add at least this share to his fleet
 const PLAN_MOBILE = 0.25;
-const PLAN_DEFENCE_SPEND = 1; // share of a holder's credits a planner expects could go on defences there (half was measured worse) // a "fleet" is there when ships that can fly are at least this share of the defence
+
 
 /** Credits an admiral leads right now: his ships plus his own ship. */
 const admiralValue = (world, A) => fleetValue(world, admiralShips(world, A)) + worthOf(world, A.ship);
@@ -1542,7 +1555,7 @@ function warPicture(world) {
 
 /**
  * The war planner (see above): where parked admiral A at P goes, with these ships (`all` includes his own ship), or null if
- * nothing is in reach. Returns { hop, target, why } (why: 'fair' | 'gang' | 'take' | 'pile' | 'unfair' | 'gather'). `foe`: only that
+ * nothing is in reach. Returns { hop, target, why } (why: 'engage' fair fight | 'join' gang up | 'take' | 'support' pile on | 'press' unfair | 'gather'; neutral words: players never see the planner's aim, owner). `foe`: only that
  * player's worlds are targets ("fight a player"); the route then goes through anything, like that order always did.
  */
 export function warPlan(world, A, P, all, foe = undefined) {
@@ -1590,10 +1603,11 @@ export function warPlan(world, A, P, all, foe = undefined) {
       if (c < best[v] - 1e-9) { best[v] = c; prev[v] = u; }
     }
   }
-  const close = (q) => Math.max(0, 1 - Math.abs(Math.log(q / PLAN_IDEAL)) / Math.log(PLAN_FAIR * PLAN_IDEAL));
-  const inBand = (q) => q >= 1 / PLAN_FAIR && q <= PLAN_FAIR;
   let pick = null;
   for (const c of cands) {
+    const ideal = c.attack ? PLAN_ATTACK : PLAN_DEFEND, hi = c.attack ? PLAN_UP : PLAN_FAIR;
+    const close = (q) => Math.max(0, 1 - Math.abs(Math.log(q / ideal)) / Math.log(PLAN_FAIR * hi));
+    const inBand = (q) => q >= 1 / PLAN_FAIR && q <= hi;
     const { mine: mine0, foe: E0, mob } = c.s;
     let E = E0, mine = mine0;
     // Look ahead: what the world's own shipyards will have built by the time the battle starts (after the hold), and the
@@ -1602,31 +1616,29 @@ export function warPlan(world, A, P, all, foe = undefined) {
     const T = planets[c.id], battleAt = world.clock + Math.round(c.hours * HOUR_MS) + (siegeAt(world, c.id)[0] ? 0 : HOLD_MS);
     let built = 0;
     for (const y of T.yards) if (!yardIdle(y) && y.next <= battleAt) built += (Math.floor((battleAt - y.next) / YARD_MS) + 1) * SHIPS_PER_BUILD * worthOf(world, y.design);
-    const holder = T.owner !== null ? world.players[T.owner] : null;
-    const reserve = holder && !holder.eliminated ? (holder.credits * PLAN_DEFENCE_SPEND) / DEFENSE_PRICE_SHARE : 0;
-    if (c.attack) E += built + reserve; else mine += built;
+    if (c.attack) E += built; else mine += built;
     // Look ahead: enemy admirals parked next door come to answer an attack, as far as it stays fair for them.
     if (c.attack) {
       let near = 0;
       for (const v of adj.get(c.id) || []) for (const x of pic.parked) if (x.at === v && hostile(world, x.A.owner, o)) near += x.v;
-      E += Math.min(near, Math.max(0, (mine + V) / PLAN_IDEAL - E));
+      E += Math.min(near, Math.max(0, (mine + V) / PLAN_DEFEND - E));
     }
     const fleetThere = E > 0 && (E - E0 + mob) >= PLAN_MOBILE * E;
     const q0 = E > 0 ? mine / E : Infinity, q = E > 0 ? (mine + V) / E : Infinity;
     let score, why;
     if (E <= 0) { score = 2.2; why = 'take'; }
-    else if (inBand(q) && q0 < 1) { score = 3 + close(q); why = 'fair'; }
+    else if (inBand(q) && q0 < 1) { score = 3 + close(q); why = 'engage'; }
     else if (q < 1 / PLAN_FAIR) {
       // Free admirals of his side who could get there in time (within the hold) to make it fair.
       let help = 0;
       for (const x of pic.parked) if (x.A !== A && allied(world, x.A.owner, o) && x.A.order?.kind !== 'defend' && !pinned(world, planets[x.at], x.A.owner) && Math.hypot(planets[x.at].x - planets[c.id].x, planets[x.at].y - planets[c.id].y) * 1.3 / speed <= c.hours + HOLD_MS / HOUR_MS) help += x.v;
       const qh = (mine + V + help) / E;
-      if (qh >= 1 / PLAN_FAIR) { score = 2.6 + 0.3 * close(Math.min(qh, PLAN_FAIR)); why = 'gang'; }
-      else { score = 1 + 0.5 * q * PLAN_FAIR; why = 'unfair'; }
-    } else if (!fleetThere && q >= 1.2) { score = 2 + 0.3 * Math.min(1, (PLAN_FAIR * 2) / q); why = 'take'; }
-    else if (inBand(q)) { score = 1.4; why = 'pile'; }
-    else { score = 1.2 - 0.1 * Math.min(1, q / 10); why = 'unfair'; }
-    if (why === 'fair' && mine0 > 0 && q0 < 1 / PLAN_FAIR) score += PLAN_ANSWER; // a friend went in too weak counting on help: answer him
+      if (qh >= 1 / PLAN_FAIR) { score = 2.6 + 0.3 * close(Math.min(qh, hi)); why = 'join'; }
+      else { score = 1 + 0.5 * q * PLAN_FAIR; why = 'press'; }
+    } else if (!fleetThere && q >= 1.2) { score = 2 + 0.3 * Math.min(1, (hi * 2) / q); why = 'take'; }
+    else if (inBand(q)) { score = 1.4; why = 'support'; }
+    else { score = 1.2 - 0.1 * Math.min(1, q / 10); why = 'press'; }
+    if (why === 'engage' && mine0 > 0 && q0 < 1 / PLAN_FAIR) score += PLAN_ANSWER; // a friend went in too weak counting on help: answer him
     score -= PLAN_HOUR * c.hours;
     if (c.id === A.aim) score += PLAN_KEEP;
     if (ordered.has(c.id)) score += PLAN_ORDERED;

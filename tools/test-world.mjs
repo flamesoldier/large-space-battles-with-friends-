@@ -2929,7 +2929,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(count(ib) === 2, `two gang up on Bo's admiral with twice as much (${count(ib)} went to b)`);
   ok(count(ic) === 1, `the fourth takes the world nobody defends (${count(ic)} went to c)`);
   ok(count(id) === 0, 'nobody throws himself at the fortress worth ten times as much');
-  ok(r1.As.map((A) => A.why).sort().join() === 'fair,fair,gang,take', `why: ${r1.As.map((A) => A.why).join(', ')}`);
+  ok(r1.As.map((A) => A.why).sort().join() === 'engage,engage,join,take', `why: ${r1.As.map((A) => A.why).join(', ')}`);
   // An attack order draws help: Ann's first admiral is ordered at b (twice his size); the second, free, joins him there
   // rather than taking the even fight at a.
   const r2 = plan((w, H, fr, fb, admiralAt) => {
@@ -2973,7 +2973,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     dispatchAll(w);
     return { shown, A };
   });
-  ok(r4.shown && r4.shown.target === r4.A.aim && r4.shown.why === 'fair', `the map's arrow shows where he goes (${r4.shown?.why})`);
+  ok(r4.shown && r4.shown.target === r4.A.aim && r4.shown.why === 'engage', `the map's arrow shows where he goes (${r4.shown?.why})`);
   console.log(`  war planner: owner's example → ${r1.As.map((A) => `${A.aim === ia ? 'a' : A.aim === ib ? 'b' : A.aim === ic ? 'c' : A.aim === id ? 'd' : A.aim} (${A.why})`).join(', ')}`);
 }
 

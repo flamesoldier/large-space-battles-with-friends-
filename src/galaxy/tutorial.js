@@ -12,7 +12,7 @@ import {
   MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TOLL_SHARE, CLONES_PER_VAT, MAX_ROUTE_STOPS,
   COMMONWEALTH_GROWTH, GOV_SWITCH_HOURS, REBEL_HOURS,
 } from '../shared/economy.js';
-import { BATTLE_HOLD_MIN, BATTLE_MAX_TIME, LOCK_HOURS, PLAN_FAIR } from '../world/rules.js';
+import { BATTLE_HOLD_MIN, BATTLE_MAX_TIME, LOCK_HOURS } from '../world/rules.js';
 import { ADMIRAL_SHIP_VALUE, ADMIRAL_FIRST_LEVEL } from '../shared/flagship.js';
 import { TECH, RESEARCH_HOURS } from '../world/research.js';
 
@@ -115,7 +115,7 @@ export function tutorialPages(click = 'Click') {
 
     { title: 'Admirals lead your fleets', art: ART.fleets, html: `
       <p>Every world with a shipyard has an <b>admiral</b>. He commands a special ship of his own and leads <b>every ship built on his world</b> as one fleet, <b>along the hyperlanes, one world at a time</b>, deciding again at every world he reaches. Ships built while he's away wait at home for him: they can't leave without him.</p>
-      <ul><li>With no orders, he <b>looks for a fair fight</b>: he adds up the credits of every ship and defence that will be at each world he can reach when its battle starts (including enemy admirals on their way or close enough to answer), and goes where the fight is closest to even, up to ${PLAN_FAIR} to 1 either way. When one admiral alone is too weak, your others team up with him. When nobody's fleet is left to fight he takes an undefended world, and he goes to your or your allies' worlds under attack when he can make that fight even. He also comes home by himself for the ships built while he was away. <b>So you don't need to be online to fight well</b>: orders only say where you want him, not how well he does.</li>
+      <ul><li>With no orders, he <b>chooses his own targets</b>: he weighs up every ship and defence at the worlds he can reach, enemy admirals on their way included, then goes after enemy fleets, captures worlds nobody defends, and comes to defend your and your allies' worlds. Your admirals work together: when one target needs more than one of them, others join in. He also comes home by himself for the ships built while he was away. <b>So you don't need to be online to fight well</b>: orders only say where you want him, not how well he does.</li>
       <li><b>He never dies.</b> If his ship is destroyed in a battle it teleports out. If his fleet loses, he falls back home with whatever survived, collects the ships waiting there and sets off again. If his home world falls and his fleet is then beaten, the fleet is gone; retake the world and build a shipyard there to get him back.</li>
       <li><b>He goes up in level</b> as his fleet destroys enemy ships: ${n(ADMIRAL_FIRST_LEVEL)} cr for level 2, then twice as much again for each level after. His ship starts at ${n(ADMIRAL_SHIP_VALUE)} cr and each level doubles what it can be worth. <b>Redesign his ship…</b> on his world's panel lets you build your own (it's free).</li>
       <li>A small arrow on the map shows where each of your admirals waiting at a world goes next.</li>
@@ -128,7 +128,7 @@ export function tutorialPages(click = 'Click') {
       <p>Want to push in one direction? Select one of your worlds and find its <b>Admiral</b>.</p>
       <ul><li><b>Attack…</b>: ${click.toLowerCase()} an enemy or militia world on the map. He fights anything in the way, and once it's taken goes back to choosing for himself. Your admirals without orders nearby come to help him when he'd be too weak alone.</li>
       <li><b>Defend…</b>: ${click.toLowerCase()} one of your or your allies' worlds. He goes there and stays to defend it.</li>
-      <li><b>Fight a player</b>: he goes for that player's worlds, the fairest fight among them, whatever is in the way.</li>
+      <li><b>Fight a player</b>: he goes for that player's worlds, choosing among them himself, whatever is in the way.</li>
       <li><b>Come home</b>: he comes back to collect the ships built while he was away, then carries on.</li>
       <li><b>His own choice</b>: he chooses for himself again. <b>Rename</b> gives him a name of your choosing.</li></ul>` },
 
