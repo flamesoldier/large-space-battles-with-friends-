@@ -57,6 +57,23 @@ engine detonations; horrors hunt the nearest armed ship of any side and swat fig
 they kill; a battle that ends with horrors and a side still fighting (time limit) is won by nobody: the holder keeps the world and horrors
 let loose there fade back (horrors that already held it stay); research now takes 5.8 days (tier 2 grew by 10.5 h; other times not cut:
 asked him); every number is a first guess except the horror's strength, which was measured.
+- **Green, slow, shooting (owner, 8 Dec 2026, second round: "what's the memory usage for creatures compared to block creatures like
+  ships? also they should be green because that's the colour of interdimensional energy. i was thinking they would slowly fly round
+  shooting green projectiles and either look like a dragon or similar to your design but chunkier and slower")**, on `v3-dev`, **not
+  live**. Asked (AskUserQuestion): look = **"Chunkier current design"** (offered: dragon); speed = **"About 20"** (offered 12 / 30).
+  Memory measured (`/tmp/hz/mem.mjs`, 2,000 of each, heap): a horror 0.12 KB, a generated frigate 6.1 KB, a cruiser 9.8 KB; in a replay
+  a horror costs what a fighter does. `HORROR` now { speed **20**, turn **1.5**, r **7**, orbit **60** (circles 60 off the hull),
+  range **120**, bolt **50** blocks/s, damage 1,800 a bolt every 1 s, splash 4 } (hp 22,000 unchanged). `horrorBolt(i)` replaces
+  `horrorClaw`: a led bolt at a block of the ship it circles within range, else an enemy fighter; projectile **`K_HBOLT` 11**, recorded as
+  rift shot kind 8 (green orb), stops on the first fighter, ship or wreck of any side, `budgetBlast` on what it hits, explosion 11.
+  Ships with no enemy ship left now fly at the horrors' middle (`this.horX/horY` from `teamStats`, `move()`; before they flew straight on
+  forever: slow horrors and fast frigates ran 15-min time limits). Look: `drawHorror` a dark green hulk of broad plates, two rows of
+  shell plates, three horns, four thick short tentacles, glowing veins, a green maw and six yellow-green eyes, slow breathing; palette
+  green (`hrPlate` added); side colour `HORROR_COLOR` and map `HORROR_WORLD` **#3dff8f**; pod vat green in the viewer shader and the
+  designer's `horrorUnit`. Old replays' claw beams (kind 5) still draw. Measured (`str.mjs`, 4 horrors vs ~20,000 cr, 4 seeds): mix 2/4
+  horrors win, big ships 2/4, frigate swarms 2/4 (old: 2/4, 1/4, 0/4), 31–81 s; outnumbered demo: 6 horrors, 34–37 of 70 enemy ships
+  die (old 24–46), ~2.5 s compute. Bench identical shot for shot. Patch notes Weapons/Horrors lines reworded ("slow, armoured green
+  creature… shoots green bolts", "green on the map"). Replays sent: "Horror pods BEFORE / AFTER", "Horrors vs 20000 cr BEFORE / AFTER".
 - **Blocks** (`blocks.js`): `BT.HORROR` 20, `MULTIBLOCK` 10 (minIntact 1), 15 cr a block; not `isWeapon`. `HORROR_POD` { after 25, count
   120, damage 150, splash 8, life 5 }; `HORROR` { hp 22,000, speed 45, turn 2.5, r 5 (hit radius), orbit 6, range 20, damage 1,800 a strike
   (spent like a cannon shell, splash 4), cooldown 1, plasma 2,500 (a bolt passing through; it kills a fighter outright), worth 5,000, rift 5 }.

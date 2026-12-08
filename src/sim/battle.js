@@ -70,7 +70,7 @@ const FLAK_STAND = [4, 16]; // a burst goes off this many blocks short of the hu
 // goes off in the middle of them instead of near a ship.
 const FLAK_FPICKS = 12, FLAK_SWARM_MIN = 3;
 const FLAK_PICKS = 16, FLAK_RECENT = 30, FLAK_CROWD_R = 40, FLAK_CROWD_EVERY = 10; // flak: ships looked at per burst, ticks a target counts as just hit, crowd radius beyond its hull, crowd recount (ticks)
-const K_KINETIC = 0, K_SHELL = 1, K_MISSILE = 2, K_PLASMA = 3, K_FIGHTER = 4, K_FLAK = 5, K_FRAG = 6, K_AUTO = 7, K_RIFT = 8, K_VOID = 9, K_HORROR = 10; // K_VOID: a horror pod's burst (8 Dec 2026), recorded as rift shots (kind 8); K_HORROR: a horror (recorded as shot kind 9, a path like a fighter's) // K_AUTO: auto gun bullets (20 Nov 2026), handled like shells; K_RIFT: the rift engine's green projectiles (22 Nov 2026)
+const K_KINETIC = 0, K_SHELL = 1, K_MISSILE = 2, K_PLASMA = 3, K_FIGHTER = 4, K_FLAK = 5, K_FRAG = 6, K_AUTO = 7, K_RIFT = 8, K_VOID = 9, K_HORROR = 10, K_HBOLT = 11; // K_HBOLT: a horror's green bolt (8 Dec 2026, second round), recorded as rift shots (kind 8); K_VOID: a horror pod's burst (8 Dec 2026), recorded as rift shots (kind 8); K_HORROR: a horror (recorded as shot kind 9, a path like a fighter's) // K_AUTO: auto gun bullets (20 Nov 2026), handled like shells; K_RIFT: the rift engine's green projectiles (22 Nov 2026)
 const RIFT_W = WEAPON[BT.RIFT];
 // Rift spot (riftSpot; owner, 22 Nov 2026, fourth round: open among as many enemy ships as possible, and stay put):
 // enemy ships looked at as candidate centres, swirl reach (a ship this close to the centre counts 1), outer reach (counts
@@ -262,6 +262,7 @@ export class Battle {
     this.teamStartWorth = new Array(nT).fill(0);
     this.armedWorth = new Array(nT).fill(0);
     this._worth = new Map(); // design index -> credit value
+    this.horX = 0; this.horY = 0; // middle of the live horrors (8 Dec 2026), where ships with no enemy ship left go
     this.foeCx = new Array(nT).fill(0); // centre of each side's armed enemies
     this.danceInit = false; this.midX = 0; this.midY = 0; // the dance: partners given out yet; middle of every armed ship
     this._dDes = 0; this._dFace = null; this._dK = 1; this._dFar = false; // danceSteer's answers
@@ -731,6 +732,11 @@ export class Battle {
     // How many close-in ships are going for each ship (their goal), so goals spread out (pickGoal).
     for (let t = 0; t < nT; t++) for (const e of this.armed[t]) if (e.goal && !e.goal.dead) e.goal.hunters++;
     if (this.hT >= 0) this.armedWorth[this.hT] = this.hN * HORROR.worth; // horrors count against every side in a rout
+    if (this.hN > 0) { // the horrors' middle: ships with no enemy ship left go for them (they're slower than most ships, 8 Dec 2026)
+      const Fi = this.Fi; let hx = 0, hy = 0, hn = 0;
+      for (let i = 0; i < Fi.n; i++) if (Fi.hor[i] && Fi.hp[i] > 0) { hx += Fi.x[i]; hy += Fi.y[i]; hn++; }
+      if (hn) { this.horX = hx / hn; this.horY = hy / hn; }
+    }
     // Dancers: how many enemies have each ship as their partner; and the middle of every armed ship (the couples drift round it).
     let ax = 0, ay = 0, an = 0;
     for (let t = 0; t < nT; t++) for (const e of this.armed[t]) { e.dancers = 0; ax += e.x; ay += e.y; an++; }
@@ -971,6 +977,7 @@ export class Battle {
     const disarmed = !e.weapons.length || this.routedTeams[e.team] === 1; // routed sides run too
     if (tg && !disarmed) { tx = tg.x; ty = tg.y; }
     else if (this.foeArmed[e.team].length) { tx = this.foeCx[e.team]; ty = this.foeCy[e.team]; }
+    else if (this.hN > 0 && e.team !== this.hT) { tx = this.horX; ty = this.horY; } // only horrors left: go and fight them
     else { tx = e.x + e.c; ty = e.y + e.s; }
     const dx = tx - e.x, dy = ty - e.y;
     // Stance distances are roughly hull to hull: a giant's guns and its target's hull are a long
@@ -2120,29 +2127,28 @@ export class Battle {
   }
 
   /**
-   * A horror's claws (owner, 8 Dec 2026): it tears at the ship it is circling, HORROR.damage spent on the blocks nearest where it
-   * strikes (like a cannon shell), else at an enemy fighter in reach. Recorded as beam kind 5 (a lash). False if nothing in reach.
+   * A horror fires a green bolt (owner, 8 Dec 2026, second round: "slowly fly round shooting green projectiles"): at the ship it
+   * circles if any of its blocks is within HORROR.range, led for the bolt's flight, else at an enemy fighter in reach. The bolt
+   * (K_HBOLT, drawn as a rift shot) flies at HORROR.bolt and spends HORROR.damage on the blocks nearest where it hits, like a
+   * cannon shell. False if nothing is in reach.
    */
-  horrorClaw(i) {
+  horrorBolt(i) {
     const Fi = this.Fi, H = HORROR, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i], r = H.range;
-    this.dmgBy = team; this.dmgW = BT.HORROR; this.dmgSrc = -1;
+    let ax, ay, vx = 0, vy = 0;
     const tg = this.byId[Fi.target[i]];
     if (tg && !tg.dead && tg.kind === SHIP && Math.hypot(tg.x - x, tg.y - y) - tg.radius <= r && this.aimInRange(tg, x, y, r * r)) {
-      const dx = this._ax - x, dy = this._ay - y, dd = Math.hypot(dx, dy) || 1, x1 = x + (dx / dd) * (r + 2), y1 = y + (dy / dd) * (r + 2);
-      if (this.sweep(x, y, x1, y1, -1)) {
-        const o = this.hitE, t = this.hitT, hx = x + (x1 - x) * t, hy = y + (y1 - y) * t;
-        if (this.canDamage(o, team)) this.budgetBlast(o, hx, hy, H.splash, H.damage);
-        this.recBeam(x, y, hx, hy, team, 5, 1, null, o);
-        return true;
-      }
+      ax = this._ax; ay = this._ay; vx = tg.vx; vy = tg.vy;
+    } else {
+      const j = this.nearestFighter(x, y, r, team);
+      if (j < 0) return false;
+      ax = Fi.x[j]; ay = Fi.y[j]; vx = Fi.vx[j]; vy = Fi.vy[j];
     }
-    const j = this.nearestFighter(x, y, r, team);
-    if (j >= 0) {
-      this.hurtFighter(j, H.damage);
-      this.recBeam(x, y, Fi.x[j], Fi.y[j], team, 5, 1);
-      return true;
-    }
-    return false;
+    const t = Math.min(Math.hypot(ax - x, ay - y) / H.bolt, 4);
+    const ang = Math.atan2(ay + vy * t - y, ax + vx * t - x), life = Math.round((r * 1.6) / H.bolt / DT);
+    this.dmgBy = team; this.dmgW = BT.HORROR; this.dmgSrc = -1;
+    const step = Math.round((H.bolt * 200) / RIFT_W.speed), rec = this.shotStart(K_HBOLT, team, x, y, ang, false, step);
+    this.addProjectile(K_HBOLT, BT.HORROR, x, y, Math.cos(ang) * H.bolt, Math.sin(ang) * H.bolt, life, -1, team, -1, H.damage, 0, rec);
+    return true;
   }
 
   /** A rift engine lost a block: once RIFT_POP.after are gone the whole engine detonates. */
@@ -2642,6 +2648,24 @@ export class Battle {
           this.removeProjectile(i--);
           continue;
         }
+      } else if (kind === K_HBOLT) {
+        // A horror's green bolt (8 Dec 2026): stops on the first fighter, ship or wreck it meets (any side: horrors are at war
+        // with everyone) and spends its damage on the blocks nearest where it hits. Explosion 11, the green blast.
+        const hit = this.sweep(x0, y0, x1, y1, -1);
+        const j = this.fFoe[P.team[i]] ? this.fighterOnSegment(x0, y0, x1, y1, P.team[i], hit ? this.hitT : 1) : -1;
+        if (j >= 0 || hit) {
+          let hx, hy, t;
+          this.dmgBy = P.team[i]; this.dmgW = BT.HORROR; this.dmgSrc = -1;
+          if (j >= 0) { t = this._ft; hx = this.Fi.x[j]; hy = this.Fi.y[j]; this.hurtFighter(j, P.dmg[i]); }
+          else {
+            t = this.hitT; hx = x0 + (x1 - x0) * t; hy = y0 + (y1 - y0) * t;
+            if (this.canDamage(this.hitE, P.team[i])) this.budgetBlast(this.hitE, hx, hy, HORROR.splash, P.dmg[i]);
+          }
+          this.shotEnd(rec, this.now - 1 + t, 1);
+          this.recExplosion(hx, hy, 11);
+          this.removeProjectile(i--);
+          continue;
+        }
       } else if (kind === K_PLASMA) {
         // A plasma bolt burns every fighter it passes, friend or foe, like everything else.
         if (this.fobjs.length) this.fightersOnSegment(x0, y0, x1, y1, (j) => { if (this.Fi.hor[j]) { if (this.fighterFoe(j, P.team[i])) this.hurtFighter(j, HORROR.plasma); } else this.Fi.hp[j] = 0; });
@@ -2928,7 +2952,7 @@ export class Battle {
     for (let i = 0; i < Fi.n; i++) {
       Fi.cd[i] -= DT;
       if (Fi.cd[i] > 0 || Fi.rt[i] >= 0) continue; // no shooting while still inside its carrier
-      if (Fi.hor[i]) { Fi.cd[i] = this.horrorClaw(i) ? HORROR.cooldown * (0.85 + 0.3 * this.rng()) : 0.2; continue; }
+      if (Fi.hor[i]) { Fi.cd[i] = this.horrorBolt(i) ? HORROR.cooldown * (0.85 + 0.3 * this.rng()) : 0.2; continue; }
       Fi.cd[i] = this.fighterGun(i) ? FIGHTER.cooldown * (0.85 + 0.3 * this.rng()) : 0.2;
     }
   }
@@ -3345,7 +3369,7 @@ export class Battle {
     const rec = R.shotT0.push(this.now);
     R.shotSpd.push(spd); // speed × 200 / the kind's shotSpeed, 0 = exactly shotSpeed (only shrapnel varies)
     R.shotFlight.push(0); R.shotX.push(q16(x, this.evQ)); R.shotY.push(q16(y, this.evQ)); R.shotAng.push(qAng(ang));
-    R.shotHit.push(0); R.shotTeam.push(team); R.shotKind.push(kind === K_RIFT || kind === K_VOID ? 8 : kind === K_AUTO ? 7 : kind === K_FRAG ? 6 : kind === K_FLAK ? 5 : kind === K_FIGHTER ? 4 : guided ? 3 : kind === K_MISSILE ? 1 : kind === K_PLASMA ? 2 : 0);
+    R.shotHit.push(0); R.shotTeam.push(team); R.shotKind.push(kind === K_RIFT || kind === K_VOID || kind === K_HBOLT ? 8 : kind === K_AUTO ? 7 : kind === K_FRAG ? 6 : kind === K_FLAK ? 5 : kind === K_FIGHTER ? 4 : guided ? 3 : kind === K_MISSILE ? 1 : kind === K_PLASMA ? 2 : 0);
     return rec;
   }
   /** hit: 0 expired, 1 hit something, 2 shot down by point defence. */

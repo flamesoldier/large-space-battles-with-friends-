@@ -1367,7 +1367,7 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   assert.equal(Fi.hp[i], hp0, 'an interdimensional blast leaves a horror untouched');
   b.blast(Fi.x[i], Fi.y[i], 9, 150, 1);
   assert.ok(Fi.hp[i] < hp0, 'a missile blast hurts it');
-  // It hunts and claws ships of both fleets, and the battle isn't over while it lives.
+  // It hunts and shoots ships of both fleets, and the battle isn't over while it lives.
   const hunt = new Battle({ designs: [fr], ships: [{ design: 0, team: 0, x: -200, y: 0, a: 0, fixed: true }, { design: 0, team: 1, x: 200, y: 0, a: Math.PI, fixed: true }], seed: 3, maxTime: 120, teams: 2, hostile: () => false, horrors: 2 });
   for (const e of hunt.byId) for (let k = 0; k < e.hp.length; k++) e.hp[k] *= 1e4; // nobody dies: this is about who it goes for
   for (let j = 0; j < hunt.Fi.n; j++) hunt.Fi.hp[j] = 1e12;
@@ -1375,7 +1375,7 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   const dc = hunt.damageCell.bind(hunt);
   hunt.damageCell = (e, c, d, m) => { if (hunt.dmgBy === hunt.hT && e.kind === 0) hitT[e.team] += Math.min(d, e.hp[c]); dc(e, c, d, m); };
   hunt.run();
-  assert.ok(hitT[0] > 0 && hitT[1] > 0, `horrors claw ships of both sides (${hitT.map(Math.round).join(' / ')})`);
+  assert.ok(hitT[0] > 0 && hitT[1] > 0, `horrors shoot ships of both sides (${hitT.map(Math.round).join(' / ')})`);
   assert.equal(hunt.endReason, 'time', 'two allied fleets and two living horrors: the battle goes on to the time limit');
   // Killed: the battle ends and readBattle says how many came through and how many were left.
   const kill = new Battle({ designs: [fr], ships: [{ design: 0, team: 0, x: -200, y: 0, a: 0 }], seed: 4, maxTime: 600, horrors: 1 });
@@ -1397,5 +1397,5 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   // The viewer reads them back as horrors, and counts them as the horrors' side.
   const m = new ReplayModel(packReplay(...Object.values(b.toReplay())));
   assert.ok(m.fighter && [...m.fighter.hor].filter(Boolean).length === 1 && m.meta.horror.team === 2, 'the viewer knows the horror');
-  console.log(`  horror pods: burst ${burst} projectiles, ${before - friend.alive} blocks of its own side's ship lost to it; horrors claw both fleets (${hitT.map((x) => Math.round(x / 1000) + 'k').join(' / ')}); a rift lets ${rb.hSpawned} through`);
+  console.log(`  horror pods: burst ${burst} projectiles, ${before - friend.alive} blocks of its own side's ship lost to it; horrors shoot both fleets (${hitT.map((x) => Math.round(x / 1000) + 'k').join(' / ')}); a rift lets ${rb.hSpawned} through`);
 }

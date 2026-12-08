@@ -32,7 +32,7 @@ function numSlot(el, text, min = 7) {
 // Same colours as the replay viewer's Azure side, so a design looks like it will in battle.
 const COLOR = {
   [BT.HUB]: '#86e8ff', [BT.ARMOR]: '#5c7ea3', [BT.HEAVY]: '#41597a', [BT.FRAME]: '#90a6c0', [BT.THRUSTER]: '#3d434f', [BT.MEGA]: '#4a3f5c',
-  [BT.LASER]: '#d8f4ff', [BT.CANNON]: '#9aa1ab', [BT.MISSILE]: '#b9b16c', [BT.PD]: '#c2413f', [BT.LANCE]: '#2c3150', [BT.GUIDED]: '#8fb79e', [BT.BAY]: '#c9a23c', [BT.FLAK]: '#5d574b', [BT.SHIELD]: '#2b6f7a', [BT.AUTO]: '#a7a08e', [BT.RIFT]: '#24382d', [BT.CARGO]: '#8a6a3c', [BT.CLONE]: '#3c8a5c', [BT.HORROR]: '#4a3a58',
+  [BT.LASER]: '#d8f4ff', [BT.CANNON]: '#9aa1ab', [BT.MISSILE]: '#b9b16c', [BT.PD]: '#c2413f', [BT.LANCE]: '#2c3150', [BT.GUIDED]: '#8fb79e', [BT.BAY]: '#c9a23c', [BT.FLAK]: '#5d574b', [BT.SHIELD]: '#2b6f7a', [BT.AUTO]: '#a7a08e', [BT.RIFT]: '#24382d', [BT.CARGO]: '#8a6a3c', [BT.CLONE]: '#3c8a5c', [BT.HORROR]: '#34503d',
 };
 // Palette order and number keys.
 const PALETTE = [
@@ -670,19 +670,19 @@ function shieldUnit(x, y, ww, hh, z) {
   g.strokeStyle = 'rgba(140,240,255,0.6)'; g.lineWidth = R * 0.02; g.beginPath(); g.arc(cx, cy, R * 0.44, 0, Math.PI * 2); g.stroke();
 }
 
-/** An interdimensional horror pod (8 Dec 2026), drawn like the viewer's: a riveted cradle, four clamps, a violet vat with a dark shape and green eyes. */
+/** An interdimensional horror pod (8 Dec 2026), drawn like the viewer's: a riveted cradle, four clamps, a green vat with a dark shape and yellow-green eyes. */
 function horrorUnit(x, y, ww, hh) {
   const cx = x + ww / 2, cy = y + hh / 2, R = Math.min(ww, hh);
-  g.fillStyle = '#2b2531'; g.fillRect(x, y, ww, hh);
-  g.fillStyle = '#3a3242'; g.fillRect(x + R * 0.05, y + R * 0.05, ww - R * 0.1, hh - R * 0.1);
-  g.strokeStyle = '#6a5f74'; g.lineWidth = R * 0.06;
+  g.fillStyle = '#252b27'; g.fillRect(x, y, ww, hh);
+  g.fillStyle = '#323c35'; g.fillRect(x + R * 0.05, y + R * 0.05, ww - R * 0.1, hh - R * 0.1);
+  g.strokeStyle = '#5f7466'; g.lineWidth = R * 0.06;
   for (const [px, py] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { g.beginPath(); g.moveTo(cx + px * R * 0.42, cy + py * R * 0.42); g.lineTo(cx + px * R * 0.22, cy + py * R * 0.22); g.stroke(); }
   const gr = g.createRadialGradient(cx, cy, 0, cx, cy, R * 0.3);
-  gr.addColorStop(0, '#120518'); gr.addColorStop(0.45, '#2a0b3c'); gr.addColorStop(0.8, '#7a2cff'); gr.addColorStop(1, '#3b1a5e');
+  gr.addColorStop(0, '#05180b'); gr.addColorStop(0.45, '#0c3a1c'); gr.addColorStop(0.8, '#2cff6a'); gr.addColorStop(1, '#1a5e33');
   g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, R * 0.3, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = 'rgba(200,150,255,0.8)'; g.lineWidth = R * 0.025; g.beginPath(); g.arc(cx, cy, R * 0.3, 0, Math.PI * 2); g.stroke();
+  g.strokeStyle = 'rgba(150,255,190,0.8)'; g.lineWidth = R * 0.025; g.beginPath(); g.arc(cx, cy, R * 0.3, 0, Math.PI * 2); g.stroke();
   g.strokeStyle = 'rgba(93,255,143,0.7)'; g.lineWidth = R * 0.018; g.setLineDash([R * 0.05, R * 0.05]); g.beginPath(); g.arc(cx, cy, R * 0.37, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
-  g.fillStyle = '#9cff6a';
+  g.fillStyle = '#f4ff5a';
   for (const py of [-1, 1]) { g.beginPath(); g.arc(cx + R * 0.045, cy + py * R * 0.03, R * 0.018, 0, Math.PI * 2); g.fill(); }
 }
 

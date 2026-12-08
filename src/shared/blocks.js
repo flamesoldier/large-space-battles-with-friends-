@@ -114,16 +114,16 @@ export const RIFT_POP = { after: 50, radius: 70, damage: 900 };
 // ship's wreckage too. Then one horror (HORROR) comes through where it was. The numbers are my first guesses (owner's answers: the
 // horror is a big fighter-like creature worth about 5,000 cr).
 export const HORROR_POD = { after: 25, count: 120, damage: 150, splash: 8, life: 5 }; // they fly at the rift projectiles' speed (WEAPON[BT.RIFT].speed), so the replay draws them as rift shots
-// The horror (owner's answers, 8 Dec 2026: "Big fighter-like creature", "About 5,000 cr (cruiser size)"). Not made of blocks: one
-// pool of hit points like a fighter, in the fighters' list, on a side of its own at war with every fleet (and never with other
-// horrors). It hunts the nearest armed ship of any side and circles `orbit` blocks off its hull, tearing at it with its claws
-// every `cooldown` s: `damage` spent on the blocks nearest the strike (out to `splash` blocks, like a cannon shell), or an enemy
-// fighter in reach. Every weapon that can hit a fighter can hit it (hit radius `r`); a plasma bolt passing through takes
-// `plasma` off it (it kills a fighter outright). Rift and pod projectiles and rift detonations never hurt it. `rift`: how many come
-// through every time a Doomsday rift releases its projectiles. `worth`: its value for routs and the galaxy (credits).
-export const HORROR = { hp: 22000, speed: 45, turn: 2.5, r: 5, orbit: 6, range: 20, damage: 1800, splash: 4, cooldown: 1, plasma: 2500, worth: 5000, rift: 5 };
-// hp 22,000 and 1,800 a strike measured (8 Dec 2026, /tmp-style str.mjs, 4 seeds): 4 horrors vs 20,000 cr of generated frigates,
-// destroyers and cruisers win 2 of 4 (about even, as asked); cruisers + battleships beat them 3 of 4; frigate swarms lose 4 of 4.
+// The horror (owner's answers, 8 Dec 2026: "Big fighter-like creature", "About 5,000 cr (cruiser size)"; second round the same day:
+// green, "slowly fly round shooting green projectiles", "similar to your design but chunkier and slower", speed "About 20"). Not
+// made of blocks: one pool of hit points like a fighter, in the fighters' list, on a side of its own at war with every fleet (and
+// never with other horrors). It hunts the nearest armed ship of any side and circles `orbit` blocks off its hull, firing a green
+// bolt every `cooldown` s that flies at `bolt` blocks/s to `range` and spends `damage` on the blocks nearest where it hits (out to
+// `splash`, like a cannon shell), or at an enemy fighter in reach. Every weapon that can hit a fighter can hit it (hit radius `r`);
+// a plasma bolt passing through takes `plasma` off it (it kills a fighter outright). Rift and pod projectiles and rift detonations
+// never hurt it. `rift`: how many come through every time a Doomsday rift releases its projectiles. `worth`: its value for routs
+// and the galaxy (credits).
+export const HORROR = { hp: 22000, speed: 20, turn: 1.5, r: 7, orbit: 60, range: 120, bolt: 50, damage: 1800, splash: 4, cooldown: 1, plasma: 2500, worth: 5000, rift: 5 };
 // Shield generator (owner, 15 Nov 2026). Each working 10x10 generator adds `capacity` to its ship's shield
 // pool and refills it at `regen` per second, all the time. While the pool holds, every hit on the ship
 // (any weapon, its own cook-offs included) drains the pool instead of the blocks; what a hit can't be

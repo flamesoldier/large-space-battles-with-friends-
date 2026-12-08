@@ -63,7 +63,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 // Same block colours as the designer, for design thumbnails.
 const BLOCK_COLOR = {
-  [BT.HUB]: '#86e8ff', [BT.ARMOR]: '#5c7ea3', [BT.HEAVY]: '#41597a', [BT.FRAME]: '#90a6c0', [BT.THRUSTER]: '#3d434f', [BT.MEGA]: '#4a3f5c', [BT.CARGO]: '#8a6a3c', [BT.CLONE]: '#3c8a5c', [BT.HORROR]: '#4a3a58',
+  [BT.HUB]: '#86e8ff', [BT.ARMOR]: '#5c7ea3', [BT.HEAVY]: '#41597a', [BT.FRAME]: '#90a6c0', [BT.THRUSTER]: '#3d434f', [BT.MEGA]: '#4a3f5c', [BT.CARGO]: '#8a6a3c', [BT.CLONE]: '#3c8a5c', [BT.HORROR]: '#34503d',
   [BT.LASER]: '#d8f4ff', [BT.CANNON]: '#9aa1ab', [BT.MISSILE]: '#b9b16c', [BT.PD]: '#7fc4e0', [BT.LANCE]: '#5b5f9c', [BT.GUIDED]: '#8fb79e', [BT.BAY]: '#c9a23c', [BT.FLAK]: '#6e6656', [BT.AUTO]: '#a7a08e', [BT.SHIELD]: '#2b6f7a', [BT.RIFT]: '#24382d',
 };
 const SPEEDS = [[0, 'Pause'], [1, '1×'], [60, '60×'], [600, '600×'], [3600, '3600×']];
@@ -107,8 +107,8 @@ function toast(msg, bad = false) {
 
 // ------------------------------------------------------------ helpers
 const colorOf = (pid) => (pid === null || pid === undefined ? NEUTRAL_COLOR : pid === PIRATE ? PIRATE_COLOR : world.players[pid]?.color ?? NEUTRAL_COLOR);
-// 8 Dec 2026: a world interdimensional horrors hold (nobody's, P.horrors of them guard it) is drawn violet.
-const HORROR_WORLD = '#b04dff';
+// 8 Dec 2026: a world interdimensional horrors hold (nobody's, P.horrors of them guard it) is drawn green (interdimensional energy).
+const HORROR_WORLD = '#3dff8f';
 const worldColor = (P) => (P.owner === null && P.horrors > 0 ? HORROR_WORLD : colorOf(P.owner));
 const horrorLine = (P) => (P.horrors > 0 ? `${fmt(P.horrors)} interdimensional horror${P.horrors === 1 ? '' : 's'}` : '');
 const who = (pid) => `<span class="who"><span class="swatch" style="background:${colorOf(pid)}"></span>${esc(playerName(world, pid))}</span>`;
@@ -460,7 +460,7 @@ function draw(now) {
     if (n) {
       g.font = '600 11px "JetBrains Mono", monospace'; g.textAlign = 'left';
       label(n >= 10000 ? `${Math.round(n / 1000)}k` : String(n), x + ro + 5, y + 4, P.garrison.some((s) => s.owner !== P.owner) && P.owner !== null ? '#ffcf5c' : '#dbe4f2');
-    } else if (P.horrors > 0) { // 8 Dec 2026: horrors holding it, counted in violet
+    } else if (P.horrors > 0) { // 8 Dec 2026: horrors holding it, counted in green
       g.font = '600 11px "JetBrains Mono", monospace'; g.textAlign = 'left';
       label(String(P.horrors), x + ro + 5, y + 4, HORROR_WORLD);
     }
