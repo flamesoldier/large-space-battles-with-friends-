@@ -7,7 +7,7 @@
 // the two agree; if you change the formulas in battle.js, change them here too.
 
 import { bayRoute } from './bayRoute.js';
-import { BT, BLOCKS, WEAPON, MULTIBLOCK, isMerchantBlock, HULL_CLASSES, MAX_BLOCKS, MAX_W, MAX_H, COOKOFF, RIFT_POP, SHIELD, shieldRegen as shieldRegenOf, shieldCap, isWeapon, isThruster, flakBurstValue, mobility, BATTLE_SPEED_MULT } from './blocks.js';
+import { BT, BLOCKS, WEAPON, MULTIBLOCK, isMerchantBlock, HULL_CLASSES, MAX_BLOCKS, MAX_W, MAX_H, COOKOFF, RIFT_POP, HORROR_POD, SHIELD, shieldRegen as shieldRegenOf, shieldCap, isWeapon, isThruster, flakBurstValue, mobility, BATTLE_SPEED_MULT } from './blocks.js';
 import { lineOfFire, openDegrees } from './arcs.js';
 
 // Escort and Brawler were taken out (owner, Nov 2026). A design saved with either loads as Front
@@ -130,7 +130,7 @@ export function analyzeDesign(d) {
   const groups = multiblockGroups(cells, w, h);
   const gens = groups.filter((g) => g.type === BT.SHIELD); // shield generators aren't guns
   for (const g of groups) {
-    if (g.type === BT.SHIELD || isMerchantBlock(g.type)) continue; // shields, cargo holds and cloning vats aren't guns
+    if (g.type === BT.SHIELD || g.type === BT.HORROR || isMerchantBlock(g.type)) continue; // shields, horror pods, cargo holds and cloning vats aren't guns
     let sx = 0, sy = 0;
     for (const c of g.cells) { sx += (c % w) + 0.5; sy += ((c / w) | 0) + 0.5; }
     if (g.type === BT.RIFT) { // needs no line of sight: works from deep inside the ship
@@ -172,6 +172,7 @@ export function analyzeDesign(d) {
   if (badGroups.some((g) => g.type === BT.SHIELD)) errors.push('Shield generators must be whole 10×10 units, not touching each other.');
   if (badGroups.some((g) => g.type === BT.AUTO)) errors.push('Auto guns must be whole 2×2 units, not touching each other.');
   if (badGroups.some((g) => g.type === BT.RIFT)) errors.push('Rift engines must be whole 100×100 units, not touching each other.');
+  if (badGroups.some((g) => g.type === BT.HORROR)) errors.push('Horror pods must be whole 10×10 units, not touching each other.');
   if (badGroups.some((g) => g.type === BT.CARGO)) errors.push('Cargo holds must be whole 10×10 units, not touching each other.');
   if (badGroups.some((g) => g.type === BT.CLONE)) errors.push('Cloning vats must be whole 10×10 units, not touching each other.');
   if (badGroups.some((g) => g.type === BT.BAY)) errors.push(`Fighter bays must be whole ${MULTIBLOCK[BT.BAY].size}×${MULTIBLOCK[BT.BAY].size} units, not touching each other.`);
@@ -187,6 +188,8 @@ export function analyzeDesign(d) {
   if (narrow.length) warnings.push(`${narrow.length} weapon${narrow.length > 1 ? 's have' : ' has'} a firing arc under 45°. Guns that stick out of the hull can cover more.`);
   if (!thrust && blocks > 1) warnings.push('No thrusters: the ship crawls on hub jets (2.5 speed).');
   if (groups.some((g) => g.type === BT.RIFT && g.ok)) warnings.push(`EXPLOSIVE: rift engine blocks have only ${BLOCKS[BT.RIFT].hp} hp, and once ${RIFT_POP.after} of them are destroyed the whole engine detonates (${RIFT_POP.damage} damage within ${RIFT_POP.radius} blocks of its centre, your own ship included). It needs no line of sight, so bury it deep inside heavy armour.`);
+  const pods = groups.filter((g) => g.type === BT.HORROR && g.ok).length;
+  if (pods) warnings.push(`HORROR POD${pods > 1 ? 'S' : ''}: no attack. When ${pods > 1 ? 'a pod is' : 'the pod is'} destroyed (or the hub is) it bursts in ${HORROR_POD.count} interdimensional projectiles that hurt every ship nearby, yours included, and lets out a horror that attacks every fleet.`);
   if (groups.some((g) => g.type === BT.LANCE)) warnings.push(`FRIENDLY FIRE: plasma bolts carve through your own ships too. Plasma cannon blocks also explode when destroyed and chain-react, wrecking everything within about ${COOKOFF.radius} blocks of the gun, your own ship included. Armour it well.`);
 
   // Shield generators: each whole one adds to the shield pool. One that dies explodes, and that sets
@@ -205,7 +208,7 @@ export function analyzeDesign(d) {
   if (okGens.length && !warnings.some((x) => x.startsWith('Shield'))) warnings.push(`Shield generator blocks have only ${BLOCKS[BT.SHIELD].hp} hp, and if one dies the whole generator explodes (${SHIELD.damage} damage within ${SHIELD.radius} blocks, your own ship included). Bury them deep inside armour.`);
 
   return {
-    shield, shieldRegen, gens,
+    shield, shieldRegen, gens, pods, podGroups: groups.filter((g) => g.type === BT.HORROR), // horror pods (8 Dec 2026)
     merch: groups.filter((g) => isMerchantBlock(g.type)), cargo: groups.filter((g) => g.type === BT.CARGO && g.ok).length, clones: groups.filter((g) => g.type === BT.CLONE && g.ok).length, // trade: whole merchant units
     blocks, cost, mass, hp, thrust, maxSpeed, travelSpeed, turn, turnDeg: (turn * 180) / Math.PI,
     hullClass: cls, byType, weapons, fire, dps, alpha,

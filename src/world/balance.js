@@ -28,7 +28,7 @@ import { citizenRates } from './citizens.js';
 
 export const BALANCE_VERSION = 1;
 
-const WEAPON_TYPES = [BT.LASER, BT.CANNON, BT.MISSILE, BT.PD, BT.LANCE, BT.GUIDED, BT.BAY, BT.FLAK, BT.AUTO, BT.RIFT];
+const WEAPON_TYPES = [BT.LASER, BT.CANNON, BT.MISSILE, BT.PD, BT.LANCE, BT.GUIDED, BT.BAY, BT.FLAK, BT.AUTO, BT.RIFT, BT.HORROR]; // BT.HORROR: a horror pod's burst and the horrors' claws (8 Dec 2026)
 const round = (x) => Math.round(x);
 const nameOf = (type) => BLOCKS[type]?.name ?? `type ${type}`;
 

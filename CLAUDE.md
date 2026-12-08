@@ -37,8 +37,67 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; fleet bonuses per admiral level come later (owner). Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; fleet bonuses per admiral level come later (owner). Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are on `v3-dev`; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
+
+**Interdimensional horror pods and horrors (owner, 8 Dec 2026: "my players wanted demon creatures. I wanted a weapon that's good when
+outnumbered by the enemy so we could combine the 2 I was thinking another 1500 cost weapon that has no attack but when it's destroyed or
+the ship hub is destroyed it releases an interdimensional horror creature in an explosion of interdimensional projectiles the projectiles
+damage both friendly and non friendly ships and the creature is hostile to all fleets, naturally it's immune to all interdimensional damage.
+Interdimensional doomsday weapons also make 5 horrors when the projectiles explode out. to win a battle all horrors must be killed if horrors
+beat all sides horrors will control the planet with the amount of survivng horrors")**, on `v3-dev`, **not live**. Asked first
+(AskUserQuestion): body = **"Big fighter-like creature"** (offered: a living monster of blocks); strength = **"About 5,000 cr (cruiser
+size)"** (offered 1,500 / 15,000); horror worlds = **"Sit there like militia"** (offered: also spread to neighbours); research = **"Tier 2
+(plasma, flak, shield)"** (offered: after Doomsday / tier 1). My defaults, told to him: the pod is flak's size, price and hit points (10×10,
+1,500 cr, 200 hp ×3 = 600); it bursts when 25 of its blocks are gone, when its ship's hub dies or the ship is destroyed, or when it is cut
+off from the hub (an admiral's ship teleporting out takes its pods along); the burst is 120 green projectiles flying out every way for 5 s
+at rift-projectile speed, each a rift-sized blast (150 peak, 8 blocks) that hurts every side and wrecks, flying out through its own ship's
+hull and wreckage (else nearly all of it went off on the ship it burst from); "interdimensional damage" = pod and rift projectiles and rift
+engine detonations; horrors hunt the nearest armed ship of any side and swat fighters in reach; nobody gets bounty for horrors or for what
+they kill; a battle that ends with horrors and a side still fighting (time limit) is won by nobody: the holder keeps the world and horrors
+let loose there fade back (horrors that already held it stay); research now takes 5.8 days (tier 2 grew by 10.5 h; other times not cut:
+asked him); every number is a first guess except the horror's strength, which was measured.
+- **Blocks** (`blocks.js`): `BT.HORROR` 20, `MULTIBLOCK` 10 (minIntact 1), 15 cr a block; not `isWeapon`. `HORROR_POD` { after 25, count
+  120, damage 150, splash 8, life 5 }; `HORROR` { hp 22,000, speed 45, turn 2.5, r 5 (hit radius), orbit 6, range 20, damage 1,800 a strike
+  (spent like a cannon shell, splash 4), cooldown 1, plasma 2,500 (a bolt passing through; it kills a fighter outright), worth 5,000, rift 5 }.
+- **Sim** (`battle.js`): a horrors' side `hT` is added only when a design has a pod or a rift engine or the scenario has `horrors` (option,
+  spawned round 0,0 at the start): at war with every side, never with itself; otherwise `hT` -1 and nothing changes (bench 1,000 v 1,000
+  identical shot for shot, 12.9 → 13.2 s compute, noise). Horrors live in the fighters' list (`Fi.hor`), recorded as shot kind **9** with
+  fighter path points; `addHorror` (explosion **15**), death explosion **14**; `steerFighter` with HORROR's numbers, no dogfight hunting,
+  retargets the nearest armed ship every 2 s (grid search within 250), keeps `lastClosing` fresh; `horrorClaw` (beam kind **5**). Pods:
+  `e.pods` (`makeEntity` field), `popPod` via the flak/shield pop queue, `checkPods` in `resolveDamage`, `releasePod` (explosion **16**,
+  projectiles `K_VOID` recorded as rift shots kind 8, explosions 11, `sweepOrg` skips its own wrecks, `blast(..., anyone)`).
+  `voidDmg` makes `blast` skip horrors (rift swirl, rift shots, rift detonation, pod shots). `releaseRift` adds `HORROR.rift` horrors.
+  Fighter-hit checks use each one's radius (`o.radius`). Battle end: horrors are in the fight while `hN` > 0; they never rout and count
+  `hN × worth` against everyone in rout checks. `W_TYPES` 18 → 21. Replay `meta.horror` { team, spawned, left, r }, `shotSpeed[9]`.
+  `readBattle` → `horrors` { spawned, left }; `battleOptions` passes `scen.horrors`.
+- **Galaxy** (`world.js`): `P.horrors` (absent = none; no `upgradeWorld` change). `siegeParties` adds a militia (`null`) party for them,
+  `enemyHere` true, `planEvent` sets `battle.horrors`. `siegeEnds`: H = horrors left; while H > 0 nobody captures; if no side holds the field
+  the horrors take it (`capture` to null, text "Interdimensional horrors overran X: N horrors now hold it.", every fleet that fought falls
+  back) or keep their own world; horrors already holding a world keep H; otherwise `P.horrors` is dropped; `horrorText` adds a sentence;
+  `battle.horrors` { spawned, left, won }. A horror world is a militia world to everything else (targets, victory).
+- **Research** (`research.js`): `horror` Horror pods, weapons tier 2, 10.5 h; Doomsday needs it too. `RESEARCH_HOURS` 128 → 138.5.
+- **Viewer**: pod = shader type 14 with var 8000+ (riveted cradle, clamps, violet vat with a stirring dark shape, green sigils and eyes);
+  `fighters()` reads kind 9 (`F.hor`); `drawHorror` (violet aura, six writhing tentacles, a knot of dark spined plates with glowing veins,
+  green eyes, shrinks when killed), `drawLash` (beam 5: a writhing tentacle and a burst), `drawHorrorBoom` (14 / 15 / 16); horrors' side
+  violet (`HORROR_COLOR`), labelled "Horrors" with its count from their paths (`computeStrength`).
+- **Designer**: key **P**, `horrorUnit`, hint, "must be whole 10×10 units" error, a HORROR POD warning (`analyzeDesign` returns `pods`,
+  `podGroups`). **Page**: horror worlds violet on the map with their count, "Interdimensional horrors" in the world panel and tooltip,
+  the siege list. Patch notes: two lines (Weapons, Horrors) and the research line in Version 3.0; tutorial research line.
+- Measured (`/tmp/hz/str.mjs`: N horrors spawned at a world vs N × 5,000 cr of generated ships, 4 seeds): hp 15,000 / 450 a strike: ships
+  lose nothing; 40,000 / 2,500: horrors win 4/4; **22,000 / 1,800 (chosen)**: frigate-destroyer-cruiser mix 2/4, cruisers + battleships
+  beat them 3/4, frigate swarms lose 4/4 (turn rate mattered: 1.6 → 2.5 made them much stronger). Outnumbered (`demo.mjs`: 6 cruisers +
+  6 destroyers, 36k cr, vs 40 frigates + 30 destroyers, 124k, 3 seeds): plain cruisers kill 1–2 of 70 and rout in ~57 s; with a pod each
+  6 horrors come out and 30–46 of the 70 die (24–40 left), 89–280 s, ~1 s compute. Rift test (one unkillable rift ship + 10 cruisers vs
+  115 ships, 240 s): 4 rifts, 20 horrors, 2.5 s compute.
+- Tests: `tools/test-designer.mjs` "horror pods" (valid unit, not a gun, warning, 1,500 cr, broken refused; no horrors' side without
+  pods; hub destroyed → 120 projectiles, one horror (kinds 8/9, explosions 15/16), own side hurt; immune to a void blast, hurt by a missile;
+  claws both of two allied fleets and the battle runs to the time limit; `readBattle` horrors; a rift lets 5 through; the viewer reads
+  it); `tools/test-world.mjs` (3 horrors keep their world against 2 frigates; 40 battleships take it; 4 horrors loose at Bo's home take
+  it from both sides; save/load); research tests now expect 138.5 h; `tools/test-server.mjs` gives the test players Horror pods.
+  Checked in headless Chrome (replay pages, designer stamp, galaxy panel and Research window at 1300×850 and 412×915; no page errors).
+  Replays sent: "Outnumbered BEFORE - plain cruisers", "Outnumbered AFTER - horror pod cruisers", "Doomsday rift lets horrors through",
+  "Horrors holding a world vs 20000 cr of ships".
 
 **Governments and rebellions (owner, 7 Dec 2026: "my players wanted government types this would be a research after pirates. reduce
 other research times to compensate, once researched this would give you a choice between 3 government types the first gives the

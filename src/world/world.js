@@ -16,7 +16,7 @@
 // readBattle()'s result to applyEvent().
 
 import { analyzeDesign, decodeDesign, encodeDesign, designCost, STANCE_INFO, PLACE_INFO } from '../shared/shipStats.js';
-import { BT, isThruster, isMerchantBlock } from '../shared/blocks.js';
+import { BT, isThruster, isMerchantBlock, HORROR } from '../shared/blocks.js';
 import { makeDesign } from '../shared/designs.js';
 import { mulberry32, hash32 } from '../shared/rng.js';
 import {
@@ -1690,6 +1690,7 @@ const siegeFleets = (world, s) => s.fleets.map((id) => world.fleets.find((f) => 
 
 /** Is anyone at P (garrison or siege fleets) at war with `who`? */
 function enemyHere(world, P, who) {
+  if (P.horrors > 0) return true; // 8 Dec 2026: horrors holding a world are at war with everyone
   if (P.garrison.some((g) => g.n > 0 && hostile(world, g.owner, who))) return true;
   return siegeAt(world, P.id).some((s) => siegeFleets(world, s).some((f) => hostile(world, f.owner, who)));
 }
@@ -1703,6 +1704,7 @@ export function siegeParties(world, s) {
   const P = world.planets[s.planet], by = new Map();
   const party = (o) => { if (!by.has(o)) by.set(o, { owner: o, fleets: [], stacks: [], flags: [], ships: 0, enemy: false }); return by.get(o); };
   for (const g of P.garrison) if (g.n > 0) { const q = party(g.owner); q.stacks.push(g); q.ships += g.n; }
+  if (P.horrors > 0) { const q = party(null); q.horrors = P.horrors; q.ships += P.horrors; } // 8 Dec 2026: horrors hold this world (they fight as the militia's side)
   for (const A of parkedAt(world, P)) { const q = party(A.owner); q.flags.push(A); q.ships += 1; } // 3.0: an admiral here fights with his ship
   for (const f of siegeFleets(world, s)) { const n = countShips(f.ships); if (!n) continue; const q = party(f.owner); q.fleets.push(f); q.ships += n; }
   const list = [...by.values()];
@@ -2019,6 +2021,7 @@ export function planEvent(world, ev) {
     // hostile pairs as a list of [a, b] team indexes (plain data, so it can go to a worker); pirates by their chosen player's diplomacy
     hostile: eff.flatMap((a, i) => eff.map((b, j) => (i < j && hostile(world, a, b) && !(pirates[i] && pirates[j] && a === b) ? [i, j] : null)).filter(Boolean)),
     ...(anyPirates ? { pirates } : {}),
+    ...(P.horrors > 0 ? { horrors: P.horrors } : {}), // 8 Dec 2026: horrors holding the world come out to fight
     passing: fighters.filter((q) => !defends(q.owner)).every((q) => q.fleets.every((f) => f.leg < f.legs.length - 1)),
   });
   return { kind: 'battle', battle };
@@ -2155,6 +2158,15 @@ const listNames = (world, ids) => {
   return n.length <= 1 ? n.join('') : `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;
 };
 
+/** Log sentence about a battle's horrors (8 Dec 2026), or ''. */
+function horrorText(h, won, had) {
+  if (!h || !(h.spawned > 0)) return '';
+  const n = h.spawned, k = h.left, many = (x) => `${x} horror${x === 1 ? '' : 's'}`;
+  if (won) return '';
+  if (had > 0) return k > 0 ? `${many(n)} fought for the world; ${k} still hold${k === 1 ? 's' : ''} it.` : `All ${many(n)} holding the world were destroyed.`;
+  return k > 0 ? `${many(n)} came through; the ${k} left faded back where they came from, so nobody could take the world.` : `${many(n)} came through and ${n === 1 ? 'was' : 'were all'} destroyed.`;
+}
+
 function siegeEnds(world, s, plan, result) {
   const P = world.planets[s.planet];
   const parties = siegeParties(world, s), all = siegeFleets(world, s);
@@ -2224,9 +2236,16 @@ function siegeEnds(world, s, plan, result) {
   // 3.0 piracy: pirates never hold or take a world; only the players there decide who keeps it.
   const holdDef = per.filter((q) => q.id !== PIRATE && holds(q) && defends(q.id)), holdAtk = per.filter((q) => q.id !== PIRATE && holds(q) && !defends(q.id));
   const kept = holdDef.length > 0 && (!holdAtk.length || holdDef.some((d) => holdAtk.some((a) => hostile(world, d.id, a.id))));
-  const cands = kept ? [] : holdAtk.map((q) => q.id);
+  // Interdimensional horrors (owner, 8 Dec 2026: "to win a battle all horrors must be killed if horrors beat all sides horrors will
+  // control the planet with the amount of surviving horrors"). While any are left nobody takes the world; if no side holds the
+  // field they take it themselves (it becomes a world nobody holds, guarded by them). Horrors already holding the world stay
+  // with however many are left; horrors let loose at anyone else's world who don't win fade back where they came from.
+  const H = result.horrors?.left || 0, hadH = P.horrors || 0;
+  const horrorsWin = H > 0 && !holdDef.length && !holdAtk.length;
+  const cands = kept || H > 0 ? [] : holdAtk.map((q) => q.id);
   const winner = pickWinner(world, s, cands, (o) => per.find((q) => q.id === o).survived);
   const won = cands.length > 0; // (winner is null only for militia rebels taking the world: 3.0 governments)
+  if (P.horrors !== undefined || H > 0) { if (horrorsWin || (hadH > 0 && H > 0)) P.horrors = H; else delete P.horrors; }
   const attackers = per.filter((q) => q.id !== PIRATE && !defends(q.id)).map((q) => q.id);
   const defenders = per.filter((q) => q.id !== PIRATE && defends(q.id) && q.id !== null).map((q) => q.id);
   const passing = B.passing;
@@ -2247,10 +2266,11 @@ function siegeEnds(world, s, plan, result) {
     id: `b${newId(world)}`, attacker: won ? winner : s.leader, leader: s.leader, attackers, defender: P.owner, defenders, won,
     winner, passing, captured: won, seconds: result.seconds, ships, survived, value, lost, target: P.id, players: per,
     camps: B.camps || 2, bounty,
+    ...(result.horrors ? { horrors: { ...result.horrors, won: horrorsWin } } : {}), // 8 Dec 2026
   };
   noteBattle(world, battle, P.name, world.clock);
   const who = [...new Set(per.map((q) => q.id).filter((x) => x !== null && x !== PIRATE))];
-  const ownerTxt = P.owner === null ? ' (militia)' : ` (${playerName(world, P.owner)})`;
+  const ownerTxt = P.owner === null ? (hadH > 0 ? ' (horrors)' : ' (militia)') : ` (${playerName(world, P.owner)})`;
   // "N-way" counts groups of allies that fought each other, not players.
   const way = (B.camps || 2) > 2 ? ` in a ${B.camps}-way battle` : '';
   const sitOut = parties.filter((q) => !q.enemy && q.owner !== null).map((q) => q.owner);
@@ -2271,7 +2291,7 @@ function siegeEnds(world, s, plan, result) {
   for (const f of all) {
     if (f.rebel) continue;
     if (!fought.has(f.id)) { release(world, f); continue; }
-    const friend = won ? allied(world, f.owner, winner) : defends(f.owner);
+    const friend = horrorsWin ? false : won ? allied(world, f.owner, winner) : defends(f.owner); // horrors that win drive every fleet off
     if (friend && (countShips(f.ships) || f.adm)) release(world, f); // 3.0: an admiral whose ships all died but whose side won carries on
     else if (friend) dropFleet(world, f);
     else {
@@ -2280,7 +2300,15 @@ function siegeEnds(world, s, plan, result) {
     }
   }
   const back = (tails.length ? ` ${fallBackText(world, tails)}.` : '') + (rebelTail ? ` ${rebelTail}.` : '');
-  if (won) {
+  const take = horrorsWin && !(hadH > 0 && P.owner === null); // horrors that already held this world simply keep it
+  const hTxt = horrorText(result.horrors, take, hadH);
+  if (take) {
+    const old = P.owner;
+    entry = capture(world, P, null, {}, { battle });
+    const lostTxt = entry.text.split('. ').slice(1).join('. ').replace(/\s*\+[\d,]+ cr\/h\.?/, '').trim();
+    entry.text = `Interdimensional horrors overran ${P.name}${ownerTxt}${way}: ${H} horror${H === 1 ? '' : 's'} now hold${H === 1 ? 's' : ''} it.${lostTxt ? ` ${lostTxt}` : ''}${back}${sat}`;
+    if (old !== null) entry.players = [old];
+  } else if (won) {
     entry.text += back;
     entry.text += sat;
   } else {
@@ -2304,6 +2332,7 @@ function siegeEnds(world, s, plan, result) {
       if (A && q?.destroyed > 0 && tot > 0) grantAdmiral(world, A, (q.destroyed * d) / tot);
     }
   }
+  if (hTxt) entry.text += ` ${hTxt}`;
   if (B.pirates) { // 3.0 piracy: say they were there, not who sent them
     const pf = [...new Set(Object.values(B.pirates).map((x) => x.side))];
     const pl = per.filter((q) => q.id === PIRATE), pn = pl.reduce((a, q) => a + q.ships, 0), pk = pl.reduce((a, q) => a + q.survived, 0);

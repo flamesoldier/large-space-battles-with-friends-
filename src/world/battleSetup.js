@@ -522,9 +522,10 @@ export function layoutDefences(fixed, designs, attackAngles, nCamps = attackAngl
 
 /** Battle options for a scenario: how many sides and which pairs fight (scen.hostile: [[a, b], ...]). */
 export function battleOptions(scen) {
-  if (!scen.hostile) return { teams: scen.teams || 2 };
+  const horrors = scen.horrors > 0 ? { horrors: scen.horrors } : {}; // 8 Dec 2026: horrors holding the world fight from the start
+  if (!scen.hostile) return { teams: scen.teams || 2, ...horrors };
   const set = new Set(scen.hostile.map(([a, b]) => `${a}|${b}`));
-  return { teams: scen.teams, hostile: (a, b) => set.has(a < b ? `${a}|${b}` : `${b}|${a}`) };
+  return { teams: scen.teams, hostile: (a, b) => set.has(a < b ? `${a}|${b}` : `${b}|${a}`), ...horrors };
 }
 
 /** For the replay: [start, n, colour] per group, so the viewer draws each ship in its owner's colour. */
@@ -571,5 +572,7 @@ export function readBattle(battle, scen) {
   const routed = Array.from(battle.routedTeams || [], Number);
   const holds = (side) => groups.some((g) => g.side === side && g.survived > 0 && !routed[g.team ?? g.side]);
   const attackerWon = holds(0) && !holds(1);
-  return { attackerWon, routed, groups, seconds: Math.round(battle.tick * 0.1) };
+  // 8 Dec 2026: interdimensional horrors (their own side): how many came through and how many are still alive at the end.
+  const horrors = battle.hT >= 0 ? { spawned: battle.hSpawned, left: battle.hN } : null;
+  return { attackerWon, routed, groups, seconds: Math.round(battle.tick * 0.1), ...(horrors ? { horrors } : {}) };
 }

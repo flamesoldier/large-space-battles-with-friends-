@@ -441,6 +441,39 @@ vec3 hullBlock(int code, vec2 p) {
             + G * oR * coil * 0.12 * e) * d;
     }
   }
+  else if (type == 14 && var >= 8000) { // interdimensional horror pod (8 Dec 2026): a heavy containment vat, a dark shape curled up behind
+    // violet glass in a riveted cradle, held by four clamps; green sigils pulse round the rim and the thing inside stirs
+    int pv = var - 8000;
+    vec2 q = (vec2(float(pv / 10), float(pv - (pv / 10) * 10)) + p * 0.5 + 0.5) / 10.0 - 0.5;
+    vec2 aq = abs(q);
+    col = mix(col, vec3(0.30, 0.27, 0.34), 0.7); // dark iron whatever the side's colour
+    float R = length(q), m = max(aq.x, aq.y), ang = atan(q.y, q.x);
+    float base = 0.42 + 0.05 * step(0.5, fract((q.x - q.y) * 8.0));
+    float rim = smoothstep(0.43, 0.455, m);
+    base = mix(base, 0.78 - dot(q, L) * 0.6, rim);
+    float rivet = (1.0 - smoothstep(0.012, 0.022, length(vec2(fract((q.x + 0.5) * 6.0) - 0.5, (aq.y - 0.47) * 6.0)))) * step(0.44, aq.y)
+                + (1.0 - smoothstep(0.012, 0.022, length(vec2(fract((q.y + 0.5) * 6.0) - 0.5, (aq.x - 0.47) * 6.0)))) * step(0.44, aq.x);
+    base += min(rivet, 1.0) * 0.35;
+    // four clamps reaching in from the corners to the vat
+    float clamp4 = (1.0 - smoothstep(0.025, 0.035, abs(aq.x - aq.y) * 0.7071)) * step(0.3, R) * step(m, 0.44);
+    base = mix(base, 0.85 - dot(q, L) * 0.7, clamp4);
+    // the vat: a ring of thick glass round a dark shape
+    float vat = 1.0 - smoothstep(0.30, 0.315, R);
+    float glassRim = (1.0 - smoothstep(0.012, 0.03, abs(R - 0.30)));
+    float stir = sin(ang * 3.0 + uTime * 0.03) * 0.03 + sin(ang * 5.0 - uTime * 0.05) * 0.02;
+    float beast = 1.0 - smoothstep(0.13 + stir, 0.17 + stir, R);
+    base = mix(base, 0.25, vat);
+    base = mix(base, 0.06, beast);
+    base = mix(base, 1.05 - dot(normalize(q + 1e-5), L) * 0.4, glassRim);
+    lit *= mix(1.0, base, d);
+    if (!dead) {
+      float pulse = 0.65 + 0.35 * sin(uTime * 0.35 + R * 9.0);
+      float sig = step(0.5, fract(ang / 6.2832 * 12.0 + uTime * 0.004)) * (1.0 - smoothstep(0.0, 0.015, abs(R - 0.37)));
+      float eyes = (1.0 - smoothstep(0.0, 0.022, length(q - vec2(0.045, 0.03 + stir)))) + (1.0 - smoothstep(0.0, 0.022, length(q - vec2(0.045, -0.03 + stir))));
+      glow = (vec3(0.55, 0.15, 1.0) * vat * (1.0 - beast) * 0.55 * pulse + vec3(0.3, 1.0, 0.45) * sig * 0.8
+            + vec3(0.6, 1.0, 0.4) * eyes * (0.6 + 0.4 * step(0.8, fract(uTime * 0.01))) + vec3(0.7, 0.3, 1.0) * glassRim * 0.25 * pulse) * d;
+    }
+  }
   else if (type == 14) { // shield generator: the 10x10 unit is one emitter, a glowing dish inside a ring of coils
     vec2 q = (vec2(float(var / 10), float(var - (var / 10) * 10)) + p * 0.5 + 0.5) / 10.0 - 0.5;
     vec2 aq = abs(q);
@@ -611,7 +644,7 @@ function blockPalette(team, dead) {
   const T = TEAM[team], k = dead ? 0.7 : 1; // wrecks stay readable, just burnt
   const p = [];
   p[BT.HUB] = T.hub; p[BT.ARMOR] = T.armor; p[BT.HEAVY] = T.heavy; p[BT.FRAME] = T.frame;
-  p[BT.THRUSTER] = '#3d434f'; p[BT.MEGA] = '#4a3f5c'; p[BT.LASER] = team ? '#ffd9c9' : '#d8f4ff'; p[BT.CANNON] = '#9aa1ab'; p[BT.MISSILE] = '#b9b16c'; p[BT.PD] = PD_COLOR; p[BT.LANCE] = team ? '#8a4f63' : '#5b5f9c'; p[BT.GUIDED] = '#8fb79e'; p[BT.BAY] = '#c9a23c'; p[BT.FLAK] = '#6e6656'; p[BT.AUTO] = '#a7a08e'; p[BT.SHIELD] = '#2b6f7a'; p[BT.RIFT] = '#3c5a48'; p[BT.CARGO] = '#8a6a3c'; p[BT.CLONE] = '#2f7a5a';
+  p[BT.THRUSTER] = '#3d434f'; p[BT.MEGA] = '#4a3f5c'; p[BT.LASER] = team ? '#ffd9c9' : '#d8f4ff'; p[BT.CANNON] = '#9aa1ab'; p[BT.MISSILE] = '#b9b16c'; p[BT.PD] = PD_COLOR; p[BT.LANCE] = team ? '#8a4f63' : '#5b5f9c'; p[BT.GUIDED] = '#8fb79e'; p[BT.BAY] = '#c9a23c'; p[BT.FLAK] = '#6e6656'; p[BT.AUTO] = '#a7a08e'; p[BT.SHIELD] = '#2b6f7a'; p[BT.RIFT] = '#3c5a48'; p[BT.CARGO] = '#8a6a3c'; p[BT.CLONE] = '#2f7a5a'; p[BT.HORROR] = '#4a3a58';
   return p.map((c) => (c ? rgba(dead ? shade(c, k) : c) : 0));
 }
 const PAL = [[blockPalette(0, false), blockPalette(1, false)], [blockPalette(0, true), blockPalette(1, true)]];
@@ -637,6 +670,7 @@ function lookFor(hex) {
     p[BT.THRUSTER] = '#3d434f'; p[BT.MEGA] = '#4a3f5c'; p[BT.LASER] = mixHex(hex, '#ffffff', 0.75); p[BT.CANNON] = '#9aa1ab'; p[BT.MISSILE] = '#b9b16c';
     p[BT.PD] = PD_COLOR; p[BT.LANCE] = shade(mixHex(hex, '#40404a', 0.5), 0.9); p[BT.GUIDED] = '#8fb79e'; p[BT.BAY] = '#c9a23c'; p[BT.FLAK] = shade(mixHex(hex, '#6e6656', 0.7), 0.95); p[BT.SHIELD] = shade(mixHex(hex, '#2b6f7a', 0.75), 0.95); p[BT.AUTO] = shade(mixHex(hex, '#a7a08e', 0.75), 1); p[BT.RIFT] = shade(mixHex(hex, '#3c5a48', 0.85), 1);
     p[BT.CARGO] = '#8a6a3c'; p[BT.CLONE] = '#2f7a5a'; // merchant ships (piracy, 7 Dec 2026)
+    p[BT.HORROR] = shade(mixHex(hex, '#4a3a58', 0.8), 1); // horror pod (8 Dec 2026)
     return p.map((c) => (c ? rgba(dead ? shade(c, 0.7) : c) : 0));
   };
   L = { pal: [make(false), make(true)], lod: rgba(hex), engine: rgba(hex, 150), accent: hex };
@@ -644,6 +678,7 @@ function lookFor(hex) {
   return L;
 }
 const DEFAULT_SIDES = TEAM.map((T) => T.accent), DEFAULT_ENGINE = ['#58b8ff', '#ff8a3d'];
+export const HORROR_COLOR = '#b04dff'; // the interdimensional horrors' side (8 Dec 2026)
 
 /**
  * Colour a replay's ships by player: meta.colors ([start, n, colour] per group of ships) when the
@@ -668,6 +703,7 @@ export function applyColors(model, sideColors) {
     const e = model.ents[k];
     e.look = e.parent ? e.parent.look : lookFor(byShip[k] || sides[e.team] || '') || null;
   }
+  if (model.meta.horror && model.meta.horror.team < nT) sides[model.meta.horror.team] = HORROR_COLOR; // 8 Dec 2026: the horrors' side is violet
   const out = sides.map((c, t) => (lookFor(c || '') ? c : DEFAULT_SIDES[t] || '#9aa4b4'));
   for (let t = 0; t < nT; t++) {
     const custom = out[t] !== DEFAULT_SIDES[t];
@@ -681,6 +717,7 @@ export function applyColors(model, sideColors) {
 const FLAK_LIFE = 40; // ticks a flak burst is drawn for (its smoke lingers)
 const LANCE_CHARGE = 6, LANCE_LIFE = 16; // heavy laser: charge-up and beam life, in ticks
 const RIFT_BOOM = 60; // ticks a rift engine's detonation is drawn for
+const HORROR_BOOM = 40; // ticks a horror's death, its coming through, or a pod bursting is drawn for
 const TELE_PRE = 10, TELE_POST = 18; // an admiral's ship teleporting out: ticks of shimmer before, effect after (3.0)
 const FIGHTER_DEATH = 12; // a shot-down fighter tumbles and burns out over this many ticks (1.2 s)
 if (FIGHTER_DEATH >= FIGHTER_POST) throw new Error('FIGHTER_POST in model.js must cover FIGHTER_DEATH');
@@ -702,6 +739,8 @@ const C = {
   shield: rgba('#6fe8ff', 255),
   // Rift engine (22 Nov 2026): green whatever the side (owner: "I want the projectiles to be green").
   rfGlow: rgba('#2dff6a', 255), rfBody: rgba('#8dffb0', 255), rfCore: rgba('#effff4', 255), rfDeep: rgba('#0f8a3e', 255), rfTrail: rgba('#3dff86', 255), rfArc: rgba('#c8ffd8', 255),
+  // Interdimensional horrors (8 Dec 2026): a dark violet mass, glowing tentacles, green eyes.
+  hrBody: rgba('#3a1650'), hrHide: rgba('#6d2f8c'), hrVein: rgba('#ff5ce1', 255), hrAura: rgba('#7a24ff', 255), hrTent: rgba('#c04dff', 255), hrTip: rgba('#ff8af0', 255), hrEye: rgba('#8cff5a', 255), hrCore: rgba('#f4e2ff', 255),
   autoHalo: rgba('#ff8a1e', 255), autoFlash: rgba('#ffd27a', 255), autoSpark: rgba('#ffb347', 255), flShrap: rgba('#ffc070', 255), tracer: rgba('#ffe58a', 255), tracerHot: rgba('#fffbe8', 255), flSmoke: rgba('#8c8278', 255),
 };
 
@@ -850,6 +889,7 @@ export class Renderer {
             solid.push(x, y, tr.a, k >= 0 ? rf.chg[k] : 0, k >= 0 ? rf.st[k] : 0, 10 + 16 * mask + 256 * v + deadBit, pal[type]);
           }
           else if (type === BT.CARGO || type === BT.CLONE) solid.push(x, y, tr.a, 0.5, 0.5, 10 + BT.FRAME + 16 * mask + 256 * ((type === BT.CLONE ? 16 : 8) + (v & 7)) + deadBit, pal[type]); // shader type 4 (frame), var 8+ crate, 16+ vat
+          else if (type === BT.HORROR) solid.push(x, y, tr.a, 0.5, 0.5, 10 + BT.SHIELD + 16 * mask + 256 * (8000 + v) + deadBit, pal[type]); // shader type 14 (shield), var 8000+ = horror pod
           else if (type === BT.MEGA) solid.push(x, y, tr.a, 0.5, 0.5, 10 + BT.THRUSTER + 16 * mask + 256 * (8 + (v & 7)) + deadBit, pal[type]); // shader type 5, var 8+ = mega
           else solid.push(x, y, tr.a, 0.5, 0.5, 10 + type + 16 * mask + 256 * v + deadBit, pal[type]);
           blocks++;
@@ -958,6 +998,7 @@ export class Renderer {
       if (L.kind[i] === 2) this.drawLanceCharge(m, L, i, t, vis, minW);
     for (let i = lowerBound(L.t, t - LANCE_LIFE); i < L.n && L.t[i] <= t; i++) {
       if (L.kind[i] === 2) { this.drawLance(m, L, i, t, vis, minW); continue; }
+      if (L.kind[i] === 5) { this.drawLash(m, L, i, t, vis, minW); continue; } // a horror's claws (8 Dec 2026)
       const fg = L.kind[i] === 3; // fighter gun: a short quick flicker in the side's colour
       const pd = L.kind[i] === 1 || fg, life = pd ? 1.5 : 6, age = t - L.t[i];
       if (age > life) continue;
@@ -997,9 +1038,10 @@ export class Renderer {
     // 4 = plasma bolt bursting into a hull, 5 = plasma bolt's final blast (both blue)
     const E = m.expl;
     const LIFE = [6, 8, 24, 22, 12, 24, 0, 22, 16], BASE = [1, 1.5, 5, 3, 3, 6, 0, 6, 2.5], GROW = [2.5, 5, 15, 16, 9, 20, 0, 24, 8]; // 7: shield generator exploding, 8: explosive cannon shell (20 Nov 2026)
-    for (let i = lowerBound(E.t, t - Math.max(FLAK_LIFE, RIFT_BOOM)); i < E.n && E.t[i] <= t; i++) {
+    for (let i = lowerBound(E.t, t - Math.max(FLAK_LIFE, RIFT_BOOM, HORROR_BOOM)); i < E.n && E.t[i] <= t; i++) {
       if (E.s[i] === 11 || E.s[i] === 12) { this.drawRiftBoom(E, i, t, vis, minW); continue; }
       if (E.s[i] === 13) continue; // an admiral's ship teleporting out: drawn by drawTeleports
+      if (E.s[i] >= 14 && E.s[i] <= 16) { this.drawHorrorBoom(E, i, t, vis, minW); continue; } // horrors: 14 dying, 15 coming through, 16 a pod bursting
       if (E.s[i] === 6) { this._hasFrag = !!(m.frag && m.frag.n > 0); this.drawFlakBurst(E, i, t, vis, minW); continue; }
       if (E.s[i] === 9) { this.drawFlakHit(E, i, t, vis, minW); continue; }
       if (E.s[i] === 10) { this.drawFlakFire(E, i, t, vis, minW); continue; }
@@ -1323,6 +1365,7 @@ export class Renderer {
     for (let q = la; q < lb; q++) {
       const f = F.liveIdx[q], st = fighterAt(F, f, t, FIGHTER_DEATH, P);
       if (!st) continue;
+      if (F.hor[f]) { this.drawHorror(P, F.fid[f], st, t, vis, minW); continue; }
       if (st === 2) { this.drawFighterDeath(P, f, F.fid[f], F.team[f], t, vis, minW); continue; }
       const age = t - P.t0, vx = P.vx, vy = P.vy, x = P.x + vx * age, y = P.y + vy * age;
       if (!vis(x, y, 8)) continue;
@@ -1339,6 +1382,113 @@ export class Renderer {
       g.push(x - c * 2.4 * k, y - s * 2.4 * k, a, 1.5 * k, Math.max(0.25, minW * 0.6), 2, alpha2(C.mGlow[team], 0.55));
       if (P.first && age < 6) { const fl = 1 - age / 6; g.push(P.x, P.y, 0, 2.5 + 3 * fl, 2.5 + 3 * fl, 1, alpha2(C.mGlow[team], 0.8 * fl)); }
     }
+  }
+
+  /**
+   * An interdimensional horror (8 Dec 2026): a dark violet mass of plates and spines in a purple aura, six glowing tentacles
+   * trailing and writhing behind it, a ring of green eyes at the front, pulsing as it goes. Shot down (st 2), it curls up
+   * and shrinks into its death burst (explosion 14). A pure function of time, like everything else drawn.
+   */
+  drawHorror(P, fid, st, t, vis, minW) {
+    const g = this.glow, sol = this.solid;
+    const piece = P.t1 - P.t0, dt = st === 2 ? t - P.t1 : 0, age = st === 2 ? piece : t - P.t0;
+    const x = P.x + P.vx * (age + dt * 0.3), y = P.y + P.vy * (age + dt * 0.3);
+    const k = Math.max(1.5, minW / 0.35) * (st === 2 ? Math.max(0.05, 1 - dt / FIGHTER_DEATH) : 1); // body about 14 blocks across, a cruiser's size
+    if (!vis(x, y, 30 * k)) return;
+    const a = Math.atan2(P.vy, P.vx), c = Math.cos(a), s = Math.sin(a), ph = fid * 1.7, pulse = 0.85 + 0.15 * Math.sin(t * 0.35 + ph);
+    g.push(x, y, 0, 15 * k * pulse, 15 * k * pulse, 1, alpha2(C.hrAura, 0.35));
+    // tentacles: six, each five pieces bending in a travelling wave behind it
+    for (let j = 0; j < 6; j++) {
+      const base = a + Math.PI + (j - 2.5) * 0.42, sp = j % 2 ? 1 : -1;
+      let px = x + Math.cos(base) * 3 * k, py = y + Math.sin(base) * 3 * k, dir = base;
+      for (let n = 0; n < 5; n++) {
+        dir += Math.sin(t * 0.25 + ph + j * 1.3 + n * 0.9) * 0.35 * sp;
+        const len = (2.6 - n * 0.32) * k, qx = px + Math.cos(dir) * len, qy = py + Math.sin(dir) * len, f = 1 - n / 5;
+        g.push((px + qx) / 2, (py + qy) / 2, dir, len / 2 + 0.2, Math.max(0.5, minW) * (1.6 * f + 0.4) * k, 4, alpha2(n === 4 ? C.hrTip : C.hrTent, 0.55 + 0.35 * f));
+        px = qx; py = qy;
+      }
+    }
+    // the body: overlapping dark plates turned every way, a hide of lighter ones on top
+    for (let j = 0; j < 8; j++) { // a knot of dark spined plates, breathing
+      const b = a + j * 0.785 + Math.sin(t * 0.2 + ph + j) * 0.12, l = (j % 2 ? 3.2 : 4.2) * k * (0.92 + 0.08 * Math.sin(t * 0.4 + j + ph));
+      sol.push(x - c * 0.6 * k + Math.cos(b) * l * 0.45, y - s * 0.6 * k + Math.sin(b) * l * 0.45, b, l * 0.55, 0.85 * k, 3, C.hrBody);
+    }
+    sol.push(x - c * 0.3 * k, y - s * 0.3 * k, a + 0.785, 1.9 * k, 1.9 * k, 3, C.hrHide);
+    sol.push(x - c * 0.3 * k, y - s * 0.3 * k, a, 2.4 * k, 1.5 * k, 3, C.hrHide);
+    for (let j = 0; j < 3; j++) { // glowing veins pulsing over its hide
+      const b = a + (j - 1) * 0.9 + Math.sin(t * 0.3 + ph + j) * 0.2;
+      g.push(x - c * 0.5 * k, y - s * 0.5 * k, b, 2.6 * k, Math.max(0.25, minW * 0.5) * k * 0.4, 4, alpha2(C.hrVein, 0.35 + 0.25 * Math.sin(t * 0.5 + j * 2 + ph)));
+    }
+    for (let j = 0; j < 5; j++) { // spines along its back
+      const b = a + Math.PI + (j - 2) * 0.5;
+      sol.push(x + Math.cos(b) * 2.6 * k, y + Math.sin(b) * 2.6 * k, b, 1.6 * k, 0.35 * k, 3, C.hrBody);
+    }
+    // eyes: a ring of green glows at the front, blinking now and then
+    const blink = (Math.floor(t / 7 + fid) % 9) === 0 ? 0.2 : 1;
+    for (let j = 0; j < 5; j++) {
+      const b = a + (j - 2) * 0.34, d = 2.4 * k;
+      g.push(x + Math.cos(b) * d, y + Math.sin(b) * d, 0, Math.max(0.55, minW) * k, Math.max(0.55, minW) * k, 1, alpha2(C.hrEye, blink));
+    }
+    g.push(x + c * 1.2 * k, y + s * 1.2 * k, 0, 2.2 * k * pulse, 2.2 * k * pulse, 1, alpha2(C.hrTent, 0.45));
+    if (st !== 2 && P.first && t - P.t0 < 15) { const fl = 1 - (t - P.t0) / 15; g.push(P.x, P.y, 0, 10 + 14 * fl, 10 + 14 * fl, 1, alpha2(C.hrAura, 0.8 * fl)); }
+  }
+
+  /** A horror's claws (beam kind 5): a writhing violet tentacle lashing out to where it strikes, a burst there. */
+  drawLash(m, L, i, t, vis, minW) {
+    const g = this.glow, life = 7, age = t - L.t[i];
+    if (age < 0 || age > life) return;
+    const B = m.beamAt(i, t, this._beam || (this._beam = { x0: 0, y0: 0, x1: 0, y1: 0 }));
+    const x0 = B.x0, y0 = B.y0, x1 = B.x1, y1 = B.y1;
+    if (!vis((x0 + x1) / 2, (y0 + y1) / 2, Math.hypot(x1 - x0, y1 - y0) / 2 + 20)) return;
+    const u = age / life, reach = Math.min(1, age / 2), k = 1 - u;
+    const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+    let px = x0, py = y0;
+    for (let n = 1; n <= 6; n++) {
+      const f = (n / 6) * reach, w = Math.sin(f * Math.PI) * Math.sin(i * 1.3 + f * 7 + age * 0.6) * len * 0.18;
+      const qx = x0 + dx * f + nx * w, qy = y0 + dy * f + ny * w;
+      const sl = Math.hypot(qx - px, qy - py) / 2 + 0.2, sa = Math.atan2(qy - py, qx - px);
+      g.push((px + qx) / 2, (py + qy) / 2, sa, sl, Math.max(1.6, minW * 2) * (1.3 - f * 0.6), 4, alpha2(C.hrAura, 0.4 * k));
+      g.push((px + qx) / 2, (py + qy) / 2, sa, sl, Math.max(0.6, minW) * (1.2 - f * 0.6), 4, alpha2(C.hrTent, 0.95 * k));
+      px = qx; py = qy;
+    }
+    if (reach >= 1 && L.hit[i]) {
+      const r = 2.5 + 5 * u;
+      g.push(x1, y1, 0, r * 1.6, r * 1.6, 1, alpha2(C.hrAura, 0.8 * k));
+      g.push(x1, y1, 0, r * 0.6, r * 0.6, 1, alpha2(C.hrTip, k));
+    }
+  }
+
+  /** Explosion 14: a horror dying (violet burst, flung tentacle streaks). 15: a horror coming through (a green tear opening). 16: a horror pod bursting. */
+  drawHorrorBoom(E, i, t, vis, minW) {
+    const g = this.glow, age = t - E.t[i], x = E.x[i], y = E.y[i], sz = E.s[i];
+    const life = sz === 15 ? 25 : sz === 16 ? 30 : HORROR_BOOM;
+    if (age > life || !vis(x, y, 80)) return;
+    const u = age / life, k = 1 - u;
+    if (sz === 14) {
+      const R = 8 + 34 * Math.sqrt(u);
+      g.push(x, y, 0, R, R, 1, alpha2(C.hrAura, 0.85 * k));
+      g.push(x, y, 0, R * 0.5, R * 0.5, 1, alpha2(C.hrTip, 0.8 * k * k));
+      if (u < 0.25) g.push(x, y, 0, 12 * (1 - u * 4) + 3, 12 * (1 - u * 4) + 3, 1, alpha2(C.hrCore, 1 - u * 4));
+      for (let j = 0; j < 12; j++) {
+        const ang = hash01(i, j) * 6.283, d = (8 + 40 * hash01(i, j + 30)) * Math.sqrt(u), l = 3 + 7 * k;
+        g.push(x + Math.cos(ang) * d, y + Math.sin(ang) * d, ang + Math.sin(age * 0.4 + j) * 0.5, l, Math.max(0.9, minW * 1.2), 4, alpha2(C.hrTent, k));
+      }
+      for (let j = 0; j < 4; j++) { const ang = hash01(i, j + 60) * 6.283, d = 6 + 20 * u; g.push(x + Math.cos(ang) * d, y + Math.sin(ang) * d, 0, 1.2, 1.2, 1, alpha2(C.hrEye, k)); }
+      return;
+    }
+    if (sz === 15) { // a slit of light that opens, flares and closes, motes drawn in
+      const open = Math.sin(Math.min(1, u * 1.4) * Math.PI);
+      g.push(x, y, 0.6, 3 + 5 * open, 16 + 10 * open, 1, alpha2(C.rfGlow, 0.7 * open));
+      g.push(x, y, 0.6, 1 + 1.5 * open, 12 * open + 2, 1, alpha2(C.rfCore, open));
+      g.push(x, y, 0, 18 * open + 4, 18 * open + 4, 1, alpha2(C.hrAura, 0.5 * open));
+      for (let j = 0; j < 8; j++) { const ang = j * 0.785 + u * 3, d = 22 * (1 - u); g.push(x + Math.cos(ang) * d, y + Math.sin(ang) * d, 0, 0.9, 0.9, 1, alpha2(C.rfCore, open)); }
+      return;
+    }
+    // 16: a pod bursting: a green flash and a violet shock
+    const R = 10 + 50 * Math.sqrt(u);
+    g.push(x, y, 0, R, R, 1, alpha2(C.rfGlow, 0.7 * k));
+    g.push(x, y, 0, R * 0.7, R * 0.7, 1, alpha2(C.hrAura, 0.6 * k));
+    if (u < 0.3) g.push(x, y, 0, 16 * (1 - u / 0.3) + 4, 16 * (1 - u / 0.3) + 4, 1, alpha2(C.rfCore, 1 - u / 0.3));
   }
 
   /**

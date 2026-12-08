@@ -12,7 +12,7 @@
 // applies them as the logged-in player. No speed buttons, no "Playing as", no new game.
 
 import { replayPageParts } from './replayFile.js';
-import { BT } from '../shared/blocks.js';
+import { BT, HORROR } from '../shared/blocks.js';
 import { decodeDesign, encodeDesign, analyzeDesign, designCost, STANCE_INFO, PLACE_INFO } from '../shared/shipStats.js';
 import { SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, SHIPYARD_CROWDING_VALUE, SHIPYARD_SELL_REFUND, crowdingMult, defensePrice, DEFENSE_PRICE_SHARE, MAX_DEFENSE_ORDER, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS, EDIT_HOURS,
   DOME_PRICE, VAT_PRICE, VAT_RATE, DOME_CAPACITY, AUTO_DOME_HOURS, POP_GROWTH, CITIZEN_TAX, CITIZEN_ROYALTY, BUILDING_PAYBACK_HOURS, REBEL_HOURS as GOV_REBEL_HOURS } from '../shared/economy.js';
@@ -63,7 +63,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 // Same block colours as the designer, for design thumbnails.
 const BLOCK_COLOR = {
-  [BT.HUB]: '#86e8ff', [BT.ARMOR]: '#5c7ea3', [BT.HEAVY]: '#41597a', [BT.FRAME]: '#90a6c0', [BT.THRUSTER]: '#3d434f', [BT.MEGA]: '#4a3f5c', [BT.CARGO]: '#8a6a3c', [BT.CLONE]: '#3c8a5c',
+  [BT.HUB]: '#86e8ff', [BT.ARMOR]: '#5c7ea3', [BT.HEAVY]: '#41597a', [BT.FRAME]: '#90a6c0', [BT.THRUSTER]: '#3d434f', [BT.MEGA]: '#4a3f5c', [BT.CARGO]: '#8a6a3c', [BT.CLONE]: '#3c8a5c', [BT.HORROR]: '#4a3a58',
   [BT.LASER]: '#d8f4ff', [BT.CANNON]: '#9aa1ab', [BT.MISSILE]: '#b9b16c', [BT.PD]: '#7fc4e0', [BT.LANCE]: '#5b5f9c', [BT.GUIDED]: '#8fb79e', [BT.BAY]: '#c9a23c', [BT.FLAK]: '#6e6656', [BT.AUTO]: '#a7a08e', [BT.SHIELD]: '#2b6f7a', [BT.RIFT]: '#24382d',
 };
 const SPEEDS = [[0, 'Pause'], [1, '1×'], [60, '60×'], [600, '600×'], [3600, '3600×']];
@@ -107,6 +107,10 @@ function toast(msg, bad = false) {
 
 // ------------------------------------------------------------ helpers
 const colorOf = (pid) => (pid === null || pid === undefined ? NEUTRAL_COLOR : pid === PIRATE ? PIRATE_COLOR : world.players[pid]?.color ?? NEUTRAL_COLOR);
+// 8 Dec 2026: a world interdimensional horrors hold (nobody's, P.horrors of them guard it) is drawn violet.
+const HORROR_WORLD = '#b04dff';
+const worldColor = (P) => (P.owner === null && P.horrors > 0 ? HORROR_WORLD : colorOf(P.owner));
+const horrorLine = (P) => (P.horrors > 0 ? `${fmt(P.horrors)} interdimensional horror${P.horrors === 1 ? '' : 's'}` : '');
 const who = (pid) => `<span class="who"><span class="swatch" style="background:${colorOf(pid)}"></span>${esc(playerName(world, pid))}</span>`;
 const me = () => world.players[ui.me];
 const shipTotal = (P) => P.garrison.reduce((s, g) => s + g.n, 0);
@@ -331,7 +335,7 @@ function draw(now) {
     if (P.owner === null) continue;
     const [x, y] = toScreen(P.x, P.y), r = 46 * z;
     const t = g.createRadialGradient(x, y, 0, x, y, r);
-    t.addColorStop(0, hexA(colorOf(P.owner), 0.16)); t.addColorStop(1, hexA(colorOf(P.owner), 0));
+    t.addColorStop(0, hexA(worldColor(P), 0.16)); t.addColorStop(1, hexA(worldColor(P), 0));
     g.fillStyle = t; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
   }
 
@@ -418,7 +422,7 @@ function draw(now) {
     const [x, y] = toScreen(P.x, P.y);
     const r = Math.max(3.5, planetR(P) * z);
     if (x < -60 || y < -60 || x > W + 60 || y > H + 60) continue;
-    const col = colorOf(P.owner), ro = outerR(r); // ro: just outside the atmosphere, where the owner ring sits
+    const col = worldColor(P), ro = outerR(r); // ro: just outside the atmosphere, where the owner ring sits
     // Body: the world's own procedural sprite (with its halo and rings).
     const sp = sprites.get(P.id, lookOf(P), r * 2 * dpr, now);
     if (sp) {
@@ -456,6 +460,9 @@ function draw(now) {
     if (n) {
       g.font = '600 11px "JetBrains Mono", monospace'; g.textAlign = 'left';
       label(n >= 10000 ? `${Math.round(n / 1000)}k` : String(n), x + ro + 5, y + 4, P.garrison.some((s) => s.owner !== P.owner) && P.owner !== null ? '#ffcf5c' : '#dbe4f2');
+    } else if (P.horrors > 0) { // 8 Dec 2026: horrors holding it, counted in violet
+      g.font = '600 11px "JetBrains Mono", monospace'; g.textAlign = 'left';
+      label(String(P.horrors), x + ro + 5, y + 4, HORROR_WORLD);
     }
     // Name.
     if (showNames || P.owner === ui.me || (sel?.kind === 'planet' && sel.id === P.id)) {
@@ -681,7 +688,7 @@ function showTip(sx, sy) {
   let html = '';
   if (hover.kind === 'planet') {
     const P = world.planets[hover.id];
-    html = `<b>${esc(P.name)}</b>${P.home >= 0 ? ' <span class="tag">spawn</span>' : ''}<br>${who(P.owner)}<br><span class="m">${fmt(worldIncome(world, P))} cr/h${world.citizens ? ` · ${fmt(popOf(world.citizens[P.id]))} citizens` : ''} · ${shipTotal(P)} ships · ${P.yards.length} shipyard${P.yards.length === 1 ? '' : 's'}</span>`;
+    html = `<b>${esc(P.name)}</b>${P.home >= 0 ? ' <span class="tag">spawn</span>' : ''}<br>${P.owner === null && P.horrors > 0 ? `<span style="color:${HORROR_WORLD}">Held by ${horrorLine(P)}</span>` : who(P.owner)}<br><span class="m">${fmt(worldIncome(world, P))} cr/h${world.citizens ? ` · ${fmt(popOf(world.citizens[P.id]))} citizens` : ''} · ${shipTotal(P)} ships · ${P.yards.length} shipyard${P.yards.length === 1 ? '' : 's'}</span>`;
     for (const sg of siegeAt(world, P.id)) {
       html += `<br><span class="m" style="color:var(--ember)">Under attack by ${esc(playerName(world, sg.leader))}: battle in ${inText(sg.startsAt - world.clock)}</span>`;
       const SS = siegeSummary(sg);
@@ -787,8 +794,8 @@ function planetPanel(P) {
   const mine = P.owner === ui.me, friendly = allied(world, P.owner, ui.me);
   const myShips = shipsAt(P, ui.me), haveShips = Object.keys(myShips).some((d) => !world.designs[d].fixed); // defences can't move
   const lanes = world.lanes.filter(([a, b]) => a === P.id || b === P.id).length;
-  let html = `<h1><span class="swatch" style="background:${colorOf(P.owner)}"></span>${esc(P.name)}${mine ? ` <button class="small" data-act="rename-planet" title="Rename this world (only worlds you hold)" style="vertical-align:middle">Rename</button>` : ''}</h1>
-    <div class="sub">${who(P.owner)}${P.home >= 0 ? ` <span class="tag" title="Spawn point">${esc(playerName(world, P.home))}'s home</span>` : ''}${friendly && !mine ? ' <span class="tag">ally</span>' : ''}</div>
+  let html = `<h1><span class="swatch" style="background:${worldColor(P)}"></span>${esc(P.name)}${mine ? ` <button class="small" data-act="rename-planet" title="Rename this world (only worlds you hold)" style="vertical-align:middle">Rename</button>` : ''}</h1>
+    <div class="sub">${P.owner === null && P.horrors > 0 ? `<span style="color:${HORROR_WORLD}">Interdimensional horrors</span>` : who(P.owner)}${P.home >= 0 ? ` <span class="tag" title="Spawn point">${esc(playerName(world, P.home))}'s home</span>` : ''}${friendly && !mine ? ' <span class="tag">ally</span>' : ''}</div>
     <dl class="kv">
       <dt>Income</dt><dd${world.citizens ? ' title="What its citizens pay whoever holds it. Each player\'s own citizens also pay that player royalties, wherever they live."' : ''}>${fmt(worldIncome(world, P))} cr/h${world.citizens ? ' tax' : ''}</dd>
       <dt>Hyperlanes</dt><dd>${lanes}</dd>
@@ -824,7 +831,7 @@ function planetPanel(P) {
     const role = (q) => (!q.enemy ? 'no enemies here: sits out unless one arrives'
       : (P.owner === null ? q.owner === null : q.owner === P.owner || allied(world, q.owner, P.owner)) ? 'defending' : 'attacking');
     const SS = siegeSummary(sg), valOf = (o) => SS.players.find((p) => p.owner === o)?.v ?? 0;
-    const rows = parties.map((q) => `${q.owner === null ? 'Militia' : who(q.owner)} ${forceText(q.ships, valOf(q.owner))} <span class="hint">· ${role(q)}</span>`).join('<br>')
+    const rows = parties.map((q) => (q.owner === null && q.horrors && !q.stacks.length ? `<span style="color:${HORROR_WORLD}">${horrorLine(P)}</span> <span class="hint">· defending</span>` : `${q.owner === null ? 'Militia' : who(q.owner)} ${forceText(q.ships, valOf(q.owner))} <span class="hint">· ${role(q)}</span>`)).join('<br>')
       + SS.alliances.map((g) => `<br><b>Alliance</b> ${g.owners.map(nameOf).join(' + ')}: ${forceText(g.n, g.v)}`).join('')
       + (parties.length > 1 ? `<br><span class="hint">Everyone here: ${forceText(SS.n, SS.v)}</span>` : '');
     const mine = parties.find((q) => q.owner === ui.me);
@@ -835,6 +842,7 @@ function planetPanel(P) {
 
   // Ships, and moving them.
   html += `<h2>Ships here</h2>${garrisonTable(P)}`;
+  if (P.horrors > 0) html += `<p class="hint" style="color:${HORROR_WORLD}"><b>Held by ${horrorLine(P)}.</b> They took this world when they beat every fleet that fought here. Each is worth about ${fmt(HORROR.worth)} cr of warships; they never leave or attack other worlds, and anyone who kills every one of them takes the world.</p>`;
   if (world.admirals) {
     // 3.0: ships fly with their world's admiral (the Admiral section below says where he is and what he'll do).
     const leaders = [...new Set(P.garrison.filter((g) => g.owner === ui.me && g.n > 0 && g.adm).map((g) => g.adm))].map((id) => world.admirals[id]).filter(Boolean);
@@ -854,7 +862,7 @@ function planetPanel(P) {
     if (!move || move.from !== P.id) html += `<div class="row"><button class="go" data-act="move" ${busy ? 'disabled' : ''}>Move ships…</button></div>`;
     else html += movePanel(P, myShips);
   }
-  if (!friendly && !haveShips) html += `<p class="hint">${P.owner === null ? 'Unclaimed: held by militia.' : 'Enemy world.'} ${world.admirals ? 'Your admirals attack the nearest enemy worlds by themselves; to aim one here, select his world and order him to attack this one.' : world.auto ? 'Your fleets attack the nearest enemy worlds by themselves; to aim them here, make it a destination for your worlds (below).' : 'Send a fleet here and win the battle to take it:'} Winning it destroys every shipyard on it and its income becomes yours.</p>`;
+  if (!friendly && !haveShips) html += `<p class="hint">${P.owner === null ? (P.horrors > 0 ? 'Unclaimed: held by interdimensional horrors.' : 'Unclaimed: held by militia.') : 'Enemy world.'} ${world.admirals ? 'Your admirals attack the nearest enemy worlds by themselves; to aim one here, select his world and order him to attack this one.' : world.auto ? 'Your fleets attack the nearest enemy worlds by themselves; to aim them here, make it a destination for your worlds (below).' : 'Send a fleet here and win the battle to take it:'} Winning it destroys every shipyard on it and its income becomes yours.</p>`;
   // Shipyards: below the ships so they don't push the move controls down; collapsible (the
   // choice is remembered in ui.yardsOpen). The Build button stays in the header either way.
   if (world.admirals) html += admiralPanel(P); // 3.0: the admiral right under the ships he leads
@@ -1616,7 +1624,7 @@ function renderResearch() {
   h += `<div class="rs-start">Researched from the start: ${START_BLOCKS.split(' · ').map((x) => `<span>${esc(x)}</span>`).join('')}</div>`;
   h += `<div class="rs-root">${rsCard(by.pd, v)}</div>`;
   const lane = (name, cols) => `<div class="rs-lane${cols.length > 4 ? ' long' : ''}"><h4>${name}</h4>${cols.map((c) => `<div class="rs-col">${c.map((k) => rsCard(by[k], v)).join('')}</div>`).join('<div class="rs-arrow">→</div>')}</div>`;
-  h += lane('Weapons', [['cannon', 'auto', 'guided', 'bay'], ['plasma', 'flak', 'shield'], ['doomsday']]);
+  h += lane('Weapons', [['cannon', 'auto', 'guided', 'bay'], ['plasma', 'flak', 'shield', 'horror'], ['doomsday']]);
   h += lane('Economy', [['dome'], ['vats'], ['merchant'], ['pirates'], ['gov']]);
   if (by.gov) h += govSection(by.gov.state === 'done');
   h += `<p class="hint">Research never stops: when one finishes the next starts by itself. Each weapons step opens once every item before it is done. Anything not researched yet is greyed out in the designers and can't be built; ships you already have keep their weapons. ${CLICK} <b>Research now</b> to switch (the one you leave keeps its progress) or <b>Next</b> to queue it.</p>`;

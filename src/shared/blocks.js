@@ -21,6 +21,7 @@ export const BT = {
   MEGA: 17, // mega thruster (owner, 22 Nov 2026: big ships couldn't fit enough thrusters): one block, 10x a thruster's thrust and price, 5x its hp. The viewer draws it as shader type 5 (thruster) with var 8+
   CARGO: 18, // cargo hold (owner, 7 Dec 2026, trade): a 10x10 unit only merchant ships can carry; more holds, more credits a trip
   CLONE: 19, // cloning vats (owner, 7 Dec 2026, trade): a 10x10 merchant unit; makes citizens of its owner's species at every world on the route
+  HORROR: 20, // Interdimensional horror pod (owner, 8 Dec 2026): a 10x10 unit with no attack; when it's destroyed (or its ship is) it bursts in a spray of interdimensional projectiles that hurt everyone and lets out a horror (HORROR) that attacks every fleet. The viewer draws it as shader type 14 with var 8000+
   RIFT: 16, // Doomsday Interdimensional Rift Engine (owner, 22 Nov 2026): a 100x100 superweapon that opens a rift among the enemy. The viewer's shape code holds 4 type bits, so it draws this one as shader type 0 (empty cells are never drawn)
 };
 
@@ -32,6 +33,7 @@ export const MULTIBLOCK = {
   [BT.SHIELD]: { size: 10, minIntact: 1 }, // shield generator: the whole unit goes up when any block dies
   [BT.AUTO]: { size: 2, minIntact: 0.5 }, // auto gun: keeps firing while 2 of its 4 blocks survive
   [BT.RIFT]: { size: 100, minIntact: 0.5 }, // rift engine: blows up long before half of it is gone (RIFT_POP)
+  [BT.HORROR]: { size: 10, minIntact: 1 }, // horror pod: not a gun; it bursts once HORROR_POD.after of its blocks are gone
   [BT.CARGO]: { size: 10, minIntact: 1 }, // merchant only (trade): never in battle
   [BT.CLONE]: { size: 10, minIntact: 1 }, // merchant only (trade): never in battle
   [BT.FLAK]: { size: 10, minIntact: 0.5 }, // flak cannon: same footprint as the plasma cannon // fighter bay (owner: big, it takes up space inside ships): keeps launching while 18 of its 36 blocks survive
@@ -65,6 +67,7 @@ export const BLOCKS = {
   [BT.AUTO]: { name: 'Auto gun', hp: 300, mass: 2, cost: 125 }, // owner, 20 Nov 2026: 500 cr a 2x2 unit (first 250), 300 hp a block
   [BT.SHIELD]: { name: 'Shield generator', hp: 45, mass: 4, cost: 15 }, // owner, 15 Nov 2026: plasma's price, extremely weak blocks
   [BT.RIFT]: { name: 'Doomsday Interdimensional Rift Engine', hp: 20, mass: 1, cost: 30 }, // owner, 6 Dec 2026: 300,000 cr a unit (was 150,000); owner, 22 Nov 2026: 150,000 cr a 100x100 unit, fragile and explosive (RIFT_POP)
+  [BT.HORROR]: { name: 'Interdimensional horror pod', hp: 200, mass: 4, cost: 15 }, // owner, 8 Dec 2026: "another 1500 cost weapon that has no attack"; flak's size, price and hit points
   [BT.CARGO]: { name: 'Cargo hold', hp: 45, mass: 2, cost: 20 }, // trade (owner, 7 Dec 2026): 2,000 cr a 10x10 unit, placeholder price
   [BT.CLONE]: { name: 'Cloning vats', hp: 45, mass: 2, cost: 50 }, // trade (owner, 7 Dec 2026): 5,000 cr a 10x10 unit, placeholder price
   [BT.FLAK]: { name: 'Flak cannon', hp: 200, mass: 4, cost: 15 }, // owner, 14 Nov 2026: plasma's size and price, 1,500 a 10x10 unit; it doesn't explode when destroyed, so 200 hp (owner, 15 Nov: plasma's 750 makes up for its chain explosion) // hp was 120 (owner, Nov 2026: plasma ships lost their guns at once); 1,500 a 10x10 unit (was 3,500): an anti-capital weapon, see CLAUDE.md
@@ -102,6 +105,25 @@ export const FLAK_POP = { after: 25, radius: 8, damage: 30 };
 // Rift engine (owner, 22 Nov 2026: "fragile and explosive"): once `after` of its 10,000 blocks are destroyed
 // the whole engine detonates in a huge green blast from its centre that hurts anyone, its own ship included.
 export const RIFT_POP = { after: 50, radius: 70, damage: 900 };
+// Interdimensional horror pod (owner, 8 Dec 2026: "a weapon that's good when outnumbered… has no attack but when it's destroyed
+// or the ship hub is destroyed it releases an interdimensional horror creature in an explosion of interdimensional projectiles the
+// projectiles damage both friendly and non friendly ships and the creature is hostile to all fleets, naturally it's immune to all
+// interdimensional damage"). Once `after` of its 100 blocks are destroyed, or its ship's hub is, or it is cut off from the hub, it
+// bursts: `count` green projectiles fly out every way from its centre at a rift projectile's speed (±15%) for up to `life` s and explode (`damage`
+// peak, falling off over `splash` blocks, like a rift projectile) on the first ship or wreck they meet, hurting every side, its own
+// ship's wreckage too. Then one horror (HORROR) comes through where it was. The numbers are my first guesses (owner's answers: the
+// horror is a big fighter-like creature worth about 5,000 cr).
+export const HORROR_POD = { after: 25, count: 120, damage: 150, splash: 8, life: 5 }; // they fly at the rift projectiles' speed (WEAPON[BT.RIFT].speed), so the replay draws them as rift shots
+// The horror (owner's answers, 8 Dec 2026: "Big fighter-like creature", "About 5,000 cr (cruiser size)"). Not made of blocks: one
+// pool of hit points like a fighter, in the fighters' list, on a side of its own at war with every fleet (and never with other
+// horrors). It hunts the nearest armed ship of any side and circles `orbit` blocks off its hull, tearing at it with its claws
+// every `cooldown` s: `damage` spent on the blocks nearest the strike (out to `splash` blocks, like a cannon shell), or an enemy
+// fighter in reach. Every weapon that can hit a fighter can hit it (hit radius `r`); a plasma bolt passing through takes
+// `plasma` off it (it kills a fighter outright). Rift and pod projectiles and rift detonations never hurt it. `rift`: how many come
+// through every time a Doomsday rift releases its projectiles. `worth`: its value for routs and the galaxy (credits).
+export const HORROR = { hp: 22000, speed: 45, turn: 2.5, r: 5, orbit: 6, range: 20, damage: 1800, splash: 4, cooldown: 1, plasma: 2500, worth: 5000, rift: 5 };
+// hp 22,000 and 1,800 a strike measured (8 Dec 2026, /tmp-style str.mjs, 4 seeds): 4 horrors vs 20,000 cr of generated frigates,
+// destroyers and cruisers win 2 of 4 (about even, as asked); cruisers + battleships beat them 3 of 4; frigate swarms lose 4 of 4.
 // Shield generator (owner, 15 Nov 2026). Each working 10x10 generator adds `capacity` to its ship's shield
 // pool and refills it at `regen` per second, all the time. While the pool holds, every hit on the ship
 // (any weapon, its own cook-offs included) drains the pool instead of the blocks; what a hit can't be

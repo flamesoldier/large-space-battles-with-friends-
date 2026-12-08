@@ -141,6 +141,10 @@ async function show(bytes) {
   const d0 = performance.now();
   model = m;
   buildSides(model.teams, pendingNames);
+  if (model.meta.horror && model.meta.horror.team < model.teams) { // 8 Dec 2026: the interdimensional horrors' own side
+    const box = document.querySelectorAll('.sides .side')[model.meta.horror.team];
+    if (box) { box.querySelector('small').textContent = 'Horrors'; box.querySelector('em').textContent = 'horrors'; }
+  }
   document.querySelector('.sides').style.visibility = '';
   sideCol = applyColors(model, pendingSides);
   for (let k = 0; k < model.teams; k++) { $(`meter${k}`).style.background = sideCol[k]; $(`alive${k}`).style.color = sideCol[k]; }

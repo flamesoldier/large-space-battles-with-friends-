@@ -2607,12 +2607,12 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   const A = w.players[0], ah = A.home, H = HOUR_MS;
   A.credits += 2e6; w.players[1].credits += 2e6;
   w.relations = { '0|1': 'neutral', '0|2': 'neutral', '1|2': 'neutral' }; // at peace, so all three last the 5 days (they still fight militia)
-  ok(RS.RESEARCH_HOURS >= 120 && RS.RESEARCH_HOURS <= 132, `the whole tree takes about 5 days (${RS.RESEARCH_HOURS} h)`);
+  ok(RS.RESEARCH_HOURS >= 120 && RS.RESEARCH_HOURS <= 142, `the whole tree takes about 5-6 days (${RS.RESEARCH_HOURS} h; horror pods added 10.5 h on 8 Dec 2026)`);
   ok(RS.TECH.pd.hours < RS.TECH.cannon.hours && RS.TECH.cannon.hours < RS.TECH.plasma.hours && RS.TECH.plasma.hours < RS.TECH.doomsday.hours && RS.TECH.dome.hours < RS.TECH.pirates.hours, 'later items take longer');
   ok(w.players.every((p) => w.research.p[p.id].cur === 'pd'), 'everyone starts on point defence');
   // What's open at the start: lasers, missiles, thrusters, armour; not point defence, cannons or anything later.
   const L = T.lockedBlocks(w, 0);
-  ok([BT.PD, BT.CANNON, BT.AUTO, BT.GUIDED, BT.BAY, BT.LANCE, BT.FLAK, BT.SHIELD, BT.RIFT, BT.CARGO, BT.CLONE].every((b) => L.has(b)), 'later blocks locked at the start');
+  ok([BT.PD, BT.CANNON, BT.AUTO, BT.GUIDED, BT.BAY, BT.LANCE, BT.FLAK, BT.SHIELD, BT.HORROR, BT.RIFT, BT.CARGO, BT.CLONE].every((b) => L.has(b)), 'later blocks locked at the start');
   ok([BT.LASER, BT.MISSILE, BT.THRUSTER, BT.MEGA, BT.ARMOR, BT.HEAVY, BT.FRAME, BT.HUB].every((b) => !L.has(b)), 'lasers, rockets, thrusters and armour are open');
   const laserShip = { ...makeDesign('destroyer', 31), name: 'Laser boat' };
   laserShip.cells = laserShip.cells.map((t) => (t === BT.CANNON || t === BT.PD ? BT.LASER : t === BT.LANCE ? BT.ARMOR : t));
@@ -2719,7 +2719,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   const RS = await import('../src/world/research.js');
   const H = HOUR_MS;
   ok(RS.TECH.gov.hours === 16 && RS.TECH.gov.needs.includes('pirates'), 'Government: 16 h after Pirates');
-  ok(Math.abs(RS.RESEARCH_HOURS - 127) <= 2, `the tree still takes about 5.3 days (${RS.RESEARCH_HOURS} h, was 127)`);
+  ok(Math.abs(RS.RESEARCH_HOURS - 138.5) <= 2, `the tree takes about 5.8 days (${RS.RESEARCH_HOURS} h: 128 + horror pods 10.5)`);
   const w = createResearchWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 95 });
   w.relations = { '0|1': 'neutral' };
   const A = w.players[0], B = w.players[1], ah = A.home, bh = B.home;
@@ -2832,6 +2832,50 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   // Save and load.
   const w3 = JSON.parse(JSON.stringify(w2)); upgradeWorld(w3);
   ok(JSON.stringify(w3.gov) === JSON.stringify(w2.gov) && T.govOf(w3, 1) === 'liberation', 'governments survive save/load');
+}
+
+// ---- Interdimensional horrors hold worlds (owner, 8 Dec 2026: "to win a battle all horrors must be killed if horrors beat all sides
+// horrors will control the planet with the amount of surviving horrors"; chose: they then sit there like militia).
+{
+  const w = createWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 101 });
+  const A = w.players[0], P = w.planets[A.home];
+  A.credits += 1e7;
+  const near = (from) => w.planets.filter((p) => p.owner === null).sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))[0];
+  const M = near(P);
+  M.garrison = []; M.horrors = 3; // a world horrors took
+  const fr = registerDesign(w, 0, { ...makeDesign('frigate', 3), name: 'Scout' });
+  const bs = registerDesign(w, 0, { ...makeDesign('battleship', 4), name: 'Hammer' });
+  addShips(P, 0, fr, 2); addShips(P, 0, bs, 40);
+  // Two frigates can't beat three horrors: the horrors keep the world (still nobody's), as many as are left.
+  const f1 = sendFleet(w, 0, P.id, M.id, { [fr]: 2 });
+  ok(f1.ok, `send scouts: ${f1.error}`);
+  runWorld(w, f1.fleet.arrive + HOLD_MS + 1, resolve);
+  const e1 = w.log.filter((e) => e.kind === 'battle').at(-1);
+  ok(e1.battle.horrors && e1.battle.horrors.spawned === 3, `the horrors came out to fight (${JSON.stringify(e1.battle.horrors)})`);
+  ok(M.owner === null && M.horrors > 0 && M.horrors === e1.battle.horrors.left, `they keep their world: ${M.horrors} left`);
+  ok(/horrors/.test(e1.text), `logged: ${e1.text}`);
+  // Forty battleships kill every one of them and take the world.
+  const f2 = sendFleet(w, 0, P.id, M.id, { [bs]: 40 });
+  ok(f2.ok, `send battleships: ${f2.error}`);
+  runWorld(w, f2.fleet.arrive + HOLD_MS + 1, resolve);
+  const e2 = w.log.filter((e) => e.kind === 'battle').at(-1);
+  ok(e2.battle.horrors.left === 0 && M.owner === 0 && !M.horrors, `killing every horror takes the world (${e2.text})`);
+  // Horrors loose at a player's world that beat every side there take it: Bo's home with horrors let loose and one frigate each.
+  const B = w.planets[w.players[1].home];
+  B.garrison = [{ owner: 1, design: registerDesign(w, 1, { ...makeDesign('frigate', 5), name: 'Picket' }), n: 1 }];
+  B.horrors = 4; // as if pods had burst there
+  addShips(P, 0, fr, 1);
+  const f3 = sendFleet(w, 0, P.id, B.id, { [fr]: 1 });
+  ok(f3.ok, `send a frigate at Bo: ${f3.error}`);
+  runWorld(w, f3.fleet.arrive + HOLD_MS + 1, resolve);
+  const e3 = w.log.filter((e) => e.kind === 'battle').at(-1);
+  ok(e3.battle.horrors.won && B.owner === null && B.horrors === e3.battle.horrors.left && B.horrors > 0, `horrors that beat every side take the world (${e3.text})`);
+  ok(B.garrison.every((g) => g.owner !== 0 && g.owner !== 1), 'nobody else is left there');
+  // Saves and loads.
+  const w2 = JSON.parse(JSON.stringify(w)); upgradeWorld(w2);
+  ok(w2.planets[B.id].horrors === B.horrors, 'horror worlds survive save/load');
+  console.log(`  horrors: kept their world with ${e1.battle.horrors.left} of 3; 40 battleships cleared it; took Bo's home with ${B.horrors}`);
+  console.log(`  horror logs: ${e1.text}\n    ${e2.text}\n    ${e3.text}`);
 }
 
 console.log(`world: ${checks} checks passed`);

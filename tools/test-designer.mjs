@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { makeDesign, CLASSES } from '../src/shared/designs.js';
 import { NAV, DANCE, Battle } from '../src/sim/battle.js';
-import { BT, BLOCKS, MULTIBLOCK, SHIELD, WEAPON, RIFT_POP, isWeapon, shieldRegen, shieldCap } from '../src/shared/blocks.js';
+import { BT, BLOCKS, MULTIBLOCK, SHIELD, WEAPON, RIFT_POP, HORROR, HORROR_POD, isWeapon, shieldRegen, shieldCap } from '../src/shared/blocks.js';
 import { riftParticle, riftSpeedStep } from '../src/shared/rift.js';
 import { analyzeDesign, cropDesign, encodeDesign, decodeDesign, weaponFacing } from '../src/shared/shipStats.js';
 import { binOf, binOpen, lineOfFire } from '../src/shared/arcs.js';
@@ -1314,4 +1314,88 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   assert.ok(turns.length >= 4 && turns.every((t) => t > Math.PI * 2), `couples waltz round each other, all the same way (turned ${turns.map((t) => (t / Math.PI / 2).toFixed(1)).join(', ')} times)`);
   DANCE.on = false;
   console.log(`  dance (switched off in play, code kept): all 12 passed their partners; couples went round ${turns.map((t) => (t / Math.PI / 2).toFixed(1)).join(', ')} times`);
+}
+
+// ---- Interdimensional horror pods and horrors (owner, 8 Dec 2026: "another 1500 cost weapon that has no attack but when it's
+// destroyed or the ship hub is destroyed it releases an interdimensional horror creature in an explosion of interdimensional
+// projectiles the projectiles damage both friendly and non friendly ships and the creature is hostile to all fleets, naturally
+// it's immune to all interdimensional damage. Interdimensional doomsday weapons also make 5 horrors… to win a battle all horrors
+// must be killed")
+{
+  // A cruiser with a 10x10 pod where it holds most blocks and no guns, away from the hub.
+  const base = makeDesign('cruiser', 3), { w, h } = base, cells = base.cells.slice();
+  const hx = base.hub % w, hy = (base.hub / w) | 0;
+  let best = null;
+  for (let y = 0; y + 10 <= h; y++) for (let x = 0; x + 10 <= w; x++) {
+    if (hx >= x && hx < x + 10 && hy >= y && hy < y + 10) continue;
+    let full = 0, gun = 0;
+    for (let j = 0; j < 10; j++) for (let i = 0; i < 10; i++) { const t = cells[(y + j) * w + x + i]; if (t) full++; if (isWeapon(t)) gun++; }
+    const sc = full - 5 * gun;
+    if (!best || sc > best.sc) best = { x, y, sc };
+  }
+  for (let j = 0; j < 10; j++) for (let i = 0; i < 10; i++) cells[(best.y + j) * w + best.x + i] = BT.HORROR;
+  const pod = { ...base, name: 'pod cruiser', cells };
+  const a = analyzeDesign(pod);
+  assert.ok(a.ok && a.pods === 1 && !a.weapons.some((x) => x.type === BT.HORROR), `a horror pod is a valid 10x10 unit and not a gun (${a.errors})`);
+  assert.ok(a.warnings.some((x) => x.startsWith('HORROR POD')), 'the designer says what a pod does');
+  assert.equal(BLOCKS[BT.HORROR].cost * 100, 1500, 'a pod costs 1,500');
+  const broken = cells.slice(); broken[(best.y + 9) * w + best.x + 9] = BT.ARMOR;
+  assert.ok(analyzeDesign({ ...pod, cells: broken }).errors.some((x) => x.startsWith('Horror pods')), 'a broken pod is refused');
+  // No pods or rift engines: no horrors' side, so every other battle has exactly the sides it had.
+  const fr = makeDesign('frigate', 21);
+  assert.equal(new Battle({ designs: [fr], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0 }, { design: 0, team: 1, x: 300, y: 0, a: 0 }], seed: 1, maxTime: 1 }).hT, -1, 'no horrors without pods or rifts');
+  // The pod ship's hub is destroyed: the pod bursts (HORROR_POD.count projectiles, drawn as rift shots), one horror comes through on
+  // the horrors' own side, and the burst hurts its own side's ship alongside it too.
+  const ships = [{ design: 0, team: 0, x: 0, y: 0, a: 0 }, { design: 1, team: 0, x: 0, y: h + 6, a: 0 }, { design: 1, team: 1, x: 600, y: 0, a: Math.PI }];
+  const b = new Battle({ designs: [pod, fr], ships, seed: 2, maxTime: 60 });
+  assert.equal(b.hT, 2, 'the horrors are a side of their own');
+  assert.ok(!b.fr[(2 << 4) | 0] && !b.fr[(2 << 4) | 1] && b.fr[(2 << 4) | 2], 'at war with every fleet, never with each other');
+  const friend = b.byId[1], before = friend.alive;
+  b.step();
+  b.damageCell(b.byId[0], b.byId[0].hub, 1e9);
+  b.resolveDamage();
+  assert.ok(b.byId[0].dead && b.hN === 1 && b.hSpawned === 1, 'hub destroyed: the pod bursts and one horror comes through');
+  for (let k = 0; k < 30; k++) b.step();
+  const rep0 = b.toReplay().cols;
+  let burst = 0; for (let i = 0; i < rep0.shotKind.length; i++) if (rep0.shotKind[i] === 8) burst++;
+  assert.ok(burst >= HORROR_POD.count, `the burst: ${burst} interdimensional projectiles`);
+  assert.ok(rep0.shotKind.includes(9) && rep0.expS.includes(16) && rep0.expS.includes(15), 'recorded: the horror (shot kind 9), the burst (16) and its coming through (15)');
+  assert.ok(friend.alive < before, `the burst hurt its own side's ship too (${before - friend.alive} blocks)`);
+  // Immune to interdimensional blasts, not to the rest.
+  const Fi = b.Fi, i = [...Array(Fi.n).keys()].find((j) => Fi.hor[j]), hp0 = Fi.hp[i];
+  b.voidDmg = true; b.blast(Fi.x[i], Fi.y[i], 8, 150, -1, true); b.voidDmg = false;
+  assert.equal(Fi.hp[i], hp0, 'an interdimensional blast leaves a horror untouched');
+  b.blast(Fi.x[i], Fi.y[i], 9, 150, 1);
+  assert.ok(Fi.hp[i] < hp0, 'a missile blast hurts it');
+  // It hunts and claws ships of both fleets, and the battle isn't over while it lives.
+  const hunt = new Battle({ designs: [fr], ships: [{ design: 0, team: 0, x: -200, y: 0, a: 0, fixed: true }, { design: 0, team: 1, x: 200, y: 0, a: Math.PI, fixed: true }], seed: 3, maxTime: 120, teams: 2, hostile: () => false, horrors: 2 });
+  for (const e of hunt.byId) for (let k = 0; k < e.hp.length; k++) e.hp[k] *= 1e4; // nobody dies: this is about who it goes for
+  for (let j = 0; j < hunt.Fi.n; j++) hunt.Fi.hp[j] = 1e12;
+  let hitT = [0, 0];
+  const dc = hunt.damageCell.bind(hunt);
+  hunt.damageCell = (e, c, d, m) => { if (hunt.dmgBy === hunt.hT && e.kind === 0) hitT[e.team] += Math.min(d, e.hp[c]); dc(e, c, d, m); };
+  hunt.run();
+  assert.ok(hitT[0] > 0 && hitT[1] > 0, `horrors claw ships of both sides (${hitT.map(Math.round).join(' / ')})`);
+  assert.equal(hunt.endReason, 'time', 'two allied fleets and two living horrors: the battle goes on to the time limit');
+  // Killed: the battle ends and readBattle says how many came through and how many were left.
+  const kill = new Battle({ designs: [fr], ships: [{ design: 0, team: 0, x: -200, y: 0, a: 0 }], seed: 4, maxTime: 600, horrors: 1 });
+  kill.run();
+  const { horrors } = (await import('../src/world/battleSetup.js')).readBattle(kill, { groups: [{ side: 0, team: 0, start: 0, n: 1 }] });
+  assert.ok(horrors && horrors.spawned === 1 && (horrors.left === 0 || kill.teamAlive[0] === 0), `one side wins: ${JSON.stringify(horrors)}, frigate ${kill.teamAlive[0]}`);
+  // A Doomsday rift releasing its projectiles lets 5 horrors through.
+  const W2 = 132, H2 = 124, rc = new Uint8Array(W2 * H2);
+  for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) { const edge = Math.min(x, y, W2 - 1 - x, H2 - 1 - y); rc[y * W2 + x] = x < 6 ? BT.THRUSTER : edge < 8 ? BT.HEAVY : BT.FRAME; }
+  for (let y = 12; y < 112; y++) for (let x = 20; x < 120; x++) rc[y * W2 + x] = BT.RIFT;
+  rc[62 * W2 + 10] = BT.HUB;
+  const rifter = { name: 'rifter', cls: 'leviathan', w: W2, h: H2, cells: rc, hub: 62 * W2 + 10, stance: 'standoff' };
+  const rs = [{ design: 0, team: 0, x: -300, y: 0, a: 0 }];
+  for (let k = 0; k < 40; k++) rs.push({ design: 1, team: 1, x: 500 + (k % 8) * 40, y: -160 + Math.floor(k / 8) * 80, a: Math.PI });
+  const rb = new Battle({ designs: [rifter, fr], ships: rs, seed: 4, maxTime: 70 });
+  for (let k = 0; k < rb.byId[0].hp.length; k++) rb.byId[0].hp[k] *= 1e4; // the rift ship lives to release its rift
+  rb.run();
+  assert.equal(rb.hSpawned, HORROR.rift, `a rift's release lets ${HORROR.rift} horrors through (${rb.hSpawned})`);
+  // The viewer reads them back as horrors, and counts them as the horrors' side.
+  const m = new ReplayModel(packReplay(...Object.values(b.toReplay())));
+  assert.ok(m.fighter && [...m.fighter.hor].filter(Boolean).length === 1 && m.meta.horror.team === 2, 'the viewer knows the horror');
+  console.log(`  horror pods: burst ${burst} projectiles, ${before - friend.alive} blocks of its own side's ship lost to it; horrors claw both fleets (${hitT.map((x) => Math.round(x / 1000) + 'k').join(' / ')}); a rift lets ${rb.hSpawned} through`);
 }

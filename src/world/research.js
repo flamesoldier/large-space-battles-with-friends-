@@ -39,7 +39,8 @@ export const TECHS = [
   { key: 'plasma', name: 'Plasma cannons', side: 'weapons', tier: 2, hours: 10.5, needs: ['cannon', 'auto', 'guided', 'bay'], blocks: [BT.LANCE], what: 'Plasma cannons: bolts that carve through ships.' },
   { key: 'flak', name: 'Flak cannons', side: 'weapons', tier: 2, hours: 10.5, needs: ['cannon', 'auto', 'guided', 'bay'], blocks: [BT.FLAK], what: 'Flak cannons: bursts that shred fighters and light ships.' },
   { key: 'shield', name: 'Shield generators', side: 'weapons', tier: 2, hours: 10.5, needs: ['cannon', 'auto', 'guided', 'bay'], blocks: [BT.SHIELD], what: 'Shield generators: a regenerating shield for big ships.' },
-  { key: 'doomsday', name: 'Doomsday Rift Engine', side: 'weapons', tier: 3, hours: 21, needs: ['plasma', 'flak', 'shield'], blocks: [BT.RIFT], what: 'The Doomsday Interdimensional Rift Engine superweapon.' },
+  { key: 'horror', name: 'Horror pods', side: 'weapons', tier: 2, hours: 10.5, needs: ['cannon', 'auto', 'guided', 'bay'], blocks: [BT.HORROR], what: 'Interdimensional horror pods: when destroyed they burst and let loose a horror that attacks every fleet.' }, // owner, 8 Dec 2026: tier 2
+  { key: 'doomsday', name: 'Doomsday Rift Engine', side: 'weapons', tier: 3, hours: 21, needs: ['plasma', 'flak', 'shield', 'horror'], blocks: [BT.RIFT], what: 'The Doomsday Interdimensional Rift Engine superweapon.' },
   { key: 'dome', name: 'Housing domes', side: 'economy', tier: 1, hours: 3.5, needs: ['pd'], blocks: [], what: 'Buy housing domes on your worlds (more room for citizens).' },
   { key: 'vats', name: 'Cloning vats', side: 'economy', tier: 2, hours: 7, needs: ['dome'], blocks: [BT.CLONE], what: 'Buy cloning vats on your worlds, and the cloning vats block for merchant ships.' },
   { key: 'merchant', name: 'Merchant shipyards', side: 'economy', tier: 3, hours: 10.5, needs: ['vats'], blocks: [BT.CARGO], what: 'Merchant shipyards, trade routes and the cargo hold block.' },
@@ -47,7 +48,7 @@ export const TECHS = [
   { key: 'gov', name: 'Government', side: 'economy', tier: 5, hours: 16, needs: ['pirates'], blocks: [], what: 'Choose how your empire is run: Commonwealth, Purist Regime or Liberation Front.' },
 ];
 export const TECH = Object.fromEntries(TECHS.map((t) => [t.key, t]));
-/** Every research in the tree, in hours (5.3 days). */
+/** Every research in the tree, in hours (5.8 days since horror pods, 8 Dec 2026; was 5.3). */
 export const RESEARCH_HOURS = TECHS.reduce((s, t) => s + t.hours, 0);
 /** Block type → the research that unlocks it (blocks not listed are open from the start). */
 export const BLOCK_TECH = {};

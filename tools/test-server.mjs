@@ -221,7 +221,7 @@ try {
   {
     const f = join(DATA, 'game.json'), G = JSON.parse(readFileSync(f, 'utf8'));
     ok(G.world.research && G.world.research.p[0].cur === 'pd', 'a new game starts researching point defence');
-    for (const r of Object.values(G.world.research.p)) { r.done = Object.fromEntries(['pd', 'cannon', 'auto', 'guided', 'bay', 'plasma', 'flak', 'shield', 'dome', 'vats', 'merchant', 'pirates', 'gov'].map((k) => [k, 0])); r.cur = 'doomsday'; r.start = G.world.clock; }
+    for (const r of Object.values(G.world.research.p)) { r.done = Object.fromEntries(['pd', 'cannon', 'auto', 'guided', 'bay', 'plasma', 'flak', 'shield', 'horror', 'dome', 'vats', 'merchant', 'pirates', 'gov'].map((k) => [k, 0])); r.cur = 'doomsday'; r.start = G.world.clock; }
     writeFileSync(f, JSON.stringify(G));
   }
 

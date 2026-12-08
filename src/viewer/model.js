@@ -692,8 +692,18 @@ export class ReplayModel {
       const end = e.t1 === Infinity ? secs : Math.min(secs, Math.ceil(e.t1 / per));
       for (let k = 0; k < end; k++) s[e.team][k]++;
     }
+    // Horrors (8 Dec 2026) aren't ships: count them from their paths, and their bar is full at their most at once.
+    const H = this.meta.horror, F = this.fighter;
+    if (H && F && H.team < this.teams) {
+      for (let f = 0; f < F.n; f++) {
+        if (!F.hor[f]) continue;
+        const a = Math.max(0, Math.ceil(F.tA[f] / per)), b = F.dead[f] ? Math.min(secs, Math.ceil(F.tB[f] / per)) : secs;
+        for (let k = a; k < b; k++) s[H.team][k]++;
+      }
+    }
     this.strength = s;
     this.startCount = s.map((x) => x[0]);
+    if (H && H.team < this.teams) this.startCount[H.team] = Math.max(1, s[H.team].reduce((a, v) => Math.max(a, v), 0));
   }
 }
 
@@ -743,7 +753,7 @@ function unitPos(d) {
         if (n >= 0 && !seen[n] && cells[n] === T) { seen[n] = 1; stack.push(n); }
     }
     let dir = 0;
-    if (T !== BT.SHIELD && T !== BT.RIFT && T !== BT.CARGO && T !== BT.CLONE) { // shields, rift engines and merchant holds don't point
+    if (T !== BT.SHIELD && T !== BT.RIFT && T !== BT.CARGO && T !== BT.CLONE && T !== BT.HORROR) { // shields, rift engines, merchant holds and horror pods don't point
       const lf = lineOfFire(cells, null, w, h, group[0], {}, group);
       dir = unitDir({ m0: lf.m0, m1: lf.m1, route: lf.buried && T === BT.BAY ? bayRoute(cells, null, w, h, group) : null });
     }
@@ -775,10 +785,10 @@ function unitPos(d) {
  */
 export const FIGHTER_SLICE = 16, FIGHTER_POST = 13; // the renderer's FIGHTER_DEATH (12) must stay under FIGHTER_POST
 function fighters(c, q) {
-  if (!c.gmRec || !c.shotKind.includes(4)) return null;
+  if (!c.gmRec || (!c.shotKind.includes(4) && !c.shotKind.includes(9))) return null;
   const nShot = c.shotT0.length, fOf = new Int32Array(nShot).fill(-1);
   let n = 0;
-  for (let i = 0; i < nShot; i++) if (c.shotKind[i] === 4) fOf[i] = n++;
+  for (let i = 0; i < nShot; i++) if (c.shotKind[i] === 4 || c.shotKind[i] === 9) fOf[i] = n++; // 9: interdimensional horrors (8 Dec 2026), recorded like fighters
   const fid = new Uint32Array(n), start = new Uint32Array(n + 1);
   for (let i = 0; i < nShot; i++) if (fOf[i] >= 0) { fid[fOf[i]] = i; start[fOf[i] + 1] = 1; } // the launch point
   const ng = c.gmRec.length;
@@ -788,7 +798,7 @@ function fighters(c, q) {
   for (let f = 0; f < n; f++) pt[fill[f]++] = 0xffffffff; // launch: read from the shot record
   for (let k = 0; k < ng; k++) { const f = fOf[c.gmRec[k]]; if (f >= 0) pt[fill[f]++] = k; } // in recorded (time) order
   const F = { n, fid, start, pt, gmT: c.gmT, gmX: c.gmX, gmY: c.gmY, shotT0: c.shotT0, shotX: c.shotX, shotY: c.shotY, q,
-    team: new Uint8Array(n), dead: new Uint8Array(n), tA: new Float32Array(n), tB: new Float32Array(n),
+    team: new Uint8Array(n), dead: new Uint8Array(n), tA: new Float32Array(n), tB: new Float32Array(n), hor: new Uint8Array(n),
     // Shortcuts for fighterAt (playback moves on a little each frame; answers never depend on them): hint = the point
     // found last time; c* = the piece a flying fighter was on last time (c1 > t >= c0 means it still is).
     hint: new Uint32Array(n), c0: new Float32Array(n), c1: new Float32Array(n), cx: new Float32Array(n), cy: new Float32Array(n),
@@ -796,7 +806,7 @@ function fighters(c, q) {
   let last = 0;
   for (let f = 0; f < n; f++) {
     const i = fid[f];
-    F.team[f] = c.shotTeam[i]; F.dead[f] = c.shotHit[i] === 2 ? 1 : 0;
+    F.team[f] = c.shotTeam[i]; F.dead[f] = c.shotHit[i] === 2 ? 1 : 0; F.hor[f] = c.shotKind[i] === 9 ? 1 : 0;
     F.tA[f] = c.shotT0[i];
     F.tB[f] = start[f + 1] - start[f] > 1 ? Math.max(c.shotT0[i], c.gmT[pt[start[f + 1] - 1]] / 10) : c.shotT0[i];
     const b = Math.floor((F.tB[f] + (F.dead[f] ? FIGHTER_POST : 0)) / FIGHTER_SLICE);
