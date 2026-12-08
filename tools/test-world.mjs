@@ -2607,7 +2607,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   const A = w.players[0], ah = A.home, H = HOUR_MS;
   A.credits += 2e6; w.players[1].credits += 2e6;
   w.relations = { '0|1': 'neutral', '0|2': 'neutral', '1|2': 'neutral' }; // at peace, so all three last the 5 days (they still fight militia)
-  ok(RS.RESEARCH_HOURS >= 120 && RS.RESEARCH_HOURS <= 142, `the whole tree takes about 5-6 days (${RS.RESEARCH_HOURS} h; horror pods added 10.5 h on 8 Dec 2026)`);
+  ok(RS.RESEARCH_HOURS >= 120 && RS.RESEARCH_HOURS <= 142, `the whole tree takes about 5-6 days (${RS.RESEARCH_HOURS} h; horror pods added 8 Dec 2026, others cut to keep 128 h)`);
   ok(RS.TECH.pd.hours < RS.TECH.cannon.hours && RS.TECH.cannon.hours < RS.TECH.plasma.hours && RS.TECH.plasma.hours < RS.TECH.doomsday.hours && RS.TECH.dome.hours < RS.TECH.pirates.hours, 'later items take longer');
   ok(w.players.every((p) => w.research.p[p.id].cur === 'pd'), 'everyone starts on point defence');
   // What's open at the start: lasers, missiles, thrusters, armour; not point defence, cannons or anything later.
@@ -2719,7 +2719,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   const RS = await import('../src/world/research.js');
   const H = HOUR_MS;
   ok(RS.TECH.gov.hours === 16 && RS.TECH.gov.needs.includes('pirates'), 'Government: 16 h after Pirates');
-  ok(Math.abs(RS.RESEARCH_HOURS - 138.5) <= 2, `the tree takes about 5.8 days (${RS.RESEARCH_HOURS} h: 128 + horror pods 10.5)`);
+  ok(RS.RESEARCH_HOURS === 128, `the tree still takes 5.3 days with horror pods (${RS.RESEARCH_HOURS} h)`);
   const w = createResearchWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 95 });
   w.relations = { '0|1': 'neutral' };
   const A = w.players[0], B = w.players[1], ah = A.home, bh = B.home;

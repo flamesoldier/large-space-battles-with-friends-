@@ -37,7 +37,7 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; fleet bonuses per admiral level come later (owner). Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are on `v3-dev`; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; fleet bonuses per admiral level come later (owner). Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
 **Interdimensional horror pods and horrors (owner, 8 Dec 2026: "my players wanted demon creatures. I wanted a weapon that's good when
@@ -45,7 +45,7 @@ outnumbered by the enemy so we could combine the 2 I was thinking another 1500 c
 the ship hub is destroyed it releases an interdimensional horror creature in an explosion of interdimensional projectiles the projectiles
 damage both friendly and non friendly ships and the creature is hostile to all fleets, naturally it's immune to all interdimensional damage.
 Interdimensional doomsday weapons also make 5 horrors when the projectiles explode out. to win a battle all horrors must be killed if horrors
-beat all sides horrors will control the planet with the amount of survivng horrors")**, on `v3-dev`, **not live**. Asked first
+beat all sides horrors will control the planet with the amount of survivng horrors")**, **live 8 Dec 2026** (owner: "yes shorten the research so its still 5.3 days and make it live", with the green horrors below). Asked first
 (AskUserQuestion): body = **"Big fighter-like creature"** (offered: a living monster of blocks); strength = **"About 5,000 cr (cruiser
 size)"** (offered 1,500 / 15,000); horror worlds = **"Sit there like militia"** (offered: also spread to neighbours); research = **"Tier 2
 (plasma, flak, shield)"** (offered: after Doomsday / tier 1). My defaults, told to him: the pod is flak's size, price and hit points (10×10,
@@ -59,8 +59,8 @@ let loose there fade back (horrors that already held it stay); research now take
 asked him); every number is a first guess except the horror's strength, which was measured.
 - **Green, slow, shooting (owner, 8 Dec 2026, second round: "what's the memory usage for creatures compared to block creatures like
   ships? also they should be green because that's the colour of interdimensional energy. i was thinking they would slowly fly round
-  shooting green projectiles and either look like a dragon or similar to your design but chunkier and slower")**, on `v3-dev`, **not
-  live**. Asked (AskUserQuestion): look = **"Chunkier current design"** (offered: dragon); speed = **"About 20"** (offered 12 / 30).
+  shooting green projectiles and either look like a dragon or similar to your design but chunkier and slower")**, **live 8 Dec
+  2026**. Asked (AskUserQuestion): look = **"Chunkier current design"** (offered: dragon); speed = **"About 20"** (offered 12 / 30).
   Memory measured (`/tmp/hz/mem.mjs`, 2,000 of each, heap): a horror 0.12 KB, a generated frigate 6.1 KB, a cruiser 9.8 KB; in a replay
   a horror costs what a fighter does. `HORROR` now { speed **20**, turn **1.5**, r **7**, orbit **60** (circles 60 off the hull),
   range **120**, bolt **50** blocks/s, damage 1,800 a bolt every 1 s, splash 4 } (hp 22,000 unchanged). `horrorBolt(i)` replaces
@@ -74,6 +74,10 @@ asked him); every number is a first guess except the horror's strength, which wa
   horrors win, big ships 2/4, frigate swarms 2/4 (old: 2/4, 1/4, 0/4), 31–81 s; outnumbered demo: 6 horrors, 34–37 of 70 enemy ships
   die (old 24–46), ~2.5 s compute. Bench identical shot for shot. Patch notes Weapons/Horrors lines reworded ("slow, armoured green
   creature… shoots green bolts", "green on the map"). Replays sent: "Horror pods BEFORE / AFTER", "Horrors vs 20000 cr BEFORE / AFTER".
+- **Research back to 5.3 days (owner, 8 Dec 2026: "yes shorten the research so its still 5.3 days and make it live")**, live 8 Dec
+  2026: Government kept at his 16 h, every other item cut ~8.6% so `RESEARCH_HOURS` = **128**: pd 2.25, tier-1 weapons 5 each, tier 2
+  (plasma, flak, shield, horror) 9.5 each, Doomsday 19.25, domes 3.25, vats 6.5, merchant 9.75, pirates 13, government 16. Test now expects
+  exactly 128 h; patch notes say 2¼ h and "about 5 days". Supersedes the 10.5 h / 138.5 h numbers below.
 - **Blocks** (`blocks.js`): `BT.HORROR` 20, `MULTIBLOCK` 10 (minIntact 1), 15 cr a block; not `isWeapon`. `HORROR_POD` { after 25, count
   120, damage 150, splash 8, life 5 }; `HORROR` { hp 22,000, speed 45, turn 2.5, r 5 (hit radius), orbit 6, range 20, damage 1,800 a strike
   (spent like a cannon shell, splash 4), cooldown 1, plasma 2,500 (a bolt passing through; it kills a fighter outright), worth 5,000, rift 5 }.
