@@ -37,8 +37,59 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; fleet bonuses per admiral level come later (owner). Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; fleet bonuses per admiral level come later (owner). Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; the admirals' war planner (8 Dec 2026, below) is on `v3-dev`; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
+
+**Admirals plan fair fights: the war planner (owner, 8 Dec 2026: "for this game to be good i want players who are time poor to be
+able to log in once a day or maybe even less for 1 or 2 minutes and to be at no disadvantage to players who log in all the time. this
+is specifically relevant with the combat system, firstly players want even battles even battles are more exciting. players want to be
+able to control their fleets(this is where we need uncontrolled ai admiral fleets to be just as strong as controlled ai admiral fleets)
+so I'm thinking the admiral ai's need to be very smart they need to look ahead and coordinate with enemy admirals to meet at certain
+planets favoring fair fights we need this to look natural and to still take into account planets the player wants them to attack or
+defend. it can be assumed most wars will be between a player with a stronger fleet power and one with a weaker power(in credit value
+of course as fleet numbers doesn't matter for strength)")**, on `v3-dev`, **not live**. Measured first (`/tmp`-style `fair/run.mjs`: 4
+bots, stand-in battles (Lanchester square law), 5 game days): with the live brain (nearest enemy, no strength check) the median
+player-vs-player battle was 3–5 : 1, only 12–23% within 1.5 : 1, a third to a half 5 : 1 or worse. Asked (AskUserQuestion): fairness
+**"Loose, anything up to 1.5 : 1"** (offered ~1.2 attacker edge / dead even); the stronger side's extra power **"Both"** (offered: more
+fights at once / bigger targets); attack orders **"Obey, AI picks timing"** (offered: obey at once / a preference); waiting, **his own
+words: "unfair attacks can happen i don't want fleets sitting still(player 1 has 4 fleets worth 1 million player 2 has 1 fleet worth 1
+million and 1 fleet worth 2 million so 1 of player 1's fleets will fight 1, 2 will gang up on the second aand the 4th one will attack and
+take a planet )"** (offered: wait up to ~3 h / as long as it takes / never). So version 2's "fleets never sit and build up" stands.
+- **Rule** (`warPlan` in `world.js`, "3.0: the war planner", just before `admiralRound`): an admiral with no orders or "Fight a player"
+  scores every world he can reach along friendly lanes (Dijkstra like `nextHop`'s seeking: locks, peace walls, too-late sieges skipped)
+  — enemy worlds, and his or his allies' worlds an enemy is coming for. Per world, credits at battle time: what stands there
+  (`warPicture`: garrisons incl. defences, parked admirals' ships and flagships, siege fleets, horrors × `HORROR.worth`), fleets on their
+  way that arrive in time (admirals' `aim` with an eta; others' next leg), the world's own shipyards' builds until the battle (arrival
+  + hold), the holder's credits as defences (`PLAN_DEFENCE_SPEND` 1 ÷ `DEFENSE_PRICE_SHARE`; half was measured worse), and enemy
+  admirals parked next door answering only as far as stays fair for them. Classes: **fair** (his side behind before he joins, within
+  `PLAN_FAIR` 1.5 either way with him; + closeness to `PLAN_IDEAL` 1.15; + `PLAN_ANSWER` 0.5 to join a friend who went in counting on
+  help) 3–4.5; **gang** (too weak alone, but unpinned free admirals of his side within reach could make it fair) 2.6–2.9; **take** (no
+  fleet there, ≥ 1.2 : 1, or nothing there) 2.0–2.3; **gather** (home for waiting ships worth ≥ `PLAN_GATHER` 25% of his fleet, not when
+  home is under attack) 1.8–2.2; **pile** (already fair without him) 1.4; **unfair** (least uneven) 1–1.5. Minus `PLAN_HOUR` 0.08 per
+  hour of travel, + `PLAN_KEEP` 0.3 for his current aim, + `PLAN_ORDERED` 0.5 for a world his player ordered another admiral to attack.
+  A friendly world under attack is a target but not a way through (else passing admirals got pinned there, piling on). Nothing in
+  reach → `nextHop` as before (so "wait rather than wander" still applies). 2.0 rules unchanged (pinned, turn-taking, no arriving late,
+  tie-break: `mayLeave`). Attack / defend / come-home orders unchanged; `admiralRoute` picks planner or `nextHop`. `PLAN_FAIR` is in
+  `rules.js` (tutorial uses it). New admiral fields `aim` (world he's heading for, set in `admiralRound`, home on `sendAdmiralHome`,
+  cleared by `disband`) and `why`; no `upgradeWorld` change. `admiralNextMove` (exported) = the map arrow and the panel; `admiralWaits`
+  uses the same route. 0.16 ms a decision (24 admirals, 31 worlds); 8-player 5-day stand-in game 60 → 43 s of world rules.
+- **Page**: admiral panel Orders "His own choice: the fairest fight he can find", new **Heading for** row with the why (`WHY_TEXT`,
+  `admiralPlanText`), button "Nearest enemy" → **His own choice** (tooltip explains), enemy-world hint, panel hint; tutorial admiral
+  and orders pages; patch notes Admirals line rewritten. Checked in headless Chrome on `dist/galaxy.html` with a 40 h stand-in galaxy
+  (1300×850 and 412×915, no page errors).
+- **Measured** (`fair/batch.sh`: 12 galaxies, 4 bots, 5 days, player-vs-player battles; value ratio bigger side : the rest): live 891
+  battles, **22% within 1.5 : 1, 47% over 3 : 1**, median of medians 2.71 → now 722 battles, **40% within 1.5, 31% over 3**, median
+  1.84. Owner's example as a test: exactly one to the even fight, two gang up, the fourth takes the undefended world. Why the rest are
+  uneven (6 galaxies): attacks planned as fair end even 57% of the time, and when not the defender is bigger 3.6× as often (more
+  defenders and defences turn up than foreseen); ~30% of battles are "no even fight in reach" attacks (his no-sitting rule), ~10% of
+  those even. **Measured, not built (told the owner): letting an admiral with no fair fight wait at home (or go home) instead gives 54%
+  within 1.5 and 15% over 3 (median 1.5) with fewer battles (559).** Controlled vs uncontrolled (`MICRO=1`: an always-online script for
+  player 0: Come home whenever more waits at home than he leads, Attack the easiest enemy world within 3 hops at ≥ 1.5 : 1): player 0's
+  share of player worlds live 28.0% → 26.1% with the script, now 29.0% → 24.2% (K/D 1.41 → 1.17, 1.02 → 0.93): that kind of micro
+  already lost to the AI and loses more now; a skilled human wasn't measured.
+- Tests: `tools/test-world.mjs` "3.0: the war planner" (owner's example a / b / b / c with why fair, gang, fair, take, nobody at the
+  10 V fortress; an ordered attack at twice his size draws the free admiral; a 1.1 V admiral defends a world Bo attacks with V, a 5 V one
+  goes elsewhere; the map arrow = the server's choice). No battle code changed (bench not needed).
 
 **Thrusters must be on the outside (owner, 8 Dec 2026: "Thrusters are currently bugged they work even inside a ship, they should be
 stackable with other thrusters but they have to be on the outside of a ship")**, **live 8 Dec 2026** (owner: "You did great again, make it live!"). Asked (AskUserQuestion) which
@@ -606,7 +657,7 @@ automatically, a custom one is kept (log says redesign it).
   `admiralRound` replaces `dispatchRound`: each parked admiral takes every flyable stack of his at that world (`armada` adds the flagship for
   speed); `admiralPlan` = Come home (`recall`) → `sendAdmiralHome`; no ships away from home → home; no ships at home → wait (`'home'`);
   defend W (stay when there) / attack W / fight player (nextHop `foe`: only that player's worlds are targets and the route goes through
-  anything, like a goal) / none (2.0 seeking); finished/impossible orders are cleared and logged. Then `nextHop` + `mayLeave` (pinned,
+  anything, like a goal) / none (2.0 seeking; **since 8 Dec 2026 none and fight-a-player use the war planner, see above**); finished/impossible orders are cleared and logged. Then `nextHop` + `mayLeave` (pinned,
   lateForSiege, tie-break) + `setOff(…, speedShips)`. Arrival at a friendly world parks him (`parkFleet`; home = gathers waiting ships,
   clears recall); `settleSwap` parks turned-back admirals. Safety net: an admiral neither parked nor flying goes home (or disbands).
   `homePlan`: lanes through friendly worlds only, else `retreatPlan` (straight, lane speed). Battles: `siegeParties` counts parked admirals

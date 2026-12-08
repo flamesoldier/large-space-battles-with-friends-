@@ -10,7 +10,7 @@ import {
   proposeAlliance, acceptAlliance, breakAlliance, proposalsFor, dueEvent, siegeAt, renameDesign, renamePlanet,
   buildDefense, setLayout, saveBlueprint, deleteBlueprint, planEvent, applyEvent, registerDesign, jobsAt, setAdmiralOrder, renameAdmiral, setFlagship, admiralOf, admiralWaits, admiralShips, waitingFor, payBounties, payKillBounties, giveCredits, worthOf, fleetValue, stopFleet, setRally, rallyAll,
   checkWin, nextHop, isLocked, pinned, togetherDraw, setDesignOrders, dispatchAll, holdReason, addShips, setDestination, destinationAll, countShips, makeBot, fleetSpeed, retreatPlan, addLane, addLatePlayer, lateSpotProblem, MAX_SEATS,
-  buyBuildings, renameSpecies, setSpeciesPortrait, homeChoices, mayChooseHome, chooseHome, worldIncome,
+  buyBuildings, renameSpecies, setSpeciesPortrait, homeChoices, mayChooseHome, chooseHome, worldIncome, warPlan, admiralNextMove,
 } from '../src/world/world.js';
 import { popOf, housingOf, playerSpecies, nativeSpecies, POP_STEP_MS } from '../src/world/citizens.js';
 import { HOME_CITIZENS, DOME_CAPACITY, DOME_PRICE, VAT_PRICE, VAT_RATE, bountyRate, BOUNTY_MIN, BOUNTY_EVEN, BOUNTY_MAX, planetIncome } from '../src/shared/economy.js';
@@ -2876,6 +2876,105 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(w2.planets[B.id].horrors === B.horrors, 'horror worlds survive save/load');
   console.log(`  horrors: kept their world with ${e1.battle.horrors.left} of 3; 40 battleships cleared it; took Bo's home with ${B.horrors}`);
   console.log(`  horror logs: ${e1.text}\n    ${e2.text}\n    ${e3.text}`);
+}
+
+// ---- 3.0: the war planner (owner, 8 Dec 2026): admirals look for fair fights, team up, take undefended worlds, help orders.
+{
+  // A star of hyperlanes round Ann's home H: four of Bo's worlds a (an admiral with V), b (one with 2V), c (nothing there) and
+  // d (defences worth 10V). Ann has four admirals parked at H, each with about V: the owner's own example.
+  const base = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 77 });
+  const H0 = base.planets[base.players[0].home];
+  const near = base.planets.filter((p) => p.owner === null).sort((x, y) => Math.hypot(x.x - H0.x, x.y - H0.y) - Math.hypot(y.x - H0.x, y.y - H0.y));
+  const [ia, ib, ic, id, ...rest] = near.map((p) => p.id);
+  const mineIds = rest.slice(0, 4).map((p) => p.id ?? p);
+  base.lanes = [ia, ib, ic, id].map((x) => (x < H0.id ? [x, H0.id] : [H0.id, x])).sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  const plan = (setup) => {
+    const w = JSON.parse(JSON.stringify(base)); // fresh lane cache
+    const H = w.planets[H0.id];
+    for (const P of w.planets) { P.garrison = []; P.yards = []; }
+    for (const pl of w.players) pl.credits = 1e9;
+    const fr = registerDesign(w, 0, { ...makeDesign('frigate', 3), name: 'Ann frigate' }), fb = registerDesign(w, 1, { ...makeDesign('frigate', 4), name: 'Bo frigate' });
+    const each = (V, d) => Math.max(1, Math.round(V / worthOf(w, d)));
+    const admiralAt = (pid, home, at, value, d) => {
+      w.planets[home].owner = pid;
+      const by = buildShipyard(w, pid, home, { ...makeDesign('frigate', 3 + pid), name: pid ? 'Bo frigate' : 'Ann frigate' });
+      if (!by.ok) throw new Error(`test shipyard: ${by.error}`);
+      for (const y of w.planets[home].yards) y.next = w.clock + 1000 * HOUR_MS; // no ships built during the test
+      const A = admiralOf(w, w.planets[home], pid);
+      A.at = at;
+      if (value) w.planets[at].garrison.push({ owner: pid, design: d, n: each(value, d), adm: A.id });
+      if (pid === 1) A.order = { kind: 'defend', to: at }; // Bo's admirals hold their worlds for these tests
+      return A;
+    };
+    return setup(w, H, fr, fb, admiralAt, each);
+  };
+  const V = 200000;
+  const r1 = plan((w, H, fr, fb, admiralAt, each) => {
+    H.owner = 0;
+    for (const x of [ia, ib, ic, id]) w.planets[x].owner = 1;
+    admiralAt(1, ia, ia, V, fb);
+    admiralAt(1, ib, ib, 2 * V, fb);
+    w.planets[id].garrison.push({ owner: 1, design: registerDesign(w, 1, { ...makeDesign('cruiser', 5), name: 'Bo fort', cells: makeDesign('cruiser', 5).cells.map((t) => (t === BT.THRUSTER ? BT.ARMOR : t)) }), n: 1 });
+    w.designs[w.planets[id].garrison[0].design].fixed = true;
+    w.planets[id].garrison[0].n = each(10 * V, w.planets[id].garrison[0].design);
+    const As = mineIds.map((m) => admiralAt(0, m, H.id, V, fr));
+    w.players[0].credits = 0; w.players[1].credits = 0;
+    dispatchAll(w);
+    return { w, As };
+  });
+  const aims = r1.As.map((A) => A.aim);
+  const count = (x) => aims.filter((t) => t === x).length;
+  ok(r1.As.every((A) => A.at === null && A.fleet !== null), 'no admiral sits still: all four set off');
+  ok(count(ia) === 1, `one fights Bo's admiral with about the same (${count(ia)} went to a)`);
+  ok(count(ib) === 2, `two gang up on Bo's admiral with twice as much (${count(ib)} went to b)`);
+  ok(count(ic) === 1, `the fourth takes the world nobody defends (${count(ic)} went to c)`);
+  ok(count(id) === 0, 'nobody throws himself at the fortress worth ten times as much');
+  ok(r1.As.map((A) => A.why).sort().join() === 'fair,fair,gang,take', `why: ${r1.As.map((A) => A.why).join(', ')}`);
+  // An attack order draws help: Ann's first admiral is ordered at b (twice his size); the second, free, joins him there
+  // rather than taking the even fight at a.
+  const r2 = plan((w, H, fr, fb, admiralAt) => {
+    H.owner = 0;
+    for (const x of [ia, ib, ic, id]) w.planets[x].owner = 1;
+    admiralAt(1, ia, ia, V, fb);
+    admiralAt(1, ib, ib, 2 * V, fb);
+    w.planets[ic].owner = 1; w.planets[ic].garrison.push({ owner: 1, design: fb, n: Math.round((5 * V) / worthOf(w, fb)) }); // c defended now
+    const A1 = admiralAt(0, mineIds[0], H.id, V, fr), A2 = admiralAt(0, mineIds[1], H.id, V, fr);
+    w.players[0].credits = 0; w.players[1].credits = 0;
+    setAdmiralOrder(w, 0, A1.id, { kind: 'attack', to: ib });
+    return { w, A1, A2 };
+  });
+  ok(r2.A1.aim === ib && r2.A2.aim === ib, `an ordered attack gets help: the free admiral went to ${r2.A2.aim === ib ? 'b with him' : r2.A2.aim}`);
+  // A big admiral doesn't pile on: Bo heads for Ann's world e with V; Ann's admirals at H: one of 1.1 V goes to defend it, a
+  // second one of 5 V goes to take c instead (with him it would be 6 : 1).
+  const r3 = plan((w, H, fr, fb, admiralAt) => {
+    H.owner = 0;
+    for (const x of [ia, ib, ic, id]) w.planets[x].owner = 1;
+    w.planets[ia].owner = 0; // Ann's world a, which Bo's admiral from b is about to attack
+    const B = admiralAt(1, ib, ib, V, fb);
+    const A1 = admiralAt(0, mineIds[0], H.id, 1.1 * V, fr), A2 = admiralAt(0, mineIds[1], H.id, 5 * V, fr);
+    w.players[0].credits = 0; w.players[1].credits = 0;
+    // Bo's admiral sets off for a along a lane of his own (b – a), ordered to attack it; he moves first.
+    w.lanes.push(ia < ib ? [ia, ib] : [ib, ia]);
+    B.order = { kind: 'attack', to: ia };
+    dispatchAll(w);
+    const f = { ok: B.fleet !== null && B.aim === ia };
+    return { w, A1, A2, sent: f.ok };
+  });
+  ok(r3.sent, 'Bo is on his way to Ann\'s world a');
+  ok(r3.A1.aim === ia && r3.A2.aim !== ia, `the admiral who makes it even defends a; the big one goes elsewhere (${r3.A2.aim === ic ? 'c' : r3.A2.aim}, ${r3.A2.why})`);
+  // The map shows the same choice the server makes.
+  const r4 = plan((w, H, fr, fb, admiralAt) => {
+    H.owner = 0;
+    for (const x of [ia, ib, ic, id]) w.planets[x].owner = 1;
+    admiralAt(1, ib, ib, V, fb);
+    const A = admiralAt(0, mineIds[0], H.id, V, fr);
+    w.players[0].credits = 0; w.players[1].credits = 0;
+    const shown = admiralNextMove(w, A);
+    dispatchAll(w);
+    return { shown, A };
+  });
+  ok(r4.shown && r4.shown.target === r4.A.aim && r4.shown.why === 'fair', `the map's arrow shows where he goes (${r4.shown?.why})`);
+  console.log(`  war planner: owner's example → ${r1.As.map((A) => `${A.aim === ia ? 'a' : A.aim === ib ? 'b' : A.aim === ic ? 'c' : A.aim === id ? 'd' : A.aim} (${A.why})`).join(', ')}`);
 }
 
 console.log(`world: ${checks} checks passed`);

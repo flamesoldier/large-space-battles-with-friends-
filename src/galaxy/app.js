@@ -26,7 +26,7 @@ import {
   createWorld, advanceTo, dueEvent, planEvent, applyEvent, siegeAt, siegeParties, hostile, defendersAt, buildShipyard, editShipyard, quoteEdit, quoteShipyard,
   sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, nextHop, pinned, holdReason, previewFleet, shipsAt, incomeOf, allied, playerName, designOf, fleetValue, worthOf, countShips, fmtHours,
   sellValue, nextSaleAt, yardListValue, YARD_MS, HOLD_MS, upgradeWorld, yardIdle,
-  admiralOf, admiralsOf, setAdmiralOrder, renameAdmiral, setFlagship, admiralWaits, admiralShips, waitingFor,
+  admiralOf, admiralsOf, setAdmiralOrder, renameAdmiral, setFlagship, admiralWaits, admiralShips, waitingFor, admiralNextMove,
   proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, proposalsFor, hasProposed, giveCredits,
   isOpenSeat, freeColors, renameDesign, setDesignOrders, renamePlanet, setLayout, layoutAt, saveBlueprint, deleteBlueprint, buildDefense, defenseProblem, cancelSale, jobsAt,
   worldIncome, buyBuildings, renameSpecies, setSpeciesPortrait, homeChoices, mayChooseHome, chooseHome,
@@ -197,16 +197,13 @@ function nextFleetOf(P) {
   const next = nextHop(world, P.id, P.owner, goal, ships);
   return { from: P.id, at, n: yards.length * SHIPS_PER_BUILD, hop: next?.hop ?? null, target: next?.target ?? null, goal };
 }
-// 3.0: where a parked admiral of yours at P goes next (for the map's arrows): his next hop, or null.
+// 3.0: where a parked admiral of yours at P goes next (for the map's arrows): his next hop, or null (the war planner's choice).
 function nextAdmiralMove(P) {
   const A = Object.values(world.admirals).find((x) => x.active && x.at === P.id && x.owner === ui.me);
-  if (!A || admiralWaits(world, A)) return null;
-  const ships = admiralShips(world, A), n = countShips(ships);
-  const o = A.order || {}, home = A.recall || !n;
-  const goal = home ? A.planet : o.kind === 'attack' || o.kind === 'defend' ? o.to : null, foe = o.kind === 'player' ? o.to : undefined;
-  if (goal === P.id) return null;
-  const next = home ? { hop: A.planet, target: A.planet } : nextHop(world, P.id, ui.me, goal, { ...ships, [A.ship]: 1 }, foe);
-  return { from: P.id, at: world.clock, n, hop: next?.hop ?? null, target: next?.target ?? null, goal };
+  const next = A ? admiralNextMove(world, A) : null;
+  if (!next) return null;
+  const o = A.order || {};
+  return { from: P.id, at: world.clock, n: countShips(admiralShips(world, A)), hop: next.hop, target: next.target, goal: next.home ? A.planet : o.kind === 'attack' || o.kind === 'defend' ? o.to : null };
 }
 let nfCache = { t: -1, list: [] };
 function nextFleets() {
@@ -862,7 +859,7 @@ function planetPanel(P) {
     if (!move || move.from !== P.id) html += `<div class="row"><button class="go" data-act="move" ${busy ? 'disabled' : ''}>Move ships…</button></div>`;
     else html += movePanel(P, myShips);
   }
-  if (!friendly && !haveShips) html += `<p class="hint">${P.owner === null ? (P.horrors > 0 ? 'Unclaimed: held by interdimensional horrors.' : 'Unclaimed: held by militia.') : 'Enemy world.'} ${world.admirals ? 'Your admirals attack the nearest enemy worlds by themselves; to aim one here, select his world and order him to attack this one.' : world.auto ? 'Your fleets attack the nearest enemy worlds by themselves; to aim them here, make it a destination for your worlds (below).' : 'Send a fleet here and win the battle to take it:'} Winning it destroys every shipyard on it and its income becomes yours.</p>`;
+  if (!friendly && !haveShips) html += `<p class="hint">${P.owner === null ? (P.horrors > 0 ? 'Unclaimed: held by interdimensional horrors.' : 'Unclaimed: held by militia.') : 'Enemy world.'} ${world.admirals ? 'Your admirals choose their own fights, as even as they can make them; to aim one here, select his world and order him to attack this one.' : world.auto ? 'Your fleets attack the nearest enemy worlds by themselves; to aim them here, make it a destination for your worlds (below).' : 'Send a fleet here and win the battle to take it:'} Winning it destroys every shipyard on it and its income becomes yours.</p>`;
   // Shipyards: below the ships so they don't push the move controls down; collapsible (the
   // choice is remembered in ui.yardsOpen). The Build button stays in the header either way.
   if (world.admirals) html += admiralPanel(P); // 3.0: the admiral right under the ships he leads
@@ -1015,8 +1012,18 @@ const ORDER_TEXT = (A) => {
   if (o.kind === 'attack') return `Attack ${esc(W?.name ?? '?')}`;
   if (o.kind === 'defend') return `Defend ${esc(W?.name ?? '?')}`;
   if (o.kind === 'player') return `Fight ${esc(playerName(world, o.to))}`;
-  return 'The nearest enemy (his own choice)';
+  return 'His own choice: the fairest fight he can find';
 };
+// 3.0 war planner (owner, 8 Dec 2026): why he chose where he's going.
+const WHY_TEXT = { fair: 'an even fight', gang: 'an attack too big for one admiral: another of yours should join him', take: 'a world no fleet defends', pile: 'a fight already even without him', unfair: 'no even fight within reach, so the least uneven one', gather: 'to collect the ships waiting at home' };
+function admiralPlanText(A) {
+  const f = A.fleet !== null ? world.fleets.find((x) => x.id === A.fleet) : null;
+  let target = null, why = null;
+  if (f && !f.retreat && f.wait == null && A.aim != null) { target = A.aim; why = A.why; }
+  else if (A.at !== null) { const n = admiralNextMove(world, A); if (n) { target = n.target; why = n.why ?? (n.home ? 'gather' : null); } }
+  if (target === null || target === undefined || !world.planets[target]) return '';
+  return `<dt>Heading for</dt><dd>${esc(world.planets[target].name)}${WHY_TEXT[why] ? ` <span class="hint">(${WHY_TEXT[why]})</span>` : ''}</dd>`;
+}
 function admiralWhere(A) {
   if (!A.active) return 'Without a fleet';
   if (A.fleet !== null) {
@@ -1049,6 +1056,7 @@ function admiralPanel(P) {
     <dl class="kv">
       <dt>Where</dt><dd>${admiralWhere(A)}</dd>
       <dt>Orders</dt><dd>${ORDER_TEXT(A)}</dd>
+      ${admiralPlanText(A)}
       <dt>His ship</dt><dd>${esc(D?.name ?? '?')} <span class="hint">(${fmt(worthOf(world, A.ship))} of ${fmt(flagshipBudget(A.level))} cr${A.custom ? '' : ', ready-made'})</span></dd>
       <dt>With him</dt><dd>${countShips(ships) ? forceText(countShips(ships), fleetValue(world, ships)) : 'no ships'}</dd>
       ${countShips(wait) ? `<dt>Waiting at home</dt><dd>${forceText(countShips(wait), fleetValue(world, wait))}</dd>` : ''}
@@ -1061,13 +1069,13 @@ function admiralPanel(P) {
     html += picking
       ? `<p class="hint pick">${CLICK} the world on the map Admiral ${esc(A.name)} should ${admPick.kind === 'attack' ? 'attack (an enemy or militia world)' : 'defend (yours or an ally\'s)'}. ${CLICK} empty space or press Esc to stop.</p>
          <div class="row"><button class="small" data-act="adm-pick-cancel">Cancel</button></div>`
-      : `<div class="row"><button class="small${A.order?.kind === 'none' || !A.order ? ' go' : ''}" data-act="adm-order" data-adm="${A.id}" data-kind="none" ${busy ? 'disabled' : ''} title="He picks the nearest enemy himself, and goes to defend friendly worlds under attack">Nearest enemy</button>
+      : `<div class="row"><button class="small${A.order?.kind === 'none' || !A.order ? ' go' : ''}" data-act="adm-order" data-adm="${A.id}" data-kind="none" ${busy ? 'disabled' : ''} title="He chooses for himself: the fairest fight within reach (up to 1.5 to 1 either way), teaming up with your other admirals when one alone is too weak, an undefended world when there's no fight, and your or your allies' worlds under attack when he can make that fight even">His own choice</button>
          <button class="small${A.order?.kind === 'attack' ? ' go' : ''}" data-act="adm-pick" data-adm="${A.id}" data-kind="attack" ${busy ? 'disabled' : ''}>Attack…</button>
          <button class="small${A.order?.kind === 'defend' ? ' go' : ''}" data-act="adm-pick" data-adm="${A.id}" data-kind="defend" ${busy ? 'disabled' : ''}>Defend…</button>
          ${A.at !== A.planet && world.planets[A.planet].owner === ui.me ? `<button class="small" data-act="adm-order" data-adm="${A.id}" data-kind="home" ${busy || A.recall ? 'disabled' : ''} title="He comes home now to collect the ships built here while he was away, then carries on with his orders">Come home</button>` : ''}</div>
          ${foes.length ? `<label class="rally">Fight a player <select data-act="adm-foe" data-adm="${A.id}" ${busy ? 'disabled' : ''}><option value="">Choose…</option>${foes.map((q) => `<option value="${q.id}" ${A.order?.kind === 'player' && A.order.to === q.id ? 'selected' : ''}>${esc(q.name)}</option>`).join('')}</select></label>` : ''}`;
     html += `<div class="row"><button class="small go" data-act="adm-ship" data-adm="${A.id}" ${busy ? 'disabled' : ''} title="Design his ship: free, worth up to ${fmt(flagshipBudget(A.level))} cr at level ${A.level}">Redesign his ship…</button>${A.custom ? `<button class="small" data-act="adm-ready" data-adm="${A.id}" ${busy ? 'disabled' : ''} title="Go back to the ready-made ship for his level">Ready-made ship</button>` : ''}</div>`;
-    html += `<p class="hint">Every ship built here flies with him, one hyperlane at a time; new ones wait here until he comes back. He decides by himself where to go unless you give him orders. If his ship is destroyed in a battle it teleports out: he never dies. If his fleet loses, he falls back home with what's left, collects the ships waiting there and sets off again. If this world falls and his fleet is then beaten, the fleet is gone; retake the world and build a shipyard to get him back. He goes up a level each time his fleet destroys ${fmt(200000)} cr, then twice as much again, and each level doubles what his ship can be worth.</p>`;
+    html += `<p class="hint">Every ship built here flies with him, one hyperlane at a time; new ones wait here until he comes back. He decides by himself where to go unless you give him orders: the fairest fight he can find, so you lose nothing by leaving him to it. If his ship is destroyed in a battle it teleports out: he never dies. If his fleet loses, he falls back home with what's left, collects the ships waiting there and sets off again. If this world falls and his fleet is then beaten, the fleet is gone; retake the world and build a shipyard to get him back. He goes up a level each time his fleet destroys ${fmt(200000)} cr, then twice as much again, and each level doubles what his ship can be worth.</p>`;
   }
   return html;
 }

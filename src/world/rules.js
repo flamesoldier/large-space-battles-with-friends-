@@ -78,3 +78,7 @@ export const COLOR_SWAP2 = Object.fromEntries([['#989000', '#8fe04a'], ['#f89890
 export const RECOLOR = Object.fromEntries(OLD_COLORS.map((c, k) => [c, COLOR_SWAP[CHOOSABLE_COLORS[k]] || CHOOSABLE_COLORS[k]]));
 /** A colour from the old palette → its new one; anything else unchanged. */
 export const recolor = (c) => (typeof c === 'string' && RECOLOR[c.toLowerCase()]) || c;
+
+// 3.0 war planner (owner, 8 Dec 2026: "Loose, anything up to 1.5 : 1"): admirals with no orders look for fights no more
+// uneven than this, either way, counting the credits of every ship and defence there (warPlan in world.js).
+export const PLAN_FAIR = 1.5;
