@@ -37,11 +37,11 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; fleet bonuses per admiral level come later (owner). Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; fleet bonuses per admiral level come later (owner). Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
 **Thrusters must be on the outside (owner, 8 Dec 2026: "Thrusters are currently bugged they work even inside a ship, they should be
-stackable with other thrusters but they have to be on the outside of a ship")**, on `v3-dev`, **not live**. Asked (AskUserQuestion) which
+stackable with other thrusters but they have to be on the outside of a ship")**, **live 8 Dec 2026** (owner: "You did great again, make it live!"). Asked (AskUserQuestion) which
 way the line out must go: **"Out of any side"** (offered: out the back only). Rule: a thruster or mega thruster pushes only if a straight
 line left, right, up or down from it reaches the edge of the ship's grid through empty cells, destroyed blocks or other thrusters.
 `outerThrust(cells, w, h, hp, mark)` in `blocks.js` (four passes over the grid, shared scratch array); sim `refit` (live blocks, so armour
