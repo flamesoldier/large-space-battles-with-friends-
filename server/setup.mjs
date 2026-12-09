@@ -9,7 +9,7 @@ import { Game } from './game.mjs';
 
 /**
  * Replace whatever game is in `dir` with a new one and give every player a new password.
- * count: number of seats (2–10); names: optional names for the first seats (the rest are open:
+ * count: number of seats (2–14); names: optional names for the first seats (the rest are open:
  * their players pick a name and colour when they first log in). teams: optional start-team
  * labels per seat; seed, worlds: optional. bots: extra seats played by the server (bots.js), after
  * the players' seats; they get no password.
@@ -27,7 +27,7 @@ export function makeNewGame(dir, { count, names, teams = [], seed, worlds, bots 
   if (names.some((n) => /^(militia|player \d+|bot \d+)$/i.test(n))) throw new Error('"Militia", "Player 1", "Player 2"… and "Bot 1", "Bot 2"… are taken: leave those seats unnamed instead.');
   const team = (k) => String(teams[k] ?? '').trim().slice(0, 12);
   seed = Number.isInteger(Number(seed)) && Number(seed) > 0 ? Number(seed) : 1 + Math.floor(Math.random() * 99999);
-  const planetsPerPlayer = Math.max(3, Math.min(14, Number(worlds) || DEFAULT_PLANETS_PER_PLAYER));
+  const planetsPerPlayer = Math.max(3, Math.min(20, Number(worlds) || DEFAULT_PLANETS_PER_PLAYER));
   const seats = Array.from({ length: count }, (_, k) => (k < names.length ? { name: names[k], team: team(k) } : { name: `Player ${k + 1}`, team: team(k), open: true }));
   for (let k = 0; k < bots; k++) seats.push({ name: `Bot ${k + 1}`, team: team(count + k), bot: true });
   const world = createWorld({ players: seats, seed, planetsPerPlayer });

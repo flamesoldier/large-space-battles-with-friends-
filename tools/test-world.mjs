@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { generateGalaxy } from '../src/world/galaxyGen.js';
 import { planRoute, fleetPosition, laneMap, laneSpeed, travelSpeed } from '../src/world/routes.js';
 import {
-  createWorld as createResearchWorld, advanceTo, runWorld, buildShipyard, editShipyard, quoteEdit, quoteShipyard, sendFleet, previewFleet,
+  createWorld as createWorld0, advanceTo, runWorld, buildShipyard, editShipyard, quoteEdit, quoteShipyard, sendFleet, previewFleet,
   shipsAt, incomeOf, allied, YARD_MS, HOLD_MS, designOf, upgradeWorld,
   proposeAlliance, acceptAlliance, breakAlliance, proposalsFor, dueEvent, siegeAt, renameDesign, renamePlanet,
   buildDefense, setLayout, saveBlueprint, deleteBlueprint, planEvent, applyEvent, registerDesign, jobsAt, setAdmiralOrder, renameAdmiral, setFlagship, admiralOf, admiralWaits, admiralShips, waitingFor, payBounties, payKillBounties, giveCredits, worthOf, fleetValue, stopFleet, setRally, rallyAll,
@@ -36,6 +36,8 @@ import { HOUR_MS, LOCK_HOURS, HYPERLANE_SPEEDUP, MAX_PLAYERS, PLANET_SPACING, CH
 // 3.0 citizens (income from citizens, species, dynamic bounty) are tested in their own section: the older tests run with
 // the fixed 2.0 incomes a save from before 3.0 keeps (no world.citizens).
 // 3.0 research (7 Dec 2026) has its own section at the end; every other test builds anything, as a save from before research does.
+// The tests were written on 7-world-per-player maps (the default until 9 Dec 2026, now 15): keep them on those maps.
+const createResearchWorld = (o) => createWorld0({ planetsPerPlayer: 7, ...o });
 const noResearch = (w) => { delete w.research; return w; };
 const createAutoWorld = (o) => noResearch(createResearchWorld(o));
 const noCitizens = (w) => { delete w.citizens; delete w.species; delete w.popTick; for (const p of w.players) delete p.homeSet; return w; };
@@ -3000,7 +3002,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     ok(bs.every((p) => !(p.home >= 0) && !adj.get(p.id).some((v) => w.planets[v].home >= 0)), 'never a spawn point or next to one');
     const again = createAutoWorld({ players: Array.from({ length: np }, (_, k) => ({ name: `P${k}` })), seed });
     ok(JSON.stringify(again.planets.map((p) => p.boon ?? null)) === JSON.stringify(w.planets.map((p) => p.boon ?? null)), 'the same seed makes the same strategic worlds');
-    const plain = generateGalaxy({ players: np, seed });
+    const plain = generateGalaxy({ players: np, seed, planetsPerPlayer: 7 });
     ok(plain.planets.length === w.planets.length && plain.planets.every((p, i) => p.x === w.planets[i].x && p.income === w.planets[i].income), 'the galaxy itself is unchanged');
   }
   // Which ships in a battle get the bonus.

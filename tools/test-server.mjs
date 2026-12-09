@@ -204,7 +204,7 @@ try {
     ok(again.body.ok && again.body.game.players.length === 2, 'admin replaces the game');
     const withBots = await boss.json('POST', '/api/admin/new-game', { count: 1, players: ['Hal'], bots: 3, replace: true });
     ok(withBots.body.ok && withBots.body.game.players.length === 4 && withBots.body.game.players.filter((p) => p.bot).length === 3 && withBots.body.passwords.length === 1, 'a new game with 1 player and 3 bots: one password');
-    ok(!(await boss.json('POST', '/api/admin/new-game', { count: 1, players: ['Hal'], replace: true })).body.ok && !(await boss.json('POST', '/api/admin/new-game', { count: 2, bots: 9, replace: true })).body.ok, 'a game needs 2–10 seats with bots');
+    ok(!(await boss.json('POST', '/api/admin/new-game', { count: 1, players: ['Hal'], replace: true })).body.ok && !(await boss.json('POST', '/api/admin/new-game', { count: 2, bots: 13, replace: true })).body.ok, 'a game needs 2–14 seats with bots');
     const again2 = await boss.json('POST', '/api/admin/new-game', { players: ['Fay', 'Gus'], replace: true });
     ok(again2.body.ok, 'and back to Fay and Gus');
     ok((await waiting).status === 401 && (await dan.state()).status === 401, 'players of the old game are sent back to the login screen');

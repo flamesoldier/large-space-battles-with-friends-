@@ -179,9 +179,9 @@ a { color: var(--azure); }
     <h2 id="create-title">Create the game</h2>
     <form id="create-form" class="stack">
       <div class="grid">
-        <label>Number of players (people, 1–10)<input id="count" type="number" min="1" max="10" value="4" required></label>
-        <label>Bots (0–9): extra seats the server plays<input id="bots" type="number" min="0" max="9" value="0"></label>
-        <label>Worlds per seat (3–14)<input id="worlds" type="number" min="3" max="14" value="7"></label>
+        <label>Number of players (people, 1–14)<input id="count" type="number" min="1" max="14" value="4" required></label>
+        <label>Bots (0–13): extra seats the server plays<input id="bots" type="number" min="0" max="13" value="0"></label>
+        <label>Worlds per seat (3–20)<input id="worlds" type="number" min="3" max="20" value="15"></label>
       </div>
       <label>Names (optional): one per line, for the first seats. Leave it empty and every player picks their own name and colour the first time they log in.
         <textarea id="names" placeholder="(empty: everyone chooses their own)"></textarea>
@@ -316,12 +316,12 @@ $('create-form').addEventListener('submit', async (e) => {
   const players = lines($('names').value);
   const teams = $('teams').value.split('\n').map((x) => x.trim());
   const count = Number($('count').value), bots = Number($('bots').value) || 0;
-  if (!(count >= 1 && bots >= 0 && count + bots >= 2 && count + bots <= 10)) { $('create-err').textContent = 'A game needs at least 1 player and 2 to 10 seats in all, bots included.'; return; }
+  if (!(count >= 1 && bots >= 0 && count + bots >= 2 && count + bots <= 14)) { $('create-err').textContent = 'A game needs at least 1 player and 2 to 14 seats in all, bots included.'; return; }
   if (players.length > count) { $('create-err').textContent = `That's ${players.length} names for ${count} players: raise the number of players or remove some names.`; return; }
   const replace = !$('replace-row').hidden && $('replace').checked;
   if (!$('replace-row').hidden && !replace) { $('create-err').textContent = 'Tick the box to confirm replacing the current game.'; return; }
   $('create-go').disabled = true;
-  const r = await api('/api/admin/new-game', { count, players, teams, bots, worlds: Number($('worlds').value) || 7, seed: Number($('seed').value) || undefined, replace });
+  const r = await api('/api/admin/new-game', { count, players, teams, bots, worlds: Number($('worlds').value) || 15, seed: Number($('seed').value) || undefined, replace });
   $('create-go').disabled = false;
   if (!r.ok) { $('create-err').textContent = r.error; return; }
   $('replace').checked = false; $('names').value = ''; $('teams').value = ''; $('seed').value = '';

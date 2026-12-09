@@ -40,6 +40,22 @@ to it.
 **Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
+**14 players, 15 worlds each (owner, 9 Dec 2026: "can you expand the galaxy to 15 worlds per player by default and 14 players in the
+game i was going to upgrade to pro railway would that give a smoother playing experience?")**, on `v3-dev`, **not live**. `rules.js`
+`MAX_PLAYERS` 10 → **14**, `DEFAULT_PLANETS_PER_PLAYER` 7 → **15**; `/admin`: players 1–14, bots 0–13, worlds per seat 3–20 (default 15;
+`setup.mjs` clamp 14 → 20); default colours from `CHOOSABLE_COLORS` (18) instead of `PLAYER_COLORS` (10, so seats 11–14 would have
+repeated colours) in `createWorld` and the hot-seat new-game list. Only new games (map generation). Late joins still up to 18
+(`MAX_SEATS`). Tests: `test-world` now builds its worlds at 7 a player (`createResearchWorld` wrapper; they were written on those maps);
+the generation test covers 2–14 players at 15 each; `test-server` 2 + 13 bots refused. Patch notes Galaxy line.
+- **Measured** (`/tmp`-style `big.mjs`: all bots, stand-in battles, seed 7, 5 game days): 4 × 7 = 31 worlds, 56 lanes: 102 battles,
+  world rules 0.2 → 1.4 s a game day, world JSON 235 KB at day 5. **14 × 15 = 213 worlds, 375 lanes, radius 692 (was ~264)**: 510
+  battles (5×), militia gone by day 5, 158k ships, 240 admirals, world rules 0.5 / 1.4 / 9 / 26 / 37.5 s per game day (war planner over
+  3× the worlds), world JSON 892 KB (sent as deltas). Battles stay the server's cost: **the server fights one battle at a time in one
+  worker thread** (`fight()` in `game.mjs`), so every event waits while a big battle runs (2.0's Xanarvex III took 40 min).
+- **Railway Pro (told the owner)**: per-second prices are the same on every plan; Pro raises the per-service ceiling (Hobby already allows
+  48 vCPU / 48 GB, more than one battle thread can use) and adds longer log history; the game uses 1 core for battles and ~3.3 GB at
+  worst, so Pro alone wouldn't make it smoother. What would: fighting several battles at once in parallel workers (code change, offered).
+
 **Admiral level bonuses; strategic worlds (owner, 9 Dec 2026: "to make admiral levels matter more when admirals are created they
 should have 0% buffs to their fleet and planet but after that each level should give 5% ship damage 5 % health and 5% planet income so
 if they start at level 1 that should be 0% then at level 4 15% to everything etc. admirals only give their own fleet the buff if several

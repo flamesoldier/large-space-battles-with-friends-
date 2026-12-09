@@ -48,7 +48,7 @@ import { tutorialPages } from './tutorial.js';
 import { endReport } from '../world/stats.js';
 import { endCardHTML, reportArt, savePicture, END_CARD_CSS } from './endCard.js';
 import { leaderboardHTML } from './leaderboard.js';
-import { HOUR_MS, PLAYER_COLORS, NEUTRAL_COLOR, MIN_PLAYERS, MAX_PLAYERS, HYPERLANE_SPEEDUP, MIN_FLEET_SPEED, LOCK_HOURS } from '../world/rules.js';
+import { HOUR_MS, PLAYER_COLORS, CHOOSABLE_COLORS, NEUTRAL_COLOR, MIN_PLAYERS, MAX_PLAYERS, HYPERLANE_SPEEDUP, MIN_FLEET_SPEED, LOCK_HOURS } from '../world/rules.js';
 
 /* global __ONLINE__ */
 const ONLINE = typeof __ONLINE__ !== 'undefined' && __ONLINE__;
@@ -2862,7 +2862,7 @@ function openNewGame() {
   if (!count.options.length) for (let n = MIN_PLAYERS; n <= MAX_PLAYERS; n++) count.add(new Option(String(n), String(n)));
   count.value = String(world ? world.players.length : 4);
   $('ng-seed').value = String(1 + Math.floor(Math.random() * 9999));
-  if (!ngPlayers.length) for (let k = 0; k < MAX_PLAYERS; k++) ngPlayers.push({ name: world?.players[k]?.name ?? `Player ${k + 1}`, color: world?.players[k]?.color ?? PLAYER_COLORS[k], team: world?.players[k]?.team ?? '' });
+  if (!ngPlayers.length) for (let k = 0; k < MAX_PLAYERS; k++) ngPlayers.push({ name: world?.players[k]?.name ?? `Player ${k + 1}`, color: world?.players[k]?.color ?? CHOOSABLE_COLORS[k], team: world?.players[k]?.team ?? '' });
   renderNgPlayers();
   $('ng-cancel').hidden = !world;
   $('ng-warn').hidden = !world;

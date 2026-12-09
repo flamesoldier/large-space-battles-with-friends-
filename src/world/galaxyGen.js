@@ -71,7 +71,7 @@ export function linkHomesInward(planets, lanes) {
 }
 
 /**
- * Make a galaxy for `players` players (2–10).
+ * Make a galaxy for `players` players (2–14).
  * Returns { radius, planets: [{ id, name, x, y, size, income, home }], lanes: [[a, b], ...], spawns: [planetId per player] }.
  * `home` is the index of the player whose spawn point it is, or -1.
  */

@@ -1,8 +1,8 @@
 // Galaxy and fleet movement rules. Money lives in src/shared/economy.js; this is space and time.
 
-export const MAX_PLAYERS = 10;
+export const MAX_PLAYERS = 14; // owner, 9 Dec 2026: 14 players, 15 worlds each (was 10 / 7)
 export const MIN_PLAYERS = 2;
-export const DEFAULT_PLANETS_PER_PLAYER = 7;
+export const DEFAULT_PLANETS_PER_PLAYER = 15;
 
 // Map scale, in galaxy units. Planets are at least PLANET_SPACING apart (home worlds get more room).
 export const PLANET_SPACING = 58;

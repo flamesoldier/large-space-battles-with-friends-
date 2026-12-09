@@ -66,7 +66,7 @@ const LOG_KEEP = 400;
 // ---------------------------------------------------------------- creation
 
 /**
- * players: [{ name, color?, team?, open? }] (2–10). team: '' for nobody, or any label: players with
+ * players: [{ name, color?, team?, open? }] (2–14). team: '' for nobody, or any label: players with
  * the same label start the game allied (they can station ships on each other's worlds and defend
  * them together). Alliances can change later through diplomacy. open: an empty seat whose player
  * picks their own name and colour when they first log in (claimPlayer).
@@ -81,7 +81,7 @@ export function createWorld({ players, seed = 1, planetsPerPlayer, clock = 0 }) 
     admirals: {}, // 3.0: every world's ships fly with its admiral (see "admirals"); 2.0 saves have none
     radius: g.radius,
     players: players.map((p, k) => ({
-      id: k, name: String(p.name || `Player ${k + 1}`).slice(0, 24), color: p.color || PLAYER_COLORS[k % PLAYER_COLORS.length],
+      id: k, name: String(p.name || `Player ${k + 1}`).slice(0, 24), color: p.color || CHOOSABLE_COLORS[k % CHOOSABLE_COLORS.length],
       team: String(p.team || '').slice(0, 12), credits: STARTING_CREDITS, home: g.spawns[k], eliminated: false,
       claimed: !p.open, ...(p.bot ? { bot: true } : { homeSet: false }), // 3.0: a person may still pick another starting world (chooseHome)
     })),
