@@ -37,7 +37,7 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is on `v3-dev`, not live; the admirals' war planner (8 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
 **Admiral level bonuses; strategic worlds (owner, 9 Dec 2026: "to make admiral levels matter more when admirals are created they
@@ -193,7 +193,7 @@ Replays sent: "Hidden thrusters BEFORE / AFTER".
 
 **Thruster placement decides how ships move (owner, 9 Dec 2026: "Just hypothectically what do you think about thruster positioning
 affecting how ships move?"; "There is a difference between turning and moving sideways would this work aswell with the new method? Using
-the option you recommended"; "Yes that sounds really good,please make this")**, on `v3-dev`, **not live**. The cheap version (no rigid-body
+the option you recommended"; "Yes that sounds really good,please make this")**, **live 9 Dec 2026** (owner: "thats super cool! make it live"; applies to the running game at once, map speeds recomputed by `upgradeWorld` at the deploy). The cheap version (no rigid-body
 physics): per-direction speeds and accelerations plus a turn rate each way, worked out in `refit` when blocks change, not every tick.
 My defaults, told to him: a thruster pushes its **full thrust in every direction it is open to** (the 8 Dec outside rule's line out:
 back → forward, nose → backwards, top/bottom → sideways); turning = torque (thrust × lever from the centre of mass) ÷ moment of inertia ×
