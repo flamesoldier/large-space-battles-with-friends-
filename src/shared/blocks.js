@@ -95,8 +95,15 @@ for (const b of Object.values(BLOCKS)) b.hp *= BLOCK_HP_MULT;
 // A thruster works when a straight line left, right, up or down from it reaches the edge of the ship's grid through only
 // empty cells (or destroyed blocks) and other thrusters. Four passes over the grid, so the cost is a few times one pass.
 let OUT = new Uint8Array(0);
-/** Total thrust of the working thrusters. `alive(i)` absent = every block counts; `mark` (optional Uint8Array) gets 1 per working thruster. */
-export function outerThrust(cells, w, h, hp = null, mark = null) {
+/**
+ * Which ways each thruster can push out of the hull (`OUT`, bits per cell: EX_BACK exhaust out the back (−x, pushes the ship
+ * forward), EX_FRONT out the nose (+x, pushes it back), EX_TOP out the top (−y in the designer, pushes it toward +y), EX_BOTTOM
+ * out the bottom (+y, pushes it toward −y)). A direction counts when the straight line that way reaches the edge of the grid
+ * through empty cells, destroyed blocks and other thrusters. Four passes over the grid. Returns the scratch array (valid until
+ * the next call).
+ */
+export const EX_BACK = 1, EX_FRONT = 2, EX_TOP = 4, EX_BOTTOM = 8;
+function exposure(cells, w, h, hp) {
   const n = w * h;
   if (OUT.length < n) OUT = new Uint8Array(n);
   const out = OUT;
@@ -104,13 +111,18 @@ export function outerThrust(cells, w, h, hp = null, mark = null) {
   const solid = (i) => { const t = cells[i]; return t && !(hp && hp[i] <= 0) && t !== BT.THRUSTER && t !== BT.MEGA; };
   for (let y = 0; y < h; y++) {
     const r = y * w;
-    for (let x = 0, ok = 1; x < w; x++) { const i = r + x; if (ok) out[i] = 1; if (solid(i)) ok = 0; }
-    for (let x = w - 1, ok = 1; x >= 0; x--) { const i = r + x; if (ok) out[i] = 1; if (solid(i)) ok = 0; }
+    for (let x = 0, ok = 1; x < w; x++) { const i = r + x; if (ok) out[i] |= EX_BACK; if (solid(i)) ok = 0; }
+    for (let x = w - 1, ok = 1; x >= 0; x--) { const i = r + x; if (ok) out[i] |= EX_FRONT; if (solid(i)) ok = 0; }
   }
   for (let x = 0; x < w; x++) {
-    for (let y = 0, ok = 1; y < h; y++) { const i = y * w + x; if (ok) out[i] = 1; if (solid(i)) ok = 0; }
-    for (let y = h - 1, ok = 1; y >= 0; y--) { const i = y * w + x; if (ok) out[i] = 1; if (solid(i)) ok = 0; }
+    for (let y = 0, ok = 1; y < h; y++) { const i = y * w + x; if (ok) out[i] |= EX_TOP; if (solid(i)) ok = 0; }
+    for (let y = h - 1, ok = 1; y >= 0; y--) { const i = y * w + x; if (ok) out[i] |= EX_BOTTOM; if (solid(i)) ok = 0; }
   }
+  return out;
+}
+/** Total thrust of the working thrusters. `alive(i)` absent = every block counts; `mark` (optional Uint8Array) gets 1 per working thruster. */
+export function outerThrust(cells, w, h, hp = null, mark = null) {
+  const out = exposure(cells, w, h, hp), n = w * h;
   let thrust = 0;
   for (let i = 0; i < n; i++) {
     const t = cells[i];
@@ -120,7 +132,81 @@ export function outerThrust(cells, w, h, hp = null, mark = null) {
   return thrust;
 }
 
-
+// Thruster placement decides how a ship moves (owner, 9 Dec 2026: "what do you think about thruster positioning affecting how
+// ships move?… There is a difference between turning and moving sideways"; then "please make this"). Still no rigid-body
+// physics (owner's choice of the cheap version): each ship gets a speed and an acceleration for each of the four directions and a
+// turn rate each way, worked out when its blocks change, not every tick.
+// - A thruster pushes its full thrust in every direction it has a clear line out of the hull (OUT bits): thrusters out the back
+//   push it forward (and set its galaxy map speed), out the nose push it back (braking and backing off), out the top or bottom
+//   push it sideways.
+// - Turning comes from where the push is applied: thrust times its distance from the ship's centre of mass (side thrusters at the
+//   nose and tail, back thrusters spread wide), divided by how hard the ship is to turn (its moment of inertia), times
+//   MOVE.turnK (measured so generated ships, whose thrusters are all at the back, turn about as before). Every push also swivels
+//   by MOVE.gimbal (half its thrust sideways, with the lever along it), so a block of engines in the middle of the stern still
+//   turns a ship, just slowly (a 30×15 test hull: 14°/s, was 35; the same 14 thrusters in the corners 28°/s).
+// - The hub's jets give every direction at least what a ship with no thrusters had (2.5 on the map), and every ship at least its
+//   old no-thruster turn rate. Inertial dampers: slowing down along a direction never takes longer than MOVE.damp of its forward
+//   engines' acceleration would, so ships without nose thrusters still stop and come out of a skid, just more slowly.
+export const MOVE = { turnK: 9, damp: 0.5, gimbal: 0.5 };
+/**
+ * Thrust by direction for a hull (live blocks only when `hp` is given): { all, fwd, back, up, down (thrust pushing toward −x … ),
+ * tp, tn (torque available to turn toward +y / −y), mass, I (moment of inertia about the centre of mass, in blocks), cx, cy }.
+ * `mark` (optional Uint8Array): the OUT bits of each working thruster (0 for one with no way out).
+ */
+export function thrustInfo(cells, w, h, hp = null, mark = null) {
+  const n = w * h;
+  let M = 0, mx = 0, my = 0, mr = 0, thr = false;
+  for (let i = 0; i < n; i++) {
+    const t = cells[i];
+    if (!t || (hp && hp[i] <= 0)) continue;
+    const m = BLOCKS[t].mass, x = (i % w) + 0.5, y = ((i / w) | 0) + 0.5;
+    M += m; mx += m * x; my += m * y; mr += m * (x * x + y * y);
+    if (t === BT.THRUSTER || t === BT.MEGA) thr = true;
+  }
+  const mass = Math.max(1, M), cx = M > 0 ? mx / M : w / 2, cy = M > 0 ? my / M : h / 2;
+  const I = Math.max(1, mr - M * (cx * cx + cy * cy) + M / 6); // + each block's own (a unit square: m/6)
+  const info = { all: 0, fwd: 0, back: 0, up: 0, down: 0, tp: 0, tn: 0, mass, I, cx, cy };
+  if (!thr) return info;
+  const out = exposure(cells, w, h, hp);
+  for (let i = 0; i < n; i++) {
+    const t = cells[i];
+    if ((t !== BT.THRUSTER && t !== BT.MEGA) || (hp && hp[i] <= 0)) continue;
+    const e = out[i];
+    if (mark) mark[i] = e;
+    if (!e) continue;
+    const T = BLOCKS[t].thrust, rx = (i % w) + 0.5 - cx, ry = ((i / w) | 0) + 0.5 - cy;
+    info.all += T;
+    // Torque each way it can give (positive turns +x toward +y): its best push for each.
+    let p = 0, q = 0;
+    const tq = (v) => { if (v > p) p = v; if (-v > q) q = -v; };
+    // Each push also swivels a little (MOVE.gimbal of its thrust sideways), turning the ship with the lever along its push
+    // (a tail engine swivelling turns a long ship, like a rocket), either way.
+    const G = MOVE.gimbal * T, gx = G * Math.abs(rx), gy = G * Math.abs(ry);
+    if (e & EX_BACK) { info.fwd += T; tq(-ry * T + gx); tq(-ry * T - gx); }
+    if (e & EX_FRONT) { info.back += T; tq(ry * T + gx); tq(ry * T - gx); }
+    if (e & EX_TOP) { info.down += T; tq(rx * T + gy); tq(rx * T - gy); }
+    if (e & EX_BOTTOM) { info.up += T; tq(-rx * T + gy); tq(-rx * T - gy); }
+    info.tp += p; info.tn += q;
+  }
+  return info;
+}
+/**
+ * Speeds, accelerations and turn rates from thrustInfo (battle units; `travel` is the galaxy map's speed, from the thrust pushing
+ * forward). w = grid width (length), for the hub's own turn rate.
+ */
+export function moveStats(info, w) {
+  const m = info.mass, S = BATTLE_SPEED_MULT;
+  const tr = (T) => Math.max(2.5, Math.min(22, (30 * T) / m));
+  const ag = (v) => Math.max(0.25, Math.min(2, v / 8)) * S;
+  const hubTurn = Math.max(0.05, Math.min(2.5, (1.6 * 2.5) / w));
+  const tn = (q) => Math.max(hubTurn, Math.min(2.5, (MOVE.turnK * q) / info.I)) * S;
+  const f = tr(info.fwd), b = tr(info.back), u = tr(info.up), d = tr(info.down);
+  const turnP = tn(info.tp), turnN = tn(info.tn);
+  return {
+    travel: f, maxSpeed: f * S, backSpeed: b * S, upSpeed: u * S, downSpeed: d * S,
+    agility: ag(f), backAg: ag(b), upAg: ag(u), downAg: ag(d), turnP, turnN, turn: Math.min(turnP, turnN),
+  };
+}
 
 // A destroyed heavy-laser block explodes: blast damage peak * (1 - d / radius)^2 to every block
 // in range, on any ship, own and allied included (friendly fire setting ignored). Neighbouring

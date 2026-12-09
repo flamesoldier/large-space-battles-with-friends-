@@ -101,7 +101,7 @@ export function tutorialPages(click = 'Click') {
     { title: 'Designing ships', art: ART.design, html: `
       <p>In the shipyard window choose <b>Design a new ship…</b> to open the <b>Ship Designer</b>. You paint the ship block by block, and its price is the price of its blocks.</p>
       <ul><li>Every ship needs exactly <b>one hub</b>, and every block must connect to it. The hub is fragile: protect it, because if it goes, the ship falls apart.</li>
-      <li><b>Thrusters</b> move it; <b>weapons</b> fight; <b>armour</b> and frame hold it together. Hover over (or ${click.toLowerCase()}) a block in the palette to see what it does.</li>
+      <li><b>Thrusters</b> move it: out the back pushes it forward, out the nose backwards, out the top or bottom sideways, and thrusters far from the middle turn it faster; <b>weapons</b> fight; <b>armour</b> and frame hold it together. Hover over (or ${click.toLowerCase()}) a block in the palette to see what it does.</li>
       <li>The <b>nose</b> is the right-hand side of the grid. A gun can fire in any direction where its shot wouldn't pass through its own ship, so guns on the edge cover more.</li>
       <li>Pick a <b>stance</b>: how the ship behaves in battle (Front line, Artillery, Flanker, Raider, Charge, Skirmisher).</li>
       <li>Changed your mind later? <b>Fleet stances</b> at the top of the screen changes the stance and start position of every ship of a design you already have in play, at once.</li>

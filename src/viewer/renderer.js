@@ -782,6 +782,8 @@ const C = {
   autoHalo: rgba('#ff8a1e', 255), autoFlash: rgba('#ffd27a', 255), autoSpark: rgba('#ffb347', 255), flShrap: rgba('#ffc070', 255), tracer: rgba('#ffe58a', 255), tracerHot: rgba('#fffbe8', 255), flSmoke: rgba('#8c8278', 255),
 };
 
+const wrapA = (a) => { a %= 2 * Math.PI; return a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a; };
+
 export class Renderer {
   constructor(canvas) {
     this.canvas = canvas;
@@ -934,16 +936,43 @@ export class Renderer {
         }
       }
       if (!dead) {
-        // A flame on each working thruster with open space behind it (nose is local +x, so
-        // flames point to -x). Length flickers per thruster as a pure function of time.
-        const eng = e.look ? e.look.engine : C.engine[e.team], th = e.thr, tb = e.thrBehind, tm = e.thrMega;
-        for (let k = 0; th && k < th.length; k++) {
-          const i = th[k], b = tb[k];
-          if (de[i] <= t || (b >= 0 && de[b] > t)) continue;
-          const big = tm && tm[k] ? 2.2 : 1; // a mega thruster's flame is longer and wider
-          const len = (0.9 + 0.25 * Math.sin(t * 1.9 + k * 2.3) + 0.15 * Math.sin(t * 4.7 + k)) * big;
-          const fx = lx[i] - 0.5 - len, fy = ly[i];
-          glow.push(tr.x + fx * c - fy * s, tr.y + fx * s + fy * c, tr.a, len + 0.2, 0.55 * (big > 1 ? 1.5 : 1), 1, eng);
+        // Flames (3.0 thruster placement): a thruster lights when it pushes the way the ship is speeding up, cruising or turning.
+        // Each side a thruster is open to (design's exposure, or a neighbour block lost) pushes the other way; how hard it burns
+        // comes from the ship's motion in its own frame (track points a step either side of t). Pure function of time.
+        const th = e.thr;
+        if (th && th.length) {
+          const eng = e.look ? e.look.engine : C.engine[e.team], tb = e.thrBehind, tm = e.thrMega, bits = e.thrBits, TE = model.TE;
+          const A = this._fA || (this._fA = { x: 0, y: 0, a: 0 }), B = this._fB || (this._fB = { x: 0, y: 0, a: 0 });
+          model.transform(e, t - TE, A); model.transform(e, t + TE, B);
+          const ivx = (tr.x - A.x) / TE, ivy = (tr.y - A.y) / TE, ovx = (B.x - tr.x) / TE, ovy = (B.y - tr.y) / TE; // blocks a tick
+          const vx = (ivx + ovx) / 2, vy = (ivy + ovy) / 2, ax = (ovx - ivx) / TE, ay = (ovy - ivy) / TE;
+          const vf = vx * c + vy * s, vl = vy * c - vx * s, af = ax * c + ay * s, al = ay * c - ax * s;
+          const om = wrapA(B.a - A.a) / (2 * TE); // radians a tick
+          // How hard each push burns: cruising speed counts a little (keeps engines lit at speed), speeding up a lot, turning too.
+          const fwd = Math.min(1, Math.max(0, vf * 1.2 + af * 40)), rev = Math.min(1, Math.max(0, -vf * 1.2 - af * 40));
+          const dn = Math.min(1, Math.max(0, vl * 1.2 + al * 40)), up = Math.min(1, Math.max(0, -vl * 1.2 - al * 40));
+          const spin = om * 60;
+          for (let k = 0; k < th.length; k++) {
+            const i = th[k];
+            if (de[i] <= t) continue;
+            const ex = bits[k], q = k * 4, lxi = lx[i], lyi = ly[i];
+            const big = tm[k] ? 2.2 : 1; // a mega thruster's flame is longer and wider
+            const fl = (0.9 + 0.25 * Math.sin(t * 1.9 + k * 2.3) + 0.15 * Math.sin(t * 4.7 + k)) * big;
+            // side d: flame direction (dx, dy) in ship frame; push = the opposite; torque sign of that push at this block
+            for (let d = 0; d < 4; d++) {
+              const nb = tb[q + d];
+              if (nb < 0 ? !(ex & (1 << d)) : de[nb] > t) continue; // flames only from the outermost of a stack; a lost neighbour opens a side
+              let p, tq;
+              if (d === 0) { p = fwd; tq = -lyi; } else if (d === 1) { p = rev; tq = lyi; }
+              else if (d === 2) { p = dn; tq = lxi; } else { p = up; tq = -lxi; }
+              const r = Math.abs(tq) > 0.5 ? Math.max(0, Math.sign(tq) * spin) : 0;
+              const k2 = Math.min(1, p + r);
+              if (k2 < 0.08) continue;
+              const len = fl * (0.35 + 0.65 * k2), dx = d === 0 ? -1 : d === 1 ? 1 : 0, dy = d === 2 ? -1 : d === 3 ? 1 : 0;
+              const fx = lxi + dx * (0.5 + len), fy = lyi + dy * (0.5 + len), ang = tr.a + (d === 0 ? 0 : d === 1 ? Math.PI : d === 2 ? Math.PI / 2 : -Math.PI / 2);
+              glow.push(tr.x + fx * c - fy * s, tr.y + fx * s + fy * c, ang, len + 0.2, 0.55 * (big > 1 ? 1.5 : 1), 1, eng);
+            }
+          }
         }
         if (e.shN) this.drawShield(model, e, t, tr, px);
         if (e.rfEng) this.drawRiftEngine(model, e, t, tr, px);

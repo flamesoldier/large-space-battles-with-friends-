@@ -1139,6 +1139,35 @@ DANCE.on = false;
   assert.ok(m.ents[0].thrMega.some((x) => x), 'viewer finds the mega thrusters');
   console.log(`  mega thruster: titan top speed ${plain.maxSpeed.toFixed(1)} -> ${mega.maxSpeed.toFixed(1)} with the same blocks`);
 }
+{ // thruster placement decides how a ship moves (owner, 9 Dec 2026: "There is a difference between turning and moving sideways"; "please
+  // make this"): out the back = forward, out the nose = backwards, out the top/bottom = sideways, turning from where they push.
+  const W = 30, H = 15;
+  const hull = (thr) => {
+    const c = new Uint8Array(W * H).fill(BT.FRAME), at = (x, y, t) => (c[y * W + x] = t);
+    for (let x = 0; x < W; x++) { at(x, 0, BT.ARMOR); at(x, H - 1, BT.ARMOR); }
+    for (let y = 0; y < H; y++) { at(0, y, BT.ARMOR); at(W - 1, y, BT.ARMOR); }
+    at(W - 1, 7, BT.LASER);
+    for (const [x, y, t] of thr) at(x, y, t || BT.THRUSTER);
+    const hub = 7 * W + 15; c[hub] = BT.HUB;
+    return { name: 'M', cls: 'cruiser', w: W, h: H, cells: c, hub, stance: 'line' };
+  };
+  const stats = (d) => analyzeDesign(d).move;
+  const brick = stats(hull([[0, 5], [0, 6], [0, 7], [0, 8], [0, 9], [1, 5], [1, 6], [1, 7], [1, 8], [1, 9]])); // a block at the back, middle
+  const ends = stats(hull([[0, 5], [0, 6], [0, 7], [0, 8], [0, 9], [1, 0, BT.MEGA], [1, 14, BT.MEGA], [W - 2, 0, BT.MEGA], [W - 2, 14, BT.MEGA]]));
+  const nose = stats(hull([[0, 5], [0, 6], [0, 7], [0, 8], [0, 9], [W - 1, 5, BT.MEGA], [W - 1, 9, BT.MEGA]]));
+  assert.ok(nose.backSpeed > brick.backSpeed * 2,
+    `nose thrusters push backwards: back speed ${brick.backSpeed.toFixed(2)} without, ${nose.backSpeed.toFixed(2)} with`);
+  assert.ok(brick.backSpeed === brick.upSpeed && brick.upSpeed < 4, 'no nose or side thrusters: only the hub jets backwards and sideways');
+  assert.ok(ends.upSpeed > brick.upSpeed && ends.downSpeed > brick.downSpeed, 'top/bottom thrusters push it sideways');
+  assert.ok(ends.turn > brick.turn * 1.5, `side thrusters at the ends turn it faster (${(ends.turn * 57.3).toFixed(0)} vs ${(brick.turn * 57.3).toFixed(0)}°/s)`);
+  // The sim uses the same numbers (designer = sim).
+  for (const d of [hull([[0, 5], [0, 6], [0, 7], [0, 8], [0, 9], [1, 0, BT.MEGA], [1, 14], [W - 2, 0], [W - 2, 14, BT.MEGA]]), hull([[0, 7], [W - 1, 5, BT.MEGA]])]) {
+    const a = analyzeDesign(d), b = new Battle({ designs: [d, makeDesign('frigate', 1)], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0 }, { design: 1, team: 1, x: 900, y: 0, a: Math.PI }], seed: 1, maxTime: 5 });
+    const e = b.byId[0], mv = a.move;
+    assert.ok(Math.abs(e.maxSpeed - mv.maxSpeed) < 1e-9 && Math.abs(e.turn - mv.turn) < 1e-9 && Math.abs(e.mv[0] - mv.backSpeed) < 1e-9 && Math.abs(e.mv[1] - mv.upSpeed) < 1e-9 && Math.abs(e.mv[2] - mv.downSpeed) < 1e-9, 'designer = sim (per-direction movement)');
+  }
+  console.log(`  thruster placement: back speed ${brick.backSpeed.toFixed(1)} → ${nose.backSpeed.toFixed(1)} with nose thrusters; sideways ${brick.upSpeed.toFixed(1)} → ${ends.upSpeed.toFixed(1)}; turn ${(brick.turn * 57.3).toFixed(0)} → ${(ends.turn * 57.3).toFixed(0)}°/s with side thrusters at the ends`);
+}
 { // thrusters must be on the outside (owner, 8 Dec 2026: "they work even inside a ship, they should be stackable with other
   // thrusters but they have to be on the outside of a ship"; "Out of any side")
   const w = 12, h = 7, cells = new Uint8Array(w * h).fill(BT.ARMOR), hub = 3 * w + 6;

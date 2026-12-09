@@ -37,7 +37,7 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; the admirals' war planner (8 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is on `v3-dev`, not live; the admirals' war planner (8 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
 **Admiral level bonuses; strategic worlds (owner, 9 Dec 2026: "to make admiral levels matter more when admirals are created they
@@ -190,6 +190,42 @@ top edge push, 2 buried don't, designer = sim, shooting away the armour above th
 generated cruisers with their thrusters swapped for armour deep inside vs 25 normal ones (same price and mass), seed 3: before both 12.0
 speed, hidden side won (6 vs 2 left); after the hidden ones crawl at 3.75 (hub jets) and lose (3 vs 13 left). Patch notes Ships line.
 Replays sent: "Hidden thrusters BEFORE / AFTER".
+
+**Thruster placement decides how ships move (owner, 9 Dec 2026: "Just hypothectically what do you think about thruster positioning
+affecting how ships move?"; "There is a difference between turning and moving sideways would this work aswell with the new method? Using
+the option you recommended"; "Yes that sounds really good,please make this")**, on `v3-dev`, **not live**. The cheap version (no rigid-body
+physics): per-direction speeds and accelerations plus a turn rate each way, worked out in `refit` when blocks change, not every tick.
+My defaults, told to him: a thruster pushes its **full thrust in every direction it is open to** (the 8 Dec outside rule's line out:
+back → forward, nose → backwards, top/bottom → sideways); turning = torque (thrust × lever from the centre of mass) ÷ moment of inertia ×
+`MOVE.turnK` **9**, and every push also swivels by `MOVE.gimbal` **0.5** (half its thrust sideways with the lever along it, so a block of
+engines in the middle of the stern still turns a ship, slowly); the hub's jets give every direction at least the old no-thruster speed
+(2.5 map) and every ship its old no-thruster turn; inertial dampers (`MOVE.damp` 0.5: slowing down along an axis never slower than half
+the forward engines' acceleration); **galaxy map speed = forward thrust only**, so ships whose thrusters only point sideways are slower
+on the map; designs with no nose thrusters (every generated ship and ready-made flagship) back off at 3.75 (was their top speed).
+- **Code**: `blocks.js` `EX_BACK/FRONT/TOP/BOTTOM`, `exposure()` (4 passes; `outerThrust` on top of it), `thrustInfo(cells, w, h, hp,
+  mark)` → { all, fwd, back, up, down, tp, tn, mass, I, cx, cy } (`mark` = exposure bits), `moveStats(info, w)` → { travel, maxSpeed,
+  backSpeed, upSpeed, downSpeed, agility, backAg, upAg, downAg, turnP, turnN, turn }, `MOVE`. Sim (`battle.js`): `refit` fills
+  **`e.mv`** (Float64Array, slots `MV_BACK UP DOWN TP TN KF KB KU KD KSTOP`); `move()` turns at `MV_TP`/`MV_TN` by direction and blends
+  velocity per axis in the ship's frame (wanted velocity clamped to the four speeds, own blend factor each way, braking never slower
+  than `MV_KSTOP`). **NB not ten entity fields**: with them the entity literal reached 135 properties and every ship got its own V8
+  hidden class (`%HaveSameMap` false between any two ships), bench compute 14 → 30.6 s; one typed array keeps it at 1 map. `horrorBody`
+  keeps horrors `min(2, turn·DT·half size)` further from moving ships (a corvette swinging round put one 2.8 blocks in). `analyzeDesign`
+  returns `move`, `thrustBy`, `thrOut` = exposure bits; `upgradeWorld` sets every design's map speed from forward thrust. Viewer
+  (`model.js`): per thruster its exposure bits (`thrBits`) and 4 neighbours (`thrBehind`, −x +x −y +y); `renderer.js` lights a flame
+  out of each open side (outermost of a stack, or a side a lost block opened) as hard as the ship's motion in its own frame asks (track
+  points a step either side: cruising and speeding up, braking/backing, sideways, and the side whose push turns it the way it turns);
+  pure function of time; old replays get it. Designer: **Reverse · sideways** stat row, turn-rate and thruster tooltips. Tutorial
+  designing line, patch notes Ships line.
+- **Measured**: generated designs (9 classes × 20 seeds) and flagships: forward and map speed unchanged, turn new/old median 0.96–1.17
+  (titans 1.17, frigates 0.96; leviathans/colossi unchanged at the floor); sideways = forward for them (their stern stacks reach the
+  top/bottom edges). Test hull 30×15, 14 thrusters (`/tmp`-style `ba.mjs`): "Brick" (7×2 block mid-stern) 35 → 14°/s, reverse/sideways
+  11.5 → 3.75; "Agile" (same 14 in the stern corners + 2 nose sides) 36 → 28°/s, forward 11.6 → 10.0, sideways 5.8, map 7.8 → 6.7.
+  Brick vs Agile, 20 a side, 4 seeds: before brick ahead 3/4, after 3/4 (one mutual wipe-out). Mixed generated fleets (`cmp.mjs`, 150 /
+  400 a side, 3 seeds): all still end by rout (one 150 a side now ends destroyed at 723 s), lengths and value left move both ways
+  (219–723 s vs 262–653). Bench 1,000 vs 1,000: 15.0 s compute (old 14.0–15.8), 244 s, 144:95 (was 143:81), 4.31 MB gzip.
+- Tests: `tools/test-designer.mjs` "thruster placement" (no nose/side thrusters: hub jets only backwards/sideways; nose megas: back
+  16.0; top/bottom megas: sideways 15.3; side megas at the ends turn 43 vs 11°/s; designer = sim on `e.mv`). Replays sent: "Thrusters
+  BEFORE / AFTER - mixed fleets", "Thrusters BEFORE / AFTER - Brick vs Agile" (blue Brick, orange Agile).
 
 **Interdimensional horror pods and horrors (owner, 8 Dec 2026: "my players wanted demon creatures. I wanted a weapon that's good when
 outnumbered by the enemy so we could combine the 2 I was thinking another 1500 cost weapon that has no attack but when it's destroyed or

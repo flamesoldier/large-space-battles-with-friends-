@@ -5,7 +5,7 @@
 // Time is measured in sim ticks (float).
 
 import { unpackReplay } from '../shared/replayFormat.js';
-import { MULTIBLOCK, BT } from '../shared/blocks.js';
+import { MULTIBLOCK, BT, thrustInfo } from '../shared/blocks.js';
 import { lineOfFire } from '../shared/arcs.js';
 import { bayRoute } from '../shared/bayRoute.js';
 import { openDir, unitDir, lookAngle } from '../shared/weaponLook.js';
@@ -86,7 +86,7 @@ export class ReplayModel {
   }
 
   makeEnt(kind, team, w, h) {
-    const e = { kind, team, w, h, parent: null, look: null, radius: Math.hypot(w, h) / 2, map: new Int32Array(w * h).fill(-1), tmp: [], sv0: 0, svN: 0, sh0: 0, shN: 0, thr: null, thrBehind: null, nb: null, unit: null, gun: null, aims: null, rfEng: null };
+    const e = { kind, team, w, h, parent: null, look: null, radius: Math.hypot(w, h) / 2, map: new Int32Array(w * h).fill(-1), tmp: [], sv0: 0, svN: 0, sh0: 0, shN: 0, thr: null, thrBehind: null, thrBits: null, nb: null, unit: null, gun: null, aims: null, rfEng: null };
     this.ents.push(e);
     return e;
   }
@@ -285,17 +285,23 @@ export class ReplayModel {
       sp[o++] = t; sp[o++] = tr.x + e.lx[li] * cs - e.ly[li] * sn; sp[o++] = tr.y + e.lx[li] * sn + e.ly[li] * cs;
       sp[o++] = (tr.x - tr2.x) / this.dt; sp[o++] = (tr.y - tr2.y) / this.dt; sp[o++] = k; sp[o++] = e.type[li];
     }
-    // Thrusters of each ship, with the block directly behind each one (toward the stern), so the
-    // renderer can draw a flame on every working thruster that has open space behind it.
+    // Thrusters of each ship: which ways each one can push out of the hull (thrustInfo's EX_* bits: back, front, top, bottom)
+    // and the block next to it on each of those sides (thrBehind: 4 per thruster, -x, +x, -y, +y), so the renderer can light
+    // the ones pushing the way the ship is moving or turning (3.0 thruster placement) and a side opened by a lost block.
     for (const e of this.ents) {
       if (e.kind !== 0) continue;
-      const thr = [], behind = [], mega = [];
+      const thr = [], behind = [], mega = [], bits = [], cells = new Uint8Array(e.map.length), w = e.w;
+      for (let g = 0; g < e.map.length; g++) if (e.map[g] >= 0) cells[g] = e.type[e.map[g]];
+      const mark = new Uint8Array(e.map.length);
+      thrustInfo(cells, w, e.h, null, mark);
       for (let g = 0; g < e.map.length; g++) {
         const li = e.map[g];
         if (li < 0 || (e.type[li] !== BT.THRUSTER && e.type[li] !== BT.MEGA)) continue;
-        thr.push(li); behind.push(g % e.w > 0 ? e.map[g - 1] : -1); mega.push(e.type[li] === BT.MEGA ? 1 : 0);
+        const x = g % w;
+        thr.push(li); mega.push(e.type[li] === BT.MEGA ? 1 : 0); bits.push(mark[g]);
+        behind.push(x > 0 ? e.map[g - 1] : -1, x < w - 1 ? e.map[g + 1] : -1, g >= w ? e.map[g - w] : -1, g + w < cells.length ? e.map[g + w] : -1);
       }
-      e.thr = Int32Array.from(thr); e.thrBehind = Int32Array.from(behind); e.thrMega = Uint8Array.from(mega);
+      e.thr = Int32Array.from(thr); e.thrBehind = Int32Array.from(behind); e.thrMega = Uint8Array.from(mega); e.thrBits = Uint8Array.from(bits);
     }
     for (const e of this.ents) { neighbours(e); e.map = null; } // the grid map is only needed until here
     this.spark = sp;

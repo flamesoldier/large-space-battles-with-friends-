@@ -11,7 +11,7 @@
 //    their position at any time with a formula and nothing has to be recorded.
 //  * Everything is recorded as events + low-rate transform samples (see toReplay()).
 
-import { BT, BLOCKS, WEAPON, MULTIBLOCK, COOKOFF, FLAK_POP, RIFT_POP, HORROR, HORROR_POD, HORROR_DEATH, SHIELD, shieldRegen, shieldCap, isWeapon, isThruster, outerThrust, flakBurstValue, mobility } from '../shared/blocks.js';
+import { BT, BLOCKS, WEAPON, MULTIBLOCK, COOKOFF, FLAK_POP, RIFT_POP, HORROR, HORROR_POD, HORROR_DEATH, SHIELD, shieldRegen, shieldCap, isWeapon, isThruster, thrustInfo, moveStats, MOVE, flakBurstValue } from '../shared/blocks.js';
 import { riftParticle, riftSpeedStep } from '../shared/rift.js';
 import { lineOfFire, updateLineOfFire, binOf, binOpen, binAngle, ARC_BINS } from '../shared/arcs.js';
 import { bayRoute } from '../shared/bayRoute.js';
@@ -138,6 +138,8 @@ const HOLD_DRIFT = 1;
 const LANCE_SPEED = WEAPON[BT.LANCE].speed;
 // Shrapnel against plating (owner, 15 Nov 2026): frame, armour and heavy armour take only this share of its damage.
 const FRAG_VS = WEAPON[BT.FLAK].vs;
+// e.mv slots (3.0 thruster placement, 9 Dec 2026): reverse / sideways speeds, turn rate each way, per-tick blend factors each way.
+const MV_BACK = 0, MV_UP = 1, MV_DOWN = 2, MV_TP = 3, MV_TN = 4, MV_KF = 5, MV_KB = 6, MV_KU = 7, MV_KD = 8, MV_KSTOP = 9, MV_N = 10;
 const LANCE_COOK_SCALE = BLOCKS[BT.LANCE].hp / COOKOFF.refHp;
 const LANCE_ALLY_MARGIN = 0; // 0: ~1 in 3 shots hits an ally first, 4 enemies killed per ally (owner wants friendly fire); 5: almost never, but it holds fire far more
 const NONE = 0xffffffff; // 'no entity' in replay id columns
@@ -426,7 +428,9 @@ export class Battle {
       tiles: null, tw: 0, th: 0, // big hulls: which TILE × TILE squares hold a live block (see buildTiles)
       gapTo: -1, gapT: -1000, gap: 0, // cached distance to the first real block of a big target (see gapTo)
       tdist: null, odist: null, tdistT: -1000, tdirty: false, // big hulls: distance from each tile to the nearest live one (see nearGap)
-      mass: 1, maxSpeed: 0, turn: 0, agility: 0, prefRange: 60, reach: 60, ward: null, // reach: main gun range (flankers and raiders turn their guns on their goal within it)
+      mass: 1, maxSpeed: 0, turn: 0, agility: 0, mv: null, // mv: per-direction movement (MV_* slots; refit, move). One typed array, not ten fields: V8
+      // gives object literals of 128+ properties a map each, so every ship would get its own hidden class (measured: compute ×2)
+      prefRange: 60, reach: 60, ward: null, // reach: main gun range (flankers and raiders turn their guns on their goal within it)
       face: null, faceMax: 0, faceIn: null, faceInMax: 0, // faceIn: face with the arc edges trimmed (holdFacing); firepower that bears on a target at each of the 64 directions round the ship (see refit / holdFacing)
       worth: 0, // credit value of the ship's design (rout check)
       dmgK: 1, hpK: 1, // 3.0 admiral bonuses: damage and health multipliers of his fleet's ships (see spawnShip)
@@ -500,7 +504,8 @@ export class Battle {
       else if (t === BT.ARMOR || t === BT.HEAVY || t === BT.FRAME) plating++;
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
     }
-    if (hasThr) thrust = outerThrust(e.types, e.w, e.h, e.hp); // only thrusters with a clear line out of the hull push
+    const ti = thrustInfo(e.types, e.w, e.h, e.hp); // only thrusters with a clear line out of the hull push, each the ways it's open to
+    thrust = ti.all;
     this.setBox(e, x0, x1, y0, y1);
     // Flak goes for lightly armoured ships first (owner, 14 Nov 2026: "a high weapon to armour and
     // frame ratio"): credits of guns per block of armour and frame.
@@ -577,8 +582,13 @@ export class Battle {
     e.still = e.fixed || thrust === 0;
     if (e.fixed) for (let t = 0; t < this.navDirty.length; t++) this.navDirty[t] = 1; // its blocks changed: maps are out of date
     // The hub has weak manoeuvring jets, so a ship that loses every engine still crawls.
-    const mob = mobility(thrust, e.mass, e.w); // version 3.0: battle speed is the galaxy speed × BATTLE_SPEED_MULT
+    // 3.0 (9 Dec 2026): thruster placement decides how it moves: a speed and an acceleration each way, a turn rate each way
+    // (moveStats in blocks.js). The rates are turned into per-tick blend factors here, so move() does no exp() per tick.
+    const mob = moveStats(ti, e.w);
     e.maxSpeed = mob.maxSpeed; e.turn = mob.turn; e.agility = mob.agility;
+    const mv = e.mv || (e.mv = new Float64Array(MV_N)), kOf = (r) => 1 - Math.exp(-r * DT);
+    mv[MV_BACK] = mob.backSpeed; mv[MV_UP] = mob.upSpeed; mv[MV_DOWN] = mob.downSpeed; mv[MV_TP] = mob.turnP; mv[MV_TN] = mob.turnN;
+    mv[MV_KF] = kOf(mob.agility); mv[MV_KB] = kOf(mob.backAg); mv[MV_KU] = kOf(mob.upAg); mv[MV_KD] = kOf(mob.downAg); mv[MV_KSTOP] = kOf(MOVE.damp * mob.agility);
     e.reach = range || 60;
     e.prefRange = STANCES[e.stance].range(e, range || 60, shortest === Infinity ? 60 : shortest, longest || 60, far || 60, near === Infinity ? 60 : near);
   }
@@ -1088,21 +1098,32 @@ export class Battle {
       if (dot < 0) { sx -= dot * fx; sy -= dot * fy; }
       desired = Math.atan2(fy + sy * SPACING_TURN, fx + sx * SPACING_TURN);
     }
-    const da = wrapAngle((face !== null ? face : desired) - e.a), mt = e.turn * DT;
+    const mv = e.mv, da = wrapAngle((face !== null ? face : desired) - e.a), mt = (da > 0 ? mv[MV_TP] : mv[MV_TN]) * DT;
     e.a = wrapAngle(e.a + (da > mt ? mt : da < -mt ? -mt : da));
     e.c = Math.cos(e.a); e.s = Math.sin(e.a);
     // Travelling one way while facing another (strafing past its goal): thrust along the way it's going.
     const tc = face !== null ? Math.cos(desired) : e.c, ts = face !== null ? Math.sin(desired) : e.s;
     {
       const want = hold ? 0 : slow && !disarmed ? e.maxSpeed * 0.55 : e.maxSpeed * wantK;
-      const k = 1 - Math.exp(-e.agility * DT);
       // Manoeuvring jets slide it sideways out of a crowd as well as turning it.
       const lat = e.maxSpeed * SPACING_SLIDE;
       // Holding ground: stop, or back away slowly (30% speed) without turning from the enemy.
       let bx = 0, by = 0;
       if (backX || backY) { const bl = Math.hypot(backX, backY) || 1, bs = e.maxSpeed * 0.3; bx = (backX / bl) * bs; by = (backY / bl) * bs; }
-      e.vx += (tc * want + bx + sx * lat - e.vx) * k;
-      e.vy += (ts * want + by + sy * lat - e.vy) * k;
+      // 3.0 thruster placement (9 Dec 2026): the velocity it wants, in the ship's own frame (along the nose, and sideways), held to
+      // what its thrusters can do each way, and reached at each direction's own rate (slowing down at least at the dampers' rate).
+      const gx = tc * want + bx + sx * lat, gy = ts * want + by + sy * lat, c = e.c, s = e.s;
+      let uf = gx * c + gy * s, ul = gy * c - gx * s;
+      uf = uf > e.maxSpeed ? e.maxSpeed : uf < -mv[MV_BACK] ? -mv[MV_BACK] : uf;
+      ul = ul > mv[MV_DOWN] ? mv[MV_DOWN] : ul < -mv[MV_UP] ? -mv[MV_UP] : ul;
+      let vf = e.vx * c + e.vy * s, vl = e.vy * c - e.vx * s;
+      const kStop = mv[MV_KSTOP];
+      let kf = uf > vf ? mv[MV_KF] : mv[MV_KB];
+      if ((vf > 0 && uf < vf) || (vf < 0 && uf > vf)) kf = kf > kStop ? kf : kStop;
+      let kl = ul > vl ? mv[MV_KD] : mv[MV_KU];
+      if ((vl > 0 && ul < vl) || (vl < 0 && ul > vl)) kl = kl > kStop ? kl : kStop;
+      vf += (uf - vf) * kf; vl += (ul - vl) * kl;
+      e.vx = vf * c - vl * s; e.vy = vf * s + vl * c;
     }
     this.collide(e);
     e.x += e.vx * DT; e.y += e.vy * DT;
@@ -3027,9 +3048,11 @@ export class Battle {
         const qx = px - (o.vx || 0) * DT, qy = py - (o.vy || 0) * DT;
         const dx = qx - o.x, dy = qy - o.y, lx = dx * o.c + dy * o.s - o.bcx, ly = -dx * o.s + dy * o.c - o.bcy;
         if (!(Math.abs(lx) < o.bhw + R && Math.abs(ly) < o.bhh + R)) return;
+        // A ship can also swing its ends round or change course this tick (3.0 thrusters: sideways pushes): keep that much further off.
+        const Rs = o.kind === 0 && !o.fixed ? R + Math.min(2, o.turn * DT * Math.max(o.bhw, o.bhh)) : R;
         const g = this.hullGap(o, qx, qy);
-        if (g >= R) return;
-        px += this._hnx * (R - g); py += this._hny * (R - g); moved = true;
+        if (g >= Rs) return;
+        px += this._hnx * (Rs - g); py += this._hny * (Rs - g); moved = true;
       });
       if (this.hN > 1) { // other horrors, where last tick's fighter grid has them (its own entry is exactly at x, y)
         const need = 2 * H.r;

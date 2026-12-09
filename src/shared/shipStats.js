@@ -7,7 +7,7 @@
 // the two agree; if you change the formulas in battle.js, change them here too.
 
 import { bayRoute } from './bayRoute.js';
-import { BT, BLOCKS, WEAPON, MULTIBLOCK, isMerchantBlock, HULL_CLASSES, MAX_BLOCKS, MAX_W, MAX_H, COOKOFF, RIFT_POP, HORROR_POD, SHIELD, shieldRegen as shieldRegenOf, shieldCap, isWeapon, isThruster, outerThrust, flakBurstValue, mobility, BATTLE_SPEED_MULT } from './blocks.js';
+import { BT, BLOCKS, WEAPON, MULTIBLOCK, isMerchantBlock, HULL_CLASSES, MAX_BLOCKS, MAX_W, MAX_H, COOKOFF, RIFT_POP, HORROR_POD, SHIELD, shieldRegen as shieldRegenOf, shieldCap, isWeapon, isThruster, outerThrust, thrustInfo, moveStats, flakBurstValue, BATTLE_SPEED_MULT } from './blocks.js';
 import { lineOfFire, openDegrees } from './arcs.js';
 
 // Escort and Brawler were taken out (owner, Nov 2026). A design saved with either loads as Front
@@ -116,13 +116,16 @@ export function analyzeDesign(d) {
     byType[t] = (byType[t] || 0) + 1;
   }
 
-  // Mobility, exactly as Battle.refit() computes it: only thrusters on the outside push.
+  // Mobility, exactly as Battle.refit() computes it: only thrusters on the outside push, each the ways it is open to (3.0, 9 Dec
+  // 2026: thruster placement decides how a ship moves; thrustInfo / moveStats in blocks.js). thrOut = each thruster's way-out bits.
   const thrOut = new Uint8Array(cells.length);
-  if (thrusters) thrust = outerThrust(cells, w, h, null, thrOut);
+  const ti = thrustInfo(cells, w, h, null, thrOut);
+  thrust = ti.all;
   let thrIn = 0;
   for (let i = 0; i < cells.length; i++) if (isThruster(cells[i]) && !thrOut[i]) thrIn++;
   mass = Math.max(1, mass);
-  const { travel: travelSpeed, maxSpeed, turn } = mobility(thrust, mass, w); // maxSpeed and turn are in battle; travelSpeed is the galaxy map's
+  const mob = moveStats(ti, w);
+  const { travel: travelSpeed, maxSpeed, turn } = mob; // maxSpeed and turn are in battle; travelSpeed is the galaxy map's
 
   // Weapons: single-block guns, then one gun per heavy-laser unit.
   const weapons = [];
@@ -215,7 +218,7 @@ export function analyzeDesign(d) {
   return {
     shield, shieldRegen, gens, pods, podGroups: groups.filter((g) => g.type === BT.HORROR), // horror pods (8 Dec 2026)
     merch: groups.filter((g) => isMerchantBlock(g.type)), cargo: groups.filter((g) => g.type === BT.CARGO && g.ok).length, clones: groups.filter((g) => g.type === BT.CLONE && g.ok).length, // trade: whole merchant units
-    blocks, cost, mass, hp, thrust, thrOut, thrIn, maxSpeed, travelSpeed, turn, turnDeg: (turn * 180) / Math.PI,
+    blocks, cost, mass, hp, thrust, thrOut, thrIn, maxSpeed, travelSpeed, turn, turnDeg: (turn * 180) / Math.PI, move: mob, thrustBy: ti,
     hullClass: cls, byType, weapons, fire, dps, alpha,
     minRange: ranges.length ? ranges.reduce((a, b) => Math.min(a, b)) : 0, maxRange: ranges.length ? ranges.reduce((a, b) => Math.max(a, b)) : 0, // not Math.min(...): a giant ship can have more guns than a call takes arguments
     loose, badGroups, errors, warnings, ok: errors.length === 0,
