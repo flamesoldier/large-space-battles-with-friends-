@@ -247,7 +247,7 @@ function render(st) {
   $('create-go').classList.toggle('danger', !!G); $('create-go').classList.toggle('go', !G);
   if (!G) return;
   const h = G.clock / 3600e3, clock = `Day ${Math.floor(h / 24) + 1} · ${String(Math.floor(h % 24)).padStart(2, '0')}:${String(Math.floor((h * 60) % 60)).padStart(2, '0')}`;
-  $('game-kv').innerHTML = `<span><b>${clock}</b></span><span><b>${G.worlds}</b> worlds</span><span>seed <b>${G.seed}</b></span><span>speed <b>${G.speed === 0 ? 'paused' : `${G.speed}×`}</b></span><span><b>${G.replays}</b> replays</span>`;
+  $('game-kv').innerHTML = `<span><b>${clock}</b></span><span><b>${G.worlds}</b> worlds</span><span>seed <b>${G.seed}</b></span><span>speed <b>${G.speed === 0 ? 'paused' : `${G.speed}×`}</b></span><span><b>${G.replays}</b> replays</span>${G.ahead ? `<span title="Battles started early in parallel while another battle was being fought, and how many of them were used (a battle is fought again if anything changed it)."><b>${G.ahead.used}</b> of ${G.ahead.started} battles fought ahead used · ${G.ahead.workers} extra workers</span>` : ''}`;
   if (G.map) { lanePick = lanePick.filter((i) => i < G.map.planets.length); drawLanes(G); drawLate(G); }
   const BL = G.balance;
   $('balance').hidden = !BL;

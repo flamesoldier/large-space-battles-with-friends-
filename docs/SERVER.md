@@ -112,6 +112,7 @@ Environment variables for `npm start`:
 | `LSB_DATA` | Railway volume, else `./data` | game, accounts, sessions, replays |
 | `LSB_ADMIN_PASSWORD` | (off) | turns on `/admin`; 10+ characters |
 | `LSB_SPEED` | 1 | game speed; 1 = real time (60 for a quick test) |
+| `LSB_BATTLE_WORKERS` | CPUs − 1, 1–4 | extra workers fighting the next battles ahead while one is being fought (0 = one at a time) |
 | `LSB_TRUST_PROXY` | off (on, on Railway) | set to `1` behind Caddy/nginx: marks the cookie Secure and reads the client address from `X-Forwarded-For` |
 
 ## Your own server instead (VPS)

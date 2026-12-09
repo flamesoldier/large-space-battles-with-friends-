@@ -334,6 +334,7 @@ function adminState() {
       map: { radius: W.radius, reach: LATE_REACH, clearance: LATE_CLEARANCE, laneGap: LATE_LANE_GAP, planets: W.planets.map((p) => ({ id: p.id, name: p.name, x: p.x, y: p.y, owner: p.owner ?? null, home: p.home >= 0, ...(p.late ? { late: true } : {}) })), lanes: W.lanes },
       maxSeats: MAX_SEATS, startCredits: STARTING_CREDITS,
       balance: { ...game.balanceInfo },
+      ahead: { ...game.ahead },
       players: W.players.map((p) => ({ id: p.id, name: p.name, color: p.color, team: p.team, eliminated: p.eliminated, bot: !!p.bot, joined: p.claimed !== false, password: !!accounts.get(p.id), worlds: W.planets.filter((x) => x.owner === p.id).length, income: Math.round(incomeOf(W, p.id)), credits: Math.floor(p.credits),
         ...(W.species?.[`p${p.id}`] ? { species: W.species[`p${p.id}`].name, portrait: W.species[`p${p.id}`].img || null } : {}) })),
     },
@@ -347,6 +348,7 @@ async function replaceGame(opts) {
     old.stopped = true;
     await old.locked(() => {}); // let a battle or action in progress finish
     old.retired = true;
+    old.dropAhead();
   }
   let made;
   try { made = makeNewGame(DATA, opts); } catch (e) { if (old) { old.retired = false; old.stopped = false; } throw e; }
@@ -628,6 +630,7 @@ function shutdown() {
   };
   if (!g) return finish();
   g.stopped = true;
+  g.dropAhead();
   g.locked(() => g.save()).finally(finish);
   setTimeout(() => process.exit(0), 5000).unref();
 }

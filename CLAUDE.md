@@ -55,7 +55,28 @@ the generation test covers 2–14 players at 15 each; `test-server` 2 + 13 bots 
   worker thread** (`fight()` in `game.mjs`), so every event waits while a big battle runs (2.0's Xanarvex III took 40 min).
 - **Railway Pro (told the owner)**: per-second prices are the same on every plan; Pro raises the per-service ceiling (Hobby already allows
   48 vCPU / 48 GB, more than one battle thread can use) and adds longer log history; the game uses 1 core for battles and ~3.3 GB at
-  worst, so Pro alone wouldn't make it smoother. What would: fighting several battles at once in parallel workers (code change, offered).
+  worst, so Pro alone wouldn't make it smoother. What would: fighting several battles at once in parallel workers (built and live the same day: "Battles fought ahead in parallel" below).
+
+**Battles fought ahead in parallel (owner, 9 Dec 2026, after being told Railway Pro wouldn't help: "if the world pauses as a
+battle is fought only 1 battle can be fought at a time anyway?", then "yes build it and make it live")**, **live 9 Dec 2026**.
+Server only (`server/game.mjs`, "Battles fought ahead"); the world rules, sim and results are unchanged. Before, `catchUp` fought
+each battle in a worker and waited, so every later event and every player order waited behind it. Now while it waits for a
+battle, `lookAhead(ev, plan, key)` runs a `structuredClone` of `{ world, ev, plan }` on (that battle given `guessBattle`, a
+stand-in: the side worth most wins) through events due up to `gameNow() + speed × AHEAD_MS` (3 min real; at most
+`AHEAD_EVENTS` 400 events, 3 × workers battles) and starts the battles it reaches in spare workers (`startJob`; jobs in
+`this.jobs` by `battleKey(B)` = sha1 of the whole scenario the worker gets); repeated every `AHEAD_EVERY` 15 s while the battle
+runs; jobs the copy no longer reaches are stopped (`dropJob`). `fight(B, ev, plan)` uses a job with the same key (finished or
+still running, its progress shown), else starts one. **The sim depends only on the scenario, so an identical key gives exactly
+the same result and replay; anything that changed it (the earlier battle ended differently, a player's order) means a new key
+and the battle is fought again.** Workers: `LSB_BATTLE_WORKERS` extra, default CPUs − 1 clamped to 1–4 (`availableParallelism`);
+`AHEAD_SHIPS` 16,000 ships in all across extra workers (memory: a 20,000-ship battle can take ~3 GB). `dropAhead()` on shutdown
+and when the game is replaced. `/admin` game line: "N of M battles fought ahead used · K extra workers" (`game.ahead`
+{ started, used, wasted, workers }). Patch notes Galaxy line. `docs/SERVER.md` lists the variable.
+- **Measured** (`tools/test-ahead.mjs`: 6 bots, 5 worlds each, real battles, 30 game hours by `jump`, here 2 CPUs): 31 battles,
+  35 fought ahead, 28 used, 7 wasted; the world JSON and every replay byte for byte the same as one at a time (replay meta's
+  `computeMs` aside). With 400,000 starting credits (bigger battles), 24 h, 1 spare worker: 17 battles, 22.5 → 18.1 s. Gains
+  grow with more CPUs (Railway) and when many battles are due together (the 14 × 15 galaxy: ~5× the battles).
+- Test in `npm test` (`tools/test-ahead.mjs`: nothing ahead with 0 workers, some used, same world, same replays, no failures).
 
 **Admiral level bonuses; strategic worlds (owner, 9 Dec 2026: "to make admiral levels matter more when admirals are created they
 should have 0% buffs to their fleet and planet but after that each level should give 5% ship damage 5 % health and 5% planet income so

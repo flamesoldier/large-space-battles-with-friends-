@@ -16,8 +16,10 @@ import { Worker } from 'node:worker_threads';
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync, existsSync, readdirSync, statSync, statfsSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { createHash } from 'node:crypto';
+import { availableParallelism } from 'node:os';
 import {
-  advanceTo, dueEvent, planEvent, applyEvent, upgradeWorld, sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, dispatchAll, buildShipyard, editShipyard, cancelSale, setAdmiralOrder, renameAdmiral, setFlagship, renameDesign, setDesignOrders, renamePlanet, setLayout, saveBlueprint, deleteBlueprint, buildDefense, giveCredits,
+  advanceTo, dueEvent, planEvent, applyEvent, upgradeWorld, worthOf, sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, dispatchAll, buildShipyard, editShipyard, cancelSale, setAdmiralOrder, renameAdmiral, setFlagship, renameDesign, setDesignOrders, renamePlanet, setLayout, saveBlueprint, deleteBlueprint, buildDefense, giveCredits,
   proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, dropRelation, buildMerchantYard, setRoute, playerName, claimPlayer, buyBuildings, chooseHome, renameSpecies, chooseResearch, chooseGovernment, purgeSpecies, inciteRebellion,
   hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates,
 } from '../src/world/world.js';
@@ -39,12 +41,38 @@ const KEEP_FREE = 300e6, MIN_REPLAYS = 10;
 export const REPLAY_CAP = Number(process.env.LSB_REPLAY_CAP) > 0 ? Number(process.env.LSB_REPLAY_CAP) : 2e9;
 const battleNo = (id) => Number(id.slice(1));
 
+// Battles fought ahead, in parallel (owner, 9 Dec 2026: "yes build it and make it live", after asking whether a
+// bigger galaxy needs Railway Pro: battles were fought one at a time, so every event waited behind a big one).
+// While the world waits for a battle, a copy of the world is run on (the waiting battle given a quick guessed
+// result) to find the battles due next; those start at once in their own workers. When the real world reaches one,
+// its scenario is compared with the one fought ahead (sha1 of the whole scenario the worker gets): the battle
+// simulation depends on nothing else, so an identical scenario gives exactly the same result and replay, and
+// anything that changed it (the earlier battle ended differently, a player's order) means it's fought again.
+// AHEAD_WORKERS extra workers (LSB_BATTLE_WORKERS), AHEAD_SHIPS ships in all across the extra ones (memory: a
+// 20,000-ship battle can take ~3 GB), battles due up to AHEAD_MS of real time ahead, the copy run at most
+// AHEAD_EVENTS events, looked at again every AHEAD_EVERY while a battle runs.
+const AHEAD_WORKERS = Number.isInteger(Number(process.env.LSB_BATTLE_WORKERS)) && process.env.LSB_BATTLE_WORKERS !== ''
+  ? Math.max(0, Number(process.env.LSB_BATTLE_WORKERS))
+  : Math.max(1, Math.min(4, availableParallelism() - 1));
+const AHEAD_SHIPS = 16000, AHEAD_MS = 3 * 60e3, AHEAD_EVENTS = 400, AHEAD_EVERY = 15e3;
+export const battleKey = (B) => createHash('sha1').update(JSON.stringify(B)).digest('hex');
+
+/** A quick stand-in result for a battle still being fought (only for looking ahead): the side worth most wins. */
+function guessBattle(world, B) {
+  const val = {};
+  for (const g of B.groups) { const t = g.team ?? g.side; val[t] = (val[t] || 0) + g.n * (world.designs[g.design] ? worthOf(world, g.design) : 0); }
+  const teams = Object.keys(val).map(Number).sort((a, b) => val[b] - val[a] || a - b);
+  const top = teams[0], rest = teams.slice(1).reduce((x, t) => x + val[t], 0), keep = val[top] > 0 ? Math.max(0, 1 - rest / val[top]) : 0;
+  return { attackerWon: false, routed: [], seconds: 60,
+    groups: B.groups.map((g) => ({ ...g, survived: (g.team ?? g.side) === top ? Math.floor(g.n * keep) : 0 })) };
+}
+
 /** Whole number in [0, n), or null. Request bodies are untrusted, so everything is checked. */
 const index = (v, n) => (Number.isInteger(v) && v >= 0 && v < n ? v : null);
 
 export class Game {
   /** dir: the data folder (game.json, replays/). speed: game seconds per real second. */
-  constructor({ dir, speed = 1, log = console.log }) {
+  constructor({ dir, speed = 1, log = console.log, aheadWorkers = AHEAD_WORKERS }) {
     this.dir = dir; this.log = log;
     this.file = join(dir, 'game.json');
     this.replayDir = join(dir, 'replays');
@@ -80,6 +108,8 @@ export class Game {
     this.sync = new WorldSync(); // sends clients only the parts of the world that changed
     this.queue = Promise.resolve();
     this.failures = 0;
+    this.jobs = new Map(); // battle key → { key, B, ships, worker, promise, out, ahead, onProgress }
+    this.ahead = { started: 0, used: 0, wasted: 0, workers: aheadWorkers }; // battles fought ahead (admin page)
     this.stopped = false; // shutting down: stop processing events
     this.retired = false; // replaced by a new game: never write to disk again
   }
@@ -227,7 +257,7 @@ export class Game {
       const plan = planEvent(this.world, ev);
       let result = null, replay = null;
       if (plan.kind === 'battle') {
-        replay = await this.fight(plan.battle);
+        replay = await this.fight(plan.battle, ev, plan);
         if (!replay) { this.save(); return n; } // the worker failed: try again on the next tick
         result = replay.result;
       }
@@ -252,34 +282,120 @@ export class Game {
     return n;
   }
 
-  /** Resolve a battle in a worker thread. Returns { result, bytes, computeMs } or null if it failed. */
-  fight(B) {
-    const P = this.world.planets[B.planet];
-    const attackers = B.attackers || [B.attacker];
-    this.status = { battle: {
-      planet: B.planet, passing: !!B.passing, attackers, defender: B.defender, ships: B.ships.length,
-      seconds: 0, frac: 0, alive: [B.ships.filter((s) => s.team === 0).length, B.ships.filter((s) => s.team === 1).length],
-    } };
-    this.changed(false);
-    this.log(`[${new Date().toISOString()}] Resolving a battle at ${P.name}: ${B.ships.length} ships`);
-    return new Promise((resolve) => {
-      const w = new Worker(WORKER);
+  /** Start a battle in a worker thread (the real one, or one fought ahead). Returns its job. */
+  startJob(B, key, ahead) {
+    const job = { key, B, ships: B.ships.length, ahead, out: undefined, onProgress: null, worker: new Worker(WORKER) };
+    const w = job.worker;
+    job.promise = new Promise((resolve) => {
       let settled = false;
       const end = (v) => {
         if (settled) return;
-        settled = true; this.status = null; this.changed(false);
+        settled = true; job.out = v; job.worker = null;
         w.terminate().catch(() => {});
         resolve(v);
       };
       w.on('message', (m) => {
-        if (m.type === 'progress' && this.status) { Object.assign(this.status.battle, { seconds: m.seconds, frac: m.frac, alive: m.alive }); this.changed(false); }
-        else if (m.type === 'done') { this.failures = 0; end({ result: m.result, balance: m.balance, bytes: m.bytes, computeMs: m.computeMs }); }
-        else if (m.type === 'error') { this.failures++; this.log(`Battle at ${P.name} failed: ${m.error}`); end(null); }
+        if (m.type === 'progress') job.onProgress?.(m);
+        else if (m.type === 'done') end({ result: m.result, balance: m.balance, bytes: m.bytes, computeMs: m.computeMs });
+        else if (m.type === 'error') end({ error: m.error });
       });
-      w.on('error', (err) => { this.failures++; this.log(`Battle worker crashed at ${P.name}: ${err?.stack || err}`); end(null); });
-      w.on('exit', (code) => { if (!settled) { this.failures++; this.log(`Battle worker exited (${code}) at ${P.name}`); end(null); } });
-      w.postMessage({ scenario: B });
+      w.on('error', (err) => end({ error: `worker crashed: ${err?.stack || err}` }));
+      w.on('exit', (code) => end({ error: `worker exited (${code})` }));
     });
+    w.postMessage({ scenario: B });
+    this.jobs.set(key, job);
+    if (ahead) this.ahead.started++;
+    return job;
+  }
+
+  /** Stop a job and forget it. */
+  dropJob(job) {
+    this.jobs.delete(job.key);
+    if (job.worker) { const w = job.worker; job.worker = null; w.terminate().catch(() => {}); }
+    if (job.ahead && !job.used) this.ahead.wasted++;
+  }
+
+  /** Stop every battle fought ahead (shutting down, or the game was replaced). */
+  dropAhead() { for (const job of [...this.jobs.values()]) this.dropJob(job); }
+
+  /**
+   * Look ahead from the battle the world is waiting for (ev, plan): run a copy of the world on, with that battle
+   * given a guessed result, and start the battles it reaches in spare workers. Battles started earlier that the
+   * copy no longer reaches (the world changed) are stopped. Never changes the real world.
+   */
+  lookAhead(ev, plan, keep) {
+    if (!this.ahead.workers || this.stopped) return;
+    const want = new Set([keep]), found = [];
+    try {
+      const horizon = this.gameNow() + this.speed * AHEAD_MS;
+      const c = structuredClone({ world: this.world, ev, plan }); // ev and plan point into the copy
+      const W = c.world;
+      let cev = c.ev, cplan = c.plan;
+      for (let n = 0; n < AHEAD_EVENTS; n++) {
+        if (n) {
+          cev = dueEvent(W, horizon);
+          if (!cev) break;
+          advanceTo(W, cev.at);
+          cplan = planEvent(W, cev);
+        }
+        let res = null;
+        if (cplan.kind === 'battle') {
+          res = guessBattle(W, cplan.battle);
+          if (n) {
+            const key = battleKey(cplan.battle);
+            if (!want.has(key)) { want.add(key); found.push({ key, B: cplan.battle }); }
+            if (found.length >= this.ahead.workers * 3) break;
+          }
+        }
+        applyEvent(W, cev, cplan, res);
+      }
+    } catch (e) {
+      this.log(`Looking ahead failed (battles are still fought one by one): ${e?.stack || e}`);
+    }
+    for (const job of [...this.jobs.values()]) if (!want.has(job.key)) this.dropJob(job);
+    // Start the ones found, in the order they come, while workers and memory allow.
+    for (const { key, B } of found) {
+      if (this.jobs.has(key)) continue;
+      const running = [...this.jobs.values()].filter((j) => j.ahead && j.worker);
+      if (running.length >= this.ahead.workers) break;
+      if (running.reduce((x, j) => x + j.ships, 0) + B.ships.length > AHEAD_SHIPS) continue;
+      this.startJob(B, key, true);
+    }
+  }
+
+  /** Resolve a battle: one fought ahead with exactly this scenario, else in a worker now. Returns { result, bytes, computeMs } or null if it failed. */
+  async fight(B, ev, plan) {
+    const P = this.world.planets[B.planet];
+    const attackers = B.attackers || [B.attacker];
+    const key = battleKey(B);
+    let job = this.jobs.get(key);
+    const ahead = !!job;
+    if (job) { job.used = true; this.ahead.used++; }
+    else job = this.startJob(B, key, false);
+    this.status = { battle: {
+      planet: B.planet, passing: !!B.passing, attackers, defender: B.defender, ships: B.ships.length,
+      seconds: 0, frac: 0, alive: [B.ships.filter((s) => s.team === 0).length, B.ships.filter((s) => s.team === 1).length],
+    } };
+    job.onProgress = (m) => { if (this.status) { Object.assign(this.status.battle, { seconds: m.seconds, frac: m.frac, alive: m.alive }); this.changed(false); } };
+    this.changed(false);
+    this.log(`[${new Date().toISOString()}] Resolving a battle at ${P.name}: ${B.ships.length} ships${ahead ? (job.out ? ' (already fought ahead)' : ' (started ahead)') : ''}`);
+    let timer = null;
+    if (job.out === undefined && ev) {
+      this.lookAhead(ev, plan, key);
+      timer = setInterval(() => this.lookAhead(ev, plan, key), AHEAD_EVERY);
+    }
+    const out = await job.promise;
+    if (timer) clearInterval(timer);
+    job.onProgress = null; job.used = true;
+    this.jobs.delete(key);
+    this.status = null; this.changed(false);
+    if (!out || out.error) {
+      this.failures++;
+      this.log(`Battle at ${P.name} failed: ${out?.error}`);
+      return null;
+    }
+    this.failures = 0;
+    return out;
   }
 
   storeReplay(entry, B, rep) {
