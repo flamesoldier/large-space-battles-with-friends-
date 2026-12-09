@@ -66,6 +66,19 @@ the trade numbers and the 1-free-vat-per-vat rule in the trade and piracy entrie
   (`tr/payback.mjs`: best route from every 5th world, 3 seeds; hauler yard 6,855 cr): 14 × 15 map, best 5-world route per hold p10 /
   median / p90 600 / 1,000 / 1,500 → **17 / 10.3 / 6.9 h**; best 3-world route 100 / 300 / 500 → 103 / 34 / 21 h (4 × 7 maps: 5-world
   12.9 / 6.9 / 4.1 h). A vat ship (785 cr, yard 2,355) on a 5-world route makes 5 citizens a trip: ~30 h to pay back like a vat building.
+- **Armed traders vs a pirate-only player, measured 10 Dec 2026, nothing changed** (owner: "try a test game one player that only
+  trades with a armed traders versus one player that only pirates at what cost percentage of a trade ship weapons compared to cargo
+  does the pirate player die out. Leave out cloning vats"; `/tmp`-style `pirsim/`: 2 players, 15 worlds each, the trader holds the
+  best 5-world route from home (1,000–1,400 cr a hold), 4 merchant yards of a hand-built 2-hold trader (guns on the top, bottom and
+  nose edges; short = cannon/laser/PD, long = missiles/laser/PD; Front line or Artillery; thruster columns grow with length so
+  speed stays ~8–12), weapons 0–600% of the cargo's 4,000 cr; the pirate tops one fleet back up to m × the departing guns (m 1 /
+  1.5 / 2 / 3) of generated cruisers / battleships / titans before every departure; 24 h = 15 departures, real battles, 3 maps;
+  his best strategy taken): **the pirate never died out**: robbed 100% at every share; best pirate net per day (trade worth
+  ~140k a day) short-range traders 50% 140k, 100% 135k, 200% 127k, 300% 112k, 400% 73k, 600% 34k (fleet 287k, pays back in ~8.5
+  days); long-range traders 106k at 600% (missiles are shot down by the pirates' PD); fastest pirate payback 1.4 h at 50% → 35–200 h
+  at 600%. Why: the pirate fleet is kept and reused every 90 min (he only pays for losses) and brings 2–3× the guns, while each
+  departure is only that hour's 4 ships; generated battleships/titans sit back on Artillery with plasma and missiles out of reach
+  of short guns. Unarmed traders: lost everything to any pirate. Levers offered to the owner (not built).
 - **Loot** (`pirates.js`): `lootVats(pl, units)`: robbed vat units go into `player.vatLoot` (new field, absent = 0; rounded to 0.001);
   every 10 make one `freeVats` and the rest carries over (9 then 3 → 1 free, 2 left). Log/last text: "N cloning vat unit(s) taken",
   "(K free cloning vats; X of 10 toward the next)". Pirates screen says the rule and the tally.
