@@ -21,7 +21,7 @@
 import { mulberry32 } from '../shared/rng.js';
 import { analyzeDesign, merchantProblem } from '../shared/shipStats.js';
 import {
-  shipyardPrice, MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TRADE_BASE, RESOURCE_VALUE, TOLL_SHARE, CLONES_PER_VAT, MAX_ROUTE_STOPS,
+  merchantYardPrice, MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TRADE_BASE, RESOURCE_VALUE, TOLL_SHARE, CLONES_PER_VAT, MAX_ROUTE_STOPS,
 } from '../shared/economy.js';
 import { HOUR_MS } from './rules.js';
 import { travelSpeed, laneSpeed } from './routes.js';
@@ -49,8 +49,9 @@ export const RESOURCES = [
 ];
 export const RESOURCE = Object.fromEntries(RESOURCES.map((r) => [r.key, r]));
 export const resourceValue = (key) => RESOURCE_VALUE[RESOURCE[key]?.tier] ?? 0;
-const TIER_WANT = { common: 0, uncommon: 0.4, rare: 1.2 }; // the rarer the tier, the more worlds want it
-const TIER_WEIGHT = { common: 10, uncommon: 4, rare: 0 }; // rare ones are handed out separately, to 1 or 2 worlds each
+const TIER_WEIGHT = { common: 10, uncommon: 4, rare: 0 }; // rare ones are handed out separately, to a few worlds each
+/** Share of worlds that want a rare resource (each world wants one common and one uncommon, and maybe one rare). */
+const RARE_WANT_SHARE = 0.6;
 
 /** Does this galaxy have trade? (Made since trade went in.) */
 export const tradeOn = (world) => !!world.goods;
@@ -58,17 +59,20 @@ export const tradeOn = (world) => !!world.goods;
 // ---------------------------------------------------------------- resources, made with the map
 
 /**
- * Give every world 1–2 resources it makes (common ones likely, uncommon less so; each rare one goes to just 1–2
- * worlds that aren't anyone's home) and the resources it wants: a score for each resource it doesn't make, from how
- * far away the nearest world making it is and how few worlds make it; the top few above a threshold.
+ * Give every world 1–2 resources it makes (common ones likely, uncommon less so; each rare one goes to a few worlds that
+ * aren't anyone's home, about 1 per 40 worlds) and the resources it wants. 9 Dec 2026 (owner: "no planet wanted common
+ * resources making planets that made common resources useless"): every world wants one common and one uncommon resource
+ * it doesn't make, and most (RARE_WANT_SHARE) one rare: in each tier the one whose nearest maker is furthest away (plus
+ * a little noise), so worlds want what isn't found nearby. Before, wants were scored across tiers with a threshold, and
+ * commons (made everywhere) were almost never wanted: on a 213-world map 0–9 worlds wanted each common resource.
  */
 export function setupTrade(world) {
   const r = mulberry32(world.seed * 31 + 7), P = world.planets, N = P.length;
   const pick = (list) => {
     let tot = 0; for (const x of list) tot += TIER_WEIGHT[x.tier];
     let v = r() * tot;
-    for (const x of list) { v -= TIER_WEIGHT[x.tier]; if (v <= 0) return x; }
-    return list[list.length - 1];
+    for (const x of list) { if (!TIER_WEIGHT[x.tier]) continue; v -= TIER_WEIGHT[x.tier]; if (v <= 0) return x; }
+    return list.filter((x) => TIER_WEIGHT[x.tier]).pop();
   };
   const goods = {};
   for (const p of P) {
@@ -77,16 +81,17 @@ export function setupTrade(world) {
     goods[p.id] = { m, w: [] };
   }
   const notHome = P.filter((p) => !(p.home >= 0));
+  const rareMakers = Math.max(1, Math.round(N / 40));
   for (const res of RESOURCES.filter((x) => x.tier === 'rare')) {
-    const n = r() < 0.5 ? 1 : 2;
+    const n = rareMakers + (r() < 0.5 ? 0 : 1);
     for (let k = 0; k < n && notHome.length; k++) {
       const p = notHome[(r() * notHome.length) | 0];
       if (!goods[p.id].m.includes(res.key)) goods[p.id].m.push(res.key);
     }
   }
-  // Floors so the tiers really are common / uncommon / rare: commons on at least 4 worlds, uncommons on at least 3.
-  for (const [tier, least] of [['common', 4], ['uncommon', 3]]) for (const res of RESOURCES.filter((x) => x.tier === tier)) {
-    for (let guard = 0; guard < 50 && P.filter((p) => goods[p.id].m.includes(res.key)).length < least; guard++) {
+  // Floors so the tiers really are common / uncommon / rare (they grow with the map).
+  for (const [tier, least] of [['common', Math.max(4, Math.round(N / 12))], ['uncommon', Math.max(3, Math.round(N / 20))]]) for (const res of RESOURCES.filter((x) => x.tier === tier)) {
+    for (let guard = 0; guard < 200 && P.filter((p) => goods[p.id].m.includes(res.key)).length < least; guard++) {
       const p = P[(r() * N) | 0];
       if (goods[p.id].m.length < 3 && !goods[p.id].m.includes(res.key)) goods[p.id].m.push(res.key);
     }
@@ -94,21 +99,17 @@ export function setupTrade(world) {
   const makers = new Map(RESOURCES.map((x) => [x.key, P.filter((p) => goods[p.id].m.includes(x.key))]));
   const SPAN = 120; // galaxy units: "far away" (neighbouring worlds are ~70–100 apart)
   for (const p of P) {
-    const scored = [];
+    const best = {};
     for (const res of RESOURCES) {
       if (goods[p.id].m.includes(res.key)) continue;
       const mk = makers.get(res.key);
       if (!mk.length) continue;
       let near = Infinity;
       for (const q of mk) near = Math.min(near, Math.hypot(p.x - q.x, p.y - q.y));
-      const score = N / (mk.length * 8) + near / SPAN + TIER_WANT[res.tier] + r() * 0.8;
-      scored.push([res.key, score]);
+      const score = near / SPAN + r() * 0.8;
+      if (!best[res.tier] || score > best[res.tier][1]) best[res.tier] = [res.key, score];
     }
-    scored.sort((a, b) => b[1] - a[1]);
-    // Up to 2 rare resources and up to 2 others, each only if wanted enough.
-    const isRare = ([k]) => RESOURCE[k].tier === 'rare';
-    const want = [...scored.filter((x) => isRare(x) && x[1] >= 2).slice(0, 2), ...scored.filter((x) => !isRare(x) && x[1] >= 1.3).slice(0, 2)].map(([k]) => k);
-    goods[p.id].w = want.length ? want : scored.slice(0, 1).map(([k]) => k);
+    goods[p.id].w = ['common', 'uncommon', 'rare'].filter((t) => best[t] && (t !== 'rare' || r() < RARE_WANT_SHARE)).map((t) => best[t][0]);
   }
   world.goods = goods;
   world.routes = {};
@@ -124,8 +125,8 @@ export { merchantProblem };
 /** Is this world design a merchant ship? */
 export const isMerchant = (world, id) => !!world.designs[id]?.merchant;
 
-/** What a merchant shipyard for this design costs (what a shipyard for it would). */
-export const quoteMerchantYard = (design) => ({ price: shipyardPrice(design) });
+/** What a merchant shipyard for this design costs (MERCHANT_YARD_MULT ships' worth). */
+export const quoteMerchantYard = (design) => ({ price: merchantYardPrice(design) });
 
 /** Buy a merchant shipyard for `design` (decoded) on one of your worlds. Returns { ok, error?, yard?, price? }. */
 export function buildMerchantYard(world, pid, planetId, design) {
@@ -140,7 +141,7 @@ export function buildMerchantYard(world, pid, planetId, design) {
   try { id = registerDesign(world, pid, design); } catch (e) { return { ok: false, error: e.message }; }
   const a = analyzeDesign(design), D = world.designs[id];
   D.merchant = true; D.cargo = a.cargo; D.clones = a.clones;
-  const price = shipyardPrice(design);
+  const price = merchantYardPrice(design);
   if (pl.credits + 1e-6 < price) return { ok: false, error: `Needs ${Math.round(price).toLocaleString()} credits; you have ${Math.floor(pl.credits).toLocaleString()}.` };
   pl.credits -= price;
   P.myards ||= [];

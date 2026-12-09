@@ -36,7 +36,7 @@ import {
   GOVS, GOV, govOn, govOf, govSwitch, growthOf, chooseGovernment, purgeSpecies, inciteRebellion, purgeProblem, inciteProblem, rebellionQuote,
   PIRATE, PIRATE_COLOR, MAX_PIRATE_HIRE, piratesOn, pirateFleetsOf, hireableDesigns, pirateCost, hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates, merchantTargets, battleTargets, pirateSummary,
 } from '../world/world.js';
-import { MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TRADE_BASE, RESOURCE_VALUE, TOLL_SHARE, CLONES_PER_VAT, MAX_ROUTE_STOPS, shipyardPrice } from '../shared/economy.js';
+import { MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TRADE_BASE, RESOURCE_VALUE, TOLL_SHARE, CLONES_PER_VAT, MAX_ROUTE_STOPS, shipyardPrice, MERCHANT_YARD_MULT, merchantYardPrice, VATS_PER_FREE_VAT } from '../shared/economy.js';
 import { readBattle, shipColors, battleOptions } from '../world/battleSetup.js';
 import { fleetPosition } from '../world/routes.js';
 import { PlanetSprites, planetLook } from './planetArt.js';
@@ -928,7 +928,7 @@ function resChip(key, extra = '') {
 function tradePanel(P, mine) {
   if (!tradeOn(world)) return '';
   const g = goodsAt(world, P.id), Y = P.myards || [];
-  let html = `<h2>Trade${mine ? `<button class="small go" data-act="mbuild" ${busy || me().eliminated || !hasTech(world, ui.me, 'merchant') ? 'disabled' : ''} title="${hasTech(world, ui.me, 'merchant') ? '' : 'Not researched yet: research Merchant shipyards first (Research button). '}A merchant shipyard makes ${MERCHANT_SHIPS} merchant ships every ${MERCHANT_INTERVAL_MIN} min that sail this world's trade route">Build merchant shipyard</button>` : ''}</h2>`;
+  let html = `<h2>Trade${mine ? `<button class="small go" data-act="mbuild" ${busy || me().eliminated || !hasTech(world, ui.me, 'merchant') ? 'disabled' : ''} title="${hasTech(world, ui.me, 'merchant') ? '' : 'Not researched yet: research Merchant shipyards first (Research button). '}A merchant shipyard (${MERCHANT_YARD_MULT}× its ship's price) makes ${MERCHANT_SHIPS === 1 ? 'a merchant ship' : `${MERCHANT_SHIPS} merchant ships`} every ${MERCHANT_INTERVAL_MIN} min that sail this world's trade route; armed ones fight off pirates">Build merchant shipyard</button>` : ''}</h2>`;
   html += `<dl class="kv"><dt>Makes</dt><dd>${g.m.map((k) => resChip(k)).join(' ') || '—'}</dd><dt>Wants</dt><dd>${g.w.map((k) => resChip(k)).join(' ') || '—'}</dd></dl>`;
   if (mine) {
     for (const y of Y) { const d = world.designs[y.design]; html += `<div class="yard"><b>${esc(d?.name ?? '?')}</b><span>merchant · ${fmt(d?.cargo || 0)} cargo hold${d?.cargo === 1 ? '' : 's'}${d?.clones ? ` · ${fmt(d.clones)} cloning vat${d.clones === 1 ? '' : 's'}` : ''} a ship · ${fmt(y.built)} sailed · paid ${fmt(y.paid)}</span></div>`; }
@@ -1796,7 +1796,7 @@ function openYardDialog(planetId, mode = yardMode, editId = yardEdit) {
   const count = def ? Math.max(1, Math.min(MAX_DEFENSE_ORDER, Math.floor(Number($('yard-count').value)) || 1)) : 1;
   const pct = Math.round((crowdingMult(existing) - 1) * 100);
   $('yard-info').innerHTML = mer
-    ? `A merchant shipyard costs ${SHIPYARD_PRICE_MULT}× the ship it makes and makes ${MERCHANT_SHIPS} every ${MERCHANT_INTERVAL_MIN} min, which sail ${esc(P.name)}'s trade route and come back with credits (more merchant shipyards here make the fleet bigger; one route per world). Merchant ships carry Cargo holds and/or Cloning vats and need thrusters. Destroyed if the world falls. You have <b>${fmt(me().credits)}</b> credits.`
+    ? `A merchant shipyard costs ${MERCHANT_YARD_MULT}× the ship it makes and makes ${MERCHANT_SHIPS === 1 ? 'one' : MERCHANT_SHIPS} every ${MERCHANT_INTERVAL_MIN} min, which sail ${esc(P.name)}'s trade route and come back with credits (more merchant shipyards here make the fleet bigger; one route per world). Merchant ships carry Cargo holds and/or Cloning vats and need thrusters. Destroyed if the world falls. You have <b>${fmt(me().credits)}</b> credits.`
     : def
     ? `A defence takes <b>${fmtHours(DEFENSE_BUILD_HOURS)}</b> to build (paid now) and costs <b>${Math.round(DEFENSE_PRICE_SHARE * 100)}%</b> of its blocks' price, paid once. It can't have thrusters, never moves or turns (its front, the right-hand side in the designer, always faces the enemy) and never leaves ${esc(P.name)}. Destroyed is gone for good, and all of them, finished or not, are lost if the world falls. You have <b>${fmt(me().credits)}</b> credits.`
     : edit
@@ -1841,7 +1841,7 @@ function openYardDialog(planetId, mode = yardMode, editId = yardEdit) {
   if (!items.length) list.innerHTML = `<p class="empty">No designs on your list. Press <b>${mer ? 'Design a new merchant ship…' : def ? 'Design a new defence…' : 'Design a new ship…'}</b> (its <b>Save</b> button keeps a design in your library, and it shows up here), or bring back ones you removed below.</p>`;
   for (const it of items) {
     const why = (def ? defenseProblem(it.design) : mer ? merchantProblem(it.design) : null) || notYet(it.design);
-    const q = def ? null : mer ? { price: shipyardPrice(it.design) } : edit ? quoteEdit(world, EY, it.design) : quoteShipyard(world, planetId, it.design);
+    const q = def ? null : mer ? { price: merchantYardPrice(it.design) } : edit ? quoteEdit(world, EY, it.design) : quoteShipyard(world, planetId, it.design);
     const price = def ? defensePrice(it.design) * count : q.price, afford = me().credits >= price;
     const same = edit && world.designs[EY.design]?.name === it.design.name && world.designs[EY.design]?.data.cells === encodeDesign(it.design).cells;
     const row = document.createElement('div');
@@ -1909,7 +1909,7 @@ async function buildMerchant(planetId, design) { // 3.0 trade
   const r = await perform({ type: 'mbuild', planet: planetId, design: encodeDesign(design) }, () => buildMerchantYard(world, ui.me, planetId, design));
   if (!r.ok) { toast(r.error, true); return false; }
   const P = world.planets[planetId];
-  toast(world.routes?.[planetId] ? `Merchant shipyard built at ${P.name}: the first ${MERCHANT_SHIPS} set off in ${fmtHours((P.mnext - world.clock) / HOUR_MS)}.` : `Merchant shipyard built at ${P.name}. Plan its trade route on the trade map so its ships have somewhere to sail.`);
+  toast(world.routes?.[planetId] ? `Merchant shipyard built at ${P.name}: its first ship sets off in ${fmtHours((P.mnext - world.clock) / HOUR_MS)}.` : `Merchant shipyard built at ${P.name}. Plan its trade route on the trade map so its ships have somewhere to sail.`);
   save(); renderPanel(true); renderEvents(); updateTop();
   return true;
 }
@@ -2370,7 +2370,7 @@ function pirateOrderText(F) {
 function renderPirates(all = false) {
   const pl = me(), mine = pirateFleetsOf(world, ui.me), S = pirateSummary(world, ui.me);
   const mts = merchantTargets(world, ui.me), bts = battleTargets(world).filter((b) => b.sides.length);
-  let h = `<p class="hint" style="font-size:13px">Pirates don't travel: they appear in the battle you send them to and vanish after. Nobody is shown who hired them: battles, the combat log and replays just say <b>Pirates</b>. ${pl.freeVats ? `<b>You have ${fmt(pl.freeVats)} free cloning vat${pl.freeVats === 1 ? '' : 's'}</b> from robbed merchants: your next ${pl.freeVats === 1 ? 'one is' : pl.freeVats + ' are'} free (build them in a world's Citizens section).` : ''}</p>`;
+  let h = `<p class="hint" style="font-size:13px">Pirates don't travel: they appear in the battle you send them to and vanish after. Nobody is shown who hired them: battles, the combat log and replays just say <b>Pirates</b>. ${pl.freeVats ? `<b>You have ${fmt(pl.freeVats)} free cloning vat${pl.freeVats === 1 ? '' : 's'}</b> from robbed merchants: your next ${pl.freeVats === 1 ? 'one is' : pl.freeVats + ' are'} free (build them in a world's Citizens section).` : ''} Every ${VATS_PER_FREE_VAT} cloning vat units your pirates rob from merchant ships give you one free cloning vat${pl.vatLoot ? ` (${fmt(pl.vatLoot)} of ${VATS_PER_FREE_VAT} so far)` : ''}.</p>`;
   h += `<h4>Your pirate fleets${mine.length ? ` <span class="hint">· ${fmt(S.ships)} ships · ${fmtCr(S.value)}</span>` : ''}</h4>`;
   if (!mine.length) h += '<p class="hint">None yet: hire some below.</p>';
   for (const F of mine) {

@@ -9,7 +9,7 @@ import {
   PLANET_INCOME_PER_LANE, STARTING_CREDITS, NEUTRAL_GARRISON_BASE, NEUTRAL_GARRISON_HOURS,
   HOME_CITIZENS, CITIZEN_TAX, CITIZEN_ROYALTY, DOME_CAPACITY, DOME_PRICE, VAT_PRICE, VAT_RATE, AUTO_DOME_HOURS, POP_GROWTH,
   BUILDING_PAYBACK_HOURS, BOUNTY_MIN, BOUNTY_EVEN, BOUNTY_MAX, BOUNTY_SPAN,
-  MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TOLL_SHARE, CLONES_PER_VAT, MAX_ROUTE_STOPS,
+  MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TOLL_SHARE, CLONES_PER_VAT, MAX_ROUTE_STOPS, MERCHANT_YARD_MULT, VATS_PER_FREE_VAT,
   COMMONWEALTH_GROWTH, GOV_SWITCH_HOURS, REBEL_HOURS,
 } from '../shared/economy.js';
 import { BATTLE_HOLD_MIN, BATTLE_MAX_TIME, LOCK_HOURS } from '../world/rules.js';
@@ -161,21 +161,21 @@ export function tutorialPages(click = 'Click') {
       <li><b>How to win:</b> the galaxy is won the moment one alliance holds every world, militia worlds included. Everyone in that alliance wins.</li></ul>` },
 
     { title: 'Trade', art: ART.allies, html: `
-      <p>Every world <b>makes</b> some resources and <b>wants</b> others (see its Trade section). Worlds want what's made far away or by few worlds, so the rare ones are wanted almost everywhere.</p>
-      <ul><li>Build a <b>merchant shipyard</b> on one of your worlds and design a merchant ship for it: <b>Cargo holds</b> earn credits each trip, <b>Cloning vats</b> make ${n(CLONES_PER_VAT)} of your citizens at every world on the route each trip. It needs thrusters.</li>
+      <p>Every world <b>makes</b> some resources and <b>wants</b> others (see its Trade section): one common and one uncommon resource, and most worlds a rare one too, whichever is made furthest away. Rare resources are worth the most.</p>
+      <ul><li>Build a <b>merchant shipyard</b> on one of your worlds (it costs ${n(MERCHANT_YARD_MULT)}× its ship) and design a merchant ship for it: <b>Cargo holds</b> earn credits each trip, <b>Cloning vats</b> make ${CLONES_PER_VAT === 1 ? 'one' : n(CLONES_PER_VAT)} of your citizens at every world on the route each trip. It needs thrusters, and guns if you want it to fight off pirates.</li>
       <li>Open <b>Trade</b> at the top and plan the world's <b>trade route</b>: worlds joined by hyperlanes, up to ${n(MAX_ROUTE_STOPS)}, through your own worlds and those of your allies and trading partners. One route per world; more merchant shipyards there make a bigger fleet.</li>
-      <li>Every ${n(MERCHANT_INTERVAL_MIN)} minutes each merchant shipyard sends ${n(MERCHANT_SHIPS)} ships along the route and back. When they get home you're paid. A route with a world making a resource another world on it wants pays far more.</li>
+      <li>Every ${n(MERCHANT_INTERVAL_MIN)} minutes each merchant shipyard sends ${MERCHANT_SHIPS === 1 ? 'its ship' : `${n(MERCHANT_SHIPS)} ships`} along the route and back (all of a world's merchant ships sail together). When they get home you're paid. A route with a world making a resource another world on it wants pays far more.</li>
       <li>Each world on the route held by another player takes a ${pct(TOLL_SHARE)} toll of the trip's profit, so other players' merchants earn you money too.</li>
       <li>Losing the world destroys its merchant shipyards. Trips already out still come home and are paid.</li></ul>` },
 
     { title: 'Pirates', art: ART.allies, html: `
       <p>Press <b>Pirates</b> at the top to hire pirate ships: any ship design in play, yours or anyone else's, at exactly the ship's price. They join a pirate fleet at once. Pirates don't travel: they appear in the battle you send them to and vanish after. <b>Nobody is shown who hired them</b>: battles and replays just say Pirates.</p>
       <ul><li><b>Intercept</b>: send a pirate fleet after another player's merchants (allies too). Every time that world's merchants set off, the pirates attack them. Pirate fleets waiting for the same merchants fight each other as well.</li>
-      <li>If the pirates are still fighting when no merchant ship is left (destroyed, or got away), they win: everything the trip would have earned, tolls included, and a free cloning vat for every vat aboard. The trip is off, even for ships that escaped. If the pirates are beaten or run while merchants are still there, every surviving merchant ship sails, earning less for every cargo hold and vat lost.</li>
+      <li>If the pirates are still fighting when no merchant ship is left (destroyed, or got away), they win: everything the trip would have earned, tolls included, and one free cloning vat for every ${n(VATS_PER_FREE_VAT)} cloning vat units they rob (counted over all their raids). The trip is off, even for ships that escaped. If the pirates are beaten or run while merchants are still there, every surviving merchant ship sails, earning less for every cargo hold and vat lost.</li>
       <li>A pirate fleet keeps robbing until you <b>Recall</b> it or it's beaten; beaten pirates come back to your Pirates screen with the ships that survived.</li>
       <li><b>Join battle</b>: send pirates into an upcoming battle on any player's side, even an enemy's or your own. They fight with that player's allies and enemies, and come back afterwards.</li>
       <li>Pirates earn no bounty for what they destroy, and whoever destroys pirate ships always gets the full ${pct(BOUNTY_MAX)}.</li>
-      <li>Merchants already on their way can't be attacked. Arm your merchant ships so they can fight pirates off: running away saves the ships, not the cargo.</li></ul>` },
+      <li>Merchants already on their way can't be attacked. Arm your merchant ships so they can fight pirates off: running away saves the ships, not the cargo. An unarmed merchant fleet loses to any armed pirate ship; pirates usually need more than the value of your merchants' weapons to win.</li></ul>` },
 
     { title: 'Governments and rebellions', art: ART.siege, html: `
       <p>Once you research <b>Government</b> (after Pirates), pick one in the <b>Research</b> window. Your first choice is at once; changing later takes ${GOV_SWITCH_HOURS} hours, and your old government stays in force until then.</p>

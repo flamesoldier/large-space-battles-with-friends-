@@ -7,7 +7,7 @@ import { ARC_BINS, binAngle, binOpen, arcCentre } from '../shared/arcs.js';
 import { openDir, unitDir, lookAngle } from '../shared/weaponLook.js';
 import { routeLength } from '../shared/bayRoute.js';
 import { analyzeDesign, encodeDesign, decodeDesign, designCost, countBlocks, hullClassFor, STANCE_INFO, PLACE_INFO, merchantProblem } from '../shared/shipStats.js';
-import { shipyardPrice, shipyardPriceAt, crowdingSurcharge, SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, defensePrice, DEFENSE_PRICE_SHARE, DEFENSE_BUILD_HOURS, MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, CLONES_PER_VAT } from '../shared/economy.js';
+import { shipyardPrice, shipyardPriceAt, crowdingSurcharge, SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, defensePrice, DEFENSE_PRICE_SHARE, DEFENSE_BUILD_HOURS, MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, CLONES_PER_VAT, MERCHANT_YARD_MULT, merchantYardPrice } from '../shared/economy.js';
 import { makeDesign, CLASSES } from '../shared/designs.js';
 import { FORTRESSES, loadFortress } from '../shared/fortresses.js';
 import { Battle, DT } from '../sim/battle.js';
@@ -84,7 +84,7 @@ const BLOCK_HINT = {
   [BT.FLAK]: (W) => `Range ${W.range}, a burst every ${W.cooldown === 1 ? 'second' : `${W.cooldown} s`} hitting everything within ${W.radius} blocks. Goes for fighter swarms first, then lightly armoured ships; armour skins and shields resist it.`,
   [BT.SHIELD]: () => `A ${nf(shieldCap(1))} shield refilling ${nf(shieldRegen(1))}/s; each extra generator adds less. Explodes if a block dies, so protect it.`,
   [BT.CARGO]: () => `Merchant ships only. Every hold on a merchant fleet earns credits each trade trip; routes that link a world making a resource with one wanting it earn far more.`,
-  [BT.CLONE]: () => `Merchant ships only. Each unit makes ${CLONES_PER_VAT} citizens of your species at every world on the trade route, each trip.`,
+  [BT.CLONE]: () => `Merchant ships only. Each unit makes ${CLONES_PER_VAT === 1 ? '1 citizen' : `${CLONES_PER_VAT} citizens`} of your species at every world on the trade route, each trip.`,
   [BT.HORROR]: () => `No attack. When it's destroyed (or the hub is) it bursts in ${HORROR_POD.count} interdimensional projectiles that hurt every ship nearby, yours too, and lets out a horror (about ${nf(HORROR.worth)} cr of fighting strength) that attacks every fleet. Good when outnumbered.`,
   [BT.RIFT]: (W) => `Every minute it opens a rift of ${nf(W.count)} projectiles among the enemy, at any range. Detonates after ${RIFT_POP.after} lost blocks, so protect it.`,
 };
@@ -1667,7 +1667,7 @@ function syncEmbedMode() {
     return;
   }
   if (merchantMode()) { // 3.0 trade: a merchant shipyard for this design
-    const price = shipyardPrice(design), b = $('use-design');
+    const price = merchantYardPrice(design), b = $('use-design');
     b.hidden = false;
     $('use-label').textContent = 'Build merchant shipyard';
     numSlot($('use-price'), fmt(price));
@@ -1675,7 +1675,7 @@ function syncEmbedMode() {
     b.title = designErrs ? 'Fix the red issues first' : price > embed.credits ? `You have ${fmt(embed.credits)} credits` : `Build a merchant shipyard for this design at ${embed.planet}`;
     $('yard-label').textContent = 'Merchant shipyard';
     $('yard').textContent = fmt(price);
-    $('yard-hint').textContent = `At ${embed.planet}: makes ${MERCHANT_SHIPS} of these every ${MERCHANT_INTERVAL_MIN} min, which sail its trade route and come back with credits (${info.cargo} cargo hold${info.cargo === 1 ? '' : 's'}${info.clones ? `, ${info.clones} cloning vat unit${info.clones === 1 ? '' : 's'}` : ''} a ship).`;
+    $('yard-hint').textContent = `At ${embed.planet}: costs ${MERCHANT_YARD_MULT}× the ship and makes ${MERCHANT_SHIPS === 1 ? 'one' : MERCHANT_SHIPS} of these every ${MERCHANT_INTERVAL_MIN} min, which sail its trade route and come back with credits (${info.cargo} cargo hold${info.cargo === 1 ? '' : 's'}${info.clones ? `, ${info.clones} cloning vat unit${info.clones === 1 ? '' : 's'}` : ''} a ship).`;
     showCredits(price);
     return;
   }

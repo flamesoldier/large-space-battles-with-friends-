@@ -37,8 +37,56 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is on `v3-dev`, not live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
+
+**Trade balance: every resource wanted; merchant shipyards 1 ship at 3×; cloning vats 1 citizen; robbed vats 1 free per 10
+(owner, 9 Dec 2026: "i think its time to balance trade, firstly the last game i played no planet wanted common resources making
+planets that made common resources useless. also we should balance how much merchant shipyard cargo holds and cloning vats cloning
+vats should make 1 pop at each world(the minimum for the earliest possible affordability for players) make and cost. firstly merchant
+shipyards should make alot of money but can be countered by pirates. pirates can make 1 ship for a ship price so that should be enough
+to take down a merchant fleet merchant fleets should be able to counter by making more heavily armed ships on their fleet but that would
+make it almost not profitable hopefully finding the perfect balance in the middle(you can change how much merchant shipyards cost maybe
+10* ship price won't work maybe 1 ship at a time at 5 times cost? maybe pirates should cost less? )")**, on `v3-dev`, **not live**.
+Measured first, then asked (AskUserQuestion): merchant shipyard = **"1 ship, 3x price"** (offered: 1 ship 5× (recommended) / keep 5
+ships 10×); pirate price = **"Ship's price"** (kept; offered half); pay = **"About 11 hours"** payback for an unarmed hauler on a good
+route (offered ~6 h / ~20 h); robbed vats = **his own words: "1 free vat for every 10 vats kept track over multiple raids so 9 vats one
+raid and 3 the other gets 1 free vat with some excess"** (offered: same credit value, 1 per 27 / keep 1 per unit / credits). Supersedes
+the trade numbers and the 1-free-vat-per-vat rule in the trade and piracy entries below.
+- **Wants** (`setupTrade` in `trade.js`, new games only): every world wants **one common and one uncommon** resource it doesn't make, and
+  `RARE_WANT_SHARE` 60% of worlds one rare: in each tier the one whose nearest maker is furthest (distance ÷ 120 + noise 0–0.8). Rare
+  makers per resource `max(1, round(N / 40))` + 0–1 (was 1–2 whatever the map); floors grow too (commons ≥ max(4, N/12), uncommons ≥
+  max(3, N/20)). Late players' worlds want ore, copper, he3. Before (`/tmp`-style `tr/wants.mjs`, 3 seeds): 14 × 15 map (213 worlds)
+  each common wanted by 0–9 worlds, 12–110 worlds made only things nobody wanted, rares made by 1–2 worlds in the galaxy; now commons
+  wanted by 28–62 each, rares made by 5–6 and wanted by 34–51, **0 worlds whose goods nobody wants** (4 × 7: 0–2).
+- **Numbers** (`economy.js`): `MERCHANT_SHIPS` 5 → **1**; **`MERCHANT_YARD_MULT` 3**, `merchantYardPrice(design)` (was `shipyardPrice`,
+  10×; `buildMerchantYard`, `quoteMerchantYard`, galaxy yard dialog, Merchant Designer); `TRADE_BASE` 60 → **100**, `RESOURCE_VALUE`
+  40 / 100 / 300 → **100 / 200 / 400**; `CLONES_PER_VAT` 10 → **1**; new **`VATS_PER_FREE_VAT` 10**. `blocks.js`: Cloning vats 50 → **5 cr
+  a block (500 a unit)**; Cargo hold kept at 2,000 a unit (a one-hold hauler, 2,285 cr, costs about a pirate destroyer). Payback
+  (`tr/payback.mjs`: best route from every 5th world, 3 seeds; hauler yard 6,855 cr): 14 × 15 map, best 5-world route per hold p10 /
+  median / p90 600 / 1,000 / 1,500 → **17 / 10.3 / 6.9 h**; best 3-world route 100 / 300 / 500 → 103 / 34 / 21 h (4 × 7 maps: 5-world
+  12.9 / 6.9 / 4.1 h). A vat ship (785 cr, yard 2,355) on a 5-world route makes 5 citizens a trip: ~30 h to pay back like a vat building.
+- **Loot** (`pirates.js`): `lootVats(pl, units)`: robbed vat units go into `player.vatLoot` (new field, absent = 0; rounded to 0.001);
+  every 10 make one `freeVats` and the rest carries over (9 then 3 → 1 free, 2 left). Log/last text: "N cloning vat unit(s) taken",
+  "(K free cloning vats; X of 10 toward the next)". Pirates screen says the rule and the tally.
+- **Pirates vs merchants, measured** (`tr/duel1.mjs`, `tr/duel2.mjs`: real ambushes through `runWorld`, merchants = generated warship +
+  a cargo unit underneath, pirates generated frigates / destroyers / cruisers, 3–4 seeds): unarmed merchants lose to **any** armed pirate
+  (1 pirate destroyer beats 5 unarmed haulers, losing nothing); against armed merchants pirates win with ~1.1× the value of the
+  merchants' **weapons** (losing a quarter to half) and cleanly at ~1.5×, whatever pirate hull. E.g. 3 haulers + 1 cruiser-armed escort
+  (weapons 3,592): 3 pirate frigates win 2/4 (lose 58%), 4 win 4/4 (19%); 2 pirate destroyers 1/4, 3 destroyers 4/4 (0%). So at 3× a
+  merchant pays ~3 cr of shipyard per credit of guns it sails with, a pirate ~1.1–1.5 once (told the owner as "about 3 more trips of
+  profit for each robbery more the pirate needs to break even" at 5×; 3× is cheaper to arm).
+- Page: Trade panel button tooltip, yard dialog ("costs 3× the ship… makes one every 90 min"), toast, Merchant Designer price and hint,
+  Cloning vats tooltip ("1 citizen"), Pirates screen hint; tutorial Trade and Pirates pages (wants, 3×, its ship, sail together, guns,
+  1 free vat per 10); patch notes: the two Trade lines and the second Piracy line rewritten (numbers, no more "placeholders").
+- Tests: `tools/test-world.mjs` resources (one common + one uncommon + ≤ 1 rare per world; 14 × 15 map: every resource wanted by ≥ 1 in
+  20 worlds, rares made by 3–8, no world whose goods nobody wants); merchant yard = 3× its ship; vats' citizens ignore housing (a crowd
+  that 30 h of domes won't house); piracy: 1 vat unit → tally 1 and no free vat, 9 + 3 → 1 free and 2 over, 25 more → 2 more and 7 over,
+  20 units → 2 free vats bought free and the third paid; the fast-merchant escape test builds 5 runner yards (1 ship each now).
+  `npm test` passes. No battle code changed (bench not needed). Checked in headless Chrome: `dist/galaxy.html` (Tutorial, Pirates, Trade:
+  no page errors) and the replay pages. Replays sent: "Pirates BEFORE - one armed merchant shipyard sends 5 ships" (old rules, 5
+  destroyer-armed haulers vs 2 pirate destroyers: merchants hold, 32 s), "Pirates AFTER - one armed merchant shipyard sends 1 ship" (same
+  yard, same pirates: robbed, 35 s), "Pirates AFTER - 3 haulers and an armed escort fight them off" (99 s) and "… robbed" (seed 2, 114 s).
 
 **14 players, 15 worlds each (owner, 9 Dec 2026: "can you expand the galaxy to 15 worlds per player by default and 14 players in the
 game i was going to upgrade to pro railway would that give a smoother playing experience?")**, **live 9 Dec 2026** (owner, after

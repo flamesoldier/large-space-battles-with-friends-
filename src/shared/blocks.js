@@ -68,8 +68,8 @@ export const BLOCKS = {
   [BT.SHIELD]: { name: 'Shield generator', hp: 45, mass: 4, cost: 15 }, // owner, 15 Nov 2026: plasma's price, extremely weak blocks
   [BT.RIFT]: { name: 'Doomsday Interdimensional Rift Engine', hp: 20, mass: 1, cost: 30 }, // owner, 6 Dec 2026: 300,000 cr a unit (was 150,000); owner, 22 Nov 2026: 150,000 cr a 100x100 unit, fragile and explosive (RIFT_POP)
   [BT.HORROR]: { name: 'Interdimensional horror pod', hp: 200, mass: 4, cost: 15 }, // owner, 8 Dec 2026: "another 1500 cost weapon that has no attack"; flak's size, price and hit points
-  [BT.CARGO]: { name: 'Cargo hold', hp: 45, mass: 2, cost: 20 }, // trade (owner, 7 Dec 2026): 2,000 cr a 10x10 unit, placeholder price
-  [BT.CLONE]: { name: 'Cloning vats', hp: 45, mass: 2, cost: 50 }, // trade (owner, 7 Dec 2026): 5,000 cr a 10x10 unit, placeholder price
+  [BT.CARGO]: { name: 'Cargo hold', hp: 45, mass: 2, cost: 20 }, // trade (owner, 7 Dec 2026): 2,000 cr a 10x10 unit (9 Dec 2026: kept, so a one-hold hauler costs about a pirate destroyer)
+  [BT.CLONE]: { name: 'Cloning vats', hp: 45, mass: 2, cost: 5 }, // trade (owner, 7 Dec 2026); 9 Dec 2026: 500 cr a 10x10 unit (was 5,000): 1 citizen a world a trip, so a vat ship's merchant shipyard pays back in ~30 h on a 5-world route, like a vat building
   [BT.FLAK]: { name: 'Flak cannon', hp: 200, mass: 4, cost: 15 }, // owner, 14 Nov 2026: plasma's size and price, 1,500 a 10x10 unit; it doesn't explode when destroyed, so 200 hp (owner, 15 Nov: plasma's 750 makes up for its chain explosion) // hp was 120 (owner, Nov 2026: plasma ships lost their guns at once); 1,500 a 10x10 unit (was 3,500): an anti-capital weapon, see CLAUDE.md
 };
 // Version 3.0 (owner, 6 Dec 2026: "To survive the new combat system change all ship blocks to double the health thats

@@ -3082,7 +3082,7 @@ export function addLatePlayer(world, { x, y, credits } = {}) {
   world.players.push({ id: pid, name: `Player ${n}`, color, team: '', credits: c, home: planetId, eliminated: false, claimed: false });
   addLateCitizens(world, pid, planetId); // 3.0: their own species on their new world
   addLateResearch(world, pid); // 3.0: research caught up to the game's age (owner)
-  if (world.goods) world.goods[planetId] = { m: ['grain'], w: ['he3', 'copper'] }; // 3.0 trade: something to make and want
+  if (world.goods) world.goods[planetId] = { m: ['grain'], w: ['ore', 'copper', 'he3'] }; // 3.0 trade: something to make and want
   // Keep the whole galaxy on the map.
   world.radius = Math.max(world.radius, Math.round((Math.hypot(x, y) + PLANET_SPACING * 0.6) * 10) / 10);
   laneCache.delete(world);

@@ -23,8 +23,9 @@
 //   target: null | { kind: 'merchant', planet } | { kind: 'battle', siege, side }
 //   last: { t, text } (the last thing that happened to it, for its owner's screen)
 //   player.freeVats: cloning vats its next vat purchases get free
+//   player.vatLoot: vat units robbed that haven't made a free vat yet (one free vat per VATS_PER_FREE_VAT, 9 Dec 2026)
 
-import { BOUNTY_MAX, MERCHANT_SHIPS } from '../shared/economy.js';
+import { BOUNTY_MAX, MERCHANT_SHIPS, VATS_PER_FREE_VAT } from '../shared/economy.js';
 import { tradeOn, quoteTrip, fleetOf, merchantsLeave } from './trade.js';
 import { log, hostile, playerName, worthOf, siegeParties, countShips, designOf, newBattleId } from './world.js';
 import { makeBattleScenario } from './battleSetup.js';
@@ -268,6 +269,20 @@ function piratesBounty(world, result, ownerOfTeam, paid) {
 }
 
 const fmtCr = (n) => `${Math.round(n).toLocaleString()} cr`;
+const fmtNum = (n) => (Math.round(n * 1000) / 1000).toLocaleString();
+
+/**
+ * Robbed vat units go into a player's tally; every VATS_PER_FREE_VAT of them make one free cloning vat (owner, 9 Dec
+ * 2026: "9 vats one raid and 3 the other gets 1 free vat with some excess"). Returns the free vats this raid made.
+ */
+export function lootVats(pl, units) {
+  if (!(units > 0)) return 0;
+  const tally = Math.round(((pl.vatLoot || 0) + units) * 1000) / 1000;
+  const got = Math.floor(tally / VATS_PER_FREE_VAT + 1e-9);
+  pl.vatLoot = Math.round((tally - got * VATS_PER_FREE_VAT) * 1000) / 1000;
+  if (got) pl.freeVats = (pl.freeVats || 0) + got;
+  return got;
+}
 
 /**
  * The merchants' battle is over. Pirates who destroyed or routed them take everything; otherwise the merchants sail
@@ -307,13 +322,16 @@ export function ambushEnds(world, planetId, plan, result) {
   if (winner) {
     const W = winner.F, pl = world.players[W.owner];
     merchantsLeave(world, P.id, { taken: true });
+    let gotVats = 0;
     if (pl) {
       pl.credits += Q.profit;
-      pl.freeVats = (pl.freeVats || 0) + Q.vats;
+      const got = lootVats(pl, Q.vats);
+      gotVats = got;
     }
     W.stats.loot += Q.profit; W.stats.vats += Q.vats;
-    W.last = { t: world.clock, text: `Robbed ${playerName(world, owner)}'s merchants at ${P.name}: +${fmtCr(Q.profit)}${Q.vats ? `, ${Q.vats} free cloning vat${Q.vats > 1 ? 's' : ''}` : ''}.` };
-    story = `Pirates ${mEscaped ? 'beat' : 'destroyed'} ${playerName(world, owner)}'s merchant fleet as it left ${P.name} and took its cargo: ${[Q.profit > 0 ? `${fmtCr(Q.profit)} of trade lost` : '', Q.vats ? `${Q.vats} cloning vat${Q.vats > 1 ? 's' : ''} taken, no citizens made` : ''].filter(Boolean).join(', ') || 'nothing of value'}.${mEscaped ? ` ${mEscaped} ship${mEscaped > 1 ? 's' : ''} got away empty-handed; the trip is off.` : ''}`;
+    const vatText = Q.vats ? `, ${Q.vats} cloning vat unit${Q.vats > 1 ? 's' : ''} (${gotVats ? `${gotVats} free cloning vat${gotVats > 1 ? 's' : ''}; ` : ''}${fmtNum(pl?.vatLoot || 0)} of ${VATS_PER_FREE_VAT} toward the next)` : '';
+    W.last = { t: world.clock, text: `Robbed ${playerName(world, owner)}'s merchants at ${P.name}: +${fmtCr(Q.profit)}${vatText}.` };
+    story = `Pirates ${mEscaped ? 'beat' : 'destroyed'} ${playerName(world, owner)}'s merchant fleet as it left ${P.name} and took its cargo: ${[Q.profit > 0 ? `${fmtCr(Q.profit)} of trade lost` : '', Q.vats ? `${Q.vats} cloning vat unit${Q.vats > 1 ? 's' : ''} taken, no citizens made` : ''].filter(Boolean).join(', ') || 'nothing of value'}.${mEscaped ? ` ${mEscaped} ship${mEscaped > 1 ? 's' : ''} got away empty-handed; the trip is off.` : ''}`;
   } else {
     const left = { ships: mLeft, holds: Math.min(Q.holds, holdsLeft), vats: Math.min(Q.vats, vatsLeft) };
     const T = merchantsHold ? merchantsLeave(world, P.id, { left }) : merchantsLeave(world, P.id, { taken: true });

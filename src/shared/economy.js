@@ -166,19 +166,32 @@ export const NEUTRAL_GARRISON_BASE = 20000;
 export const NEUTRAL_GARRISON_HOURS = 12;
 
 // ---------------------------------------------------------------- 3.0: trade (owner, 7 Dec 2026)
-// Every number here is a placeholder (owner: "the exact amount will have to be balanced later").
-// A merchant shipyard costs what a shipyard for the same design would (shipyardPrice) and makes
-// MERCHANT_SHIPS ships every MERCHANT_INTERVAL_MIN minutes; they set off at once on their world's trade
-// route and are paid when they get back (the amount is fixed when they leave).
-export const MERCHANT_SHIPS = 5;
+// A merchant shipyard makes MERCHANT_SHIPS ships every MERCHANT_INTERVAL_MIN minutes; they set off at once on their
+// world's trade route and are paid when they get back (the amount is fixed when they leave).
+// Trade balance (owner, 9 Dec 2026: "merchant shipyards should make alot of money but can be countered by pirates…
+// maybe 1 ship at a time"; chose 1 ship at 3x its price, an unarmed hauler paying for itself in ~11 h on a good route,
+// cloning vats making 1 citizen at each world): was 5 ships for 10x (shipyardPrice), 60 + 40 / 100 / 300 a hold, 10 citizens.
+export const MERCHANT_SHIPS = 1;
 export const MERCHANT_INTERVAL_MIN = 90;
-/** Credits a cargo hold earns every trip, whatever the route. */
-export const TRADE_BASE = 60;
-/** Extra credits a cargo hold earns for each world on the route that wants a resource another world on the route makes. */
-export const RESOURCE_VALUE = { common: 40, uncommon: 100, rare: 300 };
+/** A merchant shipyard costs this many of the ship it makes. */
+export const MERCHANT_YARD_MULT = 3;
+export const merchantYardPrice = (design) => designCost(design) * MERCHANT_YARD_MULT;
+/**
+ * Credits a cargo hold earns every trip, whatever the route, and the extra for each world on the route that wants a
+ * resource another world on the route makes. Measured on the default 14 × 15 map (3 seeds, best route from each world):
+ * a bare one-hold hauler (2,285 cr, so a 6,855 cr merchant shipyard) pays for itself in ~10 h on a typical good
+ * 5-world route (~1,000 a hold a trip; 1 in 10 worlds ~17 h, the best ~7 h), ~34 h on a 3-world one, ~100 h with no match.
+ */
+export const TRADE_BASE = 100;
+export const RESOURCE_VALUE = { common: 100, uncommon: 200, rare: 400 };
 /** Share of a trip's profit each world on the route held by another player takes as a toll. */
 export const TOLL_SHARE = 0.05;
-/** Citizens of the owner's species a Cloning vats unit makes at every world on the route, each trip. */
-export const CLONES_PER_VAT = 10;
+/** Citizens of the owner's species a Cloning vats unit makes at every world on the route, each trip (owner: 1, the minimum). */
+export const CLONES_PER_VAT = 1;
+/**
+ * Pirates who rob merchants get one free cloning vat (a building, VAT_PRICE) for every this many vat units aboard;
+ * the rest carries over to later raids (owner, 9 Dec 2026: "1 free vat for every 10 vats kept track over multiple raids").
+ */
+export const VATS_PER_FREE_VAT = 10;
 /** Longest route: worlds on it, its home included. */
 export const MAX_ROUTE_STOPS = 8;

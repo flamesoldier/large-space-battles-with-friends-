@@ -2361,7 +2361,19 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(tw.planets.every((P) => !tw.goods[P.id].w.some((k) => tw.goods[P.id].m.includes(k))), 'no world wants what it makes');
   for (const R of T.RESOURCES.filter((x) => x.tier === 'rare')) {
     const mk = tw.planets.filter((P) => tw.goods[P.id].m.includes(R.key)).length, wt = tw.planets.filter((P) => tw.goods[P.id].w.includes(R.key)).length;
-    ok(mk >= 1 && mk <= 2 && wt >= tw.planets.length / 3, `${R.name} is rare (${mk} make it) and widely wanted (${wt})`);
+    ok(mk >= 1 && mk <= 2 && wt >= 1, `${R.name} is rare (${mk} make it) and wanted (${wt})`);
+  }
+  // 9 Dec 2026 (owner: "no planet wanted common resources"): every world wants one common and one uncommon resource (and
+  // most a rare one), so on the default 14 × 15 map every resource is wanted by many worlds and no world's goods go unwanted.
+  const tier = (k) => T.RESOURCE[k].tier;
+  ok(tw.planets.every((P) => tw.goods[P.id].w.filter((k) => tier(k) === 'common').length === 1 && tw.goods[P.id].w.filter((k) => tier(k) === 'uncommon').length === 1 && tw.goods[P.id].w.filter((k) => tier(k) === 'rare').length <= 1), 'each world wants one common, one uncommon and at most one rare resource');
+  {
+    const bw = createWorld0({ players: Array.from({ length: 14 }, (_, i) => ({ name: `P${i}` })), seed: 3 }), N = bw.planets.length;
+    const wt = (k) => bw.planets.filter((P) => bw.goods[P.id].w.includes(k)).length, mk = (k) => bw.planets.filter((P) => bw.goods[P.id].m.includes(k)).length;
+    const counts = T.RESOURCES.map((R) => `${R.key} ${mk(R.key)}/${wt(R.key)}`).join(', ');
+    ok(T.RESOURCES.every((R) => wt(R.key) >= N / 20), `14 × 15 map (${N} worlds): every resource wanted by at least 1 world in 20 (made/wanted: ${counts})`);
+    ok(T.RESOURCES.filter((R) => R.tier === 'rare').every((R) => mk(R.key) >= 3 && mk(R.key) <= 8), 'rare resources: more makers on a bigger map, still few');
+    ok(bw.planets.every((P) => bw.goods[P.id].m.some((k) => wt(k) > 0)), 'no world makes only things nobody wants');
   }
   const same = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }, { name: 'Cy' }, { name: 'Di' }], seed: 74 });
   ok(JSON.stringify(same.goods) === JSON.stringify(tw.goods), 'same seed, same resources');
@@ -2381,7 +2393,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(!T.buildMerchantYard(tw, 0, ah, noCargo).ok && T.merchantProblem(noCargo), 'a merchant ship needs a cargo hold or cloning vats');
   ok(!T.buildMerchantYard(tw, 1, ah, hauler).ok, 'only on your own world');
   const c0 = A.credits, r1 = T.buildMerchantYard(tw, 0, ah, hauler);
-  ok(r1.ok && Math.abs(c0 - A.credits - shipyardPrice(hauler)) < 1e-6 && tw.designs[r1.yard.design].merchant && tw.designs[r1.yard.design].cargo === 1, 'a merchant shipyard costs what a shipyard for it would');
+  ok(r1.ok && Math.abs(c0 - A.credits - E.merchantYardPrice(hauler)) < 1e-6 && Math.abs(E.merchantYardPrice(hauler) - 3 * designCost(hauler)) < 1e-6 && tw.designs[r1.yard.design].merchant && tw.designs[r1.yard.design].cargo === 1, `a merchant shipyard costs ${E.MERCHANT_YARD_MULT}× its ship (${E.merchantYardPrice(hauler)} cr)`);
   A.credits += 100000;
   ok(T.buildMerchantYard(tw, 0, ah, vatter).ok && tw.planets[ah].myards.length === 2, 'more merchant shipyards on one world');
 
@@ -2426,6 +2438,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   const many = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 75 }), mh = many.players[0].home, mn = [...T.worldLanes(many).get(mh)][0];
   many.planets[mn].owner = 0; many.players[0].credits += 100000; T.buildMerchantYard(many, 0, mh, vatter); T.setRoute(many, 0, mh, [mh, mn]);
   many.citizens[mn].d = 0; // no housing at all: vats' citizens still arrive (owner's choice)
+  for (const k of Object.keys(many.citizens[mn].p)) many.citizens[mn].p[k] = 2000; // and a crowd that more domes won't house in 30 h
   runWorld(many, 30 * HOUR_MS, () => { throw new Error('no battles here'); });
   ok((many.citizens[mn].p[playerSpecies(0)] || 0) > 0 && popOf(many.citizens[mn]) > housingOf(many.citizens[mn]), 'cloning vats on merchant ships ignore housing');
   ok(many.players[0].trade.trips >= 10 && many.trips.length >= 1, `trips keep leaving every ${E.MERCHANT_INTERVAL_MIN} min (${many.players[0].trade.trips} home in 30 h)`);
@@ -2503,13 +2516,20 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   const ent = w.log[w.log.length - 1];
   ok(ent.battle?.pirates && ent.battle.won && w.trips.length === tripsBefore, `pirates won: no trip sails (${ent.battle.seconds} s)`);
   console.log(`  pirate ambush: ${ent.text}`);
-  ok(Math.abs(Bo.credits - bCalm - q.profit) < 1 && Bo.freeVats === q.vats, `Bo took the whole pay, tolls included (+${q.profit}) and ${q.vats} free cloning vats`);
+  ok(Math.abs(Bo.credits - bCalm - q.profit) < 1 && !Bo.freeVats && Bo.vatLoot === q.vats, `Bo took the whole pay, tolls included (+${q.profit}), and ${q.vats} cloning vat unit toward a free vat (1 per ${E.VATS_PER_FREE_VAT})`);
   ok(!/Bo/.test(ent.text) && !ent.battle.players.some((x) => x.id === 1) && ent.battle.players.some((x) => x.id === T.PIRATE) && T.playerName(w, T.PIRATE) === 'Pirates', 'anonymous: the log and record say Pirates, never Bo');
   ok(h1.fleet.target?.planet === ah && countShips(h1.fleet.ships) > 0 && h1.fleet.stats.loot === q.profit, 'the pirates keep waiting for the next merchants');
   ok(Math.abs(A.credits - aCalm) < 1e-6 && calm.trips.length === tripsBefore + 1, 'Ann got nothing from it (unrobbed, her merchants would have sailed)'); void bBefore; void aBefore;
-  // Free vats: the first ones Bo builds cost nothing.
-  const bv = Bo.credits, r = buyBuildings(w, 1, Bo.home, 'vat', q.vats + 1);
-  ok(r.ok && r.free === q.vats && Math.abs(bv - Bo.credits - E.VAT_PRICE) < 1e-6 && !Bo.freeVats, `${q.vats} free vats, the next one paid for`);
+  // Free vats: one per VATS_PER_FREE_VAT vat units robbed, counted over raids (owner, 9 Dec 2026: "9 vats one raid and 3 the other
+  // gets 1 free vat with some excess"); the first ones Bo builds cost nothing.
+  {
+    const pz = {};
+    ok(T.lootVats(pz, 9) === 0 && !pz.freeVats && pz.vatLoot === 9 && T.lootVats(pz, 3) === 1 && pz.freeVats === 1 && pz.vatLoot === 2, '9 vat units then 3: one free vat, 2 toward the next');
+    ok(T.lootVats(pz, 25) === 2 && pz.freeVats === 3 && pz.vatLoot === 7, '25 more: two more free vats, 7 toward the next');
+  }
+  T.lootVats(Bo, E.VATS_PER_FREE_VAT * 2 - q.vats);
+  const bv = Bo.credits, r = buyBuildings(w, 1, Bo.home, 'vat', 3);
+  ok(r.ok && r.free === 2 && Math.abs(bv - Bo.credits - E.VAT_PRICE) < 1e-6 && !Bo.freeVats && Bo.vatLoot === 0, '2 free vats from 20 robbed units, the next one paid for');
   // Merchants who hold out sail with what's left; beaten pirates go back with no orders; destroying them pays 20%.
   const w2 = JSON.parse(JSON.stringify(w)); // also: a save and load keeps pirates
   const F2 = w2.pirates.fleets.find((F) => F.owner === 1);
@@ -2535,15 +2555,15 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     for (let y = 0; y < hd; y++) for (let x = 0; x < wd; x++) c2[y * wd + x] = y === 0 || y === hd - 1 ? (x > 1 ? BT.ARMOR : 0) : x < 2 ? (y > 1 && y < hd - 2 ? BT.THRUSTER : 0) : x >= 3 && x < 13 && y >= 3 && y < 13 ? BT.CLONE : BT.FRAME;
     c2[8 * wd + 15] = BT.HUB;
     const runner = { name: 'Runner', cls: 'cruiser', w: wd, h: hd, cells: c2, hub: 8 * wd + 15, stance: 'line' };
-    ok(T.buildMerchantYard(fw, 0, fh, runner).ok, 'Ann builds fast unarmed vat ships');
+    ok([1, 2, 3, 4, 5].every(() => T.buildMerchantYard(fw, 0, fh, runner).ok), 'Ann builds 5 merchant shipyards of fast unarmed vat ships');
     const fn = [...T.worldLanes(fw).get(fh)][0]; fw.planets[fn].owner = 0; T.setRoute(fw, 0, fh, [fh, fn]);
     const slow = registerDesign(fw, 1, makeDesign('battleship', 3));
     const sf = T.hirePirates(fw, 1, slow, 3).fleet; T.setPirateTarget(fw, 1, sf.id, { kind: 'merchant', planet: fh });
-    const qf = T.quoteTrip(fw, 0, fh), trips0 = fw.trips.length, bo0 = fw.players[1].freeVats || 0;
+    const qf = T.quoteTrip(fw, 0, fh), trips0 = fw.trips.length, vt = (pl) => (pl.freeVats || 0) * E.VATS_PER_FREE_VAT + (pl.vatLoot || 0), bo0 = vt(fw.players[1]);
     runWorld(fw, fw.planets[fh].mnext, resolve);
     const ef = fw.log.filter((e) => e.battle?.pirates).pop();
     ok(lastBattle.b.teleports.length > 0 && lastBattle.b.byId.some((e) => e.escaped), `fast merchants got away from slow pirates (${lastBattle.b.teleports.length} jumped out, ${ef.battle.seconds} s)`);
-    ok(ef.battle.won && fw.trips.length === trips0 && (fw.players[1].freeVats || 0) - bo0 === qf.vats && /got away empty-handed/.test(ef.text), 'but the pirates held the field: all the vats to Bo, no trip even though ships escaped');
+    ok(ef.battle.won && fw.trips.length === trips0 && vt(fw.players[1]) - bo0 === qf.vats && /got away empty-handed/.test(ef.text), 'but the pirates held the field: all the vats to Bo, no trip even though ships escaped');
     ok(sf.target?.planet === fh, 'the pirates keep waiting for the next ones');
     console.log(`  merchants escape, pirates win: ${ef.text}`);
   }
