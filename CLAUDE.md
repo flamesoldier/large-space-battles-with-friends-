@@ -37,7 +37,7 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is on `v3-dev`, not live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
 **Trade balance: every resource wanted; merchant shipyards 1 ship at 3×; cloning vats 1 citizen; robbed vats 1 free per 10
@@ -47,7 +47,7 @@ vats should make 1 pop at each world(the minimum for the earliest possible affor
 shipyards should make alot of money but can be countered by pirates. pirates can make 1 ship for a ship price so that should be enough
 to take down a merchant fleet merchant fleets should be able to counter by making more heavily armed ships on their fleet but that would
 make it almost not profitable hopefully finding the perfect balance in the middle(you can change how much merchant shipyards cost maybe
-10* ship price won't work maybe 1 ship at a time at 5 times cost? maybe pirates should cost less? )")**, on `v3-dev`, **not live**.
+10* ship price won't work maybe 1 ship at a time at 5 times cost? maybe pirates should cost less? )")**, **live 9 Dec 2026** (owner: "nice! make it live"; numbers apply to the running game at once, the new wants only to new games).
 Measured first, then asked (AskUserQuestion): merchant shipyard = **"1 ship, 3x price"** (offered: 1 ship 5× (recommended) / keep 5
 ships 10×); pirate price = **"Ship's price"** (kept; offered half); pay = **"About 11 hours"** payback for an unarmed hauler on a good
 route (offered ~6 h / ~20 h); robbed vats = **his own words: "1 free vat for every 10 vats kept track over multiple raids so 9 vats one
