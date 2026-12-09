@@ -28,7 +28,8 @@ import {
 import {
   setupCitizens, addLateCitizens, citizenRates, census, nextCensusAt, worldTax, playerSpecies, popOf, POP_STEP_MS,
 } from './citizens.js';
-import { makeFlagship, flagshipBudget, levelFor } from '../shared/flagship.js';
+import { makeFlagship, flagshipBudget, levelFor, BOONS, BOON_KEYS } from '../shared/flagship.js';
+import { admiralBonus } from './admiralBonus.js';
 import { generateGalaxy, linkHomesInward, segmentsCross, pointSegDist, nameGen } from './galaxyGen.js';
 import { planRoute, travelSpeed, laneMap, laneSpeed } from './routes.js';
 import { makeBattleScenario } from './battleSetup.js';
@@ -103,6 +104,7 @@ export function createWorld({ players, seed = 1, planetsPerPlayer, clock = 0 }) 
   for (const a of world.players) for (const b of world.players) if (a.id < b.id && a.team && a.team === b.team) world.relations[`${a.id}|${b.id}`] = 'ally';
   addMilitia(world);
   setupTrade(world); // 3.0: resources, merchant shipyards and trade routes (trade.js); older saves have no world.goods
+  setupBoons(world); // 3.0: strategic worlds whose admirals get a bonus (P.boon); older saves have none
   setupCitizens(world); // 3.0: income from citizens (citizens.js); 2.0 saves have no world.citizens and keep fixed incomes
   setupResearch(world); // 3.0: the research tree (research.js); older saves have no world.research and everything is open
   log(world, 'start', `A new galaxy: ${world.planets.length} worlds, ${world.lanes.length} hyperlanes, ${players.length} players.`);
@@ -1329,7 +1331,7 @@ export function destinationAll(world, pid, to, on = true) {
 //    fleet is gone. The new holder gets an admiral of their own with their first shipyard there; if the
 //    old holder takes it back, the old admiral returns (name, level and ship) with their first shipyard.
 //  - He levels up as his fleet destroys ships: 200,000 cr for level 2, then 400,000 more for level 3, and
-//    so on (levelFor), each level doubling his ship's value. Fleet bonuses per level come later (owner).
+//    so on (levelFor), each level doubling his ship's value and, from level 2, adding 5% to his fleet's damage and health and his world's income (9 Dec 2026, see admiralBonus).
 // world.admirals = { [id]: { id, owner, planet (home), name, total (cr destroyed), level, ship (design id),
 //   custom (player's own design), at (world he's parked at, or null), fleet (fleet id while flying),
 //   order { kind: 'none' | 'attack' | 'defend' | 'player', to }, recall, active } }
@@ -1350,6 +1352,61 @@ export function admiralOf(world, P, owner = P.owner) {
 
 /** Every admiral a player has (active ones first). */
 export const admiralsOf = (world, pid) => Object.values(world.admirals || {}).filter((A) => A.owner === pid).sort((a, b) => b.active - a.active || a.planet - b.planet);
+
+export { admiralBonus };
+
+/** How much stronger an admiral's bonuses make his fleet in a fight (Lanchester: strength ∝ damage × health, so value × √). */
+export const admiralPower = (world, A) => { const b = admiralBonus(world, A); return Math.sqrt((1 + b.dmg) * (1 + b.hp)); };
+
+/**
+ * Strategic worlds (owner, 9 Dec 2026: "My friend wanted strategic planets to fight over… some planets to give admirals created
+ * there buffs like extra percentage damage to ships or health or income"): about BOON_SHARE of the worlds that aren't spawn points
+ * (at least one of each kind) get a boon (P.boon, a BOONS key) that the admiral raised there keeps for good. They go on contested
+ * ground: never next to a spawn point, preferring worlds about as far (in hyperlanes) from two spawn points, and never next to
+ * each other. New games only; own seeded draws, so nothing else about the galaxy changes.
+ */
+export const BOON_SHARE = 0.15;
+function setupBoons(world) {
+  const r = mulberry32(hash32(world.seed * 7919 + 77)), P = world.planets, n = P.length;
+  const adj = Array.from({ length: n }, () => []);
+  for (const [a, b] of world.lanes) { adj[a].push(b); adj[b].push(a); }
+  const homes = P.filter((p) => p.home >= 0).map((p) => p.id);
+  const hops = homes.map((h) => { // hyperlane hops from each spawn point
+    const d = new Array(n).fill(Infinity); d[h] = 0; const q = [h];
+    for (let k = 0; k < q.length; k++) for (const v of adj[q[k]]) if (d[v] === Infinity) { d[v] = d[q[k]] + 1; q.push(v); }
+    return d;
+  });
+  const near = (id) => hops.map((d) => d[id]).sort((a, b) => a - b);
+  let cands = P.filter((p) => !(p.home >= 0) && near(p.id)[0] >= 2);
+  if (cands.length < BOON_KEYS.length) cands = P.filter((p) => !(p.home >= 0));
+  const want = Math.min(cands.length, Math.max(BOON_KEYS.length, Math.round(P.filter((p) => !(p.home >= 0)).length * BOON_SHARE)));
+  const scored = cands.map((p) => { const d = near(p.id); return { p, s: (d.length > 1 && d[1] < Infinity ? d[1] - d[0] : 3) + r() * 1.5 }; }).sort((a, b) => a.s - b.s || a.p.id - b.p.id);
+  const kinds = BOON_KEYS.slice();
+  for (let i = kinds.length - 1; i > 0; i--) { const j = (r() * (i + 1)) | 0; [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; }
+  const chosen = new Set();
+  for (const pass of [0, 1]) for (const { p } of scored) { // second pass: next to another boon allowed, if the map is small
+    if (chosen.size >= want) break;
+    if (chosen.has(p.id) || (pass === 0 && adj[p.id].some((v) => chosen.has(v)))) continue;
+    chosen.add(p.id);
+  }
+  let k = 0;
+  for (const id of [...chosen].sort((a, b) => a - b)) P[id].boon = kinds[k++ % kinds.length];
+}
+
+/**
+ * Battle groups of admirals in the battle (their flagship's group is there) get his damage and health bonus (dmgK, hpK): his
+ * ship, his fleet and his ships parked with him. Groups of an admiral who isn't in it (ships waiting at his home while he's
+ * away) and defences get none. Changes `groups` in place.
+ */
+export function applyAdmiralBonuses(world, groups) {
+  if (!world.admirals) return;
+  const here = new Map();
+  for (const g of groups) if (g.flag !== undefined && world.admirals[g.flag]) here.set(g.flag, admiralBonus(world, world.admirals[g.flag]));
+  for (const g of groups) {
+    const b = g.fixed || g.adm === undefined ? null : here.get(g.adm);
+    if (b && (b.dmg > 0 || b.hp > 0)) { g.dmgK = 1 + b.dmg; g.hpK = 1 + b.hp; }
+  }
+}
 
 /** The ready-made flagship of a level, stored as one of the player's designs. */
 function readyShip(world, pid, level) {
@@ -1534,19 +1591,23 @@ function warPicture(world) {
   const goingTo = (id, o, v, eta) => { let x = coming.get(id); if (!x) coming.set(id, (x = [])); x.push({ o, v, eta }); };
   const add = (m, id, o, v, mob = 0) => { let x = m.get(id); if (!x) m.set(id, (x = new Map())); const y = x.get(o) || { v: 0, mob: 0 }; y.v += v; y.mob += mob; x.set(o, y); };
   for (const P of world.planets) {
-    for (const g of P.garrison) if (g.n > 0) { const v = g.n * worthOf(world, g.design), fly = g.adm || (g.owner !== null && !world.designs[g.design]?.fixed && g.owner !== P.owner); add(stand, P.id, g.owner, v, fly ? v : 0); }
+    for (const g of P.garrison) if (g.n > 0) {
+      const B = g.adm ? world.admirals?.[g.adm] : null, k = B && B.active && B.at === P.id ? admiralPower(world, B) : 1; // 3.0: his bonus counts where he is
+      const v = g.n * worthOf(world, g.design) * k, fly = g.adm || (g.owner !== null && !world.designs[g.design]?.fixed && g.owner !== P.owner); add(stand, P.id, g.owner, v, fly ? v : 0);
+    }
     if (P.horrors > 0) add(stand, P.id, null, P.horrors * HORROR.worth, P.horrors * HORROR.worth);
     for (const s of siegeAt(world, P.id)) for (const f of siegeFleets(world, s)) { const v = fleetValue(world, f.ships); add(stand, P.id, f.owner, v, v); }
   }
   for (const A of Object.values(world.admirals || {})) {
     if (!A.active) continue;
-    if (A.at !== null) { const v = worthOf(world, A.ship); add(stand, A.at, A.owner, v, v); const ships = admiralShips(world, A); if (countShips(ships)) parked.push({ A, at: A.at, v: fleetValue(world, ships) + v }); continue; }
+    const k = admiralPower(world, A); // 3.0 admiral bonuses: a levelled admiral's fleet counts for more
+    if (A.at !== null) { const v = worthOf(world, A.ship) * k; add(stand, A.at, A.owner, v, v); const ships = admiralShips(world, A); if (countShips(ships)) parked.push({ A, at: A.at, v: fleetValue(world, ships) * k + v }); continue; }
     const f = world.fleets.find((x) => x.id === A.fleet);
     if (!f || f.retreat || f.wait != null || A.aim == null) continue;
     // When he gets there: the end of this leg, then straight on from there at lane speed (an estimate).
     const L = f.legs[f.leg], N = planets[L?.to ?? A.aim], T = planets[A.aim];
     const eta = (f.next ?? world.clock) + (Math.hypot(N.x - T.x, N.y - T.y) / Math.max(1e-6, laneSpeed(f.speed))) * HOUR_MS;
-    goingTo(A.aim, A.owner, fleetValue(world, f.ships) + worthOf(world, A.ship), eta);
+    goingTo(A.aim, A.owner, (fleetValue(world, f.ships) + worthOf(world, A.ship)) * k, eta);
   }
   // Fleets with no admiral (rebels, 2.0 fleets) heading for their next world.
   for (const f of world.fleets) if (!f.adm && !f.retreat && f.wait == null && countShips(f.ships)) { const L = f.legs[f.leg]; if (L) goingTo(L.to, f.owner, fleetValue(world, f.ships), f.next ?? world.clock); }
@@ -1563,7 +1624,7 @@ export function warPlan(world, A, P, all, foe = undefined) {
   const speed = laneSpeed(travelSpeed(fleetSpeed(world, all)));
   if (!(speed > 0)) return null;
   const pic = warPicture(world);
-  const V = fleetValue(world, all); // his ships + his own ship (armada)
+  const V = fleetValue(world, all) * admiralPower(world, A); // his ships + his own ship (armada), with his bonuses
   // Who'll be at world `id` for a battle at `by`: what stands there, and fleets on their way that get there in time (one that
   // would be late is turned back: 2.0 rule).
   const side = (id, by = Infinity) => {
@@ -2215,6 +2276,11 @@ export function planEvent(world, ev) {
   // that player's diplomacy (eff = whose diplomacy each side fights with) and that player's camp.
   const eff = owners.slice();
   const pirates = piratesOn(world) ? addSiegePirates(world, s, fighters, groups, campOf, eff) : {};
+  // 3.0 admiral bonuses (owner, 9 Dec 2026: "admirals only give their own fleet the buff if several admirals are in a fight together
+  // they each only give their own fleets their buff ships back at their home planet do not get the buff"): the ships of an admiral's
+  // own fleet (his ship, his fleet, his ships parked with him) fight with his damage and health bonus when he is in this battle.
+  // His ships waiting at home while he is away (a garrison stack with his `adm` but no flagship here) and defences don't.
+  applyAdmiralBonuses(world, groups);
   const anyPirates = Object.keys(pirates).length > 0;
   // The log's "N-way battle" still counts groups of mutual allies, not players.
   const sides = [];

@@ -35,7 +35,12 @@ export function makeBattleScenario(groups, designOf, seed, opts = null) {
     const team = g.team ?? g.side;
     out.push({ ...g, team, start: ships.length });
     for (let k = 0; k < g.n; k++) {
-      if (!g.fixed) { ships.push(g.flag ? { design: index.get(g.design), team, flag: true } : g.merchant ? { design: index.get(g.design), team, cargo: true } : { design: index.get(g.design), team }); continue; }
+      if (!g.fixed) {
+        const sh = g.flag ? { design: index.get(g.design), team, flag: true } : g.merchant ? { design: index.get(g.design), team, cargo: true } : { design: index.get(g.design), team };
+        if (g.dmgK) { sh.dmgK = g.dmgK; sh.hpK = g.hpK; } // 3.0: an admiral's bonus for his own fleet (world.js admiralBonus)
+        ships.push(sh);
+        continue;
+      }
       const sh = { design: index.get(g.design), team, fixed: true };
       fixedInfo.set(sh, { wid: g.design, owner: g.owner });
       ships.push(sh);

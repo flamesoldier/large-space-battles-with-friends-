@@ -1470,3 +1470,42 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   assert.ok(ticks > 500 && worst < 1.5, `horrors keep out of ships and wrecks: deepest ${worst.toFixed(2)} blocks in, touching ${touching} of ${ticks} horror-ticks`);
   console.log(`  horror bodies: deepest ${worst.toFixed(2)} blocks into a ship or wreck, touching in ${touching} of ${ticks} horror-ticks`);
 }
+
+// 3.0 admiral bonuses (owner, 9 Dec 2026: "each level should give 5% ship damage 5 % health"): a ship spawned with hpK has every
+// block (and its shield and fighters) hpK times as tough, and one with dmgK deals dmgK times the damage with every weapon.
+// Ships without them are exactly as before (the bench is identical shot for shot).
+{
+  const d = makeDesign('destroyer', 11);
+  const b = new Battle({ designs: [d], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0, hpK: 1.15, dmgK: 1.15 }, { design: 0, team: 1, x: 0, y: 300, a: 0 }], seed: 3 });
+  const [e, f] = b.ents;
+  for (let i = 0; i < d.cells.length; i++) if (d.cells[i]) { close(e.hp[i], Math.fround(BLOCKS[d.cells[i]].hp * 1.15), 'block health × 1.15'); close(f.hp[i], BLOCKS[d.cells[i]].hp, 'no bonus: block health as before'); }
+  assert.equal(e.dmgK, 1.15); assert.equal(f.dmgK, 1);
+  // Damage: a generated frigate, destroyer and cruiser shoot a heavy-armour slab for 40 s, with and without +50%.
+  const n = 50, cells = new Uint8Array(n * n).fill(BT.HEAVY), slab = { name: 'Slab', cls: 'cruiser', w: n, h: n, cells, hub: 25 * n + 25, stance: 'line' };
+  cells[slab.hub] = BT.HUB; cells[slab.hub + 1] = BT.LASER; // a buried laser: it counts as armed (so it's a target) but can't fire
+  // (Damage over the first 40 s, a 50×50 heavy-armour slab: nothing dies outright, so the same shots land either way.)
+  const dealt = (cls, k) => {
+    const g = makeDesign(cls, 7);
+    const bb = new Battle({ designs: [g, slab], ships: [{ design: 0, team: 0, x: -200, y: 0, a: 0, dmgK: k }, { design: 1, team: 1, x: 0, y: 0, a: 0, fixed: true }], seed: 5, maxTime: 60 });
+    for (let t = 0; t < 400; t++) bb.step();
+    const s = bb.ents[1]; let lost = 0;
+    for (let i = 0; i < s.types.length; i++) if (s.types[i]) lost += BLOCKS[s.types[i]].hp - s.hp[i];
+    return lost;
+  };
+  const ratios = [];
+  for (const cls of ['frigate', 'destroyer', 'cruiser']) { const a = dealt(cls, 1), c = dealt(cls, 1.5); assert.ok(a > 0, `${cls} hurts the slab`); ratios.push(c / a); }
+  for (const r of ratios) assert.ok(r > 1.35 && r < 1.65, `+50% damage deals about 1.5× as much: ${r.toFixed(2)}`);
+  // A whole fleet: the same fleets with +15% on either side; the side with the bonus ends ahead both ways.
+  const ahead = [];
+  for (const side of [0, 1]) {
+    const scen = (await import('../src/shared/designs.js')).makeScenario({ perSide: 120, seed: 1 });
+    for (const s of scen.ships) if (s.team === side) { s.dmgK = 1.15; s.hpK = 1.15; }
+    const bt = new Battle({ ...scen, seed: 1, maxTime: 900 }); bt.run();
+    const worth = [0, 0];
+    for (let i = 0; i < bt.shipCount; i++) { const x = bt.byId[i]; if (!x.dead && !x.hubDead && x.weapons.length) worth[x.team] += x.worth; }
+    ahead.push(worth[side] / bt.teamStartWorth[side] > worth[1 - side] / bt.teamStartWorth[1 - side]);
+  }
+  assert.deepEqual(ahead, [true, true], 'the +15% side ends ahead whichever side it is');
+  checked += 3;
+  console.log(`  admiral bonuses: health × 1.15 on every block; +50% damage deals ${ratios.map((r) => r.toFixed(2)).join(' / ')}× (frigate / destroyer / cruiser); +15% fleets end ahead on both sides`);
+}

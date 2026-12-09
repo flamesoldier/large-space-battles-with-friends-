@@ -18,7 +18,7 @@ import { SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, SHIPYARD_C
   DOME_PRICE, VAT_PRICE, VAT_RATE, DOME_CAPACITY, AUTO_DOME_HOURS, POP_GROWTH, CITIZEN_TAX, CITIZEN_ROYALTY, BUILDING_PAYBACK_HOURS, REBEL_HOURS as GOV_REBEL_HOURS } from '../shared/economy.js';
 import { speciesAt, popOf, housingOf, playerSpecies } from '../world/citizens.js';
 import { portraitHTML, shrinkPicture } from './species.js';
-import { flagshipBudget, levelFor } from '../shared/flagship.js';
+import { flagshipBudget, levelFor, BOONS, ADMIRAL_LEVEL_BONUS } from '../shared/flagship.js';
 import { Battle, DT } from '../sim/battle.js';
 import { packReplay } from '../shared/replayFormat.js';
 import { mulberry32 } from '../shared/rng.js';
@@ -26,7 +26,7 @@ import {
   createWorld, advanceTo, dueEvent, planEvent, applyEvent, siegeAt, siegeParties, hostile, defendersAt, buildShipyard, editShipyard, quoteEdit, quoteShipyard,
   sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, nextHop, pinned, holdReason, previewFleet, shipsAt, incomeOf, allied, playerName, designOf, fleetValue, worthOf, countShips, fmtHours,
   sellValue, nextSaleAt, yardListValue, YARD_MS, HOLD_MS, upgradeWorld, yardIdle,
-  admiralOf, admiralsOf, setAdmiralOrder, renameAdmiral, setFlagship, admiralWaits, admiralShips, waitingFor, admiralNextMove,
+  admiralOf, admiralsOf, admiralBonus, setAdmiralOrder, renameAdmiral, setFlagship, admiralWaits, admiralShips, waitingFor, admiralNextMove,
   proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, proposalsFor, hasProposed, giveCredits,
   isOpenSeat, freeColors, renameDesign, setDesignOrders, renamePlanet, setLayout, layoutAt, saveBlueprint, deleteBlueprint, buildDefense, defenseProblem, cancelSale, jobsAt,
   worldIncome, buyBuildings, renameSpecies, setSpeciesPortrait, homeChoices, mayChooseHome, chooseHome,
@@ -110,6 +110,12 @@ const colorOf = (pid) => (pid === null || pid === undefined ? NEUTRAL_COLOR : pi
 // 8 Dec 2026: a world interdimensional horrors hold (nobody's, P.horrors of them guard it) is drawn green (interdimensional energy).
 const HORROR_WORLD = '#3dff8f';
 const worldColor = (P) => (P.owner === null && P.horrors > 0 ? HORROR_WORLD : colorOf(P.owner));
+const pctOf = (x) => `${Math.round(x * 100)}%`;
+/** 3.0 admiral bonuses: "+15% ship damage · +15% ship health · +15% income" (only the ones he has), or ''. */
+const bonusText = (b) => [b.dmg > 0 ? `+${pctOf(b.dmg)} ship damage` : '', b.hp > 0 ? `+${pctOf(b.hp)} ship health` : '', b.income > 0 ? `+${pctOf(b.income)} income` : ''].filter(Boolean).join(' · ');
+/** A strategic world's boon, as a coloured line: "Precursor forge: admirals raised here give their fleet +10% ship damage". */
+const boonLine = (P) => { const B = BOONS[P.boon]; return B ? `<span style="color:${B.color}">◆ ${B.name}</span>` : ''; };
+const boonWhat = (B) => (B.stat === 'income' ? `+${pctOf(B.add)} income here` : `+${pctOf(B.add)} ${B.what} for his fleet`);
 const horrorLine = (P) => (P.horrors > 0 ? `${fmt(P.horrors)} interdimensional horror${P.horrors === 1 ? '' : 's'}` : '');
 const who = (pid) => `<span class="who"><span class="swatch" style="background:${colorOf(pid)}"></span>${esc(playerName(world, pid))}</span>`;
 const me = () => world.players[ui.me];
@@ -436,6 +442,15 @@ function draw(now) {
       g.setLineDash([3, 3]); g.strokeStyle = hexA(colorOf(P.home), 0.8); g.lineWidth = 1;
       g.beginPath(); g.arc(x, y, ro + 5, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
     }
+    // Strategic world (3.0): a small diamond in its boon's colour, up and to the left of the world.
+    const B = BOONS[P.boon];
+    if (B) {
+      const dx = x - ro * 0.75 - 6, dy = y - ro * 0.75 - 6, k = 5.5;
+      g.save(); g.shadowColor = B.color; g.shadowBlur = 8;
+      g.fillStyle = B.color; g.strokeStyle = 'rgba(5,7,11,0.9)'; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(dx, dy - k); g.lineTo(dx + k, dy); g.lineTo(dx, dy + k); g.lineTo(dx - k, dy); g.closePath(); g.stroke(); g.fill();
+      g.restore();
+    }
     // Selection and hover.
     if ((sel?.kind === 'planet' && sel.id === P.id) || (move && move.from === P.id)) {
       g.strokeStyle = '#e6eeff'; g.lineWidth = 1.5;
@@ -685,7 +700,7 @@ function showTip(sx, sy) {
   let html = '';
   if (hover.kind === 'planet') {
     const P = world.planets[hover.id];
-    html = `<b>${esc(P.name)}</b>${P.home >= 0 ? ' <span class="tag">spawn</span>' : ''}<br>${P.owner === null && P.horrors > 0 ? `<span style="color:${HORROR_WORLD}">Held by ${horrorLine(P)}</span>` : who(P.owner)}<br><span class="m">${fmt(worldIncome(world, P))} cr/h${world.citizens ? ` · ${fmt(popOf(world.citizens[P.id]))} citizens` : ''} · ${shipTotal(P)} ships · ${P.yards.length} shipyard${P.yards.length === 1 ? '' : 's'}</span>`;
+    html = `<b>${esc(P.name)}</b>${P.home >= 0 ? ' <span class="tag">spawn</span>' : ''}${P.boon ? `<br>${boonLine(P)} <span class="m">${boonWhat(BOONS[P.boon])}</span>` : ''}<br>${P.owner === null && P.horrors > 0 ? `<span style="color:${HORROR_WORLD}">Held by ${horrorLine(P)}</span>` : who(P.owner)}<br><span class="m">${fmt(worldIncome(world, P))} cr/h${world.citizens ? ` · ${fmt(popOf(world.citizens[P.id]))} citizens` : ''} · ${shipTotal(P)} ships · ${P.yards.length} shipyard${P.yards.length === 1 ? '' : 's'}</span>`;
     for (const sg of siegeAt(world, P.id)) {
       html += `<br><span class="m" style="color:var(--ember)">Under attack by ${esc(playerName(world, sg.leader))}: battle in ${inText(sg.startsAt - world.clock)}</span>`;
       const SS = siegeSummary(sg);
@@ -796,6 +811,7 @@ function planetPanel(P) {
     <dl class="kv">
       <dt>Income</dt><dd${world.citizens ? ' title="What its citizens pay whoever holds it. Each player\'s own citizens also pay that player royalties, wherever they live."' : ''}>${fmt(worldIncome(world, P))} cr/h${world.citizens ? ' tax' : ''}</dd>
       <dt>Hyperlanes</dt><dd>${lanes}</dd>
+      ${BOONS[P.boon] ? `<dt>Strategic</dt><dd title="${esc(BOONS[P.boon].blurb)}">${boonLine(P)}<br><span class="hint">An admiral raised here (with the first shipyard) gets ${boonWhat(BOONS[P.boon])}, for good, on top of his level.</span></dd>` : ''}
       <dt>Shipyards</dt><dd>${P.yards.length}${P.yards.length ? ` (${fmt(yardListValue(P))} cr)` : ''}</dd>
       ${defenseCount(P) ? `<dt>Defences</dt><dd>${fmt(defenseCount(P))}</dd>` : ''}
       ${(() => { // 2.0: when the next fleet leaves and where it would go now
@@ -1057,6 +1073,8 @@ function admiralPanel(P) {
       <dt>Where</dt><dd>${admiralWhere(A)}</dd>
       <dt>Orders</dt><dd>${ORDER_TEXT(A)}</dd>
       ${admiralPlanText(A)}
+      <dt>Bonuses</dt><dd>${(() => { const b = admiralBonus(world, A), B = BOONS[world.planets[A.planet].boon]; const t = bonusText(b);
+        return `${t || 'none yet'}${B ? ` <span class="hint">(incl. <span style="color:${B.color}">${B.name}</span>)</span>` : ''}<br><span class="hint">Damage and health: only the ships with him, in his battles. Income: ${esc(world.planets[A.planet].name)}'s tax. Level ${A.level + 1}: +${pctOf(ADMIRAL_LEVEL_BONUS)} more of each.</span>`; })()}</dd>
       <dt>His ship</dt><dd>${esc(D?.name ?? '?')} <span class="hint">(${fmt(worthOf(world, A.ship))} of ${fmt(flagshipBudget(A.level))} cr${A.custom ? '' : ', ready-made'})</span></dd>
       <dt>With him</dt><dd>${countShips(ships) ? forceText(countShips(ships), fleetValue(world, ships)) : 'no ships'}</dd>
       ${countShips(wait) ? `<dt>Waiting at home</dt><dd>${forceText(countShips(wait), fleetValue(world, wait))}</dd>` : ''}
@@ -1075,7 +1093,7 @@ function admiralPanel(P) {
          ${A.at !== A.planet && world.planets[A.planet].owner === ui.me ? `<button class="small" data-act="adm-order" data-adm="${A.id}" data-kind="home" ${busy || A.recall ? 'disabled' : ''} title="He comes home now to collect the ships built here while he was away, then carries on with his orders">Come home</button>` : ''}</div>
          ${foes.length ? `<label class="rally">Fight a player <select data-act="adm-foe" data-adm="${A.id}" ${busy ? 'disabled' : ''}><option value="">Choose…</option>${foes.map((q) => `<option value="${q.id}" ${A.order?.kind === 'player' && A.order.to === q.id ? 'selected' : ''}>${esc(q.name)}</option>`).join('')}</select></label>` : ''}`;
     html += `<div class="row"><button class="small go" data-act="adm-ship" data-adm="${A.id}" ${busy ? 'disabled' : ''} title="Design his ship: free, worth up to ${fmt(flagshipBudget(A.level))} cr at level ${A.level}">Redesign his ship…</button>${A.custom ? `<button class="small" data-act="adm-ready" data-adm="${A.id}" ${busy ? 'disabled' : ''} title="Go back to the ready-made ship for his level">Ready-made ship</button>` : ''}</div>`;
-    html += `<p class="hint">Every ship built here flies with him, one hyperlane at a time; new ones wait here until he comes back. He decides by himself where to go unless you give him orders, so you lose nothing by leaving him to it. If his ship is destroyed in a battle it teleports out: he never dies. If his fleet loses, he falls back home with what's left, collects the ships waiting there and sets off again. If this world falls and his fleet is then beaten, the fleet is gone; retake the world and build a shipyard to get him back. He goes up a level each time his fleet destroys ${fmt(200000)} cr, then twice as much again, and each level doubles what his ship can be worth.</p>`;
+    html += `<p class="hint">Every ship built here flies with him, one hyperlane at a time; new ones wait here until he comes back. He decides by himself where to go unless you give him orders, so you lose nothing by leaving him to it. If his ship is destroyed in a battle it teleports out: he never dies. If his fleet loses, he falls back home with what's left, collects the ships waiting there and sets off again. If this world falls and his fleet is then beaten, the fleet is gone; retake the world and build a shipyard to get him back. He goes up a level each time his fleet destroys ${fmt(200000)} cr, then twice as much again; each level doubles what his ship can be worth and adds ${pctOf(ADMIRAL_LEVEL_BONUS)} to his fleet's ship damage and health and to this world's income.</p>`;
   }
   return html;
 }

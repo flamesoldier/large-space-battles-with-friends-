@@ -37,8 +37,63 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; fleet bonuses per admiral level come later (owner). Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; the admirals' war planner (8 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are on `v3-dev`, not live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; the admirals' war planner (8 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
+
+**Admiral level bonuses; strategic worlds (owner, 9 Dec 2026: "to make admiral levels matter more when admirals are created they
+should have 0% buffs to their fleet and planet but after that each level should give 5% ship damage 5 % health and 5% planet income so
+if they start at level 1 that should be 0% then at level 4 15% to everything etc. admirals only give their own fleet the buff if several
+admirals are in a fight together they each only give their own fleets their buff ships back at their home planet do not get the buff. My
+friend wanted strategic planets to fight over. some planets already have extra hyperlanes or rare resources but I want now some planets to
+give admirals created there buffs like extra percentage damage to ships or health or income or whatever is easiest/sounds good")**, on
+`v3-dev`, **not live**. Nothing asked first (his numbers were exact; the strategic worlds' kinds and sizes were left to me). My defaults,
+told to him: "planet income" = the tax his **home world** pays its holder (not royalties), whether he is home or away, while he is that
+holder's active admiral there; "health" = every block's hit points, his ships' shield pools and refills, and the fighters his ships
+launch; "damage" = every weapon of his ships (shells, missiles, lasers, plasma, PD incl. vs missiles and fighters, flak, rift, fighters'
+guns); "his own fleet" = his ship, the ships flying with him and his ships parked with him, **only in a battle his ship is in**; defences
+never; strategic worlds: three kinds, **Precursor forge +10% ship damage, Ancient drydock +10% ship health, Imperial mint +20% income**
+(income doubled because 10% of one world's tax is small next to a fleet), for the admiral whose home it is (raised there, also a new
+holder's admiral and a returning one), for good, added to his level's; ~15% of non-spawn worlds; new games only.
+- **Numbers** (`src/shared/flagship.js`): `ADMIRAL_LEVEL_BONUS` 0.05, `levelBonus(level)` = 0.05 × (level − 1), `BOONS` { forge, drydock,
+  mint } ({ name, stat dmg | hp | income, add, color, what, blurb }), `BOON_KEYS`, `admiralBonusFor(level, boon)` → { dmg, hp, income }
+  (rounded to 0.001).
+- **World** (`src/world/admiralBonus.js`, imports nothing from world.js so `citizens.js` can use it): `admiralBonus(world, A)`, `taxMults`
+  (planet → 1 + income bonus for each active admiral at home with its holder), `taxMultAt`. `citizenRates` multiplies the holder's tax by it
+  and `worldTax` (so `worldIncome`, the panels, standings, balance data) includes it; royalties unchanged; the 2.0 fixed-income path has no
+  bonus (no admirals there). `world.js`: `applyAdmiralBonuses(world, groups)` (called in `planEvent` after pirates are added): admirals
+  whose flagship group is in the battle → their non-fixed groups with that `adm` get `dmgK` / `hpK` = 1 + bonus (only when > 0); `admiralPower`
+  = √((1 + dmg)(1 + hp)) (Lanchester: strength ∝ damage × health); the war planner multiplies admirals' values by it (`warPicture`: his ship,
+  his parked ships (garrison stacks with his `adm` where he is parked), his fleet coming; `warPlan`'s own V), so it still aims for its
+  fair fights. **`setupBoons`** (from `createWorld`, own seeded rng `hash32(seed × 7919 + 77)`, `BOON_SHARE` 0.15): candidates = non-spawn
+  worlds ≥ 2 hyperlane hops from every spawn point (else all non-spawn), want = max(3, round(non-spawn × 0.15)), sorted by (2nd-nearest −
+  nearest spawn, in hops) + random 0–1.5 (contested ground first), no two next to each other (second pass allows it on small maps), kinds
+  dealt round a shuffled list so each appears; `P.boon` = key. No `upgradeWorld` change; older saves have no boons.
+- **Sim** (`battle.js`): ship spec `dmgK`, `hpK` → entity fields `dmgK`, `hpK` (declared in `makeEntity`, default 1); `spawnShip` block hp ×
+  hpK, shield `shieldMax`/`shieldRegen` × hpK (also in `shieldLost`), `addFighter` hp × its ship's hpK; damage × dmgK at the source:
+  `fire()` shells/missiles/plasma `P.dmg` (budget weapons get a bigger budget, so they burn through more blocks), `fireAtFighter`, laser
+  budget and its fighter burn, PD (ship bursts, `missileDamage`, fighters), `flakBurst` (`kOf(owner)`), rift projectiles and swirl hits,
+  fighters' guns (`kOf(Fi.own)`), plasma vs horrors. `kOf(id)` = a ship's dmgK, else 1. Horror pods/bursts, cook-offs, generator blasts
+  unchanged. `battleSetup.js` copies `dmgK`/`hpK` from groups to ship specs. **Bench 1,000 vs 1,000 identical shot for shot** (143:81, 244 s,
+  4.30 MB; 15.8 vs 15.8 s compute) and to origin/v3-dev.
+- **Page**: admiral panel **Bonuses** row ("+15% ship damage · +15% ship health · +15% income", "none yet" at level 1, "(incl. Precursor
+  forge)", what goes where, next level's +5%), hint sentence; world panel **Strategic** row (coloured ◆ name, what the admiral raised there
+  gets); map: a glowing ◆ in the boon's colour up-left of the world; tooltip line; legend "Strategic world: admiral bonus". Tutorial
+  "Admirals lead your fleets" two lines (numbers from `flagship.js`). Patch notes: Admirals levels line rewritten (was "Fleet bonuses for
+  levels are coming later"), new Galaxy strategic worlds line. Nothing says admirals look for fair fights. Checked in headless Chrome on
+  `dist/galaxy.html` (1300×850 and 412×915, level-4 admiral and a forge world: no page errors).
+- **Measured** (`/tmp`-style `adm/str2.mjs`: `makeScenario` 250 a side, seeds 1–6, the bonus on each side in turn = 12 battles each, 15-min
+  limit; value left at the end): +0% the bonus side ahead 6/12, both lose 83%; **+5% 9/12** (lost 80% vs 88%); **+10% 12/12** (72 vs 87%);
+  **+15% (level 4) 12/12** (65 vs 84%, median exchange 1.28); +25% 12/12 (57 vs 82%). So in an even fight a level-3 admiral already wins
+  every time; the planner counts him √((1.1)(1.1)) = 1.1× as strong, so the fights it arranges stay about as even. Replays sent: "Admiral
+  level 4 BEFORE - no bonus" (`makeScenario` 200 a side seed 5: level-1 side wins, 10 v 24 armed left, 292 s) and "AFTER - +15% damage and
+  health" (same fleets: the admiral's side wins, 32 v 14, 196 s).
+- Tests: `tools/test-designer.mjs` "admiral bonuses" (every block × 1.15, none without; +50% damage deals 1.50 / 1.49 / 1.50× on a
+  heavy-armour slab from a generated frigate / destroyer / cruiser; +15% fleets end ahead on either side); `tools/test-world.mjs` "3.0:
+  admiral bonuses and strategic worlds" (levels 1 / 2 / 4, boons add; boons for 2/4/6/10 players: count, every kind, never at or next to a
+  spawn point, same seed same boons, galaxy unchanged; `applyAdmiralBonuses`: his ship/fleet/parked ships +15%, another admiral's waiting
+  ships, defences, unled ships and a level-1 admiral's nothing; 30 h of stand-in battles: every battle with him tagged, nobody else, never
+  without him; income: home tax 2,000 → 2,300 at level 4, royalties unchanged, none at level 1 or when inactive, a mint adds 20%;
+  save/load).
 
 **Admirals plan fair fights: the war planner (live 8 Dec 2026 with the second round below; owner, 8 Dec 2026: "for this game to be good i want players who are time poor to be
 able to log in once a day or maybe even less for 1 or 2 minutes and to be at no disadvantage to players who log in all the time. this

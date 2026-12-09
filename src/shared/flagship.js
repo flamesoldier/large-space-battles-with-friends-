@@ -12,6 +12,30 @@ export const ADMIRAL_SHIP_VALUE = 10000; // level 1; × 2 every level
 export const ADMIRAL_FIRST_LEVEL = 200000; // destroyed to reach level 2; then twice as much more each level
 export const FLAGSHIP_SPEED = 14; // map top speed the ready-made flagships aim for
 
+// Admiral bonuses (owner, 9 Dec 2026: "when admirals are created they should have 0% buffs to their fleet and planet but after that
+// each level should give 5% ship damage 5 % health and 5% planet income"): level 1 gives nothing, each level after it
+// ADMIRAL_LEVEL_BONUS more of all three. Damage and health go only to the ships of his own fleet in a battle he is in; income is
+// his home world's tax. Strategic worlds (BOONS, same day: "some planets to give admirals created there buffs") add one more.
+export const ADMIRAL_LEVEL_BONUS = 0.05;
+/** Extra damage, health and income (as fractions: 0.15 = +15%) a level gives, before any strategic world's. */
+export const levelBonus = (level) => ADMIRAL_LEVEL_BONUS * Math.max(0, (level | 0) - 1);
+/**
+ * Strategic worlds: an admiral raised there (his home world) gets one extra bonus for good. `stat` is which: dmg (his fleet's ship
+ * damage), hp (his fleet's ship health) or income (his home world's tax).
+ */
+export const BOONS = {
+  forge: { name: 'Precursor forge', stat: 'dmg', add: 0.10, color: '#ff7a59', what: 'ship damage', blurb: 'ruins of an ancient weapons forge' },
+  drydock: { name: 'Ancient drydock', stat: 'hp', add: 0.10, color: '#5cc8ff', what: 'ship health', blurb: 'a vast derelict drydock of living metal' },
+  mint: { name: 'Imperial mint', stat: 'income', add: 0.20, color: '#ffd24a', what: 'income', blurb: 'the vaults of a fallen empire\'s mint' },
+};
+export const BOON_KEYS = Object.keys(BOONS);
+/** An admiral's bonuses { dmg, hp, income } at `level`, raised at a world with boon key `boon` (or none). */
+export function admiralBonusFor(level, boon = null) {
+  const b = Math.round(levelBonus(level) * 1000) / 1000, out = { dmg: b, hp: b, income: b }, B = BOONS[boon];
+  if (B) out[B.stat] = Math.round((out[B.stat] + B.add) * 1000) / 1000;
+  return out;
+}
+
 /** The most a level-L admiral's ship may be worth (10,000 × 2^(L−1)). */
 export const flagshipBudget = (level) => ADMIRAL_SHIP_VALUE * 2 ** Math.max(0, level - 1);
 

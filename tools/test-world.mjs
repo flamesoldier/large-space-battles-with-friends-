@@ -11,7 +11,9 @@ import {
   buildDefense, setLayout, saveBlueprint, deleteBlueprint, planEvent, applyEvent, registerDesign, jobsAt, setAdmiralOrder, renameAdmiral, setFlagship, admiralOf, admiralWaits, admiralShips, waitingFor, payBounties, payKillBounties, giveCredits, worthOf, fleetValue, stopFleet, setRally, rallyAll,
   checkWin, nextHop, isLocked, pinned, togetherDraw, setDesignOrders, dispatchAll, holdReason, addShips, setDestination, destinationAll, countShips, makeBot, fleetSpeed, retreatPlan, addLane, addLatePlayer, lateSpotProblem, MAX_SEATS,
   buyBuildings, renameSpecies, setSpeciesPortrait, homeChoices, mayChooseHome, chooseHome, worldIncome, warPlan, admiralNextMove,
+  applyAdmiralBonuses, admiralBonus, admiralPower, BOON_SHARE,
 } from '../src/world/world.js';
+import { citizenRates } from '../src/world/citizens.js';
 import { popOf, housingOf, playerSpecies, nativeSpecies, POP_STEP_MS } from '../src/world/citizens.js';
 import { HOME_CITIZENS, DOME_CAPACITY, DOME_PRICE, VAT_PRICE, VAT_RATE, bountyRate, BOUNTY_MIN, BOUNTY_EVEN, BOUNTY_MAX, planetIncome } from '../src/shared/economy.js';
 import { writeFileSync } from 'node:fs';
@@ -20,7 +22,7 @@ import { endReport } from '../src/world/stats.js';
 import { leaderboardHTML, sortRows } from '../src/galaxy/leaderboard.js';
 import { readBattle, makeBattleScenario, battleOptions, shipColors, fleetSpots } from '../src/world/battleSetup.js';
 import { mulberry32 } from '../src/shared/rng.js';
-import { makeFlagship, flagshipBudget, levelFor } from '../src/shared/flagship.js';
+import { makeFlagship, flagshipBudget, levelFor, admiralBonusFor, BOONS, BOON_KEYS } from '../src/shared/flagship.js';
 import { Battle } from '../src/sim/battle.js';
 import { makeDesign } from '../src/shared/designs.js';
 import { makeTestScenario } from '../src/designer/testBattle.js';
@@ -2975,6 +2977,90 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   });
   ok(r4.shown && r4.shown.target === r4.A.aim && r4.shown.why === 'engage', `the map's arrow shows where he goes (${r4.shown?.why})`);
   console.log(`  war planner: owner's example → ${r1.As.map((A) => `${A.aim === ia ? 'a' : A.aim === ib ? 'b' : A.aim === ic ? 'c' : A.aim === id ? 'd' : A.aim} (${A.why})`).join(', ')}`);
+}
+
+// ---- 3.0: admiral bonuses and strategic worlds (owner, 9 Dec 2026: "when admirals are created they should have 0% buffs to their
+// fleet and planet but after that each level should give 5% ship damage 5 % health and 5% planet income… admirals only give their own
+// fleet the buff if several admirals are in a fight together they each only give their own fleets their buff ships back at their home
+// planet do not get the buff"; "some planets to give admirals created there buffs")
+{
+  const r3 = (x) => Math.round(x * 1000) / 1000;
+  ok(admiralBonusFor(1).dmg === 0 && admiralBonusFor(1).hp === 0 && admiralBonusFor(1).income === 0, 'level 1: no bonus');
+  ok(admiralBonusFor(2).dmg === 0.05 && admiralBonusFor(4).dmg === 0.15 && admiralBonusFor(4).hp === 0.15 && admiralBonusFor(4).income === 0.15, 'each level after the first: +5% damage, health and income (level 4: 15%)');
+  ok(admiralBonusFor(4, 'forge').dmg === 0.25 && admiralBonusFor(4, 'forge').hp === 0.15 && admiralBonusFor(1, 'mint').income === BOONS.mint.add && admiralBonusFor(1, 'drydock').hp === BOONS.drydock.add, 'a strategic world adds its one bonus');
+  // Strategic worlds: new galaxies only, on contested ground.
+  for (const [np, seed] of [[2, 5], [4, 9], [6, 13], [10, 21]]) {
+    const w = createAutoWorld({ players: Array.from({ length: np }, (_, k) => ({ name: `P${k}` })), seed });
+    const adj = new Map(w.planets.map((p) => [p.id, []]));
+    for (const [a, b] of w.lanes) { adj.get(a).push(b); adj.get(b).push(a); }
+    const bs = w.planets.filter((p) => p.boon);
+    const nonHome = w.planets.filter((p) => !(p.home >= 0)).length;
+    ok(bs.length >= BOON_KEYS.length && bs.length === Math.max(BOON_KEYS.length, Math.round(nonHome * BOON_SHARE)), `${np} players: ${bs.length} strategic worlds of ${w.planets.length}`);
+    ok(BOON_KEYS.every((k) => bs.some((p) => p.boon === k)), 'every kind is there');
+    ok(bs.every((p) => !(p.home >= 0) && !adj.get(p.id).some((v) => w.planets[v].home >= 0)), 'never a spawn point or next to one');
+    const again = createAutoWorld({ players: Array.from({ length: np }, (_, k) => ({ name: `P${k}` })), seed });
+    ok(JSON.stringify(again.planets.map((p) => p.boon ?? null)) === JSON.stringify(w.planets.map((p) => p.boon ?? null)), 'the same seed makes the same strategic worlds');
+    const plain = generateGalaxy({ players: np, seed });
+    ok(plain.planets.length === w.planets.length && plain.planets.every((p, i) => p.x === w.planets[i].x && p.income === w.planets[i].income), 'the galaxy itself is unchanged');
+  }
+  // Which ships in a battle get the bonus.
+  const w = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 31 });
+  w.players[0].credits = 1e7; w.players[1].credits = 1e7;
+  const home = w.players[0].home, H = w.planets[home], bh = w.players[1].home;
+  const fr = { ...makeDesign('frigate', 4), name: 'Picket' };
+  buildShipyard(w, 0, home, fr); buildShipyard(w, 1, bh, fr);
+  const A = admiralOf(w, H), B = admiralOf(w, w.planets[bh]);
+  A.total = levelFor(0).need * 7; A.level = levelFor(A.total).level; // 1.4M destroyed: level 4
+  ok(A.level === 4 && B.level === 1, `Ann's admiral is level ${A.level}, Bo's level ${B.level}`);
+  ok(admiralPower(w, A) > 1.149 && admiralPower(w, A) < 1.151 && admiralPower(w, B) === 1, 'the war planner counts his fleet 15% stronger');
+  const g = (o) => ({ team: 0, side: 0, owner: 0, design: H.yards[0].design, n: 5, ...o });
+  const C = { id: 'zz', owner: 0, planet: home, level: 3, active: true, at: null };
+  w.admirals.zz = C;
+  const groups = [g({ flag: A.id, adm: A.id, n: 1, design: A.ship }), g({ fleet: 7, adm: A.id }), g({ garrison: true, adm: A.id }), g({ garrison: true, adm: 'zz' }),
+    g({ garrison: true, adm: A.id, fixed: true }), g({ garrison: true }), g({ owner: 1, team: 1, flag: B.id, adm: B.id, n: 1, design: B.ship }), g({ owner: 1, team: 1, adm: B.id })];
+  applyAdmiralBonuses(w, groups);
+  delete w.admirals.zz;
+  ok(r3(groups[0].dmgK) === 1.15 && r3(groups[0].hpK) === 1.15 && r3(groups[1].dmgK) === 1.15 && r3(groups[2].hpK) === 1.15, 'his ship, his fleet and his ships with him: +15%');
+  ok(groups[3].dmgK === undefined, "another admiral's ships whose admiral isn't in the battle (waiting at his home): nothing");
+  ok(groups[4].dmgK === undefined && groups[5].dmgK === undefined, 'defences and ships with no admiral: nothing');
+  ok(groups[6].dmgK === undefined && groups[7].dmgK === undefined, "a level-1 admiral's fleet: nothing");
+  // In a real event: Ann's admiral leaves with his fleet; the battles his fleet fights carry the bonus.
+  const seen = [];
+  const stand = (scen) => {
+    seen.push(scen.groups.map((x) => ({ owner: x.owner, adm: x.adm, flag: x.flag, dmgK: x.dmgK, hpK: x.hpK, fixed: x.fixed })));
+    const val = {};
+    for (const x of scen.groups) val[x.team] = (val[x.team] || 0) + x.n * worthOf(w, x.design);
+    const top = Object.keys(val).map(Number).sort((a, b) => val[b] - val[a])[0];
+    return { groups: scen.groups.map((x) => ({ ...x, survived: x.team === top || x.flag ? x.n : 0, killedBy: new Array(16).fill(0), unclaimed: 0, dealt: 0 })), routed: [], seconds: 60 };
+  };
+  runWorld(w, w.clock + 30 * HOUR_MS, stand);
+  const withA = seen.filter((gs) => gs.some((x) => x.flag === A.id));
+  ok(withA.length > 0 && withA.every((gs) => gs.filter((x) => x.adm === A.id && !x.fixed).every((x) => r3(x.dmgK) === 1.15 && r3(x.hpK) === 1.15)), `in ${withA.length} battles with him every ship of his fleet had +15%`);
+  ok(seen.every((gs) => gs.filter((x) => x.owner !== 0 || x.adm !== A.id).every((x) => x.dmgK === undefined)), 'nobody else did');
+  ok(seen.every((gs) => gs.some((x) => x.flag === A.id) || gs.every((x) => x.adm !== A.id || x.dmgK === undefined)), 'his ships never had it in a battle without him');
+  // Income: his home world's tax, +15% (whether he's home or not); none at level 1.
+  const w2 = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 41 });
+  w2.players[0].credits = 1e7;
+  const h2 = w2.planets[w2.players[0].home];
+  const tax0 = worldIncome(w2, h2), rate0 = citizenRates(w2).get(0);
+  buildShipyard(w2, 0, h2.id, fr);
+  const A2 = admiralOf(w2, h2);
+  ok(worldIncome(w2, h2) === tax0 && citizenRates(w2).get(0) === rate0, 'a level-1 admiral: income as before');
+  A2.total = levelFor(0).need * 7; A2.level = 4;
+  ok(Math.abs(worldIncome(w2, h2) - tax0 * 1.15) < 1e-6 && Math.abs(citizenRates(w2).get(0) - (rate0 + tax0 * 0.15)) < 1e-6, `level 4: his home world's tax ${tax0} → ${worldIncome(w2, h2).toFixed(1)} cr/h (royalties unchanged)`);
+  const c0 = w2.players[0].credits;
+  advanceTo(w2, w2.clock + 0.05 * HOUR_MS); // inside one population count: income is constant
+  const c1 = w2.players[0].credits;
+  ok(c1 > c0, 'credits come in');
+  A2.active = false;
+  ok(worldIncome(w2, h2) === tax0, 'an admiral who is gone gives nothing');
+  A2.active = true; h2.boon = 'mint';
+  ok(Math.abs(worldIncome(w2, h2) - tax0 * (1.15 + BOONS.mint.add)) < 1e-6, 'an Imperial mint adds its income bonus on top');
+  // Saves from before: no boons, nothing breaks; the world copies through JSON.
+  const w3 = JSON.parse(JSON.stringify(w2));
+  upgradeWorld(w3);
+  ok(Math.abs(worldIncome(w3, w3.planets[h2.id]) - worldIncome(w2, h2)) < 1e-9, 'save/load keeps it');
+  console.log(`  admiral bonuses: level 4 = +15% (${withA.length} battles with his fleet tagged); home tax ${tax0} → ${(tax0 * 1.15).toFixed(0)} cr/h; strategic worlds ${BOON_KEYS.join(', ')}`);
 }
 
 console.log(`world: ${checks} checks passed`);

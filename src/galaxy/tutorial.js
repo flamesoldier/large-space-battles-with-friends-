@@ -13,7 +13,8 @@ import {
   COMMONWEALTH_GROWTH, GOV_SWITCH_HOURS, REBEL_HOURS,
 } from '../shared/economy.js';
 import { BATTLE_HOLD_MIN, BATTLE_MAX_TIME, LOCK_HOURS } from '../world/rules.js';
-import { ADMIRAL_SHIP_VALUE, ADMIRAL_FIRST_LEVEL } from '../shared/flagship.js';
+import { ADMIRAL_SHIP_VALUE, ADMIRAL_FIRST_LEVEL, ADMIRAL_LEVEL_BONUS, BOONS } from '../shared/flagship.js';
+const pc = (x) => `${Math.round(x * 100)}%`;
 import { TECH, RESEARCH_HOURS } from '../world/research.js';
 
 const n = (v) => Math.round(v).toLocaleString('en-AU');
@@ -118,6 +119,8 @@ export function tutorialPages(click = 'Click') {
       <ul><li>With no orders, he <b>chooses his own targets</b>: he weighs up every ship and defence at the worlds he can reach, enemy admirals on their way included, then goes after enemy fleets, captures worlds nobody defends, and comes to defend your and your allies' worlds. Your admirals work together: when one target needs more than one of them, others join in. He also comes home by himself for the ships built while he was away. <b>So you don't need to be online to fight well</b>: orders only say where you want him, not how well he does.</li>
       <li><b>He never dies.</b> If his ship is destroyed in a battle it teleports out. If his fleet loses, he falls back home with whatever survived, collects the ships waiting there and sets off again. If his home world falls and his fleet is then beaten, the fleet is gone; retake the world and build a shipyard there to get him back.</li>
       <li><b>He goes up in level</b> as his fleet destroys enemy ships: ${n(ADMIRAL_FIRST_LEVEL)} cr for level 2, then twice as much again for each level after. His ship starts at ${n(ADMIRAL_SHIP_VALUE)} cr and each level doubles what it can be worth. <b>Redesign his ship…</b> on his world's panel lets you build your own (it's free).</li>
+      <li><b>Every level after the first adds ${pc(ADMIRAL_LEVEL_BONUS)}</b> to the damage and the health of the ships in his fleet and to his world's income (level 4: +${pc(3 * ADMIRAL_LEVEL_BONUS)} of each). Only his own fleet gets it, and only in his battles: ships waiting at home while he's away don't, and in a battle with several admirals each one's bonus goes to his own ships.</li>
+      <li><b>Strategic worlds</b> (a coloured ◆ on the map) give the admiral raised there a bonus of their own for good: ${Object.values(BOONS).map((B) => `${B.name} +${pc(B.add)} ${B.what}`).join(', ')}. Take one and build a shipyard on it.</li>
       <li>A small arrow on the map shows where each of your admirals waiting at a world goes next.</li>
       <li>Fleets on the map are arrows in their owner's colour. <b>The bigger the arrow, the more valuable the fleet</b>, compared with the most valuable fleet on the map right now, so the really big armies stand out at any stage of the game.</li>
       <li>Lanes between players at war glow <b style="color:var(--bad)">red</b>: that's the front line.</li>

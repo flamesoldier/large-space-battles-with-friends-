@@ -15,6 +15,7 @@ import {
 import { mulberry32 } from '../shared/rng.js';
 import { HOUR_MS } from './rules.js';
 import { growthOf } from './government.js';
+import { taxMults, taxMultAt } from './admiralBonus.js';
 
 export const POP_STEP_MS = Math.round(POP_STEP_HOURS * HOUR_MS);
 const AUTO_DOME_STEPS = Math.round(AUTO_DOME_HOURS / POP_STEP_HOURS);
@@ -102,19 +103,20 @@ export function addLateCitizens(world, pid, planetId) {
 export function citizenRates(world, mult = () => 1) {
   const out = new Map();
   const add = (pid, v) => { if (pid === null || pid === undefined || !(v > 0)) return; const pl = world.players[pid]; if (!pl || pl.eliminated) return; out.set(pid, (out.get(pid) || 0) + v); };
+  const tm = taxMults(world); // 3.0 admiral bonuses: a levelled admiral's home world pays its holder more tax
   for (const P of world.planets) {
     const C = world.citizens[P.id];
     if (!C) continue;
     let tot = 0;
     for (const [k, n] of Object.entries(C.p)) { tot += n; add(speciesOwner(world, k), n * CITIZEN_ROYALTY); }
-    add(P.owner, tot * CITIZEN_TAX);
+    add(P.owner, tot * CITIZEN_TAX * (tm.get(P.id) ?? 1));
   }
   for (const [pid, v] of out) out.set(pid, v * mult(pid));
   return out;
 }
 
-/** What one world pays its holder an hour (tax only, no royalties, no bot multiplier). */
-export const worldTax = (world, P) => popOf(world.citizens?.[P.id]) * CITIZEN_TAX;
+/** What one world pays its holder an hour (tax only, with its admiral's income bonus; no royalties, no bot multiplier). */
+export const worldTax = (world, P) => popOf(world.citizens?.[P.id]) * CITIZEN_TAX * taxMultAt(world, P);
 
 /** One world's citizens as [{ key, name, owner, n, royalty }] biggest first. */
 export function speciesAt(world, planetId) {
