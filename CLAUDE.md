@@ -37,7 +37,7 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are on `v3-dev`, not live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; the admirals' war planner (8 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; the admirals' war planner (8 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
 **Admiral level bonuses; strategic worlds (owner, 9 Dec 2026: "to make admiral levels matter more when admirals are created they
@@ -45,8 +45,9 @@ should have 0% buffs to their fleet and planet but after that each level should 
 if they start at level 1 that should be 0% then at level 4 15% to everything etc. admirals only give their own fleet the buff if several
 admirals are in a fight together they each only give their own fleets their buff ships back at their home planet do not get the buff. My
 friend wanted strategic planets to fight over. some planets already have extra hyperlanes or rare resources but I want now some planets to
-give admirals created there buffs like extra percentage damage to ships or health or income or whatever is easiest/sounds good")**, on
-`v3-dev`, **not live**. Nothing asked first (his numbers were exact; the strategic worlds' kinds and sizes were left to me). My defaults,
+give admirals created there buffs like extra percentage damage to ships or health or income or whatever is easiest/sounds good")**,
+**live 9 Dec 2026** (owner: "great work make it live!"; level bonuses apply to admirals in the running game at once, strategic worlds
+only to new games). Nothing asked first (his numbers were exact; the strategic worlds' kinds and sizes were left to me). My defaults,
 told to him: "planet income" = the tax his **home world** pays its holder (not royalties), whether he is home or away, while he is that
 holder's active admiral there; "health" = every block's hit points, his ships' shield pools and refills, and the fighters his ships
 launch; "damage" = every weapon of his ships (shells, missiles, lasers, plasma, PD incl. vs missiles and fighters, flak, rift, fighters'
