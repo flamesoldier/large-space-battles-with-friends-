@@ -41,7 +41,8 @@ to it.
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
 **14 players, 15 worlds each (owner, 9 Dec 2026: "can you expand the galaxy to 15 worlds per player by default and 14 players in the
-game i was going to upgrade to pro railway would that give a smoother playing experience?")**, on `v3-dev`, **not live**. `rules.js`
+game i was going to upgrade to pro railway would that give a smoother playing experience?")**, **live 9 Dec 2026** (owner, after
+seeing both plans' limits: "so this wouldn't help? and make it live"; new games only). `rules.js`
 `MAX_PLAYERS` 10 → **14**, `DEFAULT_PLANETS_PER_PLAYER` 7 → **15**; `/admin`: players 1–14, bots 0–13, worlds per seat 3–20 (default 15;
 `setup.mjs` clamp 14 → 20); default colours from `CHOOSABLE_COLORS` (18) instead of `PLAYER_COLORS` (10, so seats 11–14 would have
 repeated colours) in `createWorld` and the hot-seat new-game list. Only new games (map generation). Late joins still up to 18
