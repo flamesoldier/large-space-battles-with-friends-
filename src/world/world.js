@@ -1585,6 +1585,17 @@ const PLAN_THREAT_HOURS = 24; // an enemy admiral this close (hours of his trave
 // So it is Infinity: he never leaves a threatened shipyard world for something he scores lower. 1 = leave if (there + hold + back) fits.
 const PLAN_GUARD_SLACK = Infinity;
 const PLAN_HOUR_DEFEND = 0.005; // defending in time: distance only breaks ties (nearest goes)
+// Owner, 10 Dec 2026 (third round, his practice game's balance data: "auto guns and f are just taking the same worlds over and over
+// again… 1 fleet has 3.4 and one has 5.9 whereas the correct decision would be for auto guns 3.4 mil fleet to return home gather more
+// ships it would become a 5.7 mil fleet and fight f's 5.9 mil fleet. point defences fleet also at some point lost their shipyard
+// planet even though it has the biggest most undefeatable fleet"). Found: admirals roamed far with small fleets (half of every
+// player's ships sat waiting at home), going home lost to any world to take nearby; a threat's eta is only the soonest the enemy
+// could come (he takes worlds on the way), so admirals counted themselves late and didn't go; and one whose way home ran through
+// worlds others had taken behind him couldn't see home at all.
+const PLAN_DUE_SLACK = 12; // hours: a threat (no siege there yet) counts as coming this much later than the soonest it could
+const PLAN_GATHER_FACE = 2.4; // going home to gather: when the ships waiting there are at least his fleet, or make him a match for
+// an enemy fleet near that he isn't alone (above taking worlds 2.0–2.3, below defending shipyard worlds 2.45 and any even fight)
+const PLAN_GATHER_BIG = 1; // waiting ships, as a share of his fleet, that always bring him home
 
 
 /** Credits an admiral leads right now: his ships plus his own ship. */
@@ -1713,6 +1724,33 @@ export function warPlan(world, A, P, all, foe = undefined) {
       if (c < best[v] - 1e-9) { best[v] = c; prev[v] = u; }
     }
   }
+  // Cut off (his way back runs through worlds others took behind him): his side's shipyard worlds an enemy is coming for, and
+  // home, by any lanes, each world in the way not his side's costing its battle (the hold) on top of the flight.
+  let best2 = null, prev2 = null;
+  if (foe === undefined) {
+    const want = new Set();
+    for (const X of planets) if (X.id !== P.id && !(best[X.id] < Infinity) && allied(world, X.owner, o) && X.yards.length && (pic.threat.has(X.id) || side(X.id).foe > 0)) want.add(X.id);
+    if (P.id !== A.planet && !(best[A.planet] < Infinity) && allied(world, planets[A.planet].owner, o)) want.add(A.planet);
+    if (want.size) {
+      best2 = new Float64Array(n).fill(Infinity); prev2 = new Int32Array(n).fill(-1);
+      const done2 = new Uint8Array(n), toll = (HOLD_MS / HOUR_MS) * speed;
+      best2[P.id] = 0;
+      for (;;) {
+        let u = -1;
+        for (let i = 0; i < n; i++) if (!done2[i] && best2[i] < Infinity && (u < 0 || best2[i] < best2[u])) u = i;
+        if (u < 0) break;
+        done2[u] = 1;
+        if (want.has(u)) { want.delete(u); const s = side(u); cands.push({ id: u, hours: best2[u] / speed, attack: false, cut: true, s }); if (!want.size) break; continue; }
+        const U = planets[u], fight = u !== P.id && !allied(world, U.owner, o);
+        if (u !== P.id && atPeace(world, U.owner, o)) continue;
+        for (const v of adj.get(u) || []) {
+          if (done2[v]) continue;
+          const c = best2[u] + d(u, v) + (fight ? toll : 0);
+          if (c < best2[v] - 1e-9) { best2[v] = c; prev2[v] = u; }
+        }
+      }
+    }
+  }
   let pick = null, stayC = null;
   const T0 = (id) => planets[id];
   for (const c of cands) {
@@ -1756,7 +1794,7 @@ export function warPlan(world, A, P, all, foe = undefined) {
     // He'd be there for its battle: by the siege's start if there is one (checked on the way, see above), else by when the
     // nearest enemy admiral could get there along the lanes (the threats) plus the hold.
     const sg0 = siegeAt(world, c.id)[0], th0 = (pic.threat.get(c.id) || []).filter((x) => hostile(world, x.o, o));
-    const due = sg0 ? sg0.startsAt : th0.length ? Math.min(...th0.map((x) => x.eta)) + HOLD_MS : Infinity;
+    const due = sg0 ? sg0.startsAt : th0.length ? Math.min(...th0.map((x) => x.eta)) + HOLD_MS + PLAN_DUE_SLACK * HOUR_MS : Infinity;
     const inTime = !c.attack && world.clock + c.hours * HOUR_MS <= due;
     if (!c.attack && fleetThere && T.yards.length && score < PLAN_DEFEND_YARDS && q0 < PLAN_DEFEND && inTime) { score = PLAN_DEFEND_YARDS + 0.1 * close(Math.max(q, 1 / PLAN_FAIR)); why = 'defend'; }
     if (why === 'engage' && mine0 > 0 && q0 < 1 / PLAN_FAIR) score += PLAN_ANSWER; // a friend went in too weak counting on help: answer him
@@ -1768,11 +1806,20 @@ export function warPlan(world, A, P, all, foe = undefined) {
     if (!pick || score > pick.score + 1e-9) pick = { ...c, score, why };
   }
   // Going home for the ships built there while he was away (what a watching player does with Come home): worth it when they'd
-  // add a good share to his fleet and he has no fair fight or world to take.
-  if (P.id !== A.planet && best[A.planet] < Infinity && foe === undefined && !(side(A.planet).foe > 0)) { // home under attack: that's a defend target, judged like any other
+  // add a good share to his fleet and he has no fair fight or world to take; before taking worlds when they'd double his fleet
+  // or make him a match for an enemy fleet near (owner, 10 Dec 2026, see PLAN_GATHER_FACE).
+  const homeBest = best[A.planet] < Infinity ? best[A.planet] : best2 ? best2[A.planet] : Infinity;
+  if (P.id !== A.planet && homeBest < Infinity && foe === undefined && !(side(A.planet).foe > 0)) { // home under attack: that's a defend target, judged like any other
     const wait = fleetValue(world, waitingFor(world, A)), share = wait / Math.max(1, V);
-    const score = 1.8 + 0.4 * Math.min(1, share) - PLAN_HOUR * (best[A.planet] / speed);
-    if (share >= PLAN_GATHER && (!pick || score > pick.score)) pick = { id: A.planet, score, why: 'gather', hours: best[A.planet] / speed };
+    let score = 1.8 + 0.4 * Math.min(1, share) - PLAN_HOUR * (homeBest / speed);
+    if (share >= PLAN_GATHER) {
+      // Too weak for an enemy fleet near, but a match for it with the ships waiting at home: gather first.
+      const near = [];
+      for (const x of pic.parked) if (hostile(world, x.A.owner, o) && best[x.at] / speed <= PLAN_THREAT_HOURS) near.push(x.v);
+      for (const [id, L] of pic.coming) if (best[id] / speed <= PLAN_THREAT_HOURS) for (const c of L) if (hostile(world, c.o, o)) near.push(c.v);
+      if (share >= PLAN_GATHER_BIG || near.some((E) => V / E < 1 / PLAN_FAIR && (V + wait) / E >= 1 / PLAN_FAIR)) score = Math.max(score, PLAN_GATHER_FACE - PLAN_HOUR_DEFEND * (homeBest / speed));
+    }
+    if (share >= PLAN_GATHER && (!pick || score > pick.score)) pick = { id: A.planet, score, why: 'gather', hours: homeBest / speed, cut: !(best[A.planet] < Infinity) };
   }
   // Staying to guard where he is (owner, 10 Dec 2026: "if an enemy is 3 hyperlanes away from a shipyard world the admiral can
   // just leave"): only when going for the best thing elsewhere and coming back would miss the battle here; otherwise he goes,
@@ -1784,7 +1831,8 @@ export function warPlan(world, A, P, all, foe = undefined) {
   if (!pick) return null;
   if (pick.stay) return { stay: true, target: pick.id, why: pick.why };
   let hop = pick.id;
-  while (prev[hop] !== P.id) hop = prev[hop];
+  const pr = pick.cut ? prev2 : prev;
+  while (pr[hop] !== P.id) hop = pr[hop];
   return { hop, target: pick.id, why: pick.why };
 }
 

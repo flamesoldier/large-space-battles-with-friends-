@@ -101,6 +101,40 @@ tutorial admiral line add "(a world with shipyards under attack comes before cap
     hold + back) × slack still beats the threat's battle. Slack 1: guard 1.4%, shipyard worlds attacked / lost 52 / 17 (live 65 / 15,
     guard always 43 / 10, 152 player battles); slack 2: 5.7%, 48 / 12. Asked (AskUserQuestion): **"Stay and guard"** (offered: leave if
     back in time), so `PLAN_GUARD_SLACK` = Infinity (same as before the question; the code stays for a later change).
+- **Third round: gather before fighting, fight the way home, threats not written off too soon (owner, same evening, with his practice
+  game's balance data `balance-data-2026-12-10.json`: "right now 2 players auto guns and f are just taking the same worlds over and
+  over again probably because 1 fleet has 3.4 and one has 5.9 whereas the correct decision would be for auto guns 3.4 mil fleet to
+  return home gather more ships it would become a 5.7 mil fleet and fight f's 5.9 mil fleet. point defences fleet also at some point
+  lost their shipyard planet even though it has the biggest most undefeatable fleet")**, on `v3-dev`, **not live**. His data: 4
+  players, one design each, all yards on one world (f 6, cannons 3, auto guns 5, point defence 7 at Orormir III); 103 battles in 2,318
+  game hours, f and auto guns swapping 12 ↔ 39 worlds with few battles; f took Orormir III at 2061 h while Admiral Magnus Graves was
+  away ("349 ships waiting for Admiral Magnus Graves were lost"), 23,458 point defence ships left with nowhere to build. Found
+  (`/tmp`-style `h4/run.mjs`: his setup, 4 × 15 worlds, yards 6/3/5/7 at home, one frigate design, stand-in battles, 20 days;
+  `trace.mjs`, `tl.mjs`): (1) admirals roamed far with small fleets while half of every player's ships waited at home: going home
+  (`gather` 1.8–2.2 minus `PLAN_HOUR` an hour) lost to any world to take nearby, so they never went (one led 3k with 16M waiting);
+  (2) a threat's eta is only the soonest the enemy could come and he usually takes worlds on the way, so an admiral 10–17 h out
+  counted himself late by under an hour and didn't go (point defence's home fell ~25 h after its admiral first saw the threat);
+  (3) one whose way home ran through worlds others had retaken behind him couldn't see home at all (the route search only passes
+  friendly worlds). Rules (`warPlan` in `world.js`): **gather** scores `PLAN_GATHER_FACE` **2.4** (distance only `PLAN_HOUR_DEFEND`)
+  when the waiting ships are at least his fleet (`PLAN_GATHER_BIG` 1) or would make him a match (≥ 1 : 1.5) for an enemy admiral's
+  fleet within 24 h that he isn't alone (his example); above taking (2.0–2.3), below defending shipyard worlds (2.45) and any even
+  fight. **Threat slack** `PLAN_DUE_SLACK` **12 h** on top of the soonest eta + hold (no siege there yet; with a siege its real start
+  counts, as before). **Cut off**: his side's threatened shipyard worlds and home that the friendly search can't reach get a second
+  route search through any lanes, each world in the way not his side's costing the hold (3 h) on top of the flight; the hop goes
+  along it (he fights through). Also tried and dropped: battle time for defence = the enemy's eta + hold instead of his arrival + hold
+  (more home losses, 53 → 65 of 30 galaxies). Patch notes Admirals line and tutorial admiral line: "they come home by themselves for
+  the ships built while they were away, before capturing more worlds when those ships would make them a match for an enemy fleet
+  nearby or at least double their fleet, fighting their way back if enemies have taken worlds behind them".
+  - **Measured** (`h4/run.mjs`, 30 galaxies × 20 days, live → now): player-vs-player battles **156 → 295**, players' worlds captured
+    with no battle **5,028 → 2,307**, share of ships with their admiral (not waiting) **48% → 74%**, home shipyard worlds attacked 91
+    → 129, lost 53 → 53 (58% → 41% of attacks), **lost while its admiral was away 42 → 13**, the strongest player losing its home 8
+    → 7 (left: fair fights at home the stand-in gives to the bigger side, and admirals too far to make it back). Slack 0 / 12 / ∞:
+    lost 68 / 53 / 51, away 29 / 13 / 13. The 10 Dec two-player setup (`def/two.mjs`, 24 galaxies × 10 days): attacked 44 → 44, lost
+    12 → 15, player battles 156 → 235 (67% → 77% within 1.5 : 1). World-rule time (`big.mjs`, 14 × 15, 3 days) 14.6 → 13.6 s.
+  - Tests: `tools/test-world.mjs` "admirals gather before they fight…": his example (34 with him, 23 at home, Bo's 59 next door:
+    never takes a world, ≥ 2 of 4 gather; live take/take/engage/engage), 30 waiting for 10 four jumps out (gather 4 of 4; live take),
+    home behind a world Bo took (heads home through it 4 of 4; live takes elsewhere), an admiral three jumps from a shipyard world Bo
+    sits next to (defends ≥ 5 of 6; live 0 of 6). No battle code changed (bench and replays not needed).
 
 **Trade balance: every resource wanted; merchant shipyards 1 ship at 3×; cloning vats 1 citizen; robbed vats 1 free per 10
 (owner, 9 Dec 2026: "i think its time to balance trade, firstly the last game i played no planet wanted common resources making

@@ -3083,6 +3083,82 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   console.log(`  admirals defend in time: ${rs.filter((r) => r.held).length} of 4 shipyard worlds held`);
 }
 
+// ---- 3.0: admirals gather before they fight, fight their way home, and don't count themselves late too soon (owner, 10 Dec 2026:
+// "auto guns and f are just taking the same worlds over and over again probably because 1 fleet has 3.4 and one has 5.9 whereas the
+// correct decision would be for auto guns 3.4 mil fleet to return home gather more ships it would become a 5.7 mil fleet and fight
+// f's 5.9 mil fleet. point defences fleet also at some point lost their shipyard planet even though it has the biggest most
+// undefeatable fleet").
+{
+  const W = await import('../src/world/world.js');
+  const setup = (seed, len) => {
+    const w = W.createWorld({ players: ['Ann', 'Bo', 'x', 'y'].map((name) => ({ name })), seed, planetsPerPlayer: 15 });
+    delete w.research;
+    for (const k of [2, 3]) { w.players[k].eliminated = true; w.players[k].credits = 0; }
+    for (const P of w.planets) { P.owner = null; P.garrison = []; P.yards = []; }
+    for (const pl of w.players) pl.credits = 1e9;
+    const adj = W.worldLanes(w);
+    // A chain of `len` worlds along the lanes, each next to the one before and to no other world of the chain.
+    for (const S of w.planets) {
+      const ch = [S.id];
+      while (ch.length < len) {
+        const nx = [...(adj.get(ch.at(-1)) || [])].find((v) => !ch.includes(v) && ![...(adj.get(v) || [])].some((u) => ch.includes(u) && u !== ch.at(-1)));
+        if (nx == null) break; ch.push(nx);
+      }
+      if (ch.length === len) return { w, ch, adj };
+    }
+    throw new Error('no chain');
+  };
+  const des = (pid) => ({ ...makeDesign('destroyer', 5), name: pid ? 'Bo d' : 'Ann d' });
+  const adm = (w, pid, home, at, n, wait = 0, keepYards = false) => {
+    if (!W.buildShipyard(w, pid, home, des(pid)).ok) throw new Error('test shipyard');
+    const P = w.planets[home], did = P.yards[0].design;
+    const A = Object.values(w.admirals).find((B) => B.planet === home);
+    if (!keepYards) P.yards = []; else for (const y of P.yards) y.next = w.clock + 1000 * HOUR_MS;
+    A.at = at;
+    if (n) w.planets[at].garrison.push({ owner: pid, design: did, n, adm: A.id });
+    if (wait) P.garrison.push({ owner: pid, design: did, n: wait, adm: A.id });
+    return A;
+  };
+  // (1) His example: Ann's admiral leads 34, 23 wait at home two jumps back; Bo's 59 sit next door; an empty world to take beside him.
+  const r1 = [1, 2, 3, 4].map((seed) => {
+    const { w, ch } = setup(seed, 4); // H - a - X - Bw; the worlds round them are empty militia worlds to take
+    const [H, a, X, Bw] = ch;
+    w.planets[H].owner = w.planets[a].owner = w.planets[X].owner = 0; w.planets[Bw].owner = 1;
+    const A = adm(w, 0, H, X, 34, 23), B = adm(w, 1, Bw, Bw, 59);
+    void B;
+    return { mv: W.admiralNextMove(w, A), H };
+  });
+  // (where an empty world lies next to Bo's fleet he may instead go there expecting Bo to answer it: an even fight, also fine)
+  ok(r1.every((r) => r.mv && r.mv.why !== 'take') && r1.filter((r) => r.mv?.target === r.H && r.mv.why === 'gather').length >= 2, `too weak for the enemy fleet next door, he goes home for the waiting ships rather than take a world (${r1.map((r) => r.mv?.why).join(', ')})`);
+  // Waiting ships at least his fleet bring him home before taking worlds, even with no enemy near.
+  const r2 = [1, 2, 3, 4].map((seed) => {
+    const { w, ch } = setup(seed, 5); const [H, , , , X] = ch;
+    for (const id of ch) w.planets[id].owner = 0;
+    const A = adm(w, 0, H, X, 10, 30);
+    return { mv: W.admiralNextMove(w, A), H };
+  });
+  ok(r2.every((r) => r.mv?.target === r.H && r.mv.why === 'gather'), `30 ships waiting for an admiral leading 10, four jumps out: he goes home (${r2.map((r) => r.mv?.why).join(', ')})`);
+  // (2) Cut off: the world between him and home is Bo's now (empty). He fights his way back through it.
+  const r3 = [1, 2, 3, 4].map((seed) => {
+    const { w, ch } = setup(seed, 3); const [H, c, X] = ch;
+    w.planets[H].owner = w.planets[X].owner = 0; w.planets[c].owner = 1;
+    const A = adm(w, 0, H, X, 10, 30);
+    return { mv: W.admiralNextMove(w, A), H, c };
+  });
+  ok(r3.every((r) => r.mv?.target === r.H && r.mv.hop === r.c), `home behind a world Bo took: he heads home through it (${r3.map((r) => `${r.mv?.why}→${r.mv?.target === r.H ? 'home' : 'elsewhere'}`).join(', ')})`);
+  // (3) A threat counts as coming a little later than the soonest it could: Bo's fleet parked next to Ann's shipyard world Y,
+  // her other admiral three jumps out (later than Bo's soonest + the hold, sooner than that + PLAN_DUE_SLACK) defends it.
+  const r4 = [1, 2, 3, 4, 5, 6].map((seed) => {
+    const { w, ch } = setup(seed, 6); const [Bw, Y, p1, p2, X, H2] = ch;
+    for (const id of [Y, p1, p2, X, H2]) w.planets[id].owner = 0; w.planets[Bw].owner = 1;
+    const G = adm(w, 0, Y, Y, 3, 0, true); G.order = { kind: 'defend', to: Y };
+    const A = adm(w, 0, H2, X, 40), B = adm(w, 1, Bw, Bw, 60);
+    void B;
+    return W.admiralNextMove(w, A)?.target === Y;
+  });
+  ok(r4.filter(Boolean).length >= 5, `her admiral three jumps out heads for the shipyard world Bo sits next to (${r4.filter(Boolean).length} of 6)`);
+}
+
 // ---- 3.0: admiral bonuses and strategic worlds (owner, 9 Dec 2026: "when admirals are created they should have 0% buffs to their
 // fleet and planet but after that each level should give 5% ship damage 5 % health and 5% planet income… admirals only give their own
 // fleet the buff if several admirals are in a fight together they each only give their own fleets their buff ships back at their home
