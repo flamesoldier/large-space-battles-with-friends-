@@ -1579,7 +1579,11 @@ const PLAN_MOBILE = 0.25;
 // shipyard worlds first"): his side's world with shipyards that an enemy fleet attacks never scores below this, so it beats taking
 // an undefended world (2.0–2.3), uneven attacks and going home; an even fight against an enemy fleet elsewhere (3+) still comes first.
 const PLAN_DEFEND_YARDS = 2.45;
-const PLAN_THREAT_HOURS = +(process.env.THREAT_H || 24); // an enemy admiral this close (hours of his travel) threatens a shipyard world
+const PLAN_THREAT_HOURS = 24; // an enemy admiral this close (hours of his travel) threatens a shipyard world
+// Owner, 10 Dec 2026, asked whether a guard may go off if he can get back in time: "Stay and guard" (measured: leaving
+// whenever back in time cut idle admiral time ~6% → 1.4% but shipyard worlds lost 10 → 17 of 24 galaxies; ×2 margin 5.7% / 12).
+// So it is Infinity: he never leaves a threatened shipyard world for something he scores lower. 1 = leave if (there + hold + back) fits.
+const PLAN_GUARD_SLACK = Infinity;
 const PLAN_HOUR_DEFEND = 0.005; // defending in time: distance only breaks ties (nearest goes)
 
 
@@ -1709,7 +1713,7 @@ export function warPlan(world, A, P, all, foe = undefined) {
       if (c < best[v] - 1e-9) { best[v] = c; prev[v] = u; }
     }
   }
-  let pick = null;
+  let pick = null, stayC = null;
   const T0 = (id) => planets[id];
   for (const c of cands) {
     const ideal = c.attack ? PLAN_ATTACK : PLAN_DEFEND, hi = c.attack ? PLAN_UP : PLAN_FAIR;
@@ -1760,6 +1764,7 @@ export function warPlan(world, A, P, all, foe = undefined) {
     score -= (!c.attack && T.yards.length ? PLAN_HOUR_DEFEND : PLAN_HOUR) * c.hours; // any distance is worth it to defend a shipyard world in time (owner)
     if (c.id === A.aim) score += PLAN_KEEP;
     if (ordered.has(c.id)) score += PLAN_ORDERED;
+    if (c.stay) { stayC = { ...c, score, why, due }; continue; } // weighed after the rest: see below
     if (!pick || score > pick.score + 1e-9) pick = { ...c, score, why };
   }
   // Going home for the ships built there while he was away (what a watching player does with Come home): worth it when they'd
@@ -1767,7 +1772,14 @@ export function warPlan(world, A, P, all, foe = undefined) {
   if (P.id !== A.planet && best[A.planet] < Infinity && foe === undefined && !(side(A.planet).foe > 0)) { // home under attack: that's a defend target, judged like any other
     const wait = fleetValue(world, waitingFor(world, A)), share = wait / Math.max(1, V);
     const score = 1.8 + 0.4 * Math.min(1, share) - PLAN_HOUR * (best[A.planet] / speed);
-    if (share >= PLAN_GATHER && (!pick || score > pick.score)) pick = { id: A.planet, score, why: 'gather' };
+    if (share >= PLAN_GATHER && (!pick || score > pick.score)) pick = { id: A.planet, score, why: 'gather', hours: best[A.planet] / speed };
+  }
+  // Staying to guard where he is (owner, 10 Dec 2026: "if an enemy is 3 hyperlanes away from a shipyard world the admiral can
+  // just leave"): only when going for the best thing elsewhere and coming back would miss the battle here; otherwise he goes,
+  // and defending in time brings him back.
+  if (stayC && (!pick || stayC.score > pick.score + 1e-9)) {
+    const away = pick ? (2 * pick.hours + HOLD_MS / HOUR_MS) * PLAN_GUARD_SLACK : 0; // there, its siege's hold, back
+    if (!pick || world.clock + away * HOUR_MS > stayC.due) pick = stayC;
   }
   if (!pick) return null;
   if (pick.stay) return { stay: true, target: pick.id, why: pick.why };

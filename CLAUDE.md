@@ -92,6 +92,15 @@ tutorial admiral line add "(a world with shipyards under attack comes before cap
     **with it 12.7 s**.
   - Test: `tools/test-world.mjs` "admirals see an attack on a shipyard world coming" (the owner.mjs setup, seeds 2/3/6/7: his admiral
     heads for Y first and Y holds 4 of 4; live code 0 of 4 and 1 of 4).
+  - **Guards stay (owner, same day: "I want to check how many admirals are sitting doing nothing, if an enemy is 3 hyperlanes away
+    from a shipyard world the admiral can just leave to battle him before the enemy gets to the shipyard world")**, on `v3-dev`, not
+    live. Measured (`two.mjs` + hourly sample of every admiral: flying / waiting and why): live admirals wait 2.4% of the time (home
+    1.3, pinned 1.1), the 24 h guard rule adds **guard 5.9%**. While guarding, the threatening enemy was mostly flying or besieging
+    another world 1–4 jumps out (541 samples): meeting him there is rarely possible (battles only at worlds, ~4–6 h a jump vs a 3 h
+    hold). Built `stayC` in `warPlan` (the stay candidate is weighed after the rest) with `PLAN_GUARD_SLACK`: leave if (there + its
+    hold + back) × slack still beats the threat's battle. Slack 1: guard 1.4%, shipyard worlds attacked / lost 52 / 17 (live 65 / 15,
+    guard always 43 / 10, 152 player battles); slack 2: 5.7%, 48 / 12. Asked (AskUserQuestion): **"Stay and guard"** (offered: leave if
+    back in time), so `PLAN_GUARD_SLACK` = Infinity (same as before the question; the code stays for a later change).
 
 **Trade balance: every resource wanted; merchant shipyards 1 ship at 3×; cloning vats 1 citizen; robbed vats 1 free per 10
 (owner, 9 Dec 2026: "i think its time to balance trade, firstly the last game i played no planet wanted common resources making
