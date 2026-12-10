@@ -37,8 +37,41 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is on `v3-dev`, not live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
+
+**Every CPU for battles; replays compressed in the background (owner, 10 Dec 2026: "Late game with hundreds of thousands of
+ships fighting battles can last a long time. I've already asked and using more CPU's( we have 8 and I can easily upgrade to 24)
+is a huge job to speed up battles. Can you find a way to use them to speed up battles easily")**, on `v3-dev`, **not live yet**.
+Server only (`server/game.mjs`, `server.mjs` shutdown, `admin.html` line); no battle code. Nothing asked (no decision of his
+changed). Told him plainly: **one battle still runs on one CPU** (splitting a battle across CPUs is the rebuild he was told about);
+what more CPUs speed up is the queue of battles. Railway (checked): Hobby 8 vCPU / 8 GB a replica, Pro 24 vCPU / 24 GB, so
+**memory, not CPUs, limits how many giant battles run at once on Hobby**.
+- **Profiled first** (`npm run bench` 2,500 a side, `--cpu-prof`): move 33% (refreshNear 9, collide 10, spacing 3, threadGap 3),
+  fire 32% (plasma aiming `lanceCount` 10.5, PD 8, sweep 7), no single phase to farm out to other threads without a rebuild of
+  the sim's data into shared memory (~1.15× at best for the read-only parts). GC tuning in the battle worker
+  (`maxYoungGenerationSizeMb` 96 / 384, 3,000 ships, 2 runs each): 28.8–31.9 s, within noise: not done.
+- **All the CPUs** (`cpuQuota()`: `availableParallelism()` and the container's quota from `/sys/fs/cgroup/cpu.max` or v1
+  `cpu.cfs_quota_us`, exported `CPUS`): default extra workers = CPUS − 1, up to 31 (was clamped to 1–4); `LSB_BATTLE_WORKERS`
+  still overrides. **Memory budget** replaces the fixed `AHEAD_SHIPS` 16,000 (which meant a battle over 16,000 ships was never
+  fought ahead): `memoryLimit()` = `process.constrainedMemory()` (cgroup) else `totalmem()`, exported `MEMORY`; every battle being
+  worked out, the one the world waits for included, counts `SHIP_BYTES` 170 KB a ship + `WORKER_BYTES` 200 MB, within
+  `MEM_SHARE` 0.85 × memory − `MAIN_BYTES` 800 MB. Measured memory (peak rss): 1,000 ships 179 MB, 5,000 508 MB (and 20,000 with
+  every newer weapon ~3.3 GB, 21 Nov). So Hobby (8 GB): ~5.9 GB for battles, e.g. a 20,000-ship battle (3.6 GB) plus ~13,000
+  ships of others; Pro (24 GB): ~19.6 GB. `game.ahead` adds `cpus`, `memoryGB`, `most` (most battles worked out at once);
+  `/admin` game line: "N extra workers (C CPUs, M GB memory found; up to K battles at once so far)". Game option `memory` (tests).
+- **Replays compressed off the main thread**: `storeReplay` used `gzipSync` (level 6) on the server's main thread before the
+  next event: 24 MB/s measured (5,000-ship bench replay: 35.8 MB raw → 12.6 MB, 1.5 s), so a 500 MB giant replay froze the whole
+  server (no answers, no orders) for ~20 s and held up the next battle. Now `zlib.gzip` (thread pool, another CPU); the replay is
+  written and listed (`replayVer`, `changed(false)`) when done, meanwhile Watch stays greyed (not in the list yet). Longest
+  main-thread pause during the same compression: 11 ms. `replaysWritten()` waits for pending ones: `jump()` (admin and tests)
+  and shutdown (`server.mjs`; Railway's 5 s exit still applies, a replay mid-compression then is lost, the battle isn't).
+- **Measured**: 6 × 5 galaxy with 400,000 cr, 24 h, real battles, this 2-CPU machine: one at a time 27.1 s, 1 spare worker
+  24.0 s (identical world and replays). Gains grow with how many battles are due while a big one is fought; couldn't measure 8
+  or 24 CPUs here: the admin line shows what Railway gives.
+- Tests: `tools/test-ahead.mjs` (with 1.2 GB of memory nothing is fought ahead and the world is the same; with room ≥ 2 battles at
+  once). `npm test` passes. No battle code changed (bench and replays not needed). Patch notes Galaxy parallel line adds "using
+  every processor the server has… Big replays are saved in the background…". `docs/SERVER.md` variable row.
 
 **Orders go through while a battle is being worked out (owner, 10 Dec 2026: "i noticed i can't do anything while a battle is
 being calculated is there a way to fix this?")**, **live 10 Dec 2026** (owner: "Nice work! Make it live"; applies to the running game at once). Server only (`server/game.mjs`) plus one seed in

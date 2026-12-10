@@ -13,11 +13,11 @@ const ok = (c, m) => { assert.ok(c, m); checks++; };
 const HOURS = Number(process.argv[2]) || 30;
 const world = createWorld({ players: Array.from({ length: 6 }, (_, k) => ({ name: `Bot ${k + 1}`, bot: true })), seed: 11, planetsPerPlayer: 5 });
 
-async function run(workers) {
+async function run(workers, memory) {
   const dir = mkdtempSync(join(tmpdir(), 'lsb-ahead-'));
   Game.create(dir, structuredClone(world));
   const logs = [];
-  const g = new Game({ dir, speed: 0, log: (m) => logs.push(m), aheadWorkers: workers });
+  const g = new Game({ dir, speed: 0, log: (m) => logs.push(m), aheadWorkers: workers, ...(memory ? { memory } : {}) });
   const t0 = Date.now();
   await g.jump(HOURS * HOUR_MS);
   const ms = Date.now() - t0;
@@ -37,4 +37,8 @@ ok(par.ahead.used > 0, `battles were fought ahead and used (${par.ahead.used} of
 ok(par.world === one.world, 'the world ends exactly the same either way');
 ok(par.rep.length === one.rep.length && par.rep.every(([f, b], i) => one.rep[i][0] === f && one.rep[i][1] === b), `every replay is byte for byte the same (compute time aside) (${one.rep.length} files)`);
 ok(!par.logs.some((l) => /failed/i.test(l)), 'nothing failed');
+// 10 Dec 2026: how many battles run at once is limited by memory too (each battle counted by its ships).
+const tight = await run(3, 1.2e9);
+ok(tight.ahead.started === 0 && tight.world === one.world, `with too little memory nothing is fought ahead, same world (${tight.ahead.started})`);
+ok(par.ahead.most >= 2, `with room, the waited-for battle and battles ahead run at once (up to ${par.ahead.most})`);
 console.log(`test-ahead: ${checks} checks passed`);

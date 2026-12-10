@@ -16,9 +16,9 @@
 import { Worker } from 'node:worker_threads';
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync, existsSync, readdirSync, statSync, statfsSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { gzip } from 'node:zlib';
 import { createHash } from 'node:crypto';
-import { availableParallelism } from 'node:os';
+import { availableParallelism, totalmem } from 'node:os';
 import {
   advanceTo, dueEvent, planEvent, applyEvent, upgradeWorld, worthOf, sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, dispatchAll, buildShipyard, editShipyard, cancelSale, setAdmiralOrder, renameAdmiral, setFlagship, renameDesign, setDesignOrders, renamePlanet, setLayout, saveBlueprint, deleteBlueprint, buildDefense, giveCredits,
   proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, dropRelation, buildMerchantYard, editMerchantYard, setRoute, playerName, claimPlayer, buyBuildings, chooseHome, renameSpecies, chooseResearch, chooseGovernment, purgeSpecies, inciteRebellion,
@@ -49,13 +49,38 @@ const battleNo = (id) => Number(id.slice(1));
 // its scenario is compared with the one fought ahead (sha1 of the whole scenario the worker gets): the battle
 // simulation depends on nothing else, so an identical scenario gives exactly the same result and replay, and
 // anything that changed it (the earlier battle ended differently, a player's order) means it's fought again.
-// AHEAD_WORKERS extra workers (LSB_BATTLE_WORKERS), AHEAD_SHIPS ships in all across the extra ones (memory: a
-// 20,000-ship battle can take ~3 GB), battles due up to AHEAD_MS of real time ahead, the copy run at most
-// AHEAD_EVENTS events, looked at again every AHEAD_EVERY while a battle runs.
+// AHEAD_WORKERS extra workers (LSB_BATTLE_WORKERS), battles due up to AHEAD_MS of real time ahead, the copy run at
+// most AHEAD_EVENTS events, looked at again every AHEAD_EVERY while a battle runs.
+// All the CPUs (owner, 10 Dec 2026: "we have 8 and I can easily upgrade to 24… find a way to use them"): one extra
+// worker per CPU the server may use beyond the first (was at most 4), CPUS read from the container's CPU quota as
+// well (Railway: 8 on Hobby, 24 on Pro), and as many battles fought ahead at once as MEMORY allows: each battle is
+// counted at SHIP_BYTES a ship + WORKER_BYTES (measured: 1,000 ships 179 MB, 5,000 508 MB, a 20,000-ship battle
+// with every newer weapon ~3.3 GB), the battle being waited for included, within MEM_SHARE of the memory limit
+// after MAIN_BYTES for the server itself (was a fixed 16,000 ships, so battles bigger than that were never
+// fought ahead).
+function cpuQuota() {
+  let n = availableParallelism();
+  try { // cgroup v2: "<quota> <period>" or "max <period>"
+    const [q, per] = readFileSync('/sys/fs/cgroup/cpu.max', 'utf8').trim().split(/\s+/);
+    if (q !== 'max' && Number(q) > 0 && Number(per) > 0) n = Math.min(n, Math.max(1, Math.floor(Number(q) / Number(per))));
+  } catch {}
+  try { // cgroup v1
+    const q = Number(readFileSync('/sys/fs/cgroup/cpu/cpu.cfs_quota_us', 'utf8')), per = Number(readFileSync('/sys/fs/cgroup/cpu/cpu.cfs_period_us', 'utf8'));
+    if (q > 0 && per > 0) n = Math.min(n, Math.max(1, Math.floor(q / per)));
+  } catch {}
+  return n;
+}
+function memoryLimit() {
+  const t = totalmem(), c = process.constrainedMemory?.();
+  return c > 0 && c < t ? c : t;
+}
+export const CPUS = cpuQuota(), MEMORY = memoryLimit();
 const AHEAD_WORKERS = Number.isInteger(Number(process.env.LSB_BATTLE_WORKERS)) && process.env.LSB_BATTLE_WORKERS !== ''
   ? Math.max(0, Number(process.env.LSB_BATTLE_WORKERS))
-  : Math.max(1, Math.min(4, availableParallelism() - 1));
-const AHEAD_SHIPS = 16000, AHEAD_MS = 3 * 60e3, AHEAD_EVENTS = 400, AHEAD_EVERY = 15e3;
+  : Math.max(1, Math.min(31, CPUS - 1));
+const SHIP_BYTES = 170e3, WORKER_BYTES = 200e6, MAIN_BYTES = 800e6, MEM_SHARE = 0.85;
+const battleBytes = (ships) => ships * SHIP_BYTES + WORKER_BYTES;
+const AHEAD_MS = 3 * 60e3, AHEAD_EVENTS = 400, AHEAD_EVERY = 15e3;
 export const battleKey = (B) => createHash('sha1').update(JSON.stringify(B)).digest('hex');
 
 /** A quick stand-in result for a battle still being fought (only for looking ahead): the side worth most wins. */
@@ -73,7 +98,7 @@ const index = (v, n) => (Number.isInteger(v) && v >= 0 && v < n ? v : null);
 
 export class Game {
   /** dir: the data folder (game.json, replays/). speed: game seconds per real second. */
-  constructor({ dir, speed = 1, log = console.log, aheadWorkers = AHEAD_WORKERS }) {
+  constructor({ dir, speed = 1, log = console.log, aheadWorkers = AHEAD_WORKERS, memory = MEMORY }) {
     this.dir = dir; this.log = log;
     this.file = join(dir, 'game.json');
     this.replayDir = join(dir, 'replays');
@@ -112,7 +137,9 @@ export class Game {
     this.fighting = null; // { ev, plan, B, key, job, acted } while the world waits for a battle
     this.failures = 0;
     this.jobs = new Map(); // battle key → { key, B, ships, worker, promise, out, ahead, onProgress }
-    this.ahead = { started: 0, used: 0, wasted: 0, workers: aheadWorkers }; // battles fought ahead (admin page)
+    this.ahead = { started: 0, used: 0, wasted: 0, workers: aheadWorkers, cpus: CPUS, memoryGB: Math.round(memory / 1e8) / 10, most: 0 }; // battles fought ahead (admin page)
+    this.memory = memory;
+    this.replayWrites = new Set(); // replays being compressed and written (storeReplay)
     this.stopped = false; // shutting down: stop processing events
     this.retired = false; // replaced by a new game: never write to disk again
   }
@@ -130,6 +157,7 @@ export class Game {
     return this.locked(async () => {
       this.anchor = { wall: this.anchor.wall, clock: this.anchor.clock + ms };
       await this.catchUp();
+      await this.replaysWritten();
       this.save(); this.changed();
     });
   }
@@ -363,13 +391,16 @@ export class Game {
       this.log(`Looking ahead failed (battles are still fought one by one): ${e?.stack || e}`);
     }
     for (const job of [...this.jobs.values()]) if (!want.has(job.key)) this.dropJob(job);
-    // Start the ones found, in the order they come, while workers and memory allow.
+    // Start the ones found, in the order they come, while workers and memory allow (every battle still being
+    // worked out counts, the one the world waits for too).
+    const room = this.memory * MEM_SHARE - MAIN_BYTES;
     for (const { key, B } of found) {
       if (this.jobs.has(key)) continue;
-      const running = [...this.jobs.values()].filter((j) => j.ahead && j.worker);
-      if (running.length >= this.ahead.workers) break;
-      if (running.reduce((x, j) => x + j.ships, 0) + B.ships.length > AHEAD_SHIPS) continue;
+      const busy = [...this.jobs.values()].filter((j) => j.worker);
+      if (busy.filter((j) => j.ahead).length >= this.ahead.workers) break;
+      if (busy.reduce((x, j) => x + battleBytes(j.ships), 0) + battleBytes(B.ships.length) > room) continue;
       this.startJob(B, key, true);
+      this.ahead.most = Math.max(this.ahead.most, busy.length + 1);
     }
   }
 
@@ -424,21 +455,32 @@ export class Game {
       computeMs: rep.computeMs,
     };
     const id = entry.battle.id;
-    const gz = gzipSync(Buffer.from(rep.bytes.buffer, rep.bytes.byteOffset, rep.bytes.byteLength), { level: 6 });
-    this.pruneReplays(gz.length);
-    try {
-      writeFileSync(join(this.replayDir, `${id}.bin.gz`), gz);
-      writeFileSync(join(this.replayDir, `${id}.json`), JSON.stringify(meta));
-    } catch (e) {
-      // No room even after deleting old replays: lose this replay, not the battle's result.
-      for (const f of [`${id}.bin.gz`, `${id}.json`]) { try { unlinkSync(join(this.replayDir, f)); } catch {} }
-      this.log(`[${new Date().toISOString()}] Couldn't save the replay of ${id}: ${e?.message || e}`);
-      return;
-    }
-    this.replays.add(id);
-    this.replayBytes.set(id, gz.length + 300);
-    this.replayVer++;
+    // Compressed on another CPU (owner, 10 Dec 2026): gzip runs in Node's thread pool, so the server keeps answering
+    // and the next battle starts while a giant replay (hundreds of MB) is squeezed; it's listed once it's written.
+    const raw = Buffer.from(rep.bytes.buffer, rep.bytes.byteOffset, rep.bytes.byteLength);
+    const done = new Promise((resolve) => gzip(raw, { level: 6 }, (err, gz) => {
+      try {
+        if (err) throw err;
+        this.pruneReplays(gz.length);
+        writeFileSync(join(this.replayDir, `${id}.bin.gz`), gz);
+        writeFileSync(join(this.replayDir, `${id}.json`), JSON.stringify(meta));
+        this.replays.add(id);
+        this.replayBytes.set(id, gz.length + 300);
+        this.replayVer++;
+        this.changed(false);
+      } catch (e) {
+        // No room even after deleting old replays: lose this replay, not the battle's result.
+        for (const f of [`${id}.bin.gz`, `${id}.json`]) { try { unlinkSync(join(this.replayDir, f)); } catch {} }
+        this.log(`[${new Date().toISOString()}] Couldn't save the replay of ${id}: ${e?.message || e}`);
+      }
+      resolve();
+    }));
+    this.replayWrites.add(done);
+    done.then(() => this.replayWrites.delete(done));
   }
+
+  /** Wait for every replay still being compressed and written. */
+  async replaysWritten() { while (this.replayWrites.size) await Promise.all([...this.replayWrites]); }
 
   /** Replay file and its meta, or null. id comes from a URL, so it must look like a battle id. */
   replay(id) {

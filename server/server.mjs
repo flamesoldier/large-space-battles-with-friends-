@@ -631,7 +631,7 @@ function shutdown() {
   if (!g) return finish();
   g.stopped = true;
   g.dropAhead();
-  g.locked(() => g.save()).finally(finish);
+  g.locked(() => g.save()).then(() => g.replaysWritten()).finally(finish); // replays still being compressed are written first
   setTimeout(() => process.exit(0), 5000).unref();
 }
 process.on('SIGINT', shutdown);
