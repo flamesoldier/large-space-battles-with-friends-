@@ -1579,6 +1579,8 @@ const PLAN_MOBILE = 0.25;
 // shipyard worlds first"): his side's world with shipyards that an enemy fleet attacks never scores below this, so it beats taking
 // an undefended world (2.0–2.3), uneven attacks and going home; an even fight against an enemy fleet elsewhere (3+) still comes first.
 const PLAN_DEFEND_YARDS = 2.45;
+const PLAN_THREAT_HOURS = +(process.env.THREAT_H || 24); // an enemy admiral this close (hours of his travel) threatens a shipyard world
+const PLAN_HOUR_DEFEND = 0.005; // defending in time: distance only breaks ties (nearest goes)
 
 
 /** Credits an admiral leads right now: his ships plus his own ship. */
@@ -1613,7 +1615,42 @@ function warPicture(world) {
   }
   // Fleets with no admiral (rebels, 2.0 fleets) heading for their next world.
   for (const f of world.fleets) if (!f.adm && !f.retreat && f.wait == null && countShips(f.ships)) { const L = f.legs[f.leg]; if (L) goingTo(L.to, f.owner, fleetValue(world, f.ships), f.next ?? world.clock); }
-  return { stand, coming, parked };
+  return { stand, coming, parked, threat: threatMap(world) };
+}
+// Threats (owner, 10 Dec 2026: "enemy fleets attacked worlds clearly heading towards a ship yard world"): every admiral's
+// fleet (parked, or where his leg ends) threatens each shipyard world of a player he's at war with that he could reach
+// within PLAN_THREAT_HOURS along the lanes, at his own speed. Used only to defend: { planet → [{ o, v, eta }] }.
+// Worked out once per moment of game time (every admiral deciding then shares it: a route search per admiral is costly).
+const threatCache = new WeakMap();
+function threatMap(world) {
+  const hit = threatCache.get(world);
+  if (hit && hit.t === world.clock) return hit.m;
+  const planets = world.planets, threat = new Map(), adj = lanesOf(world), n = planets.length;
+  const yardsOf = planets.some((P) => P.yards.length);
+  for (const A of yardsOf ? Object.values(world.admirals || {}) : []) {
+    if (!A.active) continue;
+    let from = A.at, start = world.clock, ships;
+    if (from === null) { const f = world.fleets.find((x) => x.id === A.fleet); if (!f || f.retreat) continue; from = f.legs[f.leg]?.to; start = f.wait != null ? (world.sieges.find((x) => x.id === f.wait)?.startsAt ?? world.clock) : (f.next ?? world.clock); ships = f.ships; }
+    else ships = admiralShips(world, A);
+    if (from == null || !countShips(ships)) continue;
+    const v = (fleetValue(world, ships) + worthOf(world, A.ship)) * admiralPower(world, A);
+    const sp = laneSpeed(travelSpeed(fleetSpeed(world, armada(A, ships))));
+    if (!(sp > 0)) continue;
+    const best = new Float64Array(n).fill(Infinity), done = new Uint8Array(n), lim = PLAN_THREAT_HOURS * sp;
+    best[from] = 0;
+    for (;;) {
+      let u = -1;
+      for (let i = 0; i < n; i++) if (!done[i] && best[i] <= lim && (u < 0 || best[i] < best[u])) u = i;
+      if (u < 0) break;
+      done[u] = 1;
+      const U = planets[u];
+      if (U.yards.length && U.owner !== null && hostile(world, U.owner, A.owner)) { let x = threat.get(u); if (!x) threat.set(u, (x = [])); x.push({ o: A.owner, v, eta: start + (best[u] / sp) * HOUR_MS }); }
+      if (u !== from && U.owner !== A.owner && !allied(world, U.owner, A.owner)) continue; // he'd stop there first (a siege)
+      for (const w of adj.get(u) || []) { const c = best[u] + Math.hypot(U.x - planets[w].x, U.y - planets[w].y); if (c < best[w]) best[w] = c; }
+    }
+  }
+  threatCache.set(world, { t: world.clock, m: threat });
+  return threat;
 }
 
 /**
@@ -1630,10 +1667,10 @@ export function warPlan(world, A, P, all, foe = undefined) {
   // Who'll be at world `id` for a battle at `by`: what stands there, and fleets on their way that get there in time (one that
   // would be late is turned back: 2.0 rule).
   const side = (id, by = Infinity) => {
-    let mine = 0, foeV = 0, foeMob = 0;
-    for (const [x, y] of pic.stand.get(id) || []) { if (allied(world, x, o)) mine += y.v; else if (hostile(world, x, o)) { foeV += y.v; foeMob += y.mob; } }
-    for (const c of pic.coming.get(id) || []) { if (c.eta > by) continue; if (allied(world, c.o, o)) mine += c.v; else if (hostile(world, c.o, o)) { foeV += c.v; foeMob += c.v; } }
-    return { mine, foe: foeV, mob: foeMob };
+    let mine = 0, foeV = 0, foeMob = 0, eta = Infinity;
+    for (const [x, y] of pic.stand.get(id) || []) { if (allied(world, x, o)) mine += y.v; else if (hostile(world, x, o)) { foeV += y.v; foeMob += y.mob; if (y.mob > 0) eta = world.clock; } }
+    for (const c of pic.coming.get(id) || []) { if (c.eta > by) continue; if (allied(world, c.o, o)) mine += c.v; else if (hostile(world, c.o, o)) { foeV += c.v; foeMob += c.v; eta = Math.min(eta, c.eta); } }
+    return { mine, foe: foeV, mob: foeMob, eta };
   };
   const ordered = new Set(Object.values(world.admirals).filter((B) => B.active && B !== A && B.owner === o && B.order?.kind === 'attack').map((B) => B.order.to));
   // Dijkstra along the lanes, through friendly worlds only (through anything for "fight a player"), as nextHop seeks.
@@ -1651,10 +1688,16 @@ export function warPlan(world, A, P, all, foe = undefined) {
     const sg = u !== P.id ? siegeAt(world, u)[0] : null;
     if (sg && at > sg.startsAt) continue; // we'd miss its battle: neither a target nor a way through
     if (u !== P.id && atPeace(world, U.owner, o)) continue;
+    if (u === P.id && foe === undefined && allied(world, U.owner, o) && U.yards.length) {
+      // Defend where he is (owner, 10 Dec 2026): an enemy coming to the shipyard world he's parked at is a battle too; he's
+      // counted in what stands there, so take him out (he's V).
+      const s = side(u, sg ? sg.startsAt : Infinity);
+      if (s.foe > 0 || pic.threat.has(u)) cands.push({ id: u, hours: 0, attack: false, stay: true, s: { ...s, mine: Math.max(0, s.mine - V) } });
+    }
     if (u !== P.id) {
       const enemy = hostile(world, U.owner, o) || U.horrors > 0, s = side(u, sg ? sg.startsAt : enemy ? at + HOLD_MS : Infinity);
       if (enemy && (foe === undefined || U.owner === foe)) cands.push({ id: u, hours, attack: true, s });
-      else if (foe === undefined && allied(world, U.owner, o) && s.foe > 0) cands.push({ id: u, hours, attack: false, s });
+      else if (foe === undefined && allied(world, U.owner, o) && (s.foe > 0 || (U.yards.length && pic.threat.has(u)))) cands.push({ id: u, hours, attack: false, s });
       if (enemy && foe === undefined) continue; // a hostile world is a target, not a way through
       if (!enemy && s.foe > 0 && foe === undefined) continue; // nor is a friendly world under attack: he'd be pinned there (2.0 rule), piling on
       if (!enemy && !allied(world, U.owner, o) && foe === undefined) continue;
@@ -1667,10 +1710,15 @@ export function warPlan(world, A, P, all, foe = undefined) {
     }
   }
   let pick = null;
+  const T0 = (id) => planets[id];
   for (const c of cands) {
     const ideal = c.attack ? PLAN_ATTACK : PLAN_DEFEND, hi = c.attack ? PLAN_UP : PLAN_FAIR;
     const close = (q) => Math.max(0, 1 - Math.abs(Math.log(q / ideal)) / Math.log(PLAN_FAIR * hi));
     const inBand = (q) => q >= 1 / PLAN_FAIR && q <= hi;
+    if (!c.attack && T0(c.id).yards.length && c.s.foe <= 0) { // nothing there or coming yet: the threat nearby
+      const th = (pic.threat.get(c.id) || []).filter((x) => hostile(world, x.o, o));
+      if (th.length) c.s = { ...c.s, foe: th.reduce((a, x) => a + x.v, 0), mob: th.reduce((a, x) => a + x.v, 0), eta: Math.min(...th.map((x) => x.eta)) };
+    }
     const { mine: mine0, foe: E0, mob } = c.s;
     let E = E0, mine = mine0;
     // Look ahead: what the world's own shipyards will have built by the time the battle starts (after the hold), and the
@@ -1701,9 +1749,15 @@ export function warPlan(world, A, P, all, foe = undefined) {
     } else if (!fleetThere && q >= 1.2) { score = 2 + 0.3 * Math.min(1, (hi * 2) / q); why = 'take'; }
     else if (inBand(q)) { score = 1.4; why = 'support'; }
     else { score = 1.2 - 0.1 * Math.min(1, q / 10); why = 'press'; }
-    if (!c.attack && fleetThere && T.yards.length && score < PLAN_DEFEND_YARDS) { score = PLAN_DEFEND_YARDS + 0.1 * close(Math.max(q, 1 / PLAN_FAIR)); why = 'defend'; }
+    // He'd be there for its battle: by the siege's start if there is one (checked on the way, see above), else by when the
+    // nearest enemy admiral could get there along the lanes (the threats) plus the hold.
+    const sg0 = siegeAt(world, c.id)[0], th0 = (pic.threat.get(c.id) || []).filter((x) => hostile(world, x.o, o));
+    const due = sg0 ? sg0.startsAt : th0.length ? Math.min(...th0.map((x) => x.eta)) + HOLD_MS : Infinity;
+    const inTime = !c.attack && world.clock + c.hours * HOUR_MS <= due;
+    if (!c.attack && fleetThere && T.yards.length && score < PLAN_DEFEND_YARDS && q0 < PLAN_DEFEND && inTime) { score = PLAN_DEFEND_YARDS + 0.1 * close(Math.max(q, 1 / PLAN_FAIR)); why = 'defend'; }
     if (why === 'engage' && mine0 > 0 && q0 < 1 / PLAN_FAIR) score += PLAN_ANSWER; // a friend went in too weak counting on help: answer him
-    score -= PLAN_HOUR * c.hours;
+    if (!c.attack && !inTime) continue; // he'd get there after its battle: no use going
+    score -= (!c.attack && T.yards.length ? PLAN_HOUR_DEFEND : PLAN_HOUR) * c.hours; // any distance is worth it to defend a shipyard world in time (owner)
     if (c.id === A.aim) score += PLAN_KEEP;
     if (ordered.has(c.id)) score += PLAN_ORDERED;
     if (!pick || score > pick.score + 1e-9) pick = { ...c, score, why };
@@ -1716,6 +1770,7 @@ export function warPlan(world, A, P, all, foe = undefined) {
     if (share >= PLAN_GATHER && (!pick || score > pick.score)) pick = { id: A.planet, score, why: 'gather' };
   }
   if (!pick) return null;
+  if (pick.stay) return { stay: true, target: pick.id, why: pick.why };
   let hop = pick.id;
   while (prev[hop] !== P.id) hop = prev[hop];
   return { hop, target: pick.id, why: pick.why };
@@ -1766,7 +1821,7 @@ function admiralRound(world, first) {
     }
     const all = armada(A, ships);
     const next = admiralRoute(world, A, P, ships, plan);
-    if (!next || !mayLeave(world, A.owner, P, next.hop, all)) continue;
+    if (!next || next.stay || !mayLeave(world, A.owner, P, next.hop, all)) continue;
     for (const g of stacks) g.n = 0;
     tidyGarrison(P);
     const f = setOff(world, null, A.owner, P, next.hop, ships, plan.goal, all);
@@ -1777,7 +1832,7 @@ function admiralRound(world, first) {
   return sent;
 }
 
-/** Why a parked admiral isn't leaving: 'home' (waiting for ships), 'defend', 'pinned', 'siege', 'nothing', or null (he'd go). */
+/** Why a parked admiral isn't leaving: 'home' (waiting for ships), 'defend', 'guard' (an enemy is coming to this shipyard world), 'pinned', 'siege', 'nothing', or null (he'd go). */
 export function admiralWaits(world, A) {
   if (!A?.active || A.at === null) return null;
   const P = world.planets[A.at], ships = {};
@@ -1787,6 +1842,7 @@ export function admiralWaits(world, A) {
   if (A.recall || !countShips(ships)) return null;
   const o = A.order || {}, foe = o.kind === 'player' ? o.to : undefined, goal = o.kind === 'attack' || o.kind === 'defend' ? o.to : null;
   const all = armada(A, ships), next = admiralRoute(world, A, P, ships, { goal, foe });
+  if (next?.stay) return 'guard';
   if (!next) return goal === null && nextHop(world, P.id, A.owner, null) ? 'siege' : 'nothing';
   if (lateForSiege(world, P, next.hop, all)) return 'siege';
   if (pinned(world, P, A.owner)) return 'pinned';

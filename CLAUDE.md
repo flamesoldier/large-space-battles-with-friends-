@@ -37,7 +37,7 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first (10 Dec 2026, below) is on `v3-dev`; trade balance (9 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming (10 Dec 2026, below) is on `v3-dev`; trade balance (9 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
 **Admirals defend shipyard worlds before taking empty ones (owner, 10 Dec 2026: "I was playing a pratice game against myself and my
@@ -62,6 +62,36 @@ tutorial admiral line add "(a world with shipyards under attack comes before cap
   games nearly every attacked world has shipyards; worlds without shipyards keep the old ranking.
 - Test: `tools/test-world.mjs` war planner (Bo heads for Ann's world a with 5× her free admiral, Bo's world c empty: with a shipyard at
   a he defends it (`defend`), without one he takes c; fails with the floor at 0). No battle code changed (bench and replays not needed).
+- **Second round: seeing the attack coming (owner, same day: "In my practice game I had 3 shipyard worlds for each player and 60
+  worlds… in my test both players had equal sized fleets but 1 players admirals didn't defend"; then "enemy fleets attacked worlds
+  clearly heading towards a ship yard world this would of taken about a day pently of time for a fleet to return from about 7
+  hyperlanes jumps away… Like if when a war starts all admirals from both sides wherever they are in galaxy decide where they will go to
+  battle, any left overs can take planets")**, on `v3-dev`, **not live**. Found (`/tmp`-style `def/two.mjs`: 4 seats × 15, two knocked
+  out, 2 equal players keeping 3 shipyard worlds each; `owner.mjs`: Ann's admiral 3 jumps from her shipyard world Y next to an empty
+  world, Bo's equal admiral 5 jumps out ordered to attack Y, 36 h, destroyers ~6 h a jump): (1) an admiral never weighed the world he's
+  parked at, so with an enemy coming to it he left to take something; (2) every hour of travel cost `PLAN_HOUR` 0.08, so part-way
+  home a nearby empty world beat the defence ("engage" with equal fleets, not covered by yesterday's floor) and he turned away; (3) an
+  enemy admiral counted as coming only while flying with that aim, and the planner only sees it one hop out (the enemy works his way
+  there taking worlds; a 3-hour hold vs ~4 h a jump on this map), so the threat kept vanishing. Rules (`warPlan`, `warPicture`,
+  `threatMap` in `world.js`): **threats**: every admiral threatens each enemy shipyard world he could reach along the lanes within
+  `PLAN_THREAT_HOURS` **24** at his own speed (stopping at worlds not his or his allies'; eta = his real lane route), worked out once
+  per moment of game time (`threatCache`); a friendly shipyard world with a threat is a defend target even before anyone heads for it;
+  **the world he's at** is a candidate too (`stay`: he stays, `admiralWaits` → `'guard'`, panel "an enemy fleet is heading here, so he
+  stays to defend its shipyards"); **in time**: defending a shipyard world counts only if he gets there before the siege starts or the
+  nearest threat's eta + the hold, and then distance costs only `PLAN_HOUR_DEFEND` 0.005 an hour (nearest goes) whatever the class;
+  **only as many as needed**: the 2.45 floor applies only while what stands and comes there is under `PLAN_DEFEND` 1.15 × the enemy,
+  so the others carry on (his "left overs take planets"). Patch notes Admirals line and tutorial admiral line reworded ("admirals from
+  right across your empire come back in time to defend it, as many as it takes, while the rest keep capturing").
+  - **Measured**: `owner.mjs`, 8 seeds: live Y fell in 4 (his admiral headed home, then turned to take an empty world part-way: the
+    owner's report); first version (stay + floor only) the same; 12 h warning still turned away when Bo paused >12 h out; **24 h: he
+    heads home at once in all 8, Y holds all 8** (88k v 73k). `two.mjs`, 24 galaxies × 10 days: live 65 shipyard worlds attacked, 15
+    lost, 158 player battles; yesterday's change 59 / 17; **now 43 / 10, 154 battles** (69% within 1.5 : 1, live 68%). Losses left are
+    near-even fights the attacker narrowly won (stand-in battles give it to the bigger side). Also tried: 12 h warning 54 / 11;
+    a 6-hour hold at shipyard worlds 53 / 8; guard-and-stay variant 39 / 10; both 38 / 2 (those change the hold and "never sit": not
+    offered). Speed (`big.mjs`, 14 bots × 15 worlds, 3 game days, stand-in battles): live 15.0 s of world rules, without the cache 55 s,
+    **with it 12.7 s**.
+  - Test: `tools/test-world.mjs` "admirals see an attack on a shipyard world coming" (the owner.mjs setup, seeds 2/3/6/7: his admiral
+    heads for Y first and Y holds 4 of 4; live code 0 of 4 and 1 of 4).
 
 **Trade balance: every resource wanted; merchant shipyards 1 ship at 3×; cloning vats 1 citizen; robbed vats 1 free per 10
 (owner, 9 Dec 2026: "i think its time to balance trade, firstly the last game i played no planet wanted common resources making

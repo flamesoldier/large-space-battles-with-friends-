@@ -1051,7 +1051,7 @@ function admiralWhere(A) {
   const P = world.planets[A.at], why = admiralWaits(world, A);
   const at = A.at === A.planet ? 'At home' : `At ${esc(P.name)}`;
   const nb = P.yards.length ? Math.min(...P.yards.filter((y) => !yardIdle(y)).map((y) => y.next)) : Infinity;
-  const say = { home: `waiting for ships${nb < Infinity ? ` (next ${SHIPS_PER_BUILD * P.yards.length} in <span data-arrive="${nb}"></span>)` : ''}`, defend: 'defending it', pinned: 'an enemy fleet is on its way, so he stays to defend it', siege: 'waiting: the battle he\'d go to next starts before he could get there', nothing: 'no enemy left to go for' };
+  const say = { home: `waiting for ships${nb < Infinity ? ` (next ${SHIPS_PER_BUILD * P.yards.length} in <span data-arrive="${nb}"></span>)` : ''}`, defend: 'defending it', pinned: 'an enemy fleet is on its way, so he stays to defend it', guard: 'an enemy fleet is heading here, so he stays to defend its shipyards', siege: 'waiting: the battle he\'d go to next starts before he could get there', nothing: 'no enemy left to go for' };
   return `${at}${why ? `, ${say[why]}` : ', leaving now'}`;
 }
 function admiralPanel(P) {

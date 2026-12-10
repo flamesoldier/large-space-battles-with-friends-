@@ -3021,6 +3021,68 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   console.log(`  war planner: owner's example → ${r1.As.map((A) => `${A.aim === ia ? 'a' : A.aim === ib ? 'b' : A.aim === ic ? 'c' : A.aim === id ? 'd' : A.aim} (${A.why})`).join(', ')}`);
 }
 
+// ---- 3.0: admirals see an attack on a shipyard world coming (owner, 10 Dec 2026: "enemy fleets attacked worlds clearly heading
+// towards a ship yard world this would of taken about a day pently of time for a fleet to return… Like if when a war starts all
+// admirals from both sides wherever they are in galaxy decide where they will go to battle, any left overs can take planets").
+// His practice game: 4 seats × 15 worlds, two out. Ann's admiral is 3 jumps from her shipyard world Y next to an empty world he
+// could take; Bo's admiral (same size) is 5 jumps out, ordered to attack Y. Ann's admiral must head home and hold Y.
+{
+  const W = await import('../src/world/world.js');
+  const run = (seed) => {
+    const w = W.createWorld({ players: ['Ann', 'Bo', 'x', 'y'].map((name) => ({ name })), seed, planetsPerPlayer: 15 });
+    delete w.research;
+    for (const k of [2, 3]) { w.players[k].eliminated = true; w.players[k].credits = 0; }
+    for (const P of w.planets) { if (P.owner === 2 || P.owner === 3) P.owner = null; P.garrison = []; P.yards = []; }
+    const adj = W.worldLanes(w);
+    const bfs = (a) => { const d = new Map([[a, 0]]), pr = new Map(), q = [a]; while (q.length) { const u = q.shift(); for (const v of adj.get(u) || []) if (!d.has(v)) { d.set(v, d.get(u) + 1); pr.set(v, u); q.push(v); } } return { d, pr }; };
+    const path = (pr, a, b) => { const p = [b]; while (p[0] !== a) p.unshift(pr.get(p[0])); return p; };
+    let Y, X, Z, pYX, pZY;
+    for (const P of w.planets) {
+      const { d, pr } = bfs(P.id), x = [...d].find(([, v]) => v === 3); if (!x) continue;
+      const p = path(pr, P.id, x[0]), z = [...d].find(([k, v]) => v === 5 && !path(pr, P.id, k).some((t) => p.includes(t) && t !== P.id)); if (!z) continue;
+      Y = P.id; X = x[0]; Z = z[0]; pYX = p; pZY = path(pr, P.id, Z).reverse(); break;
+    }
+    for (const id of pYX) w.planets[id].owner = 0;
+    for (const id of pZY) if (id !== Y) w.planets[id].owner = 1;
+    for (const pl of w.players) pl.credits = 1e9;
+    const d = (pid) => ({ ...makeDesign('destroyer', 5), name: pid ? 'Bo d' : 'Ann d' });
+    const adm = (pid, home, at, n) => {
+      if (!W.buildShipyard(w, pid, home, d(pid)).ok) throw new Error('test shipyard');
+      for (const y of w.planets[home].yards) y.next = w.clock + 1000 * HOUR_MS;
+      const A = Object.values(w.admirals).find((B) => B.planet === home);
+      A.at = at;
+      if (n) w.planets[at].garrison.push({ owner: pid, design: w.planets[home].yards[0].design, n, adm: A.id });
+      return A;
+    };
+    adm(0, Y, Y, 3).order = { kind: 'defend', to: Y }; // Y's own admiral with a few ships
+    const A = adm(0, pYX[pYX.length - 2], X, 40), B = adm(1, Z, Z, 40);
+    w.players[0].credits = 0; w.players[1].credits = 0;
+    B.order = { kind: 'attack', to: Y };
+    const end = w.clock + 36 * HOUR_MS, aims = [];
+    W.dispatchAll(w);
+    for (let g = 0; g < 5000 && w.clock < end; g++) {
+      if (A.fleet && aims.at(-1) !== A.aim) aims.push(A.aim);
+      const ev = W.dueEvent(w, end); if (!ev) break;
+      W.advanceTo(w, ev.at);
+      const plan = W.planEvent(w, ev);
+      let res = null;
+      if (plan.kind === 'battle') { // stand-in battle: the bigger side wins (Lanchester)
+        const val = {};
+        for (const gr of plan.battle.groups) val[gr.team] = (val[gr.team] || 0) + gr.n * W.worthOf(w, gr.design);
+        const ts = Object.keys(val).map(Number).sort((a, b) => val[b] - val[a]), top = ts[0], rest = ts.slice(1).reduce((x, t) => x + val[t], 0);
+        const keep = Math.sqrt(Math.max(0, 1 - (rest / val[top]) ** 2));
+        res = { attackerWon: false, routed: [], seconds: 60, groups: plan.battle.groups.map((gr) => ({ ...gr, survived: gr.team === top ? Math.floor(gr.n * keep) : 0 })) };
+      }
+      W.applyEvent(w, ev, plan, res);
+    }
+    return { held: w.planets[Y].owner === 0, first: aims[0] === Y };
+  };
+  const rs = [2, 3, 6, 7].map(run); // seeds where the live code lost Y
+  ok(rs.every((r) => r.first), `her far-off admiral heads for the shipyard world Bo is marching on at once (${rs.filter((r) => r.first).length} of 4)`);
+  ok(rs.every((r) => r.held), `and Y holds (${rs.filter((r) => r.held).length} of 4)`);
+  console.log(`  admirals defend in time: ${rs.filter((r) => r.held).length} of 4 shipyard worlds held`);
+}
+
 // ---- 3.0: admiral bonuses and strategic worlds (owner, 9 Dec 2026: "when admirals are created they should have 0% buffs to their
 // fleet and planet but after that each level should give 5% ship damage 5 % health and 5% planet income… admirals only give their own
 // fleet the buff if several admirals are in a fight together they each only give their own fleets their buff ships back at their home
