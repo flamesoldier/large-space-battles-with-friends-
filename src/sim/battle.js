@@ -35,6 +35,9 @@ export const EV_Q = 4; // event positions stored as Int16 in 1/4 block (±8191 b
 // always up to EV_REACH, then 1/2, 1 or 2 blocks. EV_SPARE allows for shots and missiles flying on
 // past the fleets and for ships moving out during the battle.
 const EV_SPARE = 3000;
+// Lookup grids (see the constructor): ±GRID_HALF blocks, grown in steps of 2,048 to the ships' furthest start + GRID_SPARE.
+const GRID_HALF = 6144, GRID_SPARE = 2000, GRID_MAX = 40960;
+const gridHalfFor = (reach) => (reach + GRID_SPARE <= GRID_HALF ? GRID_HALF : Math.min(GRID_MAX, Math.ceil((reach + GRID_SPARE) / 2048) * 2048));
 export function evQFor(reach) {
   let q = EV_Q;
   while (q > 0.5 && (reach + EV_SPARE) * q > 32767) q /= 2;
@@ -276,9 +279,16 @@ export class Battle {
     this.ownCx = new Array(nT).fill(0); this.ownCy = new Array(nT).fill(0); // centre of each side's own armed ships (flankers' and raiders' goals, see pickGoal)
     this.foeCy = new Array(nT).fill(0);
     this.foeArmed = [];
-    this.grid = new SpatialGrid(32, 6144);
-    this.mgrid = new SpatialGrid(64, 6144);
-    this.fgrid = new SpatialGrid(64, 6144); // live fighters, rebuilt each tick (updateFighters)
+    // The lookup grids cover ±GRID_HALF, or more when the ships start further out (owner, 10 Dec 2026: the 31,000-ship
+    // Battle of Tarophe took 18 min to compute; 21,531 of its ships started outside ±6,144 and were all piled into the
+    // grid's edge squares, so every one of them looked through thousands of others every tick). Anything beyond the
+    // grid is still found (clamped into the edge), only slower; battles that fit keep exactly the old grid.
+    let reach0 = 0;
+    for (const s of ships) reach0 = Math.max(reach0, Math.abs(s.x || 0), Math.abs(s.y || 0));
+    this.gridHalf = gridHalfFor(reach0);
+    this.grid = new SpatialGrid(32, this.gridHalf);
+    this.mgrid = new SpatialGrid(64, this.gridHalf);
+    this.fgrid = new SpatialGrid(64, this.gridHalf); // live fighters, rebuilt each tick (updateFighters)
     // Each side's ships in their own coarse grid, rebuilt each tick: target picking (think) searches only its
     // enemies' grids, instead of every ship and wreck round it (owner, 22 Nov 2026: cheaper movement and AI).
     this.tgrid = []; this.tlist = []; this.foeGrids = [];
@@ -734,7 +744,7 @@ export class Battle {
     for (const e of this.ents) if (e.kind === SHIP && !e.dead) L[e.team].push(e);
     for (let t = 0; t < nT; t++) {
       if (!L[t].length) { if (this.tgrid[t]) this.tgrid[t].ents = null; continue; }
-      (this.tgrid[t] ||= new SpatialGrid(TEAM_CELL, 6144)).build(L[t]);
+      (this.tgrid[t] ||= new SpatialGrid(TEAM_CELL, this.gridHalf)).build(L[t]);
     }
     for (let t = 0; t < nT; t++) {
       const fg = this.foeGrids[t]; fg.length = 0;
@@ -3483,14 +3493,26 @@ export class Battle {
   // ---------------------------------------------------------------- hit detection
   /** Find the first live block hit by segment (x0,y0)->(x1,y1). Sets hitE/hitCell/hitT. */
   sweep(x0, y0, x1, y1, ownerId, skipTeam = -1, shipsOnly = false) {
-    const g = this.grid, q = ++g.qid, ents = g.ents, n = g.n;
-    const gx0 = g.cx(Math.min(x0, x1)), gx1 = g.cx(Math.max(x0, x1));
-    const gy0 = g.cx(Math.min(y0, y1)), gy1 = g.cx(Math.max(y0, y1));
+    // Walks only the grid cells the segment crosses, nearest first, and stops once the next cell starts beyond the
+    // best hit so far (owner, 10 Dec 2026: the Battle of Tarophe spent half its time here; it used to look through
+    // every cell of the segment's bounding box, ~120 for a diagonal laser instead of ~22, and never stopped early).
+    // Exact: every entity is stored in each cell its circle (+ the grid's margin) overlaps, so a block a segment
+    // hits lies in a cell the segment crosses, at or after that cell's entry point.
+    const g = this.grid, q = ++g.qid, ents = g.ents, n = g.n, cs = g.cs, last = n - 1;
     const sdx = x1 - x0, sdy = y1 - y0, len2 = sdx * sdx + sdy * sdy || 1e-9;
-    let bestT = 2, bestE = null, bestCell = -1;
-    for (let cy = gy0; cy <= gy1; cy++)
-      for (let cx = gx0; cx <= gx1; cx++) {
-        const c = cy * n + cx, s = g.start[c], m = g.count[c];
+    const fx = (x0 + g.half) / cs, fy = (y0 + g.half) / cs, fdx = sdx / cs, fdy = sdy / cs;
+    let ix = Math.floor(fx), iy = Math.floor(fy);
+    const stx = fdx > 0 ? 1 : -1, sty = fdy > 0 ? 1 : -1;
+    const tdx = fdx !== 0 ? Math.abs(1 / fdx) : Infinity, tdy = fdy !== 0 ? Math.abs(1 / fdy) : Infinity;
+    let tmx = fdx > 0 ? (ix + 1 - fx) / fdx : fdx < 0 ? (ix - fx) / fdx : Infinity;
+    let tmy = fdy > 0 ? (iy + 1 - fy) / fdy : fdy < 0 ? (iy - fy) / fdy : Infinity;
+    let bestT = 2, bestE = null, bestCell = -1, tIn = 0, lastC = -1;
+    for (let guard = Math.ceil(Math.abs(fdx)) + Math.ceil(Math.abs(fdy)) + 3; guard > 0; guard--) {
+      if (tIn > bestT) break;
+      const c = (iy < 0 ? 0 : iy > last ? last : iy) * n + (ix < 0 ? 0 : ix > last ? last : ix); // off the grid: its edge cell
+      if (c !== lastC) {
+        lastC = c;
+        const s = g.start[c], m = g.count[c];
         for (let k = 0; k < m; k++) {
           const e = ents[g.items[s + k]];
           if (e._q === q) continue;
@@ -3506,6 +3528,9 @@ export class Battle {
           if (ht >= 0 && ht < bestT) { bestT = ht; bestE = e; bestCell = this._cell; }
         }
       }
+      if (tmx > 1 && tmy > 1) break;
+      if (tmx < tmy) { tIn = tmx; ix += stx; tmx += tdx; } else { tIn = tmy; iy += sty; tmy += tdy; }
+    }
     if (!bestE) return false;
     this.hitE = bestE; this.hitCell = bestCell; this.hitT = bestT;
     return true;

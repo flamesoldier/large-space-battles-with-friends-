@@ -1538,3 +1538,17 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   checked += 3;
   console.log(`  admiral bonuses: health × 1.15 on every block; +50% damage deals ${ratios.map((r) => r.toFixed(2)).join(' / ')}× (frigate / destroyer / cruiser); +15% fleets end ahead on both sides`);
 }
+
+// Lookup grids fit the battle (10 Dec 2026, the 31,000-ship Battle of Tarophe): ships starting beyond ±6,144 used to
+// be piled into the grid's edge squares; now the grid grows to fit, and battles that fit keep the old grid exactly.
+{
+  const d = makeDesign('frigate', 3);
+  const mk = (x) => new Battle({ designs: [d], ships: [{ design: 0, team: 0, x: -x, y: 0, a: 0 }, { design: 0, team: 1, x, y: x / 2, a: Math.PI }], seed: 1 });
+  const small = mk(3000), big = mk(11000);
+  assert.equal(small.gridHalf, 6144, 'a battle that fits keeps the ±6,144 grid');
+  assert.ok(big.gridHalf >= 13000 && big.grid.half === big.gridHalf && big.mgrid.half === big.gridHalf, `a wide battle gets a grid that fits (${big.gridHalf})`);
+  for (let k = 0; k < 20; k++) big.step();
+  assert.ok(big.ents.every((e) => Math.abs(e.x) < big.gridHalf && Math.abs(e.y) < big.gridHalf), 'its ships are inside it');
+  checked += 3;
+  console.log(`  lookup grid: ±${small.gridHalf} for a small battle, ±${big.gridHalf} when ships start 11,000 out`);
+}

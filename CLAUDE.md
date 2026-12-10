@@ -201,6 +201,26 @@ and when the game is replaced. `/admin` game line: "N of M battles fought ahead 
   grow with more CPUs (Railway) and when many battles are due together (the 14 × 15 galaxy: ~5× the battles).
 - Test in `npm test` (`tools/test-ahead.mjs`: nothing ahead with 0 workers, some used, same world, same replays, no failures).
 
+**Giant battles twice as fast (owner, 10 Dec 2026: asked whether several CPUs could work on one battle, then sent the
+replay of b547 "Battle of Tarophe": "this battle took a long time to compute")**, on `v3-dev`, **not live**. Not multi-CPU (told
+him: a rebuild of the sim's core for maybe 2–3×); profiled instead. Tarophe: 20,790 "lasers" frigates + admiral vs 10,194
+"cannons" frigates + admiral, 394 s, server compute 1,101 s (18.4 min). Rebuilt from the replay (`/tmp`-style `prof/rebuild.mjs`:
+meta designs, ship start positions, flag on the flagships; seed 1): old code 1,125 s here, survivors 6,437/1,432 (real 6,444/1,372).
+Two causes, both fixed in `battle.js`:
+- **Ships outside the lookup grid**: the grids were always ±6,144 blocks; 21,531 of the 30,985 ships started beyond that (the
+  fleets were 21,000 blocks wide), so they were all clamped into the grid's edge cells and every `refreshNear` / query near the
+  edge looked through thousands of entities (`refreshNear` 48% of the approach). Now `gridHalfFor(reach)` (`GRID_HALF` 6144,
+  `GRID_SPARE` 2,000, steps of 2,048, `GRID_MAX` 40,960) sizes `grid`, `mgrid`, `fgrid` and the team grids from the furthest
+  start (`this.gridHalf`); battles within ±4,144 keep 6,144, so they are identical. Approach 250 → ~100 ms a tick.
+- **`sweep` walked the segment's whole bounding box** (~120 cells for a diagonal 340-block laser instead of ~22) and never
+  stopped early; mid-fight 50% of the time was `fireLaser` → `sweep`. Now a DDA over the cells the segment crosses, nearest
+  first, stopping once a cell starts beyond the best hit: exact (an entity is stored in every cell its circle + margin overlaps,
+  so a hit lies in a crossed cell at or after its entry). Bench 1,000 vs 1,000 identical shot for shot, raycasts 1.79M → 0.83M.
+- **Measured**: Tarophe 1,125 → **567 s** (9.5 min); survivors 6,426/1,307 with the new grid (a wide battle's outcome shifts
+  slightly because neighbour order changes; the sweep change alone changes nothing). What's left (ticks 2,900–3,000, 210 ms a
+  tick): collide 17%, refreshNear 13%, GC 10%, sweep 7%, spacing 7%, fire 6%: no single hot spot. Patch notes Battles line.
+  Test in `tools/test-designer.mjs` (a small battle keeps ±6,144, ships starting 11,000 out get ±14,336).
+
 **Admiral level bonuses; strategic worlds (owner, 9 Dec 2026: "to make admiral levels matter more when admirals are created they
 should have 0% buffs to their fleet and planet but after that each level should give 5% ship damage 5 % health and 5% planet income so
 if they start at level 1 that should be 0% then at level 4 15% to everything etc. admirals only give their own fleet the buff if several
