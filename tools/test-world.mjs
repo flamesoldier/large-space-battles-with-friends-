@@ -28,7 +28,7 @@ import { makeDesign } from '../src/shared/designs.js';
 import { makeTestScenario } from '../src/designer/testBattle.js';
 import { BT } from '../src/shared/blocks.js';
 import { designCost, encodeDesign, decodeDesign } from '../src/shared/shipStats.js';
-import { STARTING_CREDITS, HOME_INCOME, SHIPYARD_CROWDING_VALUE, SHIPS_PER_BUILD, BOUNTY_SHARE, shipyardPrice, defensePrice, EDIT_HOURS, DEFENSE_BUILD_HOURS } from '../src/shared/economy.js';
+import { STARTING_CREDITS, HOME_INCOME, SHIPYARD_CROWDING_VALUE, SHIPS_PER_BUILD, BOUNTY_SHARE, shipyardPrice, merchantYardPrice, defensePrice, EDIT_HOURS, DEFENSE_BUILD_HOURS } from '../src/shared/economy.js';
 import { HOUR_MS, LOCK_HOURS, HYPERLANE_SPEEDUP, MAX_PLAYERS, PLANET_SPACING, CHOOSABLE_COLORS, RECOLOR, recolor } from '../src/world/rules.js';
 
 // The 1.0 tests below drive fleets by hand (sieges, captures, bounties and so on all still apply in
@@ -2673,8 +2673,9 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   runWorld(w, 4 * H, resolve);
   ok(T.chooseResearch(w, 0, 'dome', true).ok && w.research.p[0].cur === 'dome', 'Ann switches to housing domes');
   ok(Math.abs(RS.techProgress(w, 0, was) - (4 - PD) * H) < 1, 'what she left keeps its progress');
-  ok(!T.chooseResearch(w, 0, 'vats', true).ok, 'cloning vats need housing domes first');
-  ok(!T.chooseResearch(w, 0, 'plasma', false).ok, 'plasma needs every first-tier weapon');
+  // 10 Dec 2026 (owner): any item can be picked; what it needs comes first. Picking cloning vats while on domes stays on domes.
+  ok(T.chooseResearch(w, 0, 'vats', true).ok && w.research.p[0].cur === 'dome' && w.research.p[0].next === 'vats', 'picking cloning vats keeps her on housing domes (on the way), vats her pick');
+  ok(T.chooseResearch(w, 0, 'plasma', false).ok && w.research.p[0].next === 'plasma', 'plasma can be queued before the first-tier weapons');
   ok(T.chooseResearch(w, 0, 'cannon', false).ok && w.research.p[0].next === 'cannon', 'cannons next');
   runWorld(w, 8 * H, resolve);
   ok(RS.hasTech(w, 0, 'dome') && w.research.p[0].cur === 'cannon', `domes done after ${DOME} h, then her pick`);
@@ -2698,6 +2699,67 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     for (const k of ['pd', 'dome', 'vats', 'merchant', 'pirates']) r0.done[k] = 1;
     const cid = registerDesign(pw, 1, cannonShip);
     ok(!RS.hasTech(pw, 0, 'cannon') && T.hirePirates(pw, 0, cid, 1).ok, 'with Pirates researched, any design can be hired, unresearched weapons and all');
+  }
+  // 10 Dec 2026 (owner: "can select any research to research… if i want trade and the game just started i can just select that
+  // research it will research previous researches until it researches trade").
+  {
+    const gw = createResearchWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 95 });
+    const r = gw.research.p[0];
+    ok(r.cur === 'pd' && T.chooseResearch(gw, 0, 'merchant', true).ok && r.cur === 'pd' && r.next === 'merchant', 'at the start, picking merchant shipyards keeps point defence going (on the way) and remembers the pick');
+    const v = RS.researchView(gw, 0);
+    ok(['pd', 'dome', 'vats', 'merchant'].every((k) => v.techs.find((x) => x.key === k).path) && !v.techs.find((x) => x.key === 'cannon').path, 'the way there: point defence, domes, vats, merchant shipyards');
+    ok(Math.abs(v.nextLeft - ['pd', 'dome', 'vats', 'merchant'].reduce((a, k) => a + RS.TECH[k].hours, 0) * H) < 1, `ready in ${v.nextLeft / H} h`);
+    const order = [];
+    for (let g = 0; g < 6 && !RS.hasTech(gw, 0, 'merchant'); g++) { runWorld(gw, RS.researchEnds(gw, 0) + 1, resolve); order.push(Object.entries(r.done).sort((a, b) => a[1] - b[1]).at(-1)[0]); }
+    ok(order.join() === 'pd,dome,vats,merchant', `researched in order: ${order.join(', ')}`);
+    ok(r.next === null && RS.TECH[r.cur].side === 'weapons', `then the pick is done and research picks for her again (${r.cur})`);
+    // Research now on something deep in the weapons tree: switches at once to the first step (progress on the one left kept).
+    const was = r.cur;
+    runWorld(gw, gw.clock + H, resolve);
+    ok(T.chooseResearch(gw, 0, 'doomsday', true).ok && r.next === 'doomsday' && RS.researchPath(gw, 0, 'doomsday').has(r.cur), `Doomsday: research goes on its way (${r.cur})`);
+    ok(r.cur === was || RS.techProgress(gw, 0, was) > 0.9 * H, 'staying on a step that is on the way, or keeping its progress');
+    let t = 0;
+    while (!RS.hasTech(gw, 0, 'doomsday') && t++ < 20) runWorld(gw, RS.researchEnds(gw, 0) + 1, resolve);
+    ok(RS.hasTech(gw, 0, 'doomsday') && ['dome', 'vats', 'merchant', 'pirates', 'gov'].every((k) => !RS.hasTech(gw, 0, k) || k === 'dome' || k === 'vats' || k === 'merchant'), 'Doomsday reached with nothing else from the economy side');
+    // Next on a locked item: the current one finishes first, then the way there.
+    const gw2 = createResearchWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 96 });
+    const r2 = gw2.research.p[0];
+    runWorld(gw2, RS.researchEnds(gw2, 0) + 1, resolve); // pd done; on a first-tier weapon
+    const cur2 = r2.cur;
+    ok(T.chooseResearch(gw2, 0, 'gov', false).ok && r2.cur === cur2 && r2.next === 'gov', 'Next on Government keeps the current item');
+    runWorld(gw2, RS.researchEnds(gw2, 0) + 1, resolve);
+    ok(RS.hasTech(gw2, 0, cur2) && r2.cur === 'dome' && r2.next === 'gov', `after it, domes on the way to Government`);
+    ok(T.chooseResearch(gw2, 0, null).ok && r2.next === null, 'Don\'t pick it clears the pick');
+    ok(!T.chooseResearch(gw2, 0, 'pd', true).ok && !T.chooseResearch(gw2, 0, 'warp', true).ok, 'done or unknown research refused');
+  }
+  // 10 Dec 2026 (owner: "there should be an option to enter the amount of shipyards wanted"; "merchant shipyards should be editable").
+  {
+    const yw = createResearchWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 97 });
+    for (const r of Object.values(yw.research.p)) for (const k of RS.TECHS.map((x) => x.key)) r.done[k] = 0;
+    const home = yw.planets.find((p) => p.owner === 0).id, pl = yw.players[0];
+    pl.credits = 1e7;
+    const c0 = pl.credits, one = shipyardPrice(laserShip);
+    const yb = buildShipyard(yw, 0, home, laserShip, 7);
+    ok(yb.ok && yb.count === 7 && yb.yards.length === 7 && yw.planets[home].yards.length === 7 && Math.abs(c0 - pl.credits - 7 * one) < 1e-6, `7 shipyards in one go: ${yb.price} cr = 7 × ${one}`);
+    ok(new Set(yw.planets[home].yards.map((y) => y.next)).size === 1 && new Set(yw.planets[home].yards.map((y) => y.id)).size === 7, 'they build together, each its own yard');
+    ok(yw.log.filter((e) => /built 7 shipyards/.test(e.text)).length === 1, 'one log line');
+    ok(!buildShipyard(yw, 0, home, laserShip, 0).ok && !buildShipyard(yw, 0, home, laserShip, 101).ok && !buildShipyard(yw, 0, home, laserShip, 2.5).ok, 'counts outside 1–100 or not whole refused');
+    pl.credits = one * 2.5;
+    ok(!buildShipyard(yw, 0, home, laserShip, 3).ok && yw.planets[home].yards.length === 7 && pl.credits === one * 2.5, 'all or nothing: 3 yards with money for 2.5 builds none');
+    pl.credits = 1e7;
+    const mer2 = { ...mer, name: 'Hauler 2' }, big = { ...mer, name: 'Big hauler', cells: mer.cells.map((t) => (t === BT.FRAME ? BT.ARMOR : t)) };
+    const mb = T.buildMerchantYard(yw, 0, home, mer2, 4);
+    ok(mb.ok && yw.planets[home].myards.length === 4 && mb.price === 4 * merchantYardPrice(mer2), `4 merchant shipyards: ${mb.price} cr`);
+    const y0 = yw.planets[home].myards[0], c1 = pl.credits;
+    const q = T.quoteMerchantEdit(yw, y0, big);
+    const me1 = T.editMerchantYard(yw, 0, home, y0.id, big);
+    ok(me1.ok && me1.price === Math.max(0, merchantYardPrice(big) - merchantYardPrice(mer2)) && Math.abs(c1 - pl.credits - me1.price) < 1e-6 && yw.designs[y0.design].name === 'Big hauler' && yw.designs[y0.design].merchant, `a merchant shipyard changed to a dearer ship pays the difference (${q.price} cr)`);
+    const c2 = pl.credits;
+    ok(T.editMerchantYard(yw, 0, home, y0.id, mer2).ok && pl.credits === c2 && yw.designs[y0.design].name === 'Hauler 2', 'and back to the cheaper one for nothing');
+    ok(!T.editMerchantYard(yw, 0, home, y0.id, mer2).ok, 'not to the ship it already makes');
+    ok(!T.editMerchantYard(yw, 0, home, y0.id, laserShip).ok, 'not to a warship');
+    ok(!T.editMerchantYard(yw, 1, home, y0.id, big).ok && !T.editMerchantYard(yw, 0, home, 'm999999', big).ok, 'not someone else\'s or a missing one');
+    ok(T.editMerchantYard(yw, 0, home, yw.planets[home].myards[1].id, big).ok && T.fleetOf(yw, yw.planets[home]).holds === 4 * (yw.designs[y0.design].cargo || 0), 'the next departure sails the ships the yards make now');
   }
   // Save and load keeps it.
   const w2 = JSON.parse(JSON.stringify(w)); upgradeWorld(w2);

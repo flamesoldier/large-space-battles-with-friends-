@@ -260,6 +260,9 @@ try {
   const after = r.body.state.world;
   ok(after.players[0].credits < W.players[0].credits && Math.abs(after.players[1].credits - W.players[1].credits) < 1e4, 'and Ann pays for it, not Ben');
   const yard = after.planets[annHome].yards[0].id;
+  r = await ann.act({ type: 'build', planet: annHome, design, count: 3 }); // 10 Dec 2026: several in one go (all or nothing)
+  ok(!r.body.ok && /^3 shipyards need/.test(r.body.error) && r.body.state.world.planets[annHome].yards.length === 1, `3 shipyards at once are priced together: ${r.body.error}`);
+  ok(!(await ann.act({ type: 'build', planet: annHome, design, count: 'lots' })).body.ok && !(await ann.act({ type: 'build', planet: annHome, design, count: 0 })).body.ok, 'nonsense counts refused');
   // 3.0 research: picking what's next, refusals, and a design with an unresearched block.
   r = await ann.act({ type: 'research', tech: 'plasma', now: true });
   ok(!r.body.ok && /already researched/.test(r.body.error), 'research: already done is refused');
@@ -481,6 +484,18 @@ try {
     ok(!(await ben.act({ type: 'mbuild', planet: home, design: hauler })).body.ok, 'Ben can\'t build a merchant shipyard on Ann\'s world');
     const mb = await ann.act({ type: 'mbuild', planet: home, design: hauler });
     ok(mb.body.ok && mb.body.state.world.planets[home].myards.length === 1, 'Ann builds a merchant shipyard at home');
+    { // 10 Dec 2026 (owner): several merchant shipyards in one go; merchant shipyards can be edited.
+      const m3 = await ann.act({ type: 'mbuild', planet: home, design: hauler, count: 3 });
+      ok(m3.body.ok && m3.body.count === 3 && m3.body.state.world.planets[home].myards.length === 4, 'Ann builds 3 more merchant shipyards in one go');
+      ok(!(await ann.act({ type: 'mbuild', planet: home, design: hauler, count: 1e6 })).body.ok, 'silly counts refused');
+      const cells2 = cells.slice(); for (let k = 0; k < cells2.length; k++) if (cells2[k] === BT.FRAME) cells2[k] = BT.ARMOR;
+      const hauler2 = encodeDesign({ name: 'Armoured hauler', cls: 'cruiser', w: Wd, h: Hd, cells: cells2, hub: 10 * Wd + 12, stance: 'line' });
+      const myard = m3.body.state.world.planets[home].myards[0].id;
+      ok(!(await ben.act({ type: 'medit', planet: home, yard: myard, design: hauler2 })).body.ok, 'Ben can\'t change Ann\'s merchant shipyard');
+      ok(!(await ann.act({ type: 'medit', planet: home, yard: 5, design: hauler2 })).body.ok && !(await ann.act({ type: 'medit', planet: home, yard: myard, design: { w: 1 } })).body.ok, 'nonsense refused');
+      const me = await ann.act({ type: 'medit', planet: home, yard: myard, design: hauler2 });
+      ok(me.body.ok && me.body.state.world.designs[me.body.state.world.planets[home].myards[0].design].name === 'Armoured hauler', 'Ann changes a merchant shipyard to another merchant ship');
+    }
     const W1 = mb.body.state.world, lanes = W1.lanes.filter(([a, b]) => a === home || b === home).map(([a, b]) => (a === home ? b : a));
     ok(!(await ann.act({ type: 'route', planet: home, stops: [home, lanes[0]] })).body.ok, 'a militia world can\'t be on a route');
     ok(!(await ben.act({ type: 'route', planet: home, stops: null })).body.ok && !(await ann.act({ type: 'route', planet: home, stops: 'x' })).body.ok, 'others\' routes and nonsense refused');

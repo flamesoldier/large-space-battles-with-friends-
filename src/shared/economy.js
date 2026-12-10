@@ -47,6 +47,9 @@ export const DEFENSE_PRICE_SHARE = 0.2;
 export const defensePrice = (design) => Math.max(1, Math.round(designCost(design) * DEFENSE_PRICE_SHARE));
 // Most defences one order can buy (just a guard against typos).
 export const MAX_DEFENSE_ORDER = 1000;
+// Most shipyards (or merchant shipyards) one order can buy (owner, 10 Dec 2026: "there should be an option to enter the amount of
+// shipyards wanted"; the limit only guards against typos).
+export const MAX_SHIPYARD_ORDER = 100;
 
 // Bounty: after every battle each player is paid this share of the value (full block price, defences
 // and militia included) of the enemy ships they destroyed there (owner, 29 Nov 2026; payKillBounties in

@@ -131,10 +131,36 @@ export function autoPick(world, pid, done) {
   return open.reduce((a, b) => (rank(b) < rank(a) ? b : a)).key;
 }
 
+/**
+ * Everything still to research on the way to `key` (owner, 10 Dec 2026: "can select any research to research… if i want trade
+ * and the game just started i can just select that research it will research previous researches until it researches trade"):
+ * `key` and every item it needs, directly or further back, not done yet. A Set of keys.
+ */
+export function researchPath(world, pid, key, done = R(world, pid)?.done ?? {}) {
+  const out = new Set(), todo = [key];
+  while (todo.length) {
+    const k = todo.pop();
+    if (!TECH[k] || done[k] != null || out.has(k)) continue;
+    out.add(k); todo.push(...TECH[k].needs);
+  }
+  return out;
+}
+
+/** The item to research now on the way to `key`: one that's open, in the automatic order (so weapons tiers fill the same way). */
+export function stepToward(world, pid, key, done = R(world, pid)?.done ?? {}) {
+  const path = researchPath(world, pid, key, done);
+  if (!path.size) return null;
+  const rank = (t) => t.tier * 10 + hash32((world.seed * 7919 + pid * 104729 + strHash(t.key)) | 0) / 4294967296;
+  const open = TECHS.filter((t) => path.has(t.key) && t.needs.every((n) => done[n] != null));
+  return open.length ? open.reduce((a, b) => (rank(b) < rank(a) ? b : a)).key : null;
+}
+
+// `next` is the player's pick (a goal). If it isn't open yet, research works its way there: each item it still needs, then it.
 function startNext(world, pid) {
   const r = R(world, pid);
-  let key = r.next && techOpen(world, pid, r.next) ? r.next : null;
-  r.next = null;
+  let key = null;
+  if (r.next && r.done[r.next] == null) key = stepToward(world, pid, r.next);
+  if (!key || key === r.next) r.next = null;
   key ??= autoPick(world, pid, r.done);
   r.cur = key; r.start = world.clock;
 }
@@ -191,8 +217,11 @@ export function finishResearch(world, pid) {
 }
 
 /**
- * The player picks what to research (owner: "if players want they can choose what to research next"). now = true: switch to
- * it at once (progress on the one left is kept); now = false: start it when the current one is done. Returns { ok, error? }.
+ * The player picks what to research (owner: "if players want they can choose what to research next"; 10 Dec 2026: any item,
+ * whatever it needs first). now = true: switch at once (progress on the one left is kept) to it, or, if it needs research first,
+ * to the first item on the way (staying on the current one if that is on the way); now = false: start on it when the current
+ * one is done. Either way an item that needs research first stays the pick (`next`) and the items it needs come first, by
+ * themselves. Returns { ok, error? }.
  */
 export function chooseResearch(world, pid, key, now = true) {
   if (!world.research) return { ok: false, error: 'This galaxy has no research (it was started before version 3 research).' };
@@ -203,23 +232,35 @@ export function chooseResearch(world, pid, key, now = true) {
   const t = TECH[key];
   if (!t) return { ok: false, error: 'Unknown research.' };
   if (r.done[key] != null) return { ok: false, error: `${t.name} is already researched.` };
-  if (!techOpen(world, pid, key)) return { ok: false, error: `Research ${t.needs.filter((n) => r.done[n] == null).map((n) => TECH[n].name).join(', ')} first.` };
   if (r.cur === key) { if (r.next === key) r.next = null; return { ok: true }; }
   if (!now) { r.next = key; return { ok: true }; }
-  if (r.cur) r.spent[r.cur] = (r.spent[r.cur] || 0) + Math.max(0, world.clock - r.start);
-  r.cur = key; r.start = world.clock;
-  if (r.next === key) r.next = null;
+  const path = researchPath(world, pid, key);
+  const step = r.cur && path.has(r.cur) ? r.cur : stepToward(world, pid, key);
+  r.next = step === key ? null : key;
+  if (step !== r.cur) {
+    if (r.cur) r.spent[r.cur] = (r.spent[r.cur] || 0) + Math.max(0, world.clock - r.start);
+    r.cur = step; r.start = world.clock;
+  }
   return { ok: true };
+}
+
+/** How long research toward `key` still takes for `pid` from game time t (ms), the current item's progress included. */
+export function pathLeft(world, pid, key, t = world.clock) {
+  let ms = 0;
+  for (const k of researchPath(world, pid, key)) ms += total(k) - techProgress(world, pid, k, t);
+  return ms;
 }
 
 /** Everything about `pid`'s research for the page: per tech { key, state: 'done'|'cur'|'next'|'open'|'locked', ms, total }. */
 export function researchView(world, pid, t = world.clock) {
   const r = R(world, pid);
   if (!r) return null;
+  const path = r.next ? researchPath(world, pid, r.next) : new Set(); // on the way to the player's pick
   return {
-    cur: r.cur, next: r.next, ends: researchEnds(world, pid),
+    cur: r.cur, next: r.next, ends: researchEnds(world, pid), nextLeft: r.next ? pathLeft(world, pid, r.next, t) : 0,
     techs: TECHS.map((x) => ({
-      ...x, total: total(x.key), ms: techProgress(world, pid, x.key, t), doneAt: r.done[x.key] ?? null,
+      ...x, total: total(x.key), ms: techProgress(world, pid, x.key, t), doneAt: r.done[x.key] ?? null, path: path.has(x.key),
+      left: r.done[x.key] != null ? 0 : pathLeft(world, pid, x.key, t),
       state: r.done[x.key] != null ? 'done' : r.cur === x.key ? 'cur' : r.next === x.key ? 'next' : techOpen(world, pid, x.key) ? 'open' : 'locked',
     })),
   };

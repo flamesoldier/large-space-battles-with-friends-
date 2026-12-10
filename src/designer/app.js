@@ -1666,6 +1666,19 @@ function syncEmbedMode() {
     showCredits(price);
     return;
   }
+  if (merchantMode() && embed.editFrom != null) { // 10 Dec 2026: change a merchant shipyard to this design (pay the difference if dearer)
+    const to = merchantYardPrice(design), price = Math.max(0, to - embed.editFrom), b = $('use-design');
+    b.hidden = false;
+    $('use-label').textContent = 'Change merchant shipyard';
+    numSlot($('use-price'), fmt(price));
+    b.disabled = designErrs > 0 || price > embed.credits;
+    b.title = designErrs ? 'Fix the red issues first' : price > embed.credits ? `You have ${fmt(embed.credits)} credits` : `The merchant shipyard at ${embed.planet} makes this ship instead, from its next departure`;
+    $('yard-label').textContent = 'Merchant shipyard';
+    $('yard').textContent = fmt(price);
+    $('yard-hint').textContent = `At ${embed.planet}: its merchant shipyard for ${embed.editName} (${fmt(embed.editFrom)} cr) makes this one instead (${fmt(to)} cr). You pay the difference if it's dearer, nothing comes back if it's cheaper. The next merchants to set off are the new ship.`;
+    showCredits(price);
+    return;
+  }
   if (merchantMode()) { // 3.0 trade: a merchant shipyard for this design
     const price = merchantYardPrice(design), b = $('use-design');
     b.hidden = false;

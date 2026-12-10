@@ -20,7 +20,7 @@ import { BT, BLOCKS, isThruster, thrustInfo, moveStats, isMerchantBlock, HORROR 
 import { makeDesign } from '../shared/designs.js';
 import { mulberry32, hash32 } from '../shared/rng.js';
 import {
-  SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, shipyardPrice, crowdingSurcharge, SHIPYARD_SELL_REFUND, EDIT_HOURS,
+  SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, shipyardPrice, crowdingSurcharge, MAX_SHIPYARD_ORDER, SHIPYARD_SELL_REFUND, EDIT_HOURS,
   defensePrice, DEFENSE_PRICE_SHARE, MAX_DEFENSE_ORDER, BOUNTY_SHARE, STARTING_CREDITS, NEUTRAL_GARRISON_HOURS, NEUTRAL_GARRISON_BASE, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS,
   BOT_INCOME_MULT, planetIncome, HOME_INCOME, bountyRate, DOME_PRICE, VAT_PRICE, MAX_BUILDING_ORDER,
   CITIZEN_TAX, CITIZEN_ROYALTY, REBEL_HOURS,
@@ -245,26 +245,37 @@ export function quoteShipyard(world, planetId, design) {
   return { list, surcharge, mult: list ? price / list : 1, price, existing };
 }
 
-/** Buy a shipyard for `design` (a decoded design) on one of your worlds. Returns { ok, error?, yard? }. */
-export function buildShipyard(world, pid, planetId, design) {
+/**
+ * Buy `count` shipyards for `design` (a decoded design) on one of your worlds (owner, 10 Dec 2026: "an option to enter the
+ * amount of shipyards wanted"; 1 to MAX_SHIPYARD_ORDER, all or none). Each is priced as if bought one after another (the
+ * 2.0 crowding surcharge; nothing extra in 3.0). Returns { ok, error?, yard (the first), yards, count, price }.
+ */
+export function buildShipyard(world, pid, planetId, design, count = 1) {
   const p = world.planets[planetId], pl = world.players[pid];
   if (!p || !pl) return { ok: false, error: 'No such world or player.' };
   if (pl.eliminated) return { ok: false, error: `${pl.name} is out of the game.` };
   if (p.owner !== pid) return { ok: false, error: `You don't hold ${p.name}.` };
+  const n = Number(count);
+  if (!Number.isInteger(n) || n < 1 || n > MAX_SHIPYARD_ORDER) return { ok: false, error: `Build 1 to ${MAX_SHIPYARD_ORDER} shipyards at a time.` };
   if (design.cells?.some(isMerchantBlock)) return { ok: false, error: 'Cargo holds and cloning vats are for merchant ships: build a merchant shipyard for this design.' };
   const rp = researchProblem(world, pid, design); // 3.0 research: no unresearched weapons
   if (rp) return { ok: false, error: rp };
   let id;
   try { id = registerDesign(world, pid, design); } catch (e) { return { ok: false, error: e.message }; }
-  const q = quoteShipyard(world, planetId, design);
-  if (pl.credits + 1e-6 < q.price) return { ok: false, error: `Needs ${Math.round(q.price).toLocaleString()} credits; you have ${Math.floor(pl.credits).toLocaleString()}.` };
-  pl.credits -= q.price;
-  const yard = { id: `y${newId(world)}`, design: id, list: q.list, paid: q.price, built: 0, since: world.clock, next: nextBuildAt(world, p) };
-  p.yards.push(yard);
+  const quotes = [];
+  let existing = yardListValue(p), price = 0;
+  for (let k = 0; k < n; k++) {
+    const list = shipyardPrice(design), q = { list, price: list + crowdingSurcharge(list, existing) };
+    quotes.push(q); price += q.price; existing += list;
+  }
+  if (pl.credits + 1e-6 < price) return { ok: false, error: `${n > 1 ? `${n} shipyards need` : 'Needs'} ${Math.round(price).toLocaleString()} credits; you have ${Math.floor(pl.credits).toLocaleString()}.` };
+  pl.credits -= price;
+  const next = nextBuildAt(world, p), yards = quotes.map((q) => ({ id: `y${newId(world)}`, design: id, list: q.list, paid: q.price, built: 0, since: world.clock, next }));
+  p.yards.push(...yards);
   settleHome(world, pid); // 3.0: building anything settles a player on their starting world
-  log(world, 'yard', `${pl.name} built a shipyard for ${world.designs[id].name} at ${p.name} (${q.price.toLocaleString()} cr).`, { planet: p.id, players: [pid] });
+  log(world, 'yard', `${pl.name} built ${n > 1 ? `${n} shipyards` : 'a shipyard'} for ${world.designs[id].name} at ${p.name} (${price.toLocaleString()} cr).`, { planet: p.id, players: [pid] });
   if (world.admirals) ensureAdmiral(world, p, pid); // 3.0: the first shipyard brings the world its admiral
-  return { ok: true, yard };
+  return { ok: true, yard: yards[0], yards, count: n, price };
 }
 
 // Jobs (owner, Nov 2026): selling a shipyard and building defences take SELL_HOURS /

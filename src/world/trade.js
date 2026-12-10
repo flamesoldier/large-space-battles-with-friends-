@@ -21,12 +21,12 @@
 import { mulberry32 } from '../shared/rng.js';
 import { analyzeDesign, merchantProblem } from '../shared/shipStats.js';
 import {
-  merchantYardPrice, MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TRADE_BASE, RESOURCE_VALUE, TOLL_SHARE, CLONES_PER_VAT, MAX_ROUTE_STOPS,
+  merchantYardPrice, MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TRADE_BASE, RESOURCE_VALUE, TOLL_SHARE, CLONES_PER_VAT, MAX_ROUTE_STOPS, MAX_SHIPYARD_ORDER,
 } from '../shared/economy.js';
 import { HOUR_MS } from './rules.js';
 import { travelSpeed, laneSpeed } from './routes.js';
 import { playerSpecies } from './citizens.js';
-import { log, allied, relationOf, registerDesign, worldLanes } from './world.js';
+import { log, allied, relationOf, registerDesign, worldLanes, designOf } from './world.js';
 import { noteIncome } from './stats.js';
 import { needTech, researchProblem } from './research.js';
 
@@ -128,29 +128,68 @@ export const isMerchant = (world, id) => !!world.designs[id]?.merchant;
 /** What a merchant shipyard for this design costs (MERCHANT_YARD_MULT ships' worth). */
 export const quoteMerchantYard = (design) => ({ price: merchantYardPrice(design) });
 
-/** Buy a merchant shipyard for `design` (decoded) on one of your worlds. Returns { ok, error?, yard?, price? }. */
-export function buildMerchantYard(world, pid, planetId, design) {
+/** Buy `count` merchant shipyards (1 to MAX_SHIPYARD_ORDER, owner 10 Dec 2026) for `design` (decoded) on one of your worlds. Returns { ok, error?, yard (the first), yards, count, price }. */
+export function buildMerchantYard(world, pid, planetId, design, count = 1) {
   if (!tradeOn(world)) return { ok: false, error: 'This galaxy has no trade (it was started before trade went in).' };
   const P = world.planets[planetId], pl = world.players[pid];
   if (!P || !pl) return { ok: false, error: 'No such world or player.' };
   if (pl.eliminated) return { ok: false, error: `${pl.name} is out of the game.` };
   if (P.owner !== pid) return { ok: false, error: `You don't hold ${P.name}.` };
+  const n = Number(count);
+  if (!Number.isInteger(n) || n < 1 || n > MAX_SHIPYARD_ORDER) return { ok: false, error: `Build 1 to ${MAX_SHIPYARD_ORDER} merchant shipyards at a time.` };
   const why = needTech(world, pid, 'merchant') || merchantProblem(design) || researchProblem(world, pid, design); // 3.0 research
   if (why) return { ok: false, error: why };
   let id;
   try { id = registerDesign(world, pid, design); } catch (e) { return { ok: false, error: e.message }; }
   const a = analyzeDesign(design), D = world.designs[id];
   D.merchant = true; D.cargo = a.cargo; D.clones = a.clones;
-  const price = merchantYardPrice(design);
-  if (pl.credits + 1e-6 < price) return { ok: false, error: `Needs ${Math.round(price).toLocaleString()} credits; you have ${Math.floor(pl.credits).toLocaleString()}.` };
+  const each = merchantYardPrice(design), price = each * n;
+  if (pl.credits + 1e-6 < price) return { ok: false, error: `${n > 1 ? `${n} merchant shipyards need` : 'Needs'} ${Math.round(price).toLocaleString()} credits; you have ${Math.floor(pl.credits).toLocaleString()}.` };
   pl.credits -= price;
   P.myards ||= [];
-  const yard = { id: `m${world.nextId++}`, design: id, list: price, paid: price, since: world.clock, built: 0 };
-  P.myards.push(yard);
+  const yards = [];
+  for (let k = 0; k < n; k++) yards.push({ id: `m${world.nextId++}`, design: id, list: each, paid: each, since: world.clock, built: 0 });
+  P.myards.push(...yards);
   if (!(P.mnext > world.clock)) P.mnext = world.clock + MERCHANT_MS;
   if (pl.homeSet === false) pl.homeSet = true; // building anything settles a player on their starting world
-  log(world, 'yard', `${pl.name} built a merchant shipyard for ${D.name} at ${P.name} (${price.toLocaleString()} cr).`, { planet: P.id, players: [pid] });
-  return { ok: true, yard, price };
+  log(world, 'yard', `${pl.name} built ${n > 1 ? `${n} merchant shipyards` : 'a merchant shipyard'} for ${D.name} at ${P.name} (${price.toLocaleString()} cr).`, { planet: P.id, players: [pid] });
+  return { ok: true, yard: yards[0], yards, count: n, price };
+}
+
+/**
+ * Change a merchant shipyard to another merchant design (owner, 10 Dec 2026: "merchant shipyards should be editable as well"),
+ * like a warship shipyard's Edit: the difference in merchant shipyard price at today's prices is paid if the new one is dearer,
+ * nothing comes back if it's cheaper. It takes effect at once: the next departure sails the new ship (merchants don't build
+ * between departures, so there is nothing to pause). Returns { ok, error?, price }.
+ */
+export function quoteMerchantEdit(world, yard, design) {
+  let from = yard.list;
+  const D = world.designs[yard.design];
+  try { if (D) from = merchantYardPrice(designOf(world, yard.design)); } catch { /* keep the stored list price */ }
+  const to = merchantYardPrice(design);
+  return { price: Math.max(0, to - from), from, to };
+}
+export function editMerchantYard(world, pid, planetId, yardId, design) {
+  if (!tradeOn(world)) return { ok: false, error: 'This galaxy has no trade.' };
+  const P = world.planets[planetId], pl = world.players[pid];
+  if (!P || !pl || P.owner !== pid) return { ok: false, error: 'You don\'t hold that world.' };
+  if (pl.eliminated) return { ok: false, error: `${pl.name} is out of the game.` };
+  const y = (P.myards || []).find((x) => x.id === yardId);
+  if (!y) return { ok: false, error: 'No such merchant shipyard.' };
+  const why = merchantProblem(design) || researchProblem(world, pid, design);
+  if (why) return { ok: false, error: why };
+  let id;
+  try { id = registerDesign(world, pid, design); } catch (e) { return { ok: false, error: e.message }; }
+  if (id === y.design) return { ok: false, error: 'That merchant shipyard already makes this ship.' };
+  const q = quoteMerchantEdit(world, y, design);
+  if (pl.credits + 1e-6 < q.price) return { ok: false, error: `Needs ${Math.round(q.price).toLocaleString()} credits; you have ${Math.floor(pl.credits).toLocaleString()}.` };
+  const a = analyzeDesign(design), D = world.designs[id];
+  D.merchant = true; D.cargo = a.cargo; D.clones = a.clones;
+  pl.credits -= q.price;
+  const old = world.designs[y.design]?.name ?? '?';
+  y.design = id; y.list = q.to; y.paid += q.price;
+  log(world, 'yard', `${pl.name}'s merchant shipyard at ${P.name} now makes ${D.name} (was ${old})${q.price ? ` (${q.price.toLocaleString()} cr)` : ''}.`, { planet: P.id, players: [pid] });
+  return { ok: true, price: q.price };
 }
 
 // ---------------------------------------------------------------- routes

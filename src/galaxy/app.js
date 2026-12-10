@@ -14,7 +14,7 @@
 import { replayPageParts } from './replayFile.js';
 import { BT, HORROR } from '../shared/blocks.js';
 import { decodeDesign, encodeDesign, analyzeDesign, designCost, STANCE_INFO, PLACE_INFO } from '../shared/shipStats.js';
-import { SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, SHIPYARD_CROWDING_VALUE, SHIPYARD_SELL_REFUND, crowdingMult, defensePrice, DEFENSE_PRICE_SHARE, MAX_DEFENSE_ORDER, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS, EDIT_HOURS,
+import { SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, SHIPYARD_CROWDING_VALUE, SHIPYARD_SELL_REFUND, crowdingMult, defensePrice, DEFENSE_PRICE_SHARE, MAX_DEFENSE_ORDER, MAX_SHIPYARD_ORDER, crowdingSurcharge, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS, EDIT_HOURS,
   DOME_PRICE, VAT_PRICE, VAT_RATE, DOME_CAPACITY, AUTO_DOME_HOURS, POP_GROWTH, CITIZEN_TAX, CITIZEN_ROYALTY, BUILDING_PAYBACK_HOURS, REBEL_HOURS as GOV_REBEL_HOURS } from '../shared/economy.js';
 import { speciesAt, popOf, housingOf, playerSpecies } from '../world/citizens.js';
 import { portraitHTML, shrinkPicture } from './species.js';
@@ -31,8 +31,8 @@ import {
   isOpenSeat, freeColors, renameDesign, setDesignOrders, renamePlanet, setLayout, layoutAt, saveBlueprint, deleteBlueprint, buildDefense, defenseProblem, cancelSale, jobsAt,
   worldIncome, buyBuildings, renameSpecies, setSpeciesPortrait, homeChoices, mayChooseHome, chooseHome,
   relationOf, RELATIONS, RELATION_NAME, proposalOf, proposalLevel, dropRelation, atPeace,
-  tradeOn, goodsAt, RESOURCES, RESOURCE, resourceValue, mayTradeAt, routeProblem, setRoute, quoteTrip, buildMerchantYard, merchantProblem, tripsOf, worldLanes, MERCHANT_MS,
-  researchOn, researchView, chooseResearch, lockedBlocks, missingTechs, hasTech, TECH, TECHS, BLOCK_TECH, RESEARCH_HOURS,
+  tradeOn, goodsAt, RESOURCES, RESOURCE, resourceValue, mayTradeAt, routeProblem, setRoute, quoteTrip, buildMerchantYard, editMerchantYard, quoteMerchantEdit, merchantProblem, tripsOf, worldLanes, MERCHANT_MS,
+  researchOn, researchView, chooseResearch, techOpen, lockedBlocks, missingTechs, hasTech, TECH, TECHS, BLOCK_TECH, RESEARCH_HOURS,
   GOVS, GOV, govOn, govOf, govSwitch, growthOf, chooseGovernment, purgeSpecies, inciteRebellion, purgeProblem, inciteProblem, rebellionQuote,
   PIRATE, PIRATE_COLOR, MAX_PIRATE_HIRE, piratesOn, pirateFleetsOf, hireableDesigns, pirateCost, hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates, merchantTargets, battleTargets, pirateSummary,
 } from '../world/world.js';
@@ -764,7 +764,7 @@ function panelSignature() {
     const PC = world.citizens?.[P.id];
     s.push(PC ? `${PC.d}:${PC.v}:${Math.floor(popOf(PC))}:${JSON.stringify(world.species)}` : '');
     s.push(P.owner, JSON.stringify(P.garrison), P.yards.map((y) => `${y.id}:${y.sellAt ?? ''}:${y.editAt ?? ''}:${y.design}`).join(), JSON.stringify(Object.values(world.admirals || {}).filter((A) => A.planet === P.id || A.at === P.id)), admPick?.kind, jobsAt(world, P.id).map((j) => j.id).join(), Math.floor(me().credits / 500), nextSaleAt(world, ui.me) > world.clock ? nextSaleAt(world, ui.me) : 0, JSON.stringify(siegeAt(world, P.id).map((x) => x.fleets)), JSON.stringify(world.relations), JSON.stringify(P.myards || []), JSON.stringify(world.routes?.[P.id] || null), (world.trips || []).filter((T) => T.from === P.id).length);
-  } else if (sel?.kind === 'fleet') { const f = world.fleets.find((x) => x.id === sel.id); s.push(world.fleets.length, f?.wait, f?.leg, f ? fleetsStackedWith(f).map((o) => `${o.id}:${countShips(o.ships)}`).join() : ''); }
+  } else if (sel?.kind === 'fleet') { const f = world.fleets.find((x) => x.id === sel.id), FA = f?.adm ? world.admirals?.[f.adm] : null; s.push(world.fleets.length, f?.wait, f?.leg, admPick?.aid, admPick?.kind, FA ? JSON.stringify([FA.order, FA.recall, FA.why, FA.aim]) : '', f ? fleetsStackedWith(f).map((o) => `${o.id}:${countShips(o.ships)}`).join() : ''); }
   else s.push(world.log.length, Object.keys(world.relations).join(), world.planets.map((p) => p.owner).join(), world.fleets.length, world.planets.reduce((a, p) => a + shipTotal(p), 0));
   return s.join('|');
 }
@@ -878,7 +878,7 @@ function planetPanel(P) {
   if (!friendly && !haveShips) html += `<p class="hint">${P.owner === null ? (P.horrors > 0 ? 'Unclaimed: held by interdimensional horrors.' : 'Unclaimed: held by militia.') : 'Enemy world.'} ${world.admirals ? 'Your admirals choose their own targets; to aim one here, select his world and order him to attack this one.' : world.auto ? 'Your fleets attack the nearest enemy worlds by themselves; to aim them here, make it a destination for your worlds (below).' : 'Send a fleet here and win the battle to take it:'} Winning it destroys every shipyard on it and its income becomes yours.</p>`;
   // Shipyards: below the ships so they don't push the move controls down; collapsible (the
   // choice is remembered in ui.yardsOpen). The Build button stays in the header either way.
-  if (world.admirals) html += admiralPanel(P); // 3.0: the admiral right under the ships he leads
+  if (world.admirals) html += admiralPanel(P) + visitingAdmirals(P); // 3.0: the admiral right under the ships he leads; others parked here (10 Dec 2026)
   if (mine) {
     const n = defenseCount(P, ui.me);
     html += `<h2>Defences (${fmt(n)})<button class="small go" data-act="defend" ${busy || me().eliminated ? 'disabled' : ''}>Build</button></h2>`;
@@ -931,7 +931,7 @@ function tradePanel(P, mine) {
   let html = `<h2>Trade${mine ? `<button class="small go" data-act="mbuild" ${busy || me().eliminated || !hasTech(world, ui.me, 'merchant') ? 'disabled' : ''} title="${hasTech(world, ui.me, 'merchant') ? '' : 'Not researched yet: research Merchant shipyards first (Research button). '}A merchant shipyard (${MERCHANT_YARD_MULT}× its ship's price) makes ${MERCHANT_SHIPS === 1 ? 'a merchant ship' : `${MERCHANT_SHIPS} merchant ships`} every ${MERCHANT_INTERVAL_MIN} min that sail this world's trade route; armed ones fight off pirates">Build merchant shipyard</button>` : ''}</h2>`;
   html += `<dl class="kv"><dt>Makes</dt><dd>${g.m.map((k) => resChip(k)).join(' ') || '—'}</dd><dt>Wants</dt><dd>${g.w.map((k) => resChip(k)).join(' ') || '—'}</dd></dl>`;
   if (mine) {
-    for (const y of Y) { const d = world.designs[y.design]; html += `<div class="yard"><b>${esc(d?.name ?? '?')}</b><span>merchant · ${fmt(d?.cargo || 0)} cargo hold${d?.cargo === 1 ? '' : 's'}${d?.clones ? ` · ${fmt(d.clones)} cloning vat${d.clones === 1 ? '' : 's'}` : ''} a ship · ${fmt(y.built)} sailed · paid ${fmt(y.paid)}</span></div>`; }
+    for (const y of Y) { const d = world.designs[y.design]; html += `<div class="yard"><b>${esc(d?.name ?? '?')}</b><button class="small" data-act="edit-myard" data-yard="${y.id}" ${busy || me().eliminated ? 'disabled' : ''} title="Change this merchant shipyard to another merchant ship: pay the difference if it's dearer, nothing back if it's cheaper. The next merchants to set off are the new ship.">Edit</button><span>merchant · ${fmt(d?.cargo || 0)} cargo hold${d?.cargo === 1 ? '' : 's'}${d?.clones ? ` · ${fmt(d.clones)} cloning vat${d.clones === 1 ? '' : 's'}` : ''} a ship · ${fmt(y.built)} sailed · paid ${fmt(y.paid)}</span></div>`; }
     const R = world.routes?.[P.id], q = R ? quoteTrip(world, ui.me, P.id) : null, out = (world.trips || []).filter((T) => T.from === P.id);
     if (R) {
       html += `<p class="hint"><b>Route:</b> ${R.stops.map((id) => esc(world.planets[id].name)).join(' → ')} and back.</p>`;
@@ -1082,16 +1082,7 @@ function admiralPanel(P) {
   if (A.fleet !== null) html += `<div class="row"><button class="small" data-act="fleet" data-fleet="${A.fleet}">Show his fleet</button></div>`;
   else if (A.at !== null && A.at !== P.id) html += `<div class="row"><button class="small" data-act="goto" data-planet="${A.at}">Show ${esc(world.planets[A.at].name)}</button></div>`;
   if (own && !me().eliminated) {
-    const picking = admPick?.aid === A.id;
-    const foes = world.players.filter((q) => q.id !== ui.me && !q.eliminated && hostile(world, ui.me, q.id));
-    html += picking
-      ? `<p class="hint pick">${CLICK} the world on the map Admiral ${esc(A.name)} should ${admPick.kind === 'attack' ? 'attack (an enemy or militia world)' : 'defend (yours or an ally\'s)'}. ${CLICK} empty space or press Esc to stop.</p>
-         <div class="row"><button class="small" data-act="adm-pick-cancel">Cancel</button></div>`
-      : `<div class="row"><button class="small${A.order?.kind === 'none' || !A.order ? ' go' : ''}" data-act="adm-order" data-adm="${A.id}" data-kind="none" ${busy ? 'disabled' : ''} title="He chooses his own targets: enemy fleets to engage, worlds to capture, your and your allies' worlds to defend, working with your other admirals">His own choice</button>
-         <button class="small${A.order?.kind === 'attack' ? ' go' : ''}" data-act="adm-pick" data-adm="${A.id}" data-kind="attack" ${busy ? 'disabled' : ''}>Attack…</button>
-         <button class="small${A.order?.kind === 'defend' ? ' go' : ''}" data-act="adm-pick" data-adm="${A.id}" data-kind="defend" ${busy ? 'disabled' : ''}>Defend…</button>
-         ${A.at !== A.planet && world.planets[A.planet].owner === ui.me ? `<button class="small" data-act="adm-order" data-adm="${A.id}" data-kind="home" ${busy || A.recall ? 'disabled' : ''} title="He comes home now to collect the ships built here while he was away, then carries on with his orders">Come home</button>` : ''}</div>
-         ${foes.length ? `<label class="rally">Fight a player <select data-act="adm-foe" data-adm="${A.id}" ${busy ? 'disabled' : ''}><option value="">Choose…</option>${foes.map((q) => `<option value="${q.id}" ${A.order?.kind === 'player' && A.order.to === q.id ? 'selected' : ''}>${esc(q.name)}</option>`).join('')}</select></label>` : ''}`;
+    html += admiralOrderRows(A);
     html += `<div class="row"><button class="small go" data-act="adm-ship" data-adm="${A.id}" ${busy ? 'disabled' : ''} title="Design his ship: free, worth up to ${fmt(flagshipBudget(A.level))} cr at level ${A.level}">Redesign his ship…</button>${A.custom ? `<button class="small" data-act="adm-ready" data-adm="${A.id}" ${busy ? 'disabled' : ''} title="Go back to the ready-made ship for his level">Ready-made ship</button>` : ''}</div>`;
     html += `<p class="hint">Every ship built here flies with him, one hyperlane at a time; new ones wait here until he comes back. He decides by himself where to go unless you give him orders, so you lose nothing by leaving him to it. If his ship is destroyed in a battle it teleports out: he never dies. If his fleet loses, he falls back home with what's left, collects the ships waiting there and sets off again. If this world falls and his fleet is then beaten, the fleet is gone; retake the world and build a shipyard to get him back. He goes up a level each time his fleet destroys ${fmt(200000)} cr, then twice as much again; each level doubles what his ship can be worth and adds ${pctOf(ADMIRAL_LEVEL_BONUS)} to his fleet's ship damage and health and to this world's income.</p>`;
   }
@@ -1195,6 +1186,41 @@ function movePanel(P, myShips) {
   return html;
 }
 
+/**
+ * An admiral's order buttons (His own choice / Attack… / Defend… / Come home / Fight a player). Shown at his home world, at the
+ * world where he's parked and on his fleet's panel (owner, 10 Dec 2026: "admirals should be able to be given orders from their
+ * planet and their fleet").
+ */
+function admiralOrderRows(A) {
+  if (A.owner !== ui.me || me().eliminated) return '';
+  const picking = admPick?.aid === A.id;
+  const foes = world.players.filter((q) => q.id !== ui.me && !q.eliminated && hostile(world, ui.me, q.id));
+  return picking
+    ? `<p class="hint pick">${CLICK} the world on the map Admiral ${esc(A.name)} should ${admPick.kind === 'attack' ? 'attack (an enemy or militia world)' : 'defend (yours or an ally\'s)'}. ${CLICK} empty space or press Esc to stop.</p>
+       <div class="row"><button class="small" data-act="adm-pick-cancel">Cancel</button></div>`
+    : `<div class="row"><button class="small${A.order?.kind === 'none' || !A.order ? ' go' : ''}" data-act="adm-order" data-adm="${A.id}" data-kind="none" ${busy ? 'disabled' : ''} title="He chooses his own targets: enemy fleets to engage, worlds to capture, your and your allies' worlds to defend, working with your other admirals">His own choice</button>
+       <button class="small${A.order?.kind === 'attack' ? ' go' : ''}" data-act="adm-pick" data-adm="${A.id}" data-kind="attack" ${busy ? 'disabled' : ''}>Attack…</button>
+       <button class="small${A.order?.kind === 'defend' ? ' go' : ''}" data-act="adm-pick" data-adm="${A.id}" data-kind="defend" ${busy ? 'disabled' : ''}>Defend…</button>
+       ${A.at !== A.planet && world.planets[A.planet].owner === ui.me ? `<button class="small" data-act="adm-order" data-adm="${A.id}" data-kind="home" ${busy || A.recall ? 'disabled' : ''} title="He comes home now to collect the ships built at his home world while he was away, then carries on with his orders">Come home</button>` : ''}</div>
+       ${foes.length ? `<label class="rally">Fight a player <select data-act="adm-foe" data-adm="${A.id}" ${busy ? 'disabled' : ''}><option value="">Choose…</option>${foes.map((q) => `<option value="${q.id}" ${A.order?.kind === 'player' && A.order.to === q.id ? 'selected' : ''}>${esc(q.name)}</option>`).join('')}</select></label>` : ''}`;
+}
+
+/** Your admirals from other worlds parked at this one: who they are and their orders, so they can be ordered from here too. */
+function visitingAdmirals(P) {
+  if (!world.admirals) return '';
+  const here = Object.values(world.admirals).filter((A) => A.active && A.owner === ui.me && A.at === P.id && A.planet !== P.id);
+  if (!here.length) return '';
+  let html = `<h2>${here.length === 1 ? 'Admiral here' : `Admirals here (${here.length})`}</h2>`;
+  for (const A of here) {
+    const ships = admiralShips(world, A);
+    html += `<div class="route"><b>Admiral ${esc(A.name)}</b> <span class="tag">level ${A.level}</span> <span class="hint">of ${esc(world.planets[A.planet].name)}</span></div>
+      <dl class="kv"><dt>Orders</dt><dd>${ORDER_TEXT(A)}</dd>${admiralPlanText(A)}<dt>With him</dt><dd>${countShips(ships) ? forceText(countShips(ships), fleetValue(world, ships)) : 'no ships'}</dd></dl>`;
+    html += admiralOrderRows(A);
+    html += `<div class="row"><button class="small" data-act="goto" data-planet="${A.planet}">Show his home</button></div>`;
+  }
+  return html;
+}
+
 function fleetPanel(f) {
   const T = world.planets[f.to], F = world.planets[f.from];
   const rows = Object.entries(f.ships).map(([d, n]) => `<tr><td>${esc(world.designs[d].name)}</td><td>${fmt(n)}</td></tr>`).join('');
@@ -1223,10 +1249,11 @@ function fleetPanel(f) {
       <dt>Speed</dt><dd>${f.speed.toFixed(1)}</dd>
       <dt>Value</dt><dd>${fmt(fleetValue(world, f.ships))} cr</dd>
     </dl>
+    ${FA && FA.owner === ui.me && !me().eliminated ? `<h2>Orders for Admiral ${esc(FA.name)}</h2>${admiralOrderRows(FA)}` : ''}
     <h2>Ships</h2><table><tbody>${rows}</tbody></table>
     ${stackHtml}
     ${f.legs.length > 1 ? `<p class="hint">Route: ${[f.from, ...f.legs.map((l) => l.to)].map((id, k) => { const N = esc(world.planets[id].name); return k === f.leg + 1 ? `<b>${N}</b>` : N; }).join(' → ')}</p>` : ''}
-    <p class="hint">${FA ? `Admirals lead their world's ships one hyperlane at a time, deciding again at every world. Select his home world to give him orders. At an enemy world the battle starts ${fmtHours(HOLD_MS / HOUR_MS)} after they arrive; if his fleet loses, he falls back home with what's left.`
+    <p class="hint">${FA ? `Admirals lead their world's ships one hyperlane at a time, deciding again at every world. Give him orders here, at the world he's at, or at his home world. At an enemy world the battle starts ${fmtHours(HOLD_MS / HOUR_MS)} after they arrive; if his fleet loses, he falls back home with what's left.`
       : world.auto
       ? `Fleets move by themselves, one hyperlane at a time, and decide again at every world where to go next. At an enemy world the battle starts ${fmtHours(HOLD_MS / HOUR_MS)} after they arrive, so both sides can bring reinforcements; winning takes the world. A fleet that loses falls back to a friendly world nearby.`
       : `Fleets stop at every world on their route. At a world they mean to attack, or where defenders bar the way, the battle starts ${fmtHours(HOLD_MS / HOUR_MS)} after they arrive, so both sides can bring reinforcements. Winning takes the world. Fleets can't be recalled once launched, but a trip through several worlds can be called off: the fleet still reaches its next stop, then goes no further.`}</p>
@@ -1279,8 +1306,9 @@ $('panel').addEventListener('click', (e) => {
   const act = b.dataset.act;
   if (act === 'goto') { const P = world.planets[Number(b.dataset.planet)]; cam.x = P.x; cam.y = P.y; cam.zoom = Math.max(cam.zoom, 1.6); select({ kind: 'planet', id: P.id }); }
   else if (act === 'fleet') select({ kind: 'fleet', id: Number(b.dataset.fleet) });
-  else if (act === 'yard') openYardDialog(sel.id, 'yard');
-  else if (act === 'mbuild') openYardDialog(sel.id, 'merchant');
+  else if (act === 'yard') { $('yard-count').value = 1; openYardDialog(sel.id, 'yard'); }
+  else if (act === 'mbuild') { $('yard-count').value = 1; openYardDialog(sel.id, 'merchant'); }
+  else if (act === 'edit-myard') openYardDialog(sel.id, 'medit', b.dataset.yard);
   else if (act === 'trade-map') openTradeMap(sel.id);
   else if (act === 'pirates') openPirates(Number(b.dataset.planet));
   else if (act === 'defend') { $('yard-count').value = 1; openYardDialog(sel.id, 'defense'); }
@@ -1629,15 +1657,19 @@ function openResearch() {
 }
 function rsCard(x, v) {
   const left = x.total - x.ms, pct = Math.round((x.ms / x.total) * 100);
+  const needs = x.needs.filter((n) => v.techs.find((t) => t.key === n).state !== 'done').map((n) => TECH[n].name).join(', ');
   const st = x.state === 'done' ? `✓ Researched${x.doneAt != null ? ` (${clockText(x.doneAt)})` : ''}`
-    : x.state === 'cur' ? `Researching: ${inText(v.ends - world.clock)} left`
-    : x.state === 'next' ? `Next, chosen by you${x.ms ? ` · ${pct}% done` : ''}`
+    : x.state === 'cur' ? `Researching: ${inText(v.ends - world.clock)} left${x.path ? ` · on the way to ${esc(TECH[v.next].name)}` : ''}`
+    : x.state === 'next' ? `Your pick${x.ms ? ` · ${pct}% done` : ''}${needs ? ` · researching what it needs first, ready in about ${inText(v.nextLeft)}` : ''}`
+    : x.path ? `On the way to ${esc(TECH[v.next].name)}${x.ms ? ` · ${pct}% done` : ''}`
     : x.state === 'open' ? (x.ms ? `Paused at ${pct}% · ${inText(left)} left` : 'Ready to research')
-    : `Needs ${x.needs.filter((n) => v.techs.find((t) => t.key === n).state !== 'done').map((n) => TECH[n].name).join(', ')}`;
-  const can = !me().eliminated && (x.state === 'open' || x.state === 'next');
-  const btns = can ? `<div class="row"><button class="small go" data-rs="now" data-k="${x.key}" ${busy ? 'disabled' : ''} title="Switch to this now: what you're researching keeps its progress">Research now</button>${x.state === 'next' ? `<button class="small" data-rs="clear" ${busy ? 'disabled' : ''} title="Let research pick for you again">Don't pick it</button>` : `<button class="small" data-rs="next" data-k="${x.key}" ${busy ? 'disabled' : ''} title="Research this when the current one is done">Next</button>`}</div>` : '';
+    : `Needs ${needs} · about ${inText(x.left)} with what it needs`;
+  // 10 Dec 2026 (owner): any item can be picked; one that needs research first gets it first, by itself.
+  const can = !me().eliminated && x.state !== 'done' && x.state !== 'cur';
+  const nowTip = x.state === 'locked' ? `Start on it now: first ${needs}, then this (about ${inText(x.left)}). What you're researching keeps its progress` : 'Switch to this now: what you\'re researching keeps its progress';
+  const btns = can ? `<div class="row"><button class="small go" data-rs="now" data-k="${x.key}" ${busy ? 'disabled' : ''} title="${nowTip}">Research now</button>${x.state === 'next' ? `<button class="small" data-rs="clear" ${busy ? 'disabled' : ''} title="Let research pick for you again">Don't pick it</button>` : `<button class="small" data-rs="next" data-k="${x.key}" ${busy ? 'disabled' : ''} title="${x.state === 'locked' ? 'When the current one is done, research what this needs, then this' : 'Research this when the current one is done'}">Next</button>`}</div>` : '';
   const bar = x.state !== 'done' && x.ms > 0 ? `<div class="bar"><i style="width:${pct}%"></i></div>` : '';
-  return `<div class="rs-card ${x.state}"><span class="t">${x.hours} h</span><b>${esc(x.name)}</b><p>${esc(x.what)}</p><div class="st">${st}</div>${bar}${btns}</div>`;
+  return `<div class="rs-card ${x.state}${x.path ? ' path' : ''}"><span class="t">${x.hours} h</span><b>${esc(x.name)}</b><p>${esc(x.what)}</p><div class="st">${st}</div>${bar}${btns}</div>`;
 }
 function renderResearch() {
   const v = researchView(world, ui.me);
@@ -1646,14 +1678,14 @@ function renderResearch() {
   const cur = v.cur ? by[v.cur] : null, done = v.techs.filter((x) => x.state === 'done').length;
   const leftAll = v.techs.reduce((s, x) => s + (x.total - x.ms), 0);
   let h = `<div class="rs-sum">${cur ? `Researching <b>${esc(cur.name)}</b>: done in <b>${inText(v.ends - world.clock)}</b>.<div class="bar" style="height:4px;background:rgba(255,255,255,.08);margin-top:6px"><i style="display:block;height:100%;width:${Math.round((cur.ms / cur.total) * 100)}%;background:var(--azure)"></i></div>` : '<b>Everything is researched.</b>'}
-    <div class="rs-line hint">${v.next ? `Next: <b>${esc(TECH[v.next].name)}</b> (your pick).` : cur ? 'Next: picked for you (weapons first, then economy). Pick one yourself with <b>Next</b> or <b>Research now</b>.' : ''} ${done} of ${v.techs.length} researched${leftAll > 0 ? ` · the rest takes ${inText(leftAll)}` : ''}.</div></div>`;
+    <div class="rs-line hint">${v.next ? `Your pick: <b>${esc(TECH[v.next].name)}</b>${v.techs.some((x) => x.path && x.key !== v.next && x.state !== 'cur') || cur?.path ? `, after what it needs (${v.techs.filter((x) => x.path && x.key !== v.next).map((x) => esc(x.name)).join(', ')}): ready in about <b>${inText(v.nextLeft)}</b>` : ''}.` : cur ? 'Next: picked for you (weapons first, then economy). Pick one yourself with <b>Next</b> or <b>Research now</b>.' : ''} ${done} of ${v.techs.length} researched${leftAll > 0 ? ` · the rest takes ${inText(leftAll)}` : ''}.</div></div>`;
   h += `<div class="rs-start">Researched from the start: ${START_BLOCKS.split(' · ').map((x) => `<span>${esc(x)}</span>`).join('')}</div>`;
   h += `<div class="rs-root">${rsCard(by.pd, v)}</div>`;
   const lane = (name, cols) => `<div class="rs-lane${cols.length > 4 ? ' long' : ''}"><h4>${name}</h4>${cols.map((c) => `<div class="rs-col">${c.map((k) => rsCard(by[k], v)).join('')}</div>`).join('<div class="rs-arrow">→</div>')}</div>`;
   h += lane('Weapons', [['cannon', 'auto', 'guided', 'bay'], ['plasma', 'flak', 'shield', 'horror'], ['doomsday']]);
   h += lane('Economy', [['dome'], ['vats'], ['merchant'], ['pirates'], ['gov']]);
   if (by.gov) h += govSection(by.gov.state === 'done');
-  h += `<p class="hint">Research never stops: when one finishes the next starts by itself. Each weapons step opens once every item before it is done. Anything not researched yet is greyed out in the designers and can't be built; ships you already have keep their weapons. ${CLICK} <b>Research now</b> to switch (the one you leave keeps its progress) or <b>Next</b> to queue it.</p>`;
+  h += `<p class="hint">Research never stops: when one finishes the next starts by itself. Each weapons step opens once every item before it is done. You can pick <b>any</b> item, even one that needs others first: research then does what it needs first, by itself, and then it. Anything not researched yet is greyed out in the designers and can't be built; ships you already have keep their weapons. ${CLICK} <b>Research now</b> to switch (the one you leave keeps its progress) or <b>Next</b> to queue it.</p>`;
   $('research-body').innerHTML = h;
 }
 // 3.0 governments (owner, 7 Dec 2026): picked here once Government is researched; switching takes 24 h.
@@ -1714,7 +1746,8 @@ $('research-body').addEventListener('click', async (e) => {
   const kind = b.dataset.rs, key = kind === 'clear' ? null : b.dataset.k, now = kind === 'now';
   const r = await perform({ type: 'research', tech: key, now }, () => chooseResearch(world, ui.me, key, now));
   if (!r.ok) return toast(r.error, true);
-  toast(key === null ? 'Research picks for you again.' : now ? `Researching ${TECH[key].name} now.` : `${TECH[key].name} is next.`);
+  const R0 = world.research.p[ui.me], via = key && R0.next === key && R0.cur !== key; // 10 Dec 2026: a pick that needs research first
+  toast(key === null ? 'Research picks for you again.' : now ? (via ? `Researching ${TECH[R0.cur].name} on the way to ${TECH[key].name}.` : `Researching ${TECH[key].name} now.`) : `${TECH[key].name} is next${techOpen(world, ui.me, key) ? '' : ' (what it needs first)'}.`);
   save(); researchSig = ''; renderResearch(); syncResearch();
 });
 $('species-close').addEventListener('click', () => $('species').close());
@@ -1783,19 +1816,34 @@ $('homepick').addEventListener('cancel', (e) => e.preventDefault());
 
 const library = () => store.get(LIB_KEY, []);
 let yardPlanet = null, yardMode = 'yard', yardEdit = null;
-/** The New shipyard / New defences / Edit shipyard dialog (mode 'yard', 'defense' or 'edit' with the yard's id). */
+/** What `n` shipyards for `design` cost here now, bought one after another (2.0 saves add the crowding surcharge to each). */
+function yardsQuote(P, design, n) {
+  let existing = yardListValue(P), price = 0, list = 0, surcharge = 0;
+  for (let k = 0; k < n; k++) { const l = shipyardPrice(design), x = crowdingSurcharge(l, existing); list += l; surcharge += x; price += l + x; existing += l; }
+  return { price, list, surcharge };
+}
+/**
+ * The New shipyard / New defences / Edit shipyard / merchant dialogs (mode 'yard', 'defense', 'edit' or 'medit' with the yard's
+ * id, 'merchant'). 'yard', 'merchant' and 'defense' take a number (owner, 10 Dec 2026: "an option to enter the amount of
+ * shipyards wanted").
+ */
 function openYardDialog(planetId, mode = yardMode, editId = yardEdit) {
-  yardPlanet = planetId; yardMode = mode; yardEdit = mode === 'edit' ? editId : null;
-  const def = mode === 'defense', edit = mode === 'edit', mer = mode === 'merchant';
+  yardPlanet = planetId; yardMode = mode; yardEdit = mode === 'edit' || mode === 'medit' ? editId : null;
+  const def = mode === 'defense', edit = mode === 'edit', medit = mode === 'medit', mer = mode === 'merchant' || medit;
   const P = world.planets[planetId], existing = yardListValue(P);
-  const EY = edit ? P.yards.find((y) => y.id === editId) : null;
-  if (edit && !EY) return;
-  $('yard-title').textContent = mer ? `New merchant shipyard at ${P.name}` : def ? `New defences at ${P.name}` : edit ? `Change the ${world.designs[EY.design].name} shipyard at ${P.name}` : `New shipyard at ${P.name}`;
+  const EY = edit ? P.yards.find((y) => y.id === editId) : medit ? (P.myards || []).find((y) => y.id === editId) : null;
+  if ((edit || medit) && !EY) return;
+  $('yard-title').textContent = medit ? `Change the ${world.designs[EY.design].name} merchant shipyard at ${P.name}` : mer ? `New merchant shipyards at ${P.name}` : def ? `New defences at ${P.name}` : edit ? `Change the ${world.designs[EY.design].name} shipyard at ${P.name}` : `New shipyards at ${P.name}`;
   $('yard-design').textContent = mer ? 'Design a new merchant ship…' : def ? 'Design a new defence…' : 'Design a new ship…';
-  $('yard-count-row').hidden = !def;
-  const count = def ? Math.max(1, Math.min(MAX_DEFENSE_ORDER, Math.floor(Number($('yard-count').value)) || 1)) : 1;
+  const counted = !edit && !medit;
+  $('yard-count-row').hidden = !counted;
+  const cmax = def ? MAX_DEFENSE_ORDER : MAX_SHIPYARD_ORDER;
+  $('yard-count').max = String(cmax);
+  const count = counted ? Math.max(1, Math.min(cmax, Math.floor(Number($('yard-count').value)) || 1)) : 1;
   const pct = Math.round((crowdingMult(existing) - 1) * 100);
-  $('yard-info').innerHTML = mer
+  $('yard-info').innerHTML = medit
+    ? `Pick the merchant ship this merchant shipyard makes instead. You pay the difference in price if the new one is dearer (a merchant shipyard costs ${MERCHANT_YARD_MULT}× its ship) and get nothing back if it's cheaper. The next merchants to set off are the new ship. You have <b>${fmt(me().credits)}</b> credits.`
+    : mer
     ? `A merchant shipyard costs ${MERCHANT_YARD_MULT}× the ship it makes and makes ${MERCHANT_SHIPS === 1 ? 'one' : MERCHANT_SHIPS} every ${MERCHANT_INTERVAL_MIN} min, which sail ${esc(P.name)}'s trade route and come back with credits (more merchant shipyards here make the fleet bigger; one route per world). Merchant ships carry Cargo holds and/or Cloning vats and need thrusters. Destroyed if the world falls. You have <b>${fmt(me().credits)}</b> credits.`
     : def
     ? `A defence takes <b>${fmtHours(DEFENSE_BUILD_HOURS)}</b> to build (paid now) and costs <b>${Math.round(DEFENSE_PRICE_SHARE * 100)}%</b> of its blocks' price, paid once. It can't have thrusters, never moves or turns (its front, the right-hand side in the designer, always faces the enemy) and never leaves ${esc(P.name)}. Destroyed is gone for good, and all of them, finished or not, are lost if the world falls. You have <b>${fmt(me().credits)}</b> credits.`
@@ -1803,7 +1851,7 @@ function openYardDialog(planetId, mode = yardMode, editId = yardEdit) {
       ? `Pick the design this shipyard builds instead. You pay the difference in shipyard price if the new one is dearer (a shipyard costs ${SHIPYARD_PRICE_MULT}× the ship it builds) and get nothing back if it's cheaper. It stops building for <b>${fmtHours(EDIT_HOURS)}</b>, then builds the new design. You have <b>${fmt(me().credits)}</b> credits.`
       : pct > 0
       ? `${P.name} already has <b>${P.yards.length}</b> shipyard${P.yards.length > 1 ? 's' : ''} worth ${fmt(existing)} cr, so a new one here costs <b>${pct}% more</b> than its list price. You have <b>${fmt(me().credits)}</b> credits.`
-      : `A shipyard costs ${SHIPYARD_PRICE_MULT}× the ship it builds, and makes ${SHIPS_PER_BUILD} every ${SHIPYARD_INTERVAL_MIN} min for free.${world.admirals ? ` Its ships fly with ${esc(P.name)}'s admiral${P.yards.length ? '' : ', who arrives with your first shipyard here'}.` : ''} You have <b>${fmt(me().credits)}</b> credits.`;
+      : `A shipyard costs ${SHIPYARD_PRICE_MULT}× the ship it builds, and makes ${SHIPS_PER_BUILD} every ${SHIPYARD_INTERVAL_MIN} min for free.${world.admirals ? ` Its ships fly with ${esc(P.name)}'s admiral${P.yards.length ? '' : ', who arrives with your first shipyard here'}.` : ''} Type how many you want above the list. You have <b>${fmt(me().credits)}</b> credits.`;
   // Your designs already in the game, then your designer library. Each can be starred (goes to
   // the top) or removed from this list; removed ones can be brought back. Defences are listed
   // only for defences, ships only for shipyards.
@@ -1841,25 +1889,24 @@ function openYardDialog(planetId, mode = yardMode, editId = yardEdit) {
   if (!items.length) list.innerHTML = `<p class="empty">No designs on your list. Press <b>${mer ? 'Design a new merchant ship…' : def ? 'Design a new defence…' : 'Design a new ship…'}</b> (its <b>Save</b> button keeps a design in your library, and it shows up here), or bring back ones you removed below.</p>`;
   for (const it of items) {
     const why = (def ? defenseProblem(it.design) : mer ? merchantProblem(it.design) : null) || notYet(it.design);
-    const q = def ? null : mer ? { price: merchantYardPrice(it.design) } : edit ? quoteEdit(world, EY, it.design) : quoteShipyard(world, planetId, it.design);
+    const q = def ? null : medit ? quoteMerchantEdit(world, EY, it.design) : mer ? { price: merchantYardPrice(it.design) * count } : edit ? quoteEdit(world, EY, it.design) : yardsQuote(P, it.design, count);
     const price = def ? defensePrice(it.design) * count : q.price, afford = me().credits >= price;
-    const same = edit && world.designs[EY.design]?.name === it.design.name && world.designs[EY.design]?.data.cells === encodeDesign(it.design).cells;
+    const same = (edit || medit) && world.designs[EY.design]?.name === it.design.name && world.designs[EY.design]?.data.cells === encodeDesign(it.design).cells;
     const row = document.createElement('div');
     row.className = why ? 'design locked' : 'design';
     const fav = prefs.fav.includes(it.key);
-    const priceTxt = def
-      ? `<span class="price">${fmt(price)} cr</span>${count > 1 ? ` <span>(${fmt(defensePrice(it.design))} each)</span>` : ''}`
-      : edit ? (same ? '<span>builds this now</span>' : `<span class="price">${q.price ? `${fmt(q.price)} cr` : 'free'}</span> <span>(${fmt(q.to)} vs ${fmt(q.from)} now)</span>`)
-      : `<span class="price">${fmt(q.price)} cr</span>${q.surcharge ? ` <span>(list ${fmt(q.list)} + ${fmt(q.surcharge)})</span>` : ''}`;
+    const each = def ? defensePrice(it.design) : mer ? merchantYardPrice(it.design) : shipyardPrice(it.design);
+    const priceTxt = edit || medit ? (same ? `<span>${medit ? 'makes' : 'builds'} this now</span>` : `<span class="price">${q.price ? `${fmt(q.price)} cr` : 'free'}</span> <span>(${fmt(q.to)} vs ${fmt(q.from)} now)</span>`)
+      : `<span class="price">${fmt(price)} cr</span>${count > 1 ? ` <span>(${fmt(count)} × ${fmt(each)})</span>` : ''}${!def && !mer && q.surcharge ? ` <span>(list ${fmt(q.list)} + ${fmt(q.surcharge)})</span>` : ''}`;
     const info = def ? `${esc(it.design.cls)} · ${fmt(designCost(it.design))} cr of blocks · ${it.src}` : `${esc(it.design.cls)} · ${fmt(designCost(it.design))} cr a ship · ${it.src}`;
     row.innerHTML = `<canvas width="96" height="48"></canvas><div><b>${fav ? '★ ' : ''}${esc(it.design.name)}</b><span>${info}</span><br>${why ? `<span class="why">${esc(why)}</span>` : priceTxt}</div>
-      <div class="design-acts"><button class="small" data-k="fav" title="${fav ? 'Unstar' : 'Star: keep it at the top of this list'}">${fav ? '★' : '☆'}</button><button class="small" data-k="hide" title="Remove from this list (you can bring it back below)">✕</button><button class="go" data-k="build" ${afford && !why && !same ? '' : 'disabled'} title="${why ? esc(why) : afford ? '' : 'Not enough credits'}">${edit ? 'Change' : 'Build'}</button></div>`;
+      <div class="design-acts"><button class="small" data-k="fav" title="${fav ? 'Unstar' : 'Star: keep it at the top of this list'}">${fav ? '★' : '☆'}</button><button class="small" data-k="hide" title="Remove from this list (you can bring it back below)">✕</button><button class="go" data-k="build" ${afford && !why && !same ? '' : 'disabled'} title="${why ? esc(why) : afford ? '' : 'Not enough credits'}">${edit || medit ? 'Change' : count > 1 ? `Build ${fmt(count)}` : 'Build'}</button></div>`;
     thumb(row.querySelector('canvas'), it.design);
     row.querySelector('[data-k=fav]').addEventListener('click', () => { toggleYardPref('fav', it.key); openYardDialog(planetId); });
     row.querySelector('[data-k=hide]').addEventListener('click', () => { toggleYardPref('hidden', it.key, true); openYardDialog(planetId); });
     row.querySelector('[data-k=build]').addEventListener('click', async (e) => {
       e.currentTarget.disabled = true;
-      const ok = mer ? await buildMerchant(planetId, it.design) : def ? await buildDef(planetId, it.design, count) : edit ? await editYard(planetId, editId, it.design) : await build(planetId, it.design);
+      const ok = medit ? await editMerchant(planetId, editId, it.design) : mer ? await buildMerchant(planetId, it.design, count) : def ? await buildDef(planetId, it.design, count) : edit ? await editYard(planetId, editId, it.design) : await build(planetId, it.design, count);
       if (ok) $('yard-dlg').close(); else e.currentTarget.disabled = false;
     });
     list.append(row);
@@ -1879,7 +1926,7 @@ function openYardDialog(planetId, mode = yardMode, editId = yardEdit) {
   }
   if (!$('yard-dlg').open) $('yard-dlg').showModal();
 }
-$('yard-count').addEventListener('input', () => { if ($('yard-dlg').open && yardMode === 'defense') openYardDialog(yardPlanet, 'defense'); });
+$('yard-count').addEventListener('input', () => { if ($('yard-dlg').open && ['defense', 'yard', 'merchant'].includes(yardMode)) openYardDialog(yardPlanet, yardMode); });
 // Your shipyard shortlist choices (starred / removed designs), kept in this browser per game and player.
 const yardPrefsKey = () => `lsb.yardlist.v1.${ONLINE ? 'online' : 'local'}.${world.seed}.${ui.me}`;
 function yardPrefs() {
@@ -1897,19 +1944,27 @@ function toggleYardPref(kind, key, on) {
 $('yard-cancel').addEventListener('click', () => $('yard-dlg').close());
 $('yard-design').addEventListener('click', () => { $('yard-dlg').close(); openDesigner(yardPlanet, yardMode, yardEdit); });
 
-async function build(planetId, design) {
-  const r = await perform({ type: 'build', planet: planetId, design: encodeDesign(design) }, () => buildShipyard(world, ui.me, planetId, design));
+async function build(planetId, design, count = 1) {
+  const r = await perform({ type: 'build', planet: planetId, design: encodeDesign(design), count }, () => buildShipyard(world, ui.me, planetId, design, count));
   if (!r.ok) { toast(r.error, true); return false; }
-  toast(`Shipyard built at ${world.planets[planetId].name}: first ${SHIPS_PER_BUILD} ${world.designs[r.yard.design].name} in ${fmtHours((r.yard.next - world.clock) / HOUR_MS)}.`);
+  toast(`${count > 1 ? `${fmt(count)} shipyards` : 'Shipyard'} built at ${world.planets[planetId].name}: first ${fmt(SHIPS_PER_BUILD * count)} ${world.designs[r.yard.design].name} in ${fmtHours((r.yard.next - world.clock) / HOUR_MS)}.`);
   save(); renderPanel(true); renderEvents(); updateTop();
   return true;
 }
 
-async function buildMerchant(planetId, design) { // 3.0 trade
-  const r = await perform({ type: 'mbuild', planet: planetId, design: encodeDesign(design) }, () => buildMerchantYard(world, ui.me, planetId, design));
+async function buildMerchant(planetId, design, count = 1) { // 3.0 trade
+  const r = await perform({ type: 'mbuild', planet: planetId, design: encodeDesign(design), count }, () => buildMerchantYard(world, ui.me, planetId, design, count));
   if (!r.ok) { toast(r.error, true); return false; }
-  const P = world.planets[planetId];
-  toast(world.routes?.[planetId] ? `Merchant shipyard built at ${P.name}: its first ship sets off in ${fmtHours((P.mnext - world.clock) / HOUR_MS)}.` : `Merchant shipyard built at ${P.name}. Plan its trade route on the trade map so its ships have somewhere to sail.`);
+  const P = world.planets[planetId], what = count > 1 ? `${fmt(count)} merchant shipyards` : 'Merchant shipyard';
+  toast(world.routes?.[planetId] ? `${what} built at ${P.name}: the next ships set off in ${fmtHours((P.mnext - world.clock) / HOUR_MS)}.` : `${what} built at ${P.name}. Plan its trade route on the trade map so its ships have somewhere to sail.`);
+  save(); renderPanel(true); renderEvents(); updateTop();
+  return true;
+}
+
+async function editMerchant(planetId, yardId, design) { // 10 Dec 2026: merchant shipyards can be changed too
+  const r = await perform({ type: 'medit', planet: planetId, yard: yardId, design: encodeDesign(design) }, () => editMerchantYard(world, ui.me, planetId, yardId, design));
+  if (!r.ok) { toast(r.error, true); return false; }
+  toast(`The merchant shipyard at ${world.planets[planetId].name} now makes ${design.name}${r.price ? ` (${fmt(r.price)} cr paid)` : ''}.`);
   save(); renderPanel(true); renderEvents(); updateTop();
   return true;
 }
@@ -1942,7 +1997,7 @@ let designerFor = null, designerTimer = 0, designerMode = 'yard', designerArg = 
 function designerInfo(withDesigns = false) {
   const P = world.planets[designerFor];
   // The battle simulator (designerFor -1) has no world: it only tests, nothing is built.
-  const info = P ? { type: 'lsb-designer-embed', mode: designerMode, planet: P.name, existing: yardListValue(P), credits: Math.floor(me().credits), yards: P.yards.length }
+  const info = P ? { type: 'lsb-designer-embed', mode: designerMode === 'medit' ? 'merchant' : designerMode, planet: P.name, existing: yardListValue(P), credits: Math.floor(me().credits), yards: P.yards.length }
     : { type: 'lsb-designer-embed', mode: 'sim', credits: Math.floor(me().credits) };
   if (P) { // 3.0 research: blocks this player can't use yet, greyed out in the palette ({ block: research name })
     const locked = {};
@@ -1950,6 +2005,7 @@ function designerInfo(withDesigns = false) {
     info.locked = locked;
   }
   if (P && designerMode === 'edit') { const y = P.yards.find((x) => x.id === designerArg); if (y) Object.assign(info, { editFrom: quoteEdit(world, y, designOf(world, y.design)).from, editName: world.designs[y.design].name }); }
+  if (P && designerMode === 'medit') { const y = (P.myards || []).find((x) => x.id === designerArg); if (y) Object.assign(info, { editFrom: quoteMerchantEdit(world, y, designOf(world, y.design)).from, editName: world.designs[y.design].name }); }
   if (P && designerMode === 'flagship') {
     const A = world.admirals[designerArg];
     if (A) Object.assign(info, { admiral: A.name, level: A.level, budget: flagshipBudget(A.level) }, withDesigns ? { start: world.designs[A.ship].data } : {});
@@ -1958,7 +2014,7 @@ function designerInfo(withDesigns = false) {
   // against the ships people are really building. Sent once, when the designer opens.
   if (withDesigns) {
     const myYards = new Set(world.planets.filter((p) => p.owner === ui.me).flatMap((p) => p.yards.map((y) => y.design)));
-    info.designs = Object.values(world.designs).filter((d) => !!d.merchant === (designerMode === 'merchant')).map((d) => ({ name: d.name, owner: d.owner === null ? 'Militia' : playerName(world, d.owner), mine: d.owner === ui.me, yard: myYards.has(d.id), defence: d.owner === ui.me && !!d.fixed, fixed: !!d.fixed, data: d.data }));
+    info.designs = Object.values(world.designs).filter((d) => !!d.merchant === (designerMode === 'merchant' || designerMode === 'medit')).map((d) => ({ name: d.name, owner: d.owner === null ? 'Militia' : playerName(world, d.owner), mine: d.owner === ui.me, yard: myYards.has(d.id), defence: d.owner === ui.me && !!d.fixed, fixed: !!d.fixed, data: d.data }));
   }
   return info;
 }
@@ -1971,6 +2027,8 @@ function openDesigner(planetId, mode = 'yard', arg = null) {
     ? `Designing a new ship for the shipyard at ${world.planets[planetId].name}. Nothing is spent until you press Change shipyard.`
     : mode === 'sim'
     ? 'Battle simulator: pick any ships in the game for each side, then Fight. A practice battle with the real battle sim; nothing is spent and nothing happens in the galaxy.'
+    : mode === 'medit'
+    ? `Designing a new merchant ship for the merchant shipyard at ${world.planets[planetId].name}. Nothing is spent until you press Change merchant shipyard.`
     : mode === 'merchant'
     ? `Designing a merchant ship for a new merchant shipyard at ${world.planets[planetId].name}. Nothing is spent until you press Build merchant shipyard.`
     : mode === 'defense'
@@ -1993,11 +2051,12 @@ addEventListener('message', (e) => {
   if (e.data?.type === 'lsb-design-chosen' && designerMode !== 'sim') {
     let d;
     try { d = decodeDesign(e.data.design); } catch (err) { return toast(err.message, true); }
-    (designerMode === 'merchant' ? buildMerchant(designerFor, d)
+    (designerMode === 'merchant' ? buildMerchant(designerFor, d, 1)
+      : designerMode === 'medit' ? editMerchant(designerFor, designerArg, d)
       : designerMode === 'defense' ? buildDef(designerFor, d, Math.max(1, Math.floor(e.data.count) || 1))
       : designerMode === 'edit' ? editYard(designerFor, designerArg, d)
       : designerMode === 'flagship' ? setFlag(designerArg, d)
-      : build(designerFor, d)).then((ok) => { if (ok) closeDesigner(); });
+      : build(designerFor, d, 1)).then((ok) => { if (ok) closeDesigner(); });
   }
 });
 
@@ -2407,13 +2466,23 @@ function renderPirateHire() {
     // 3.0 research: Pirates must be researched; the ship's own weapons don't matter (owner)
     const m = hasTech(world, ui.me, 'pirates') ? [] : ['pirates'];
     const why = m.length ? `Not researched yet: ${m.map((k) => TECH[k].name).join(', ')}` : '';
-    return `<div class="pir-hire${why ? ' locked' : ''}" data-pd="${esc(id)}"><span><b>${esc(D.name)}</b> <span class="hint">${by} · map speed ${(D.speed ?? 0).toFixed(1)}${why ? ` · <span class="why">${esc(why)}</span>` : ''}</span></span><span>${fmt(c)} cr each</span><input type="number" min="1" max="${MAX_PIRATE_HIRE}" value="1" inputmode="numeric" aria-label="How many"><button class="small go" data-pa="hire" ${busy || me().eliminated || cr < c || why ? 'disabled' : ''} title="${esc(why)}">Hire</button></div>`;
+    return `<div class="pir-hire${why ? ' locked' : ''}" data-pd="${esc(id)}"><span><b>${esc(D.name)}</b> <span class="hint">${by} · map speed ${(D.speed ?? 0).toFixed(1)}${why ? ` · <span class="why">${esc(why)}</span>` : ''}</span></span><span>${fmt(c)} cr each</span><input type="number" min="1" max="${MAX_PIRATE_HIRE}" value="1" inputmode="numeric" aria-label="How many" data-each="${c}"><button class="small go" data-pa="hire" ${busy || me().eliminated || cr < c || why ? 'disabled' : ''} title="${esc(why)}">Hire · <span class="pir-total">${fmt(c)}</span> cr</button></div>`;
   }).join('') + (list.length > 60 ? `<p class="hint">${list.length - 60} more: type to narrow it down.</p>` : '')
     : `<p class="hint">${all.length ? 'No design matches.' : 'No ship designs in play yet.'}</p>`;
 }
 $('pirates-btn').addEventListener('click', () => openPirates());
 $('pirates-close').addEventListener('click', () => $('pirates').close());
 $('pir-search').addEventListener('input', () => { pirSearch = $('pir-search').value; renderPirateHire(); });
+// The total for the number typed (owner, 10 Dec 2026: "show total price of pirate ships to be hired").
+$('pir-list').addEventListener('input', (e) => {
+  const inp = e.target.closest('input[data-each]');
+  if (!inp) return;
+  const row = inp.closest('[data-pd]'), b = row.querySelector('[data-pa="hire"]'), n = Math.floor(Number(inp.value)), each = Number(inp.dataset.each);
+  const ok = Number.isInteger(n) && n >= 1 && n <= MAX_PIRATE_HIRE, total = ok ? n * each : 0;
+  row.querySelector('.pir-total').textContent = ok ? fmt(total) : '—';
+  b.disabled = busy || me().eliminated || !ok || me().credits < total || row.classList.contains('locked');
+  b.title = row.classList.contains('locked') ? b.title : !ok ? `Hire 1 to ${fmt(MAX_PIRATE_HIRE)} at a time` : me().credits < total ? `You have ${fmt(me().credits)} credits` : '';
+});
 $('pirates').addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-pa]');
   if (!b || busy) return;

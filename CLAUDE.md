@@ -40,6 +40,51 @@ to it.
 **Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; giant battles twice as fast (10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
+**Ease-of-life round: pick any research, merchant shipyards editable, pirate totals, shipyards by the number, admiral orders from
+his fleet and the world he's at (owner, 10 Dec 2026: "a bunch of small ease of life improvements, next research should be available
+for any research( it will research previous researches if necessary). can select any research to research: example if i want trade
+and the game just started i can just select that research it will research previous researches until it researches trade. merchant
+shipyards should be editable as well. show total price of pirate ships to be hired. there should be an option to enter the amount of
+shipyards wanted. admirals should be able to be given orders from their planet and their fleet")**, on `v3-dev`, **not live** (shown
+to the owner first). Nothing asked (his request was exact; it extends, not reverses, the 7 Dec research rule "if players want they can
+choose what to research next"). My defaults, told to him: a merchant shipyard Edit takes effect **at once** (warship yards pause 5 min;
+merchants don't build between departures, so there is nothing to pause; the next departure sails the new ship), price = the difference
+in merchant shipyard price if dearer, nothing back if cheaper; several shipyards in one order are **all or nothing**, 1–100
+(`MAX_SHIPYARD_ORDER`); "their planet" = his home world (as before) **and** the world he's parked at.
+- **Research** (`research.js`): `researchPath(world, pid, key)` = the item and everything it needs, directly or further back, not done
+  yet; `stepToward` = the open item on that path in the automatic order (tier, then the per-player random order); `pathLeft` = hours
+  still to go. `next` is now a goal: `startNext` steps toward it and clears it once it starts the goal itself. `chooseResearch` no
+  longer refuses locked items: **Research now** switches to the first step (stays on the current item if that's on the way; the one
+  left keeps its progress) and keeps the goal; **Next** keeps the current item and goes on the way afterwards. No new save fields.
+  `researchView` adds `path` per item, `left`, `nextLeft`. Page: locked cards are clickable (opacity 0.6, was 0.42), items on the way
+  dashed with "On the way to X", the pick says "researching what it needs first, ready in about …", locked cards say how long with
+  what they need; summary line lists the way there.
+- **Shipyards by the number**: `buildShipyard(world, pid, planet, design, count = 1)` and `buildMerchantYard(…, count = 1)` (each priced
+  as if bought one after another, so a 2.0 save's crowding surcharge still adds up; one log line "built N shipyards…"; return
+  `yards`, `count`, `price`); server `build` / `mbuild` take `count`. Yard dialog: **How many** now for shipyards and merchant
+  shipyards too (was defences only), price "N × each", button "Build N"; New shipyard / Build merchant shipyard reset it to 1. The
+  designer's own Build button still builds one.
+- **Merchant shipyard Edit** (`trade.js` `quoteMerchantEdit`, `editMerchantYard`; server `medit { planet, yard, design }`): Edit button
+  on each merchant shipyard row, the yard dialog's `'medit'` mode (merchant designs only), designer in merchant mode with `editFrom` →
+  "Change merchant shipyard" and the difference as its price.
+- **Pirate hire total**: Hire button reads "Hire · total cr" and follows the number typed (disabled past your credits or outside
+  1–`MAX_PIRATE_HIRE`).
+- **Admiral orders**: the order buttons are `admiralOrderRows(A)` (`app.js`), shown at his home world (as before), on **his fleet's
+  panel** ("Orders for Admiral X") and in a new **Admiral(s) here** section on the world he's parked at when it isn't his home
+  (`visitingAdmirals`: orders, heading, ships, Show his home). Picking a world on the map works from any of them (the fleet panel's
+  signature now includes the pick and his order). Fleet panel hint and tutorial reworded.
+- Patch notes (Version 3.0): Research line ("pick anything…"), Shipyards Edit line (merchant shipyards too), new Shipyards "how many"
+  line, Piracy line (total), Admirals line (orders at home, where he waits, on his fleet). Tutorial: research, shipyards, orders pages.
+- Tests: `tools/test-world.mjs` (picking merchant shipyards at the start keeps point defence and researches pd → domes → vats →
+  merchant in order, then picks for itself again; Doomsday from the economy side gets there with no other economy items; Next on
+  Government after the current item; Don't pick it; 7 shipyards in one go = 7 × price, same build time, one log line; bad counts and
+  not enough money build nothing; 4 merchant shipyards; Edit dearer pays the difference, back to cheaper free, refusals; the next
+  departure uses the new ships; the old "vats need domes first" / "plasma needs tier 1" refusals now pick the way there);
+  `tools/test-server.mjs` (3 shipyards priced together, bad counts, 3 merchant shipyards, merchant Edit and refusals). `npm test`
+  passes. No battle code changed (bench and replays not needed). Checked in headless Chrome on `dist/galaxy.html` (1300×850 and
+  412×915: Research window with a Doomsday pick, 5 shipyards dialog, merchant Edit dialog, fleet panel orders, Admiral here at Belora,
+  pirate total 4 × 1,075 = 4,300; no page errors).
+
 **Admirals defend shipyard worlds before taking empty ones (owner, 10 Dec 2026: "I was playing a pratice game against myself and my
 admirals were taking planets that had no enemies or shipyards whilst my shipyard planets got taken by the enemy I would like them to
 priorise fighting enemy fleets over taking planets")**, **live 10 Dec 2026** with both rounds below (owner: "make it live"). Changes the 8 Dec war planner's ranking, so asked first

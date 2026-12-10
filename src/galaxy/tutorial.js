@@ -91,7 +91,7 @@ export function tutorialPages(click = 'Click') {
 
     { title: 'Shipyards: where ships come from', art: ART.yards, html: `
       <p>You don't buy ships one at a time. You buy a <b>shipyard</b> for one design, and it builds that ship <b>for free, forever</b>.</p>
-      <ul><li>Select one of your worlds, open <b>Shipyards</b> and press <b>Build</b>. Pick a design (or make a new one) and buy the yard.</li>
+      <ul><li>Select one of your worlds, open <b>Shipyards</b> and press <b>Build</b>. Pick a design (or make a new one), type <b>How many</b> and buy them in one go.</li>
       <li>Every ${buildText}, <b>all the shipyards on a world build at the same moment, ${SHIPS_PER_BUILD} ships each</b>. The ships fly with that world's <b>admiral</b> (next page).</li>
       <li>A shipyard costs ${SHIPYARD_PRICE_MULT}× the price of its ship, however many a world already has.</li>
       <li><b>The first shipyard on a world brings it an admiral</b>, so more worlds with shipyards means more admirals and more fleets.</li>
@@ -111,7 +111,7 @@ export function tutorialPages(click = 'Click') {
       <p>You start with <b>lasers, rockets (missile launchers), thrusters and armour</b>. Everything else has to be researched first: press <b>Research</b> at the top to see the tree.</p>
       <ul><li>First <b>point defence</b> (${TECH.pd.hours} hours): the answer to rocket fleets.</li>
       <li>Then two branches. <b>Weapons</b>: cannons, auto guns, guided missiles and fighter bays (${TECH.cannon.hours} hours each), then plasma, flak, shields and horror pods (${TECH.plasma.hours} each), then the <b>Doomsday engine</b> (${TECH.doomsday.hours}). Each step opens when everything before it is done. <b>Economy</b>: housing domes (${TECH.dome.hours}), cloning vats (${TECH.vats.hours}), merchant shipyards (${TECH.merchant.hours}), pirates (${TECH.pirates.hours}), government (${TECH.gov.hours}).</li>
-      <li>Research never stops and picks for you (weapons first). To choose yourself, press <b>Research now</b> (what you leave keeps its progress) or <b>Next</b>. The whole tree takes about ${Math.round(RESEARCH_HOURS / 24)} days.</li>
+      <li>Research never stops and picks for you (weapons first). To choose yourself, press <b>Research now</b> (what you leave keeps its progress) or <b>Next</b> on <b>any</b> item: if it needs others first, research does those first by itself, then it (pick Trade's merchant shipyards on day one and it researches the way there). The whole tree takes about ${Math.round(RESEARCH_HOURS / 24)} days.</li>
       <li>Blocks you haven't researched are <b>greyed out</b> in the designers, and a design using one can't be built (as a ship, defence or merchant ship; hired pirates can be any design once Pirates is researched). Ships you already have keep their weapons.</li></ul>` },
 
     { title: 'Admirals lead your fleets', art: ART.fleets, html: `
@@ -128,7 +128,7 @@ export function tutorialPages(click = 'Click') {
       <li>A fleet won't set off for a battle it would arrive too late for. It picks one it can make, or moves up and waits.</li></ul>` },
 
     { title: 'Giving your admirals orders', art: ART.dest, html: `
-      <p>Want to push in one direction? Select one of your worlds and find its <b>Admiral</b>.</p>
+      <p>Want to push in one direction? Select one of your worlds and find its <b>Admiral</b>, or select the admiral's fleet on the map, or the world he's waiting at: his orders are there too.</p>
       <ul><li><b>Attack…</b>: ${click.toLowerCase()} an enemy or militia world on the map. He fights anything in the way, and once it's taken goes back to choosing for himself. Your admirals without orders nearby come to help him when he'd be too weak alone.</li>
       <li><b>Defend…</b>: ${click.toLowerCase()} one of your or your allies' worlds. He goes there and stays to defend it.</li>
       <li><b>Fight a player</b>: he goes for that player's worlds, choosing among them himself, whatever is in the way.</li>

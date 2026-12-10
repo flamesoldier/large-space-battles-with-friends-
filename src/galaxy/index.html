@@ -506,7 +506,9 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
 .rs-card.cur { border-color: var(--azure); box-shadow: 0 0 0 1px var(--azure) inset, 0 0 14px rgba(134, 232, 255, 0.18); }
 .rs-card.cur .st { color: var(--azure); }
 .rs-card.next { border-style: dashed; border-color: var(--azure); }
-.rs-card.locked { opacity: 0.42; filter: grayscale(1); }
+.rs-card.locked { opacity: 0.6; filter: grayscale(1); }
+.rs-card.locked:hover, .rs-card.locked:focus-within { opacity: 0.9; }
+.rs-card.path { border-style: dashed; border-color: rgba(134, 232, 255, 0.6); opacity: 1; filter: none; }
 .rs-root { max-width: 380px; margin: 0 auto 10px; }
 .rs-lane.long .rs-col { min-width: 150px; }
 .gov-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 8px; }

@@ -20,7 +20,7 @@ import { createHash } from 'node:crypto';
 import { availableParallelism } from 'node:os';
 import {
   advanceTo, dueEvent, planEvent, applyEvent, upgradeWorld, worthOf, sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, dispatchAll, buildShipyard, editShipyard, cancelSale, setAdmiralOrder, renameAdmiral, setFlagship, renameDesign, setDesignOrders, renamePlanet, setLayout, saveBlueprint, deleteBlueprint, buildDefense, giveCredits,
-  proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, dropRelation, buildMerchantYard, setRoute, playerName, claimPlayer, buyBuildings, chooseHome, renameSpecies, chooseResearch, chooseGovernment, purgeSpecies, inciteRebellion,
+  proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, dropRelation, buildMerchantYard, editMerchantYard, setRoute, playerName, claimPlayer, buyBuildings, chooseHome, renameSpecies, chooseResearch, chooseGovernment, purgeSpecies, inciteRebellion,
   hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates,
 } from '../src/world/world.js';
 import { decodeDesign } from '../src/shared/shipStats.js';
@@ -501,7 +501,7 @@ export class Game {
         if (planet === null) return { ok: false, error: 'No such world.' };
         let design;
         try { design = decodeDesign(a.design); } catch (e) { return { ok: false, error: e.message }; }
-        return buildShipyard(W, pid, planet, design);
+        return buildShipyard(W, pid, planet, design, a.count ?? 1); // { count } (owner, 10 Dec 2026), default 1
       }
       case 'defend': {
         const planet = index(a.planet, nP);
@@ -577,7 +577,14 @@ export class Game {
         if (planet === null) return { ok: false, error: 'No such world.' };
         let design;
         try { design = decodeDesign(a.design); } catch (e) { return { ok: false, error: e.message }; }
-        return buildMerchantYard(W, pid, planet, design);
+        return buildMerchantYard(W, pid, planet, design, a.count ?? 1);
+      }
+      case 'medit': { // 10 Dec 2026: change a merchant shipyard to another merchant design { planet, yard, design }
+        const planet = index(a.planet, nP);
+        if (planet === null || typeof a.yard !== 'string') return { ok: false, error: 'No such merchant shipyard.' };
+        let design;
+        try { design = decodeDesign(a.design); } catch (e) { return { ok: false, error: e.message }; }
+        return editMerchantYard(W, pid, planet, a.yard, design);
       }
       case 'route': { // 3.0 trade: a world's trade route { planet, stops: [planet ids] | null }
         const planet = index(a.planet, nP);
