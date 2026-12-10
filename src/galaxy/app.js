@@ -1031,7 +1031,7 @@ const ORDER_TEXT = (A) => {
   return 'His own choice';
 };
 // 3.0 war planner (owner, 8 Dec 2026): why he chose where he's going.
-const WHY_TEXT = { engage: 'to engage the enemy there', join: 'to attack with your other admirals', take: 'to capture it while no fleet defends it', support: 'to reinforce the battle there', press: 'to press the attack', gather: 'to collect the ships waiting at home' };
+const WHY_TEXT = { engage: 'to engage the enemy there', join: 'to attack with your other admirals', take: 'to capture it while no fleet defends it', support: 'to reinforce the battle there', press: 'to press the attack', defend: 'to defend its shipyards', gather: 'to collect the ships waiting at home' };
 function admiralPlanText(A) {
   const f = A.fleet !== null ? world.fleets.find((x) => x.id === A.fleet) : null;
   let target = null, why = null;

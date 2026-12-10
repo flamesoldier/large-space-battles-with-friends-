@@ -37,8 +37,31 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first (10 Dec 2026, below) is on `v3-dev`; trade balance (9 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
+
+**Admirals defend shipyard worlds before taking empty ones (owner, 10 Dec 2026: "I was playing a pratice game against myself and my
+admirals were taking planets that had no enemies or shipyards whilst my shipyard planets got taken by the enemy I would like them to
+priorise fighting enemy fleets over taking planets")**, on `v3-dev`, **not live**. Changes the 8 Dec war planner's ranking, so asked first
+(AskUserQuestion), after measuring: **"Defend shipyard worlds first"** (offered: defend every world first / defend above everything, even
+above an even fight elsewhere). Cause: a world of his side under attack only scored high when he could make the fight close ("engage" 3–4.5
+or "join" 2.6–2.9); when the attacker looked far bigger ("press" 1–1.5) or the fight already looked even without him ("support" 1.4), taking
+an undefended world (2.0–2.3) won and he left. Rule (`warPlan`, `PLAN_DEFEND_YARDS` **2.45** in `world.js`): a defend target (his or an
+ally's world) **with shipyards** where an enemy fleet is or is coming (`fleetThere`) never scores below 2.45 (+ up to 0.1 for closeness),
+why **`defend`**; so it beats taking empty worlds, uneven attacks and going home for waiting ships, while an even fight against an enemy
+fleet elsewhere (3+) still comes first. The owner's 8 Dec example (one engages, two join, the fourth takes) is unchanged (nothing of his is
+under attack there). Page: `WHY_TEXT.defend` "to defend its shipyards" (neutral, the secret rule holds); patch notes Admirals line and
+tutorial admiral line add "(a world with shipyards under attack comes before capturing an empty one)".
+- **Measured** (`/tmp`-style `def/run.mjs` + `batch.sh`: 12 galaxies, 4 bots, 5 game days, stand-in battles (Lanchester square law);
+  "lost" = a player's shipyard world captured by a player): live 789 shipyard worlds attacked, **122 lost**, defender keeps 84%, 805
+  player-vs-player battles, 29% within 1.5 : 1, 35% over 3 : 1, median 2.24 → now 640 attacked, **76 lost**, defender keeps 88%, 657
+  battles, 33% / 31%, median 1.93 (attackers meet more defenders, so fewer attacks get planned). Options offered: every world (any
+  world, not only shipyard worlds) 80 lost, 87%, median 1.93; defence above everything (floor 3.6) 78 lost, 87%, median 2.14; also
+  tried: raising it only when his side is behind without him 117 lost (most losses were worlds the planner thought were already held);
+  raising every fight against an enemy fleet (attacks too) above taking 125 lost. Bots spread shipyards over every world, so in bot
+  games nearly every attacked world has shipyards; worlds without shipyards keep the old ranking.
+- Test: `tools/test-world.mjs` war planner (Bo heads for Ann's world a with 5× her free admiral, Bo's world c empty: with a shipyard at
+  a he defends it (`defend`), without one he takes c; fails with the floor at 0). No battle code changed (bench and replays not needed).
 
 **Trade balance: every resource wanted; merchant shipyards 1 ship at 3×; cloning vats 1 citizen; robbed vats 1 free per 10
 (owner, 9 Dec 2026: "i think its time to balance trade, firstly the last game i played no planet wanted common resources making

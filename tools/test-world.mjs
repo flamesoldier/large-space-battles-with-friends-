@@ -2998,6 +2998,26 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     return { shown, A };
   });
   ok(r4.shown && r4.shown.target === r4.A.aim && r4.shown.why === 'engage', `the map's arrow shows where he goes (${r4.shown?.why})`);
+  // Shipyard worlds are defended first (owner, 10 Dec 2026): Bo heads for Ann's world a with 5 V; her free admiral at H (V) can't
+  // make that close, and Bo's world c next door stands empty. If a has a shipyard he goes to defend it; if not, he takes c as before.
+  const r5 = (yard) => plan((w, H, fr, fb, admiralAt, each) => {
+    H.owner = 0;
+    for (const x of [ia, ib, ic, id]) w.planets[x].owner = 1;
+    w.planets[ia].owner = 0;
+    if (yard) admiralAt(0, ia, ia, 0.2 * V, fr); // her shipyard there, with its admiral and a few ships
+    else w.planets[ia].garrison.push({ owner: 0, design: fr, n: each(0.2 * V, fr) });
+    const B = admiralAt(1, ib, ib, 5 * V, fb);
+    const A = admiralAt(0, mineIds[0], H.id, V, fr);
+    w.players[0].credits = 0; w.players[1].credits = 0;
+    w.lanes.push(ia < ib ? [ia, ib] : [ib, ia]);
+    B.order = { kind: 'attack', to: ia };
+    dispatchAll(w);
+    return { sent: B.fleet !== null && B.aim === ia, A };
+  });
+  const y5 = r5(true), n5 = r5(false);
+  ok(y5.sent && n5.sent, 'Bo is on his way to Ann\'s world a with five times her admiral');
+  ok(y5.A.aim === ia && y5.A.why === 'defend', `her admiral defends her shipyard world rather than take an empty one (${y5.A.aim === ia ? 'a' : y5.A.aim === ic ? 'c' : y5.A.aim}, ${y5.A.why})`);
+  ok(n5.A.aim !== ia && n5.A.why === 'take', `with no shipyard at a he takes the empty world instead (${n5.A.aim === ic ? 'c' : n5.A.aim}, ${n5.A.why})`);
   console.log(`  war planner: owner's example → ${r1.As.map((A) => `${A.aim === ia ? 'a' : A.aim === ib ? 'b' : A.aim === ic ? 'c' : A.aim === id ? 'd' : A.aim} (${A.why})`).join(', ')}`);
 }
 

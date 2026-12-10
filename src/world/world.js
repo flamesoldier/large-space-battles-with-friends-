@@ -1574,6 +1574,11 @@ const PLAN_ORDERED = 0.5; // helps an attack his player ordered
 const PLAN_ANSWER = 0.5; // joins a friend who went in counting on help (a gang-up)
 const PLAN_GATHER = 0.25; // goes home for the ships waiting there when they'd add at least this share to his fleet
 const PLAN_MOBILE = 0.25;
+// Defend shipyard worlds first (owner, 10 Dec 2026: "my admirals were taking planets that had no enemies or shipyards whilst my
+// shipyard planets got taken by the enemy I would like them to priorise fighting enemy fleets over taking planets"; chose "Defend
+// shipyard worlds first"): his side's world with shipyards that an enemy fleet attacks never scores below this, so it beats taking
+// an undefended world (2.0–2.3), uneven attacks and going home; an even fight against an enemy fleet elsewhere (3+) still comes first.
+const PLAN_DEFEND_YARDS = 2.45;
 
 
 /** Credits an admiral leads right now: his ships plus his own ship. */
@@ -1613,7 +1618,7 @@ function warPicture(world) {
 
 /**
  * The war planner (see above): where parked admiral A at P goes, with these ships (`all` includes his own ship), or null if
- * nothing is in reach. Returns { hop, target, why } (why: 'engage' fair fight | 'join' gang up | 'take' | 'support' pile on | 'press' unfair | 'gather'; neutral words: players never see the planner's aim, owner). `foe`: only that
+ * nothing is in reach. Returns { hop, target, why } (why: 'engage' fair fight | 'join' gang up | 'take' | 'support' pile on | 'press' unfair | 'defend' a shipyard world under attack | 'gather'; neutral words: players never see the planner's aim, owner). `foe`: only that
  * player's worlds are targets ("fight a player"); the route then goes through anything, like that order always did.
  */
 export function warPlan(world, A, P, all, foe = undefined) {
@@ -1696,6 +1701,7 @@ export function warPlan(world, A, P, all, foe = undefined) {
     } else if (!fleetThere && q >= 1.2) { score = 2 + 0.3 * Math.min(1, (hi * 2) / q); why = 'take'; }
     else if (inBand(q)) { score = 1.4; why = 'support'; }
     else { score = 1.2 - 0.1 * Math.min(1, q / 10); why = 'press'; }
+    if (!c.attack && fleetThere && T.yards.length && score < PLAN_DEFEND_YARDS) { score = PLAN_DEFEND_YARDS + 0.1 * close(Math.max(q, 1 / PLAN_FAIR)); why = 'defend'; }
     if (why === 'engage' && mine0 > 0 && q0 < 1 / PLAN_FAIR) score += PLAN_ANSWER; // a friend went in too weak counting on help: answer him
     score -= PLAN_HOUR * c.hours;
     if (c.id === A.aim) score += PLAN_KEEP;
