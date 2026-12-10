@@ -37,12 +37,12 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming (10 Dec 2026, below) is on `v3-dev`; trade balance (9 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming (10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
 **Admirals defend shipyard worlds before taking empty ones (owner, 10 Dec 2026: "I was playing a pratice game against myself and my
 admirals were taking planets that had no enemies or shipyards whilst my shipyard planets got taken by the enemy I would like them to
-priorise fighting enemy fleets over taking planets")**, on `v3-dev`, **not live**. Changes the 8 Dec war planner's ranking, so asked first
+priorise fighting enemy fleets over taking planets")**, **live 10 Dec 2026** with both rounds below (owner: "make it live"). Changes the 8 Dec war planner's ranking, so asked first
 (AskUserQuestion), after measuring: **"Defend shipyard worlds first"** (offered: defend every world first / defend above everything, even
 above an even fight elsewhere). Cause: a world of his side under attack only scored high when he could make the fight close ("engage" 3–4.5
 or "join" 2.6–2.9); when the attacker looked far bigger ("press" 1–1.5) or the fight already looked even without him ("support" 1.4), taking
@@ -66,7 +66,7 @@ tutorial admiral line add "(a world with shipyards under attack comes before cap
   worlds… in my test both players had equal sized fleets but 1 players admirals didn't defend"; then "enemy fleets attacked worlds
   clearly heading towards a ship yard world this would of taken about a day pently of time for a fleet to return from about 7
   hyperlanes jumps away… Like if when a war starts all admirals from both sides wherever they are in galaxy decide where they will go to
-  battle, any left overs can take planets")**, on `v3-dev`, **not live**. Found (`/tmp`-style `def/two.mjs`: 4 seats × 15, two knocked
+  battle, any left overs can take planets")**, **live 10 Dec 2026**. Found (`/tmp`-style `def/two.mjs`: 4 seats × 15, two knocked
   out, 2 equal players keeping 3 shipyard worlds each; `owner.mjs`: Ann's admiral 3 jumps from her shipyard world Y next to an empty
   world, Bo's equal admiral 5 jumps out ordered to attack Y, 36 h, destroyers ~6 h a jump): (1) an admiral never weighed the world he's
   parked at, so with an enemy coming to it he left to take something; (2) every hour of travel cost `PLAN_HOUR` 0.08, so part-way
@@ -93,8 +93,8 @@ tutorial admiral line add "(a world with shipyards under attack comes before cap
   - Test: `tools/test-world.mjs` "admirals see an attack on a shipyard world coming" (the owner.mjs setup, seeds 2/3/6/7: his admiral
     heads for Y first and Y holds 4 of 4; live code 0 of 4 and 1 of 4).
   - **Guards stay (owner, same day: "I want to check how many admirals are sitting doing nothing, if an enemy is 3 hyperlanes away
-    from a shipyard world the admiral can just leave to battle him before the enemy gets to the shipyard world")**, on `v3-dev`, not
-    live. Measured (`two.mjs` + hourly sample of every admiral: flying / waiting and why): live admirals wait 2.4% of the time (home
+    from a shipyard world the admiral can just leave to battle him before the enemy gets to the shipyard world")**, **live
+    10 Dec 2026**. Measured (`two.mjs` + hourly sample of every admiral: flying / waiting and why): live admirals wait 2.4% of the time (home
     1.3, pinned 1.1), the 24 h guard rule adds **guard 5.9%**. While guarding, the threatening enemy was mostly flying or besieging
     another world 1–4 jumps out (541 samples): meeting him there is rarely possible (battles only at worlds, ~4–6 h a jump vs a 3 h
     hold). Built `stayC` in `warPlan` (the stay candidate is weighed after the rest) with `PLAN_GUARD_SLACK`: leave if (there + its
