@@ -37,7 +37,7 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming (10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming (10 Dec 2026, below) is live; giant battles twice as fast (10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
 **Admirals defend shipyard worlds before taking empty ones (owner, 10 Dec 2026: "I was playing a pratice game against myself and my
@@ -202,7 +202,7 @@ and when the game is replaced. `/admin` game line: "N of M battles fought ahead 
 - Test in `npm test` (`tools/test-ahead.mjs`: nothing ahead with 0 workers, some used, same world, same replays, no failures).
 
 **Giant battles twice as fast (owner, 10 Dec 2026: asked whether several CPUs could work on one battle, then sent the
-replay of b547 "Battle of Tarophe": "this battle took a long time to compute")**, on `v3-dev`, **not live**. Not multi-CPU (told
+replay of b547 "Battle of Tarophe": "this battle took a long time to compute")**, **live 10 Dec 2026** (owner: "great! make it live"). Not multi-CPU (told
 him: a rebuild of the sim's core for maybe 2–3×); profiled instead. Tarophe: 20,790 "lasers" frigates + admiral vs 10,194
 "cannons" frigates + admiral, 394 s, server compute 1,101 s (18.4 min). Rebuilt from the replay (`/tmp`-style `prof/rebuild.mjs`:
 meta designs, ship start positions, flag on the flagships; seed 1): old code 1,125 s here, survivors 6,437/1,432 (real 6,444/1,372).
