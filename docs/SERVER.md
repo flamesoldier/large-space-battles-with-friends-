@@ -173,7 +173,9 @@ its clock and everyone's sessions carry on across restarts, and time the server 
   action) runs under one lock, in order. Each action first brings the world up to now.
 - Battles run in `server/battleWorker.mjs` (a worker thread) so the server keeps answering
   while one resolves. Meanwhile the world waits at the moment the battle started (as the page
-  did), actions wait their turn, and every player sees a progress card. Replays are stored as
+  did) and every player sees a progress card. Players' orders sent meanwhile go through at once
+  if they don't change that battle (tried first on a copy of the world: same battle scenario =
+  same result); an order that would change it is refused with a message until it's over. Replays are stored as
   `data/replays/<battle id>.bin.gz` and served gzipped; they're kept for the whole game.
 - `server/server.mjs`: the HTTP API.
   - `GET /` the game page (`dist/play.html`), `GET /healthz`.

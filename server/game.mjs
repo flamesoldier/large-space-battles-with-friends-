@@ -10,7 +10,8 @@
 // "jump ahead"); it is saved with the game, LSB_SPEED only sets it for a game that has none yet.
 // too, like a closed page did. Everything that changes the world runs under one lock: the tick
 // (events and battles) and player actions. While a battle resolves the world waits at the moment
-// the battle started (as the page did), and actions sent meanwhile simply wait their turn.
+// the battle started (as the page did); players' orders sent meanwhile go through at once if they
+// don't change that battle (actDuringBattle), else they are refused until it's over.
 
 import { Worker } from 'node:worker_threads';
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync, existsSync, readdirSync, statSync, statfsSync, unlinkSync } from 'node:fs';
@@ -107,6 +108,8 @@ export class Game {
     this.watchers = new Set();
     this.sync = new WorldSync(); // sends clients only the parts of the world that changed
     this.queue = Promise.resolve();
+    this.waiting = new Set(); // players' orders waiting for the lock (handed to actDuringBattle when a battle starts)
+    this.fighting = null; // { ev, plan, B, key, job, acted } while the world waits for a battle
     this.failures = 0;
     this.jobs = new Map(); // battle key → { key, B, ships, worker, promise, out, ahead, onProgress }
     this.ahead = { started: 0, used: 0, wasted: 0, workers: aheadWorkers }; // battles fought ahead (admin page)
@@ -254,13 +257,20 @@ export class Game {
       const ev = dueEvent(this.world, target);
       if (!ev) break;
       advanceTo(this.world, ev.at);
-      const plan = planEvent(this.world, ev);
+      let plan = planEvent(this.world, ev);
       let result = null, replay = null;
-      if (plan.kind === 'battle') {
+      while (plan.kind === 'battle') {
         replay = await this.fight(plan.battle, ev, plan);
         if (!replay) { this.save(); return n; } // the worker failed: try again on the next tick
-        result = replay.result;
+        if (!replay.acted) break;
+        // Players' orders went through while it was fought (actDuringBattle): plan it again on the world as it is
+        // now. Those orders were checked not to change the battle, so it is the same one and its result stands.
+        const again = planEvent(this.world, ev);
+        if (again.kind === 'battle' && battleKey(again.battle) === battleKey(plan.battle)) { plan = again; break; }
+        this.log(`[${new Date().toISOString()}] An order changed the battle being fought: fighting it again`);
+        plan = again; replay = null;
       }
+      if (replay) result = replay.result;
       const entry = applyEvent(this.world, ev, plan, result);
       if (entry?.battle && replay) {
         this.storeReplay(entry, plan.battle, replay);
@@ -376,6 +386,10 @@ export class Game {
       planet: B.planet, passing: !!B.passing, attackers, defender: B.defender, ships: B.ships.length,
       seconds: 0, frac: 0, alive: [B.ships.filter((s) => s.team === 0).length, B.ships.filter((s) => s.team === 1).length],
     } };
+    // Orders sent meanwhile go through at once if they don't change this battle (actDuringBattle), also the ones
+    // already waiting for their turn.
+    const F = this.fighting = { ev, plan, B, key, job, acted: false };
+    for (const p of [...this.waiting]) { p.done = true; this.waiting.delete(p); p.resolve(this.actDuringBattle(p.pid, p.a)); }
     job.onProgress = (m) => { if (this.status) { Object.assign(this.status.battle, { seconds: m.seconds, frac: m.frac, alive: m.alive }); this.changed(false); } };
     this.changed(false);
     this.log(`[${new Date().toISOString()}] Resolving a battle at ${P.name}: ${B.ships.length} ships${ahead ? (job.out ? ' (already fought ahead)' : ' (started ahead)') : ''}`);
@@ -384,7 +398,8 @@ export class Game {
       this.lookAhead(ev, plan, key);
       timer = setInterval(() => this.lookAhead(ev, plan, key), AHEAD_EVERY);
     }
-    const out = await job.promise;
+    let out;
+    try { out = await job.promise; } finally { this.fighting = null; }
     if (timer) clearInterval(timer);
     job.onProgress = null; job.used = true;
     this.jobs.delete(key);
@@ -395,7 +410,7 @@ export class Game {
       return null;
     }
     this.failures = 0;
-    return out;
+    return { ...out, acted: F.acted };
   }
 
   storeReplay(entry, B, rep) {
@@ -444,18 +459,65 @@ export class Game {
    * anyone acting as someone else. Returns the world function's result ({ ok, error?, ... }).
    */
   act(pid, a) {
-    return this.locked(async () => {
-      if (this.retired) return { ok: false, error: 'A new game has started. Please log in again.' };
-      await this.catchUp();
-      const r = this.apply(pid, a ?? {});
-      if (r.ok && this.world.auto) dispatchAll(this.world); // 2.0: e.g. an alliance ended, so there are new enemies to go for
-      if (r.ok) { this.save(); this.changed(); }
-      return r;
+    // Orders during a battle (owner, 10 Dec 2026: "i noticed i can't do anything while a battle is being calculated"):
+    // while the world waits for a battle, an order goes through at once (actDuringBattle) instead of waiting for the lock.
+    if (this.fighting) return Promise.resolve(this.actDuringBattle(pid, a));
+    return new Promise((resolve, reject) => {
+      // Queued behind the tick: if a battle starts before its turn comes, fight() hands it to actDuringBattle.
+      const p = { pid, a, resolve, done: false };
+      this.waiting.add(p);
+      this.locked(async () => {
+        if (p.done) return;
+        if (this.retired) { p.done = true; this.waiting.delete(p); return resolve({ ok: false, error: 'A new game has started. Please log in again.' }); }
+        await this.catchUp(); // a battle due now hands this order to actDuringBattle instead of making it wait
+        if (p.done) return;
+        p.done = true; this.waiting.delete(p);
+        const r = this.apply(pid, a ?? {});
+        if (r.ok && this.world.auto) dispatchAll(this.world); // 2.0: e.g. an alliance ended, so there are new enemies to go for
+        if (r.ok) { this.save(); this.changed(); }
+        resolve(r);
+      }).catch((e) => { this.waiting.delete(p); reject(e); });
     });
   }
 
-  apply(pid, a) {
-    const W = this.world, nP = W.planets.length, nPl = W.players.length;
+  /**
+   * An order sent while a battle is being fought. The world stands at the moment the battle started, so the order
+   * happens then, just before the battle's result is written in. It is tried first on a copy of the world: if the
+   * battle there would be exactly the same (same scenario, so the same result and replay), it is carried out on the
+   * real world straight away; if it would change the battle (defences or a new admiral's ship at that world, a
+   * change of diplomacy between the sides…), it is refused with a message, so a battle in progress can't be
+   * changed by someone watching its progress card.
+   */
+  actDuringBattle(pid, a) {
+    if (this.retired) return { ok: false, error: 'A new game has started. Please log in again.' };
+    const F = this.fighting;
+    let r;
+    try {
+      const c = structuredClone({ world: this.world, ev: F.ev });
+      r = this.apply(pid, a ?? {}, c.world);
+      if (!r.ok) return r;
+      if (c.world.auto) dispatchAll(c.world);
+      const again = planEvent(c.world, c.ev);
+      if (again.kind !== 'battle' || battleKey(again.battle) !== F.key) {
+        const P = this.world.planets[F.B.planet];
+        return { ok: false, error: `That would change the battle being fought at ${P.name} right now. Try again when it's over.` };
+      }
+    } catch (e) {
+      this.log(`Order during a battle failed: ${e?.stack || e}`);
+      return { ok: false, error: 'That has to wait until the battle being fought is over. Try again in a moment.' };
+    }
+    r = this.apply(pid, a ?? {});
+    if (r.ok && this.world.auto) dispatchAll(this.world);
+    if (r.ok) {
+      F.acted = true;
+      this.save(); this.changed();
+      if (F.job.out === undefined) this.lookAhead(F.ev, F.plan, F.key); // battles fought ahead follow the new world
+    }
+    return r;
+  }
+
+  apply(pid, a, W = this.world) {
+    const nP = W.planets.length, nPl = W.players.length;
     // 2.0: nobody commands fleets; worlds get destinations instead.
     const manual = ['fleet', 'rally', 'rallyAll', 'stop'];
     if (W.auto && manual.includes(a.type)) return { ok: false, error: 'In this version fleets move by themselves: set a destination for a world instead.' };

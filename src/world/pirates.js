@@ -201,7 +201,9 @@ export function planAmbush(world, planetId) {
   const teams = waiting.length + 1, campOf = Array.from({ length: teams }, (_, t) => t);
   const pairs = [];
   for (let a = 0; a < teams; a++) for (let b = a + 1; b < teams; b++) pairs.push([a, b]); // a free-for-all: pirates fight each other too (owner)
-  const battle = makeBattleScenario(groups, (id) => designOf(world, id), (world.seed * 1000003 + world.nextId * 131 + P.id * 7) >>> 0,
+  // The seed comes from the departure time, not world.nextId (10 Dec 2026): orders that go through while a battle is
+  // fought (server/game.mjs actDuringBattle) may use up ids, and the ambush must stay the same battle.
+  const battle = makeBattleScenario(groups, (id) => designOf(world, id), (world.seed * 1000003 + Math.floor((P.mnext ?? world.clock) / 60000) * 131 + P.id * 7) >>> 0,
     { teams, campOf, camps: teams, guestCamps: [], layout: null, campHostile: pairs });
   closeIn(battle, AMBUSH_GAP);
   const owners = [owner, ...waiting.map(() => PIRATE)];

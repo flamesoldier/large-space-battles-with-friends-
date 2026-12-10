@@ -37,8 +37,36 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is on `v3-dev`, not live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
+
+**Orders go through while a battle is being worked out (owner, 10 Dec 2026: "i noticed i can't do anything while a battle is
+being calculated is there a way to fix this?")**, on `v3-dev`, **not live yet**. Server only (`server/game.mjs`) plus one seed in
+`pirates.js`; no battle code, no save format change. Nothing asked (a fix, no decision of his reversed). Cause: every order (`act`)
+waited for the one lock, and `catchUp` holds it for the whole battle while it `await`s the worker, so an order sent during a big
+battle hung until the battle was over (the page said "Still sending your last order…" to every later click). The world still stands
+at the battle's start time while it's fought (as before). Rule: while `fight()` waits (`this.fighting` = { ev, plan, B, key, job,
+acted }), `act` → **`actDuringBattle`**: the order is tried on a `structuredClone` of { world, ev } (`apply(pid, a, W)` now takes the
+world), the battle is planned again there (`planEvent`), and if `battleKey` is unchanged (same scenario = same result and replay) the
+order is carried out on the real world at once (save, `changed`, `lookAhead` again); else it is refused: "That would change the battle
+being fought at X right now. Try again when it's over." (e.g. defences or a new admiral's ship at that world, diplomacy between the
+sides, renaming a design that's in the battle: its name is in the replay). My default, told to him: refuse rather than queue, so
+nobody can change a battle after watching its progress card, and the page isn't stuck waiting. Orders already waiting for the lock
+when a battle starts (`this.waiting`) are handed over the same way. After the battle `catchUp` plans it again if orders went
+through (`acted`) and uses that plan (re-fights if the key somehow differs, logged). **Ambush seed**: `planAmbush` used
+`world.nextId` in the battle seed, and most orders use up ids, so every order during a pirate ambush would have changed it; now the
+seed is the departure time (`P.mnext` in minutes): ambush outcomes are re-rolled once, nothing else. Not changed: the species
+portrait upload and admin actions still wait for the lock. `docs/SERVER.md` "How it works" reworded; patch notes Galaxy line "you can
+keep playing while a battle is being worked out…".
+- **Measured** (`/tmp`-style `lat.mjs`: bots, real battles, an order from a player not in the battle sent as each battle starts):
+  6 × 5 worlds with 400,000 cr, 24 h: 12 battles up to 7.9 s compute (180 ships), order answered in 25 ms median, 65 ms max (before:
+  it waited the whole battle); 14 × 15 worlds (world 160–190 KB), 14 h: 17 battles, orders 9 ms median, 16 ms max. The copy grows with
+  the world (a late 892 KB world: roughly 50–100 ms an order during a battle).
+- Test: `tools/test-orders.mjs` (in `npm test`): during the first battle of a 6-bot galaxy an outsider's research pick goes through
+  while it's still fought, renaming a design in the battle is refused and nothing changes, a nonsense order gets its normal error, an
+  order sent before the battle started goes through, the battle is fought once and its replay and the battle log are byte for byte the
+  same as with no orders (old code: fails, the server never answers mid-battle). `npm test` passes. No battle code changed (bench and
+  replays not needed: battles look and play the same).
 
 **Ease-of-life round: pick any research, merchant shipyards editable, pirate totals, shipyards by the number, admiral orders from
 his fleet and the world he's at (owner, 10 Dec 2026: "a bunch of small ease of life improvements, next research should be available
