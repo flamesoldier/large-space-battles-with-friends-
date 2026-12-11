@@ -1607,11 +1607,11 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   const cx = spot.x0 + 10 - wch.w / 2, cy = spot.y0 + 10 - wch.h / 2;
   assert.ok(Math.hypot(Fi.x[di] - (cx - 150), Fi.y[di] - cy) < 1e-6, 'summoned at the mirror');
   for (const e of b.byId) for (let k = 0; k < e.hp.length; k++) e.hp[k] *= 1e3;
-  let own = 0, foe = 0, slow = 0, strikeT = [];
+  let own = 0, foe = 0, slow = 0, strikeT = [], strikeC = [], lastC = null;
   const dc = b.damageCell.bind(b);
-  b.damageCell = (e, c, d, m) => { if (b.dmgW === BT.WITCH && e.kind === 0) { if (e.team === 0) own += d; else foe += d; } dc(e, c, d, m); };
+  b.damageCell = (e, c, d, m) => { if (b.dmgW === BT.WITCH && e.kind === 0) { if (e.team === 0) own += d; else foe += d; lastC = e.id + ':' + c; } dc(e, c, d, m); };
   const wc = b.witchClaw.bind(b);
-  b.witchClaw = (i) => { const r = wc(i); if (r) { if (Math.hypot(b.Fi.vx[i], b.Fi.vy[i]) <= WITCH.speed * WITCH.still + 1e-6) slow++; strikeT.push(b.now); } return r; };
+  b.witchClaw = (i) => { lastC = null; const r = wc(i); if (r) { if (Math.hypot(b.Fi.vx[i], b.Fi.vy[i]) <= WITCH.speed * WITCH.still + 1e-6) slow++; strikeT.push(b.now); strikeC.push(lastC); } return r; };
   b.run();
   const c = b.toReplay().cols;
   let hex = 0; for (const k of c.shotKind) if (k === 14) hex++;
@@ -1619,7 +1619,14 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   assert.equal(hex, 0, 'no ranged attack: no hex missiles (third round)');
   assert.ok(strikeT.length >= 10 && slow === strikeT.length, `${strikeT.length} claw strikes, every one while she stands still`);
   let bursts = 0;
-  for (let k = 0; k < strikeT.length; ) { let n = 1; while (k + n < strikeT.length && strikeT[k + n] - strikeT[k + n - 1] <= WITCH.gap * 10 + 1) n++; assert.ok(n <= WITCH.burst, `a burst has at most ${WITCH.burst} strikes (${n})`); bursts++; k += n; }
+  let sameBlock = 0;
+  for (let k = 0; k < strikeT.length; ) {
+    let n = 1; while (k + n < strikeT.length && strikeT[k + n] - strikeT[k + n - 1] <= WITCH.gap * 10 + 1) n++;
+    assert.ok(n <= WITCH.burst, `a burst has at most ${WITCH.burst} strikes (${n})`);
+    const cs = strikeC.slice(k, k + n).filter(Boolean); if (new Set(cs).size < cs.length) sameBlock++; // blocks here are 1,000x as tough, so none dies
+    bursts++; k += n;
+  }
+  assert.equal(sameBlock, 0, 'each strike of a burst at a different block (owner: "she can attack 5 different blocks with her 5 attacks")');
   assert.ok(bursts >= 2 && bursts < strikeT.length, `strikes come in bursts (${bursts} bursts)`);
   assert.ok(c.shotKind.includes(13) && c.expS.includes(22) && c.lasKind.includes(8), 'recorded: the witch (13), her coming (22), claws (beam 8)');
   const m = new ReplayModel(packReplay(...Object.values(b.toReplay())));

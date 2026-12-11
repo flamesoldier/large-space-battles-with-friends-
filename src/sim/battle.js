@@ -91,6 +91,7 @@ const HORROR_POP_TICKS = 5; // a dead horror bursts this many ticks after it die
 const HORROR_SKIN = 1.5; // a horror keeps its body (HORROR.r) this much further off hulls and wrecks (8 Dec 2026, third round)
 const HORROR_SHOVE = 3; // a ship ramming a horror can shove it aside at up to this × its own speed
 const HORROR_LOOK = [0.5, 1.1, 1.8]; // seconds ahead a horror looks for hulls and wrecks in its way (it turns slowly)
+const WITCH_SPREAD = [-2.4, 2.4, -1.2, 1.2, 0]; // blocks to the side of straight at the hull for a witch's strikes 1..5 of a burst: side by side, left and right in turn (11 Dec 2026)
 // Fighters hunt enemy fighters (owner, 6 Dec 2026, 3.0: "fighters should really target other fighters"): every
 // FIGHTER_LOOK ticks a fighter looks for an enemy fighter near it (see huntFighter) and chases it, leading it a little;
 // with none about it goes for ships as before.
@@ -2230,13 +2231,14 @@ export class Battle {
    * of anything it meets (that ship's outer blocks, a wreck, a friend), so
    * it never reaches a block behind another. Sets hitE / hitCell and _hx, _hy (where it lands). False if nothing is in reach.
    */
-  strikeLine(i, r) {
+  strikeLine(i, r, off = null) {
     const Fi = this.Fi, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i];
     const tg = this.byId[Fi.target[i]];
     if (!tg || tg.dead || tg.kind !== SHIP || this.fr[(team << 4) | tg.team] || Math.hypot(tg.x - x, tg.y - y) - tg.radius > r) return false;
-    // At the nearest stretch of its hull (a little either side, so strikes spread over the blocks there), else at a block in reach.
+    // At the nearest stretch of its hull (a little either side, so strikes spread over the blocks there; `off` = a set turn from
+    // straight at it, for strikes that should land side by side), else at a block in reach.
     let dx, dy;
-    if (this.hullGap(tg, x, y) <= r) { const a = Math.atan2(-this._hny, -this._hnx) + (this.rng() - 0.5) * 0.9; dx = Math.cos(a); dy = Math.sin(a); }
+    if (this.hullGap(tg, x, y) <= r) { const a = Math.atan2(-this._hny, -this._hnx) + (off === null ? (this.rng() - 0.5) * 0.9 : off); dx = Math.cos(a); dy = Math.sin(a); }
     else if (this.aimInRange(tg, x, y, r * r)) { dx = this._ax - x; dy = this._ay - y; }
     else return false;
     const dd = Math.hypot(dx, dy) || 1, x1 = x + (dx / dd) * r, y1 = y + (dy / dd) * r;
@@ -2304,8 +2306,24 @@ export class Battle {
   witchClaw(i) {
     const Fi = this.Fi, W = WITCH, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i], r = W.range, k = this.kOf(Fi.own[i]);
     this.dmgBy = team; this.dmgW = BT.WITCH; this.dmgSrc = Fi.own[i];
-    if (this.strikeLine(i, r)) {
+    // Each strike of a burst at a different block (owner, 11 Dec 2026: "she can attack 5 different blocks with her 5 attacks"): the
+    // strikes sweep across the stretch of hull in front of her, left and right in turn, and a block already struck in this burst is
+    // passed over for another (up to 4 more tries) even if it still stands.
+    const n = W.burst - Fi.sv[i], hit = this.witchHit || (this.witchHit = new Map());
+    let seen = hit.get(Fi.uid[i]);
+    if (!seen || n === 0) { seen = []; hit.set(Fi.uid[i], seen); }
+    let found = false;
+    const tg = this.byId[Fi.target[i]], gap = tg && !tg.dead ? Math.max(2, this.hullGap(tg, x, y)) : 10;
+    for (let tr = 0; tr < 6 && !found; tr++) {
+      // blocks to the side of straight ahead: this strike's place in the sweep first, then nearer the middle, then anywhere in reach
+      const side = tr === 0 ? WITCH_SPREAD[n % WITCH_SPREAD.length] : tr < 3 ? WITCH_SPREAD[n % WITCH_SPREAD.length] * (0.6 - 0.3 * tr) + (this.rng() - 0.5) : (this.rng() - 0.5) * 6;
+      if (!this.strikeLine(i, r, tr === 5 ? null : Math.atan2(side, gap))) continue;
+      found = true;
+      for (let q = 0; q < seen.length; q += 2) if (seen[q] === this.hitE.id && seen[q + 1] === this.hitCell && this.hitE.hp[this.hitCell] > 0) { found = false; break; }
+    }
+    if (found) {
       const o = this.hitE, hx = this._hx, hy = this._hy;
+      seen.push(o.id, this.hitCell);
       if (this.canDamage(o, team) && (o.kind !== SHIP || !this.fr[(team << 4) | o.team])) this.damageCell(o, this.hitCell, W.damage * k);
       this.recBeam(x, y, hx, hy, team, 8, 1, null, o);
       return true;

@@ -37,7 +37,7 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is live, and so are permanent governments with a unit each: the Commonwealth's angel, the Liberation Front's dragon and the Purist Regime's witch (11 Dec 2026, below); horror pods (8 Dec 2026, below) are live; the horrors' second round (angel, dragon and witch as horrors, fragile units, no hits past intact blocks, 11 Dec 2026, below) is on `v3-dev`, not live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; simpler trade (one resource made, three wanted) and one speed everywhere (galaxy map speed = battle speed, 11 Dec 2026, below) are live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is live, and so are permanent governments with a unit each: the Commonwealth's angel, the Liberation Front's dragon and the Purist Regime's witch (11 Dec 2026, below); horror pods (8 Dec 2026, below) are live; the horrors' second round (angel, dragon and witch as horrors, fragile units, no hits past intact blocks, 11 Dec 2026, below) and the witch's third and fourth rounds are on `v3-dev`, not live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; simpler trade (one resource made, three wanted) and one speed everywhere (galaxy map speed = battle speed, 11 Dec 2026, below) are live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
 **Horrors, second round: angel, dragon and witch are horrors; their units are fragile and take the creature with them; strikes
@@ -91,6 +91,34 @@ the units' hit points (frame's), the witch's numbers.
   40 with explosion 25, gone with its ship; angel and witch against a fort with an unbreakable heavy skin never touch the frame inside,
   each witch strike one block, ≥ 100 strikes a minute; `budgetBlast` never hits a block behind an intact one); the witch test allows a
   salvo cut off by the battle's end. `npm test` passes.
+
+**The witch horror, fourth round: five strikes at five blocks, no glow, a gown; cannons checked (owner, 11 Dec 2026, after the
+third-round replays: "she can attack 5 different blocks with her 5 attacks and no longer needs to glow purple when attacking still
+doesn't look very womanly maybe a dress sort of like the first version i like the claws though you said cannons couldn't hit through
+blocks, it never could though, it was supposed to do 500 damage to the first blocks it hits only going through if it killed a block and
+no missiles and rift are fine like that")**, on `v3-dev`, **not live**. Answers the open blast question: **missile, rift and horror-pod
+blasts stay as they are.**
+- **Five blocks** (`witchClaw` in `battle.js`, `WITCH_SPREAD` [−2.4, 2.4, −1.2, 1.2, 0]): strike n of a burst aims that many blocks to the
+  side of straight at the hull (`strikeLine(i, r, off)`, new `off` = a set turn), left and right in turn; a block already struck in this
+  burst that still stands is passed over (`this.witchHit`, by her uid; up to 5 more tries nearer the middle, then anywhere in reach).
+  Fewer misses too: the test (one frigate, blocks ×1,000 so none dies) 11 strikes in 7 bursts → 52 in 12, never the same block twice.
+- **No purple when attacking** (`drawWitch`, `drawClaw` in `renderer.js`): the sigil ring, the glow round her while still, the claw-tip
+  and hand glows and the motion smear are gone; claw marks are pale scratches with orange-white sparks (palette `wcScratch`, `wcSpark`).
+  Her eyes and faint aura stay.
+- **A gown like the first version**: long skirt (`wcDress`, folds `wcGown2`, pale hem edge `wcHem`) flaring from a narrow sashed waist
+  (`wcSash`, ends trailing) over her legs, pushed out by her knees as she crawls, hem torn into 12 dragging strips; laced bodice; bare bony
+  shoulders and a few spine knobs above the neckline; sleeves to the elbow with torn cuffs; clawed feet out under the hem. Claws, crawl,
+  head and hair unchanged. Kept creepy, not sexualised.
+- **Cannons: nothing changed.** The "never past an intact block" pass in `budgetBlast` (second round) never touched a cannon shell:
+  measured 46,260 shells in three 300 v 300 battles, 0 had a block skipped (shells land on the surface and spend nearest first, so a
+  shell still does 500 to the block it hits and only reaches further once that block is gone, as the owner describes); bench identical.
+  The patch notes line that said cannon shells, fireballs and horror bolts were changed was misleading and now only names the angel's
+  and witch's strikes.
+- **Measured** (`hz2/str.mjs` witch titans, heavy armour round the unit, vs equal credits, seeds 1–4, enemy value kept): third round
+  .96 / .64 / .88 / .89 → .92 / .48 / .75 / .64 (her side still never wins). Bench 1,000 v 1,000 identical (144:95, 208,124, 4.31 MB).
+  Replays sent: `witch-old.html` (third round, seed 2), `witch-new.html` (same battle). Drawing checked with a stub WebGL (158 of 158
+  strikes matched, no errors, no NaN) and crude rasters. `npm test` passes; `tools/test-designer.mjs` witch test now also checks every
+  strike of a burst hits a different block.
 
 **The witch horror, third round: no ranged attack, bursts of 5 claw strikes standing still, a crawling woman-horror (owner, 11 Dec
 2026, after watching the replays: "ok angel and dragon are good, witch needs more visual work, so i don't want her to a have a ranged
