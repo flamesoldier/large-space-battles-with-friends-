@@ -45,6 +45,7 @@ import { ReplayStore } from './replayStore.js';
 import { Net } from './net.js';
 import { PATCH_NOTES } from '../shared/patchNotes.js';
 import { tutorialPages } from './tutorial.js';
+import { makeGuide, rectOf } from './guide.js';
 import { endReport } from '../world/stats.js';
 import { endCardHTML, reportArt, savePicture, END_CARD_CSS } from './endCard.js';
 import { leaderboardHTML } from './leaderboard.js';
@@ -2004,6 +2005,7 @@ function designerInfo(withDesigns = false) {
   // The battle simulator (designerFor -1) has no world: it only tests, nothing is built.
   const info = P ? { type: 'lsb-designer-embed', mode: designerMode === 'medit' ? 'merchant' : designerMode, planet: P.name, existing: yardListValue(P), credits: Math.floor(me().credits), yards: P.yards.length }
     : { type: 'lsb-designer-embed', mode: 'sim', credits: Math.floor(me().credits) };
+  if (P && designerMode === 'yard' && guideOn && guideStage !== 'finale') info.guide = 'basic'; // the guided tutorial's designer part (11 Dec 2026)
   if (P) { // 3.0 research: blocks this player can't use yet, greyed out in the palette ({ block: research name })
     const locked = {};
     for (const b of lockedBlocks(world, ui.me)) locked[b] = lockName(b); // a research's name, or gov:<government> for a government's unit (11 Dec 2026)
@@ -2634,11 +2636,94 @@ function showTutorial(i) {
   $('tut-next').textContent = tutAt === TUT.length - 1 ? 'Done' : 'Next';
   $('tut-dots').innerHTML = TUT.map((p, k) => `<button data-tut="${k}" title="${esc(p.title)}" aria-label="Page ${k + 1}: ${esc(p.title)}"${k === tutAt ? ' aria-current="step"' : ''}></button>`).join('');
 }
-$('tut-btn').addEventListener('click', () => { showTutorial(tutAt); $('tutorial').showModal(); $('tut-next').focus(); });
+// The Tutorial button offers the guided Basic tutorial or these pages, the Advanced tutorial (11 Dec 2026).
+$('tut-btn').addEventListener('click', () => $('tut-choose').showModal());
+$('tutc-close').addEventListener('click', () => $('tut-choose').close());
+$('tutc-basic').addEventListener('click', () => { $('tut-choose').close(); startGuide(); });
+$('tutc-adv').addEventListener('click', () => { $('tut-choose').close(); showTutorial(tutAt); $('tutorial').showModal(); $('tut-next').focus(); });
 $('tut-close').addEventListener('click', () => $('tutorial').close());
 $('tut-back').addEventListener('click', () => showTutorial(tutAt - 1));
 $('tut-next').addEventListener('click', () => { if (tutAt === TUT.length - 1) { $('tutorial').close(); tutAt = 0; } else showTutorial(tutAt + 1); });
 $('tut-dots').addEventListener('click', (e) => { const b = e.target.closest('[data-tut]'); if (b) showTutorial(Number(b.dataset.tut)); });
+// ------------------------------------------------------------ the guided Basic tutorial
+// Owner, 11 Dec 2026: "a proper tutorial one that guides the player through each click like glows yellows on what
+// they need to press. The game is very simple to start with build shipyard, design a ship (it should explain weapon
+// and thruster positioning) and build it… that should tell players this is all you need to play the game log in once
+// every now and then to build more shipyards… try the advanced tutorial for extra things you can do." It starts by
+// itself the first time a player with no shipyards logs in (owner's choice; the 2.0 guide only opened from its
+// button), and from Tutorial → Basic tutorial any time. guide.js draws it; here the step is worked out every frame
+// from what's on screen, so a cancelled dialog or a step done out of order just moves the tour to the right place.
+// The ship designer (its own frame) shows its part of the tour: it's told with `guide: 'basic'` (designerInfo).
+const guide = makeGuide();
+let guideOn = false, guideStage = 'welcome', guideYards = 0, guideTried = false;
+const guideKey = () => `lsb.guide.basic.v1.${ONLINE ? 'online' : 'local'}.${world.seed}.${ui.me}`;
+const myYardCount = () => world.planets.reduce((a, p) => a + (p.owner === ui.me ? p.yards.length : 0), 0);
+function startGuide() {
+  if (!world || me().eliminated) return;
+  guideOn = true; guideStage = 'welcome'; guideYards = myYardCount();
+}
+function endGuide(how) {
+  guideOn = false; guide.hide();
+  store.set(guideKey(), how);
+  if (how === 'skipped') toast('Tutorial skipped. Tutorial → Basic tutorial starts it again any time.');
+}
+/** The first time a player with no shipyards is here (after choosing a name and home world), start by itself. */
+function maybeAutoGuide() {
+  if (guideTried || guideOn || !world) return;
+  if (me().eliminated || me().bot) { guideTried = true; return; }
+  if ($('claim').open || $('homepick').open || !$('endcard').hidden || $('login') && !$('login').hidden) return;
+  guideTried = true;
+  if (store.get(guideKey(), null) || myYardCount() > 0) return;
+  startGuide();
+}
+const isOpen = (id) => !!$(id)?.open;
+/** A world on the map as a box on screen (for the ring), or null if it's off the map's view. */
+function planetRect(P) {
+  const [x, y] = toScreen(P.x, P.y), cr = canvas.getBoundingClientRect(), r = Math.max(16, planetR(P) * cam.zoom + 10);
+  if (x < 0 || y < 0 || x > cr.width || y > cr.height) return null;
+  return { left: cr.left + x - r, top: cr.top + y - r, right: cr.left + x + r, bottom: cr.top + y + r, width: 2 * r, height: 2 * r };
+}
+function guideTick() {
+  if (!guideOn) return;
+  if (!world || me().eliminated) { guideOn = false; guide.hide(); return; }
+  const skip = () => endGuide('skipped');
+  const n = (k) => (k ? `Basic tutorial · step ${k} of 4` : 'Basic tutorial');
+  const home = world.planets[me().home]?.owner === ui.me ? world.planets[me().home] : world.planets.find((p) => p.owner === ui.me);
+  if (myYardCount() > guideYards && guideStage !== 'finale') { guideStage = 'finale'; if (designerFor !== null && designerMode === 'yard') closeDesigner(); }
+  // Anything else covering the screen (another window, a replay, the designer for something else): wait.
+  const other = ['tutorial', 'tut-choose', 'diplomacy', 'orders', 'lb', 'notes', 'combat', 'trade', 'research', 'pirates', 'species', 'claim', 'homepick'].some(isOpen)
+    || !$('replay-overlay').hidden || !$('endcard').hidden || (isOpen('yard-dlg') && yardMode !== 'yard');
+  if (other || (designerFor !== null && (designerMode !== 'yard' || guideStage !== 'finale'))) { guide.hide(); return; }
+  if (guideStage === 'welcome') {
+    guide.set({ key: 'welcome', rect: null, count: 'Basic tutorial', title: 'Welcome, Commander',
+      html: `<p>This short tour shows you <b>everything you need to play</b>: build a shipyard and design the ship it builds. It takes about two minutes.</p><p>Shipyards build ships for free, forever, and your admirals lead them into battle by themselves. Just follow the <b>glowing yellow</b> highlights.</p>`,
+      buttons: [{ label: 'Start', primary: true, go: () => { guideStage = 'play'; } }], skip });
+  } else if (guideStage === 'finale') {
+    const P = world.planets.filter((p) => p.owner === ui.me && p.yards.length).sort((a, b) => b.yards.length - a.yards.length)[0];
+    guide.set({ key: 'finale', rect: () => rectOf($('tut-btn')), el: () => $('tut-btn'), count: 'Basic tutorial · done', title: 'That\'s all you need to play!',
+      html: `<p>Your shipyard${P ? ` at <b>${esc(P.name)}</b>` : ''} builds <b>${SHIPS_PER_BUILD} ships every ${SHIPYARD_INTERVAL_MIN} minutes</b>, for free, forever${world.admirals ? `, and its admiral takes them out to fight by himself` : ''}. Your worlds keep earning credits while you're away.</p><p><b>Log in every now and then and build more shipyards</b>, on any of your worlds. That's the whole game.</p><p>Want to know what else you can do? Try the <b>Advanced tutorial</b> from this Tutorial button.</p>`,
+      buttons: [{ label: 'Finish', primary: true, go: () => endGuide('done') }], skip: null });
+  } else if (isOpen('yard-dlg')) {
+    guide.set({ key: 'design', rect: () => rectOf($('yard-design')), el: () => $('yard-design'), count: n(2), title: 'Design its ship',
+      html: `<p>Every shipyard builds one ship design, and you design your own ships. Let's make your first one.</p><p>${CLICK} <b>Design a new ship…</b></p>`, skip });
+  } else if (sel?.kind === 'planet' && world.planets[sel.id]?.owner === ui.me) {
+    const P = world.planets[sel.id], b = () => document.querySelector('#panel [data-act="yard"]');
+    guide.set({ key: 'build', rect: () => rectOf(b()), el: b, count: n(1), title: 'Build a shipyard',
+      html: `<p>Shipyards are the heart of the game. A shipyard builds <b>${SHIPS_PER_BUILD} ships every ${SHIPYARD_INTERVAL_MIN} minutes, for free, forever</b>.${world.admirals ? ` Your first one on a world also brings an admiral, who leads its ships into battle.` : ''}</p><p>${CLICK} <b>Build</b> next to Shipyards on ${esc(P.name)}.</p>`, skip });
+  } else if (home) {
+    const row = () => document.querySelector(`#panel [data-act="goto"][data-planet="${home.id}"]`);
+    const inList = !!rectOf(row());
+    guide.set({ key: inList ? 'select-list' : 'select-map', rect: () => (inList ? rectOf(row()) : planetRect(home)), el: inList ? row : null, round: !inList, pad: inList ? 6 : 2, count: n(0), title: 'Your home world',
+      html: `<p>This is <b>${esc(home.name)}</b>, your home world. Your worlds earn credits every hour, and you spend them on shipyards.</p><p>${CLICK} <b>${esc(home.name)}</b> ${inList ? 'in Your worlds' : 'on the map'} to open it.</p>`, skip });
+  }
+  guide.tick();
+}
+// The designer's part of the tour tells us when it's skipped there.
+addEventListener('message', (e) => {
+  if (e.source !== $('designer-frame').contentWindow || e.data?.type !== 'lsb-guide-skip') return;
+  if (guideOn) endGuide('skipped');
+});
+
 $('tutorial').addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight') { e.preventDefault(); if (tutAt < TUT.length - 1) showTutorial(tutAt + 1); }
   else if (e.key === 'ArrowLeft') { e.preventDefault(); showTutorial(tutAt - 1); }
@@ -3096,7 +3181,8 @@ function loop(now) {
   keyPan(now);
   pump(now);
   draw(now);
-  if (world && now - lastPanel > 250) { lastPanel = now; updateTop(); renderPanel(); }
+  if (world && now - lastPanel > 250) { lastPanel = now; updateTop(); renderPanel(); maybeAutoGuide(); }
+  guideTick();
   if (world && !busy && now - lastSave > 3000) { lastSave = now; save(); }
   requestAnimationFrame(loop);
 }

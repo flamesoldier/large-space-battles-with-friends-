@@ -13,6 +13,8 @@ import { FORTRESSES, loadFortress } from '../shared/fortresses.js';
 import { Battle, DT } from '../sim/battle.js';
 import { packReplay } from '../shared/replayFormat.js';
 import { ShipEditor } from './editor.js';
+import { makeGuide, rectOf } from '../galaxy/guide.js';
+import { TUT_W, TUT_H, TUT_HUB, TUT_LASERS, TUT_THRUSTERS, tutorialHull } from './tutorialShip.js';
 import { makeTestScenario, makeVersusScenario, summarise, DEFAULT_COPIES } from './testBattle.js';
 import { BATTLE_MAX_TIME } from '../world/rules.js';
 
@@ -455,6 +457,7 @@ function draw() {
       if (ed.mirror && block !== BT.HUB && ed.mirrorY(hy) !== hy) previewRect(hx, ed.mirrorY(hy), 1, 1, block, true);
     }
   }
+  drawGuideCells();
 }
 
 // Minimap: the whole build area with the visible part outlined. Click or drag to jump.
@@ -1678,6 +1681,15 @@ function applyResearch(locked) {
     else if (b.classList.contains('locked')) { b.classList.remove('locked'); b.disabled = false; if (b.dataset.title != null) b.title = b.dataset.title; }
   }
   if (researchLocked.has(block)) setBlock(BT.ARMOR);
+  // A new player's first visit opens on the sample destroyer, which carries cannons and point defence: nobody has
+  // those at the start, so its Build button was greyed out (found 11 Dec 2026). While it's untouched, swap its
+  // unresearched guns for lasers (other unresearched blocks for armour) so it can be built as it is.
+  if (researchLocked.size && defaultVer === ed.version && !guideStarted) {
+    const d = makeDesign('destroyer', 21), cells = d.cells.slice();
+    let n = 0;
+    for (let i = 0; i < cells.length; i++) if (researchLocked.has(cells[i])) { cells[i] = WEAPON[cells[i]] && !MULTIBLOCK[cells[i]] ? BT.LASER : BT.ARMOR; n++; }
+    if (n) { ed.load({ ...d, cells, name: 'My destroyer' }); ed.resetHistory(); defaultVer = ed.version; syncFields(); fit(); seenVersion = -1; refresh(true); }
+  }
 }
 /** Why palette block t is greyed out: not researched yet, or another government's unit (value "gov:<government>", 11 Dec 2026). */
 function lockText(t) {
@@ -1793,6 +1805,8 @@ if (window.parent !== window) {
     if (e.data.designs && !embed?.designs?.length) addYardTemplates(e.data.designs, e.data.mode === 'defense');
     embed = { ...e.data, designs: e.data.designs || embed?.designs || [] }; // designs come with the first message only
     if (e.data.mode !== 'sim') applyResearch(e.data.locked); // 3.0 research
+    if (e.data.guide === 'basic' && e.data.mode === 'yard' && !guideStarted) startGuide(); // the guided tutorial (11 Dec 2026)
+    else if (!e.data.guide && dGuide) stopGuide();
     // 3.0: redesigning an admiral's ship starts from the ship he has now (sent with the first message).
     if (e.data.start && !startShown) {
       startShown = true;
@@ -1813,10 +1827,96 @@ if (window.parent !== window) {
   });
 }
 
+
+// ------------------------------------------------------------ the guided Basic tutorial: designing the first ship
+// Owner, 11 Dec 2026: the Basic tutorial "should explain weapon and thruster positioning". The galaxy page sends
+// guide: 'basic' while its tour is on; then this page loads a plain armoured hull and walks the player through putting
+// 2 lasers on its edges and 5 thrusters along its back (glowing squares on the grid), each with why it goes there,
+// then Build shipyard. The step is worked out every frame from the grid, so undoing or erasing just goes back a step.
+let dGuide = null, guideStarted = false, guideIntro = true, guideOx = 0, guideOy = 0, guideArcsWas = null;
+function startGuide() {
+  guideStarted = true;
+  dGuide = makeGuide();
+  ed.load(tutorialHull()); ed.resetHistory();
+  const h = ed.hub(); guideOx = (h % ed.w) - TUT_HUB[0]; guideOy = ((h / ed.w) | 0) - TUT_HUB[1];
+  syncFields(); setTool('pencil'); setBlock(null); fit(); seenVersion = -1; refresh(true);
+}
+function stopGuide() {
+  dGuide?.hide(); dGuide?.el.remove(); dGuide = null;
+  if (guideArcsWas !== null) { showArcs = guideArcsWas; guideArcsWas = null; syncArcs(); }
+  dirty = true;
+}
+const guideLeft = (list, t) => list.filter(([x, y]) => ed.get(x + guideOx, y + guideOy) !== t);
+let guideCells = [];
+const guideHull = () => cellsRect([[0, 0], [TUT_W - 1, TUT_H - 1]]);
+/** The squares still to fill, as one box on screen (client coordinates). */
+function cellsRect(list) {
+  if (!list.length) return null;
+  const r = canvas.getBoundingClientRect(), d = dpr(), z = cam.zoom;
+  let L = Infinity, T = Infinity, R = -Infinity, B = -Infinity;
+  for (const [x, y] of list) {
+    const X = r.left + sx(x + guideOx) / d, Y = r.top + sy(y + guideOy) / d;
+    L = Math.min(L, X); T = Math.min(T, Y); R = Math.max(R, X + z); B = Math.max(B, Y + z);
+  }
+  return { left: L, top: T, right: R, bottom: B, width: R - L, height: B - T };
+}
+function drawGuideCells() {
+  if (!dGuide || !guideCells.length) return;
+  const z = cam.zoom * dpr(), p = 0.55 + 0.45 * Math.sin(performance.now() / 220);
+  g.lineWidth = Math.max(2, z * 0.12);
+  for (const [x, y] of guideCells) {
+    const X = sx(x + guideOx), Y = sy(y + guideOy);
+    g.fillStyle = `rgba(255, 210, 63, ${0.18 + 0.22 * p})`; g.fillRect(X, Y, z, z);
+    g.strokeStyle = `rgba(255, 210, 63, ${0.6 + 0.4 * p})`; g.strokeRect(X + 1, Y + 1, z - 2, z - 2);
+  }
+}
+function guideTick() {
+  if (!dGuide) return;
+  const skip = () => { window.parent.postMessage({ type: 'lsb-guide-skip' }, '*'); stopGuide(); };
+  const CL = matchMedia('(hover: none) and (pointer: coarse)').matches ? 'Tap' : 'Click';
+  const pick = (t) => () => rectOf(document.querySelector(`.blk[data-block="${t}"]`));
+  const pickEl = (t) => () => document.querySelector(`.blk[data-block="${t}"]`);
+  const las = guideLeft(TUT_LASERS, BT.LASER), thr = guideLeft(TUT_THRUSTERS, BT.THRUSTER);
+  const n = (k) => `Basic tutorial · step 3 of 4 · ${k}`;
+  guideCells = [];
+  const wantArcs = !guideIntro && las.length < TUT_LASERS.length && thr.length === TUT_THRUSTERS.length;
+  if (wantArcs && guideArcsWas === null) { guideArcsWas = showArcs; showArcs = true; syncArcs(); }
+  if (guideIntro) {
+    dGuide.set({ key: 'd-intro', rect: () => cellsRect([[0, 1], [TUT_W - 1, TUT_H - 2]]), count: n('the ship designer'), title: 'The ship designer',
+      html: `<p>Ships are built block by block on this grid. The ship's <b>nose points right</b>, toward the enemy (FORWARD).</p><p>Here's a plain armoured hull to start with. The bright block in the middle is the <b>hub</b>, its control core: if it's destroyed the ship breaks apart, so keep it deep inside the armour.</p><p>It has no guns and no engines yet. Let's add them.</p>`,
+      buttons: [{ label: 'Next', primary: true, go: () => { guideIntro = false; } }], skip });
+  } else if (las.length) {
+    if (block !== BT.LASER) dGuide.set({ key: 'd-laser-pick', rect: pick(BT.LASER), el: pickEl(BT.LASER), count: n('weapons'), title: 'Pick a weapon',
+      html: `<p>Every warship needs weapons. <b>Lasers</b> have a long reach (${WEAPON[BT.LASER].range} blocks) and never miss.</p><p>${CL} <b>Laser</b> in the list of blocks.</p>`, skip });
+    else {
+      guideCells = las;
+      dGuide.set({ key: 'd-laser-place', rect: () => cellsRect(las), light: true, avoid: guideHull, count: n('weapons'), title: 'Put weapons on the edge',
+        html: `<p>Where a weapon goes matters. A gun can fire in any direction <b>where its shot doesn't pass through your own ship</b>, so put weapons on the <b>edge of the hull</b>. A gun buried inside the armour can't fire at all (it gets a red X).</p><p>The shaded fans show where each gun can fire: on the top and bottom edges these lasers cover above, below and ahead.</p><p>${CL} the <b>${las.length} glowing square${las.length === 1 ? '' : 's'}</b>${las.length < TUT_LASERS.length ? ' <span class="g-done">· 1 placed</span>' : ''}.</p>`, skip });
+    }
+  } else if (thr.length) {
+    if (block !== BT.THRUSTER) dGuide.set({ key: 'd-thr-pick', rect: pick(BT.THRUSTER), el: pickEl(BT.THRUSTER), count: n('engines'), title: 'Pick an engine',
+      html: `<p><span class="g-done">Weapons done.</span> Now engines: without them a ship only crawls along on its hub's little jets.</p><p>${CL} <b>Thruster</b> in the list of blocks.</p>`, skip });
+    else {
+      guideCells = thr;
+      dGuide.set({ key: 'd-thr-place', rect: () => cellsRect(thr), light: true, avoid: guideHull, count: n('engines'), title: 'Thrusters go on the outside',
+        html: `<p>A thruster only works on the <b>outside of the ship</b>, with a clear line out into space (a buried one gets a red X).</p><p>Its direction matters too: thrusters at the <b>back push the ship forward</b>, ones on the nose let it back away, and ones on the top or bottom move it sideways. Spreading them out helps it turn. More thrust means a faster ship, in battle and across the galaxy map.</p><p>${CL} the <b>${thr.length} glowing square${thr.length === 1 ? '' : 's'}</b> along the back.</p>`, skip });
+    }
+  } else {
+    if (guideArcsWas !== null) { showArcs = guideArcsWas; guideArcsWas = null; syncArcs(); }
+    const b = $('use-design'), ok = !b.disabled;
+    dGuide.set({ key: 'd-build', rect: () => rectOf(b), el: () => b, count: 'Basic tutorial · step 4 of 4', title: ok ? 'Build the shipyard' : 'Almost there',
+      html: ok ? `<p><span class="g-done">Your ship is ready.</span> It costs <b>${fmt(info.cost)} cr</b> to make; a shipyard costs ${SHIPYARD_PRICE_MULT}× its ship, <b>${fmt(shipyardPriceAt(design, embed?.existing || 0))} cr</b>, and then builds <b>${SHIPS_PER_BUILD} of them every ${SHIPYARD_INTERVAL_MIN} minutes, for free, forever</b>.</p><p>${CL} <b>Build shipyard</b>.</p>`
+        : `<p>Something isn't right with the ship: check the red issues on the right (Undo puts things back), then ${CL.toLowerCase()} <b>Build shipyard</b>.</p>`, skip });
+  }
+  if (guideCells.length) dirty = true; // the glowing squares pulse
+  dGuide.tick();
+}
+
 // ------------------------------------------------------------ start
 function loop(now) {
   keyPan(now);
   refresh();
+  guideTick();
   if (dirty) { dirty = false; draw(); drawMinimap(); }
   requestAnimationFrame(loop);
 }
@@ -1827,9 +1927,11 @@ const saved = store.get(CUR_KEY, null);
 let restored = false;
 if (saved) { try { const d = decodeDesign(saved); if (d.cells.some((c) => c && c !== BT.HUB)) { ed.load(d); ed.resetHistory(); restored = true; } } catch { /* start fresh */ } }
 if (!restored) { ed.load({ ...makeDesign('destroyer', 21), name: 'My destroyer' }); ed.resetHistory(); }
+let defaultVer = restored ? -1 : ed.version; // the untouched sample destroyer (see applyResearch)
 setBlock(BT.ARMOR); setTool('pencil'); syncFields();
 requestAnimationFrame((now) => { resize(); fit(); loop(now); });
 
 // Small hook for debugging and automated checks.
 if (window.parent !== window) window.parent.postMessage({ type: 'lsb-designer-ready' }, '*');
-window.shipDesigner = { editor: ed, get design() { return design; }, get info() { return info; }, cam, fit };
+window.shipDesigner = { editor: ed, get design() { return design; }, get info() { return info; }, cam, fit,
+  guideCells: () => guideCells.map((c) => { const r = cellsRect([c]); return [(r.left + r.right) / 2, (r.top + r.bottom) / 2]; }) };

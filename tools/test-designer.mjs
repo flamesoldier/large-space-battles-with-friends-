@@ -1808,3 +1808,22 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   checked += 3;
   console.log(`  lookup grid: ±${small.gridHalf} for a small battle, ±${big.gridHalf} when ships start 11,000 out`);
 }
+
+// The Basic tutorial's ship (11 Dec 2026): the hull it starts from is valid, and finished the way the glowing squares
+// show it's a working, buildable ship using only blocks every player has from the start.
+{
+  const { tutorialHull, TUT_LASERS, TUT_THRUSTERS } = await import('../src/designer/tutorialShip.js');
+  const { BLOCK_TECH } = await import('../src/world/research.js');
+  const bare = analyzeDesign(tutorialHull()), done = analyzeDesign(tutorialHull(true));
+  assert.ok(bare.ok, 'the tutorial hull is a valid design to start from');
+  assert.ok(done.ok && !done.errors.length && !done.warnings.length, `the finished tutorial ship has no issues (${done.warnings})`);
+  assert.equal(done.weapons.length, TUT_LASERS.length);
+  assert.ok(done.weapons.every((w) => !w.buried), 'its lasers sit on the edge and can fire');
+  assert.ok(!done.thrIn, 'all its thrusters are on the outside');
+  assert.ok(done.maxSpeed > 15, `it isn't a crawler (${done.maxSpeed.toFixed(1)})`);
+  const d = tutorialHull(true);
+  assert.ok([...new Set(d.cells)].every((t) => !t || BLOCK_TECH[t] == null), 'no block needs research');
+  assert.equal(TUT_THRUSTERS.length, 5);
+  checked++;
+  console.log(`  tutorial ship: ${done.cost} cr, shipyard ${shipyardPrice(d)} cr, top speed ${done.maxSpeed.toFixed(1)}`);
+}

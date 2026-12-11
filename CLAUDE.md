@@ -37,8 +37,60 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is live, and so are permanent governments with a unit each: the Commonwealth's angel, the Liberation Front's dragon and the Purist Regime's witch (11 Dec 2026, below); horror pods (8 Dec 2026, below) are live; the horrors' second round (angel, dragon and witch as horrors, fragile units, no hits past intact blocks, 11 Dec 2026, below) and the witch's third, fourth and fifth rounds are live (11 Dec 2026); outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; simpler trade (one resource made, three wanted) and one speed everywhere (galaxy map speed = battle speed, 11 Dec 2026, below) are live; shipyards first in the world panel, trade routes with no length limit and the clearer trade map (wanting worlds glow, rarity marks, 11 Dec 2026, below) are live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is live, and so are permanent governments with a unit each: the Commonwealth's angel, the Liberation Front's dragon and the Purist Regime's witch (11 Dec 2026, below); horror pods (8 Dec 2026, below) are live; the horrors' second round (angel, dragon and witch as horrors, fragile units, no hits past intact blocks, 11 Dec 2026, below) and the witch's third, fourth and fifth rounds are live (11 Dec 2026); outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; simpler trade (one resource made, three wanted) and one speed everywhere (galaxy map speed = battle speed, 11 Dec 2026, below) are live; shipyards first in the world panel, trade routes with no length limit and the clearer trade map (wanting worlds glow, rarity marks, 11 Dec 2026, below) are live; an immigration system comes later (owner); the guided Basic tutorial (11 Dec 2026, below) is on `v3-dev`, not live, and the Advanced tutorial comes later (owner will build it). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
+
+**The guided Basic tutorial; the Tutorial button offers Basic or Advanced; a buildable starter ship (owner, 11 Dec 2026: "i
+need a proper tutorial one that guides the player through each click like glows yellows on what they need to press. The game
+is very simple to start with build shipyard,design a ship(it should explain weapon and thruster positioning) and build it. That
+should be the basic tutorial and that should tell players this is all you need to play the game log in once every now and then to
+build more shipyards and thats all you need to do try the advanced tutorial for extra things you can do. But for now we will only
+build the basic tutorial then I'll build the advanced tutorial. Currently I think we need to work on the UI so if you think we need
+to do that before the tutorial say so")**, on `v3-dev`, **not live**. Asked (AskUserQuestion): start = **"Start on first login"**
+(replaces his 23 Nov 2026 rule "opens only from its button"; offered: only from the button); Tutorial button = **"Choice of Basic /
+Advanced"** (Advanced = today's guide pages until he builds the real one; offered: Basic only); design step = **"Player places
+blocks"** (offered: a ready-made ship explained). UI first? Looked at a new player's screens (1300×850 and 412×915) first: no
+redesign needed before the tutorial (shipyards already lead the world panel; world → Build → Design a new ship → Build shipyard is
+4 clicks), but found a real blocker: **a new player's designer opened on the sample destroyer with cannons and point defence,
+which nobody has researched at the start, so Build shipyard was greyed out** (fixed below). Told him the top bar (13 buttons) is
+the next UI tidy-up worth doing; not done.
+- **Spotlight** (`src/galaxy/guide.js`, DOM only, used by the galaxy page and the designer frame): `makeGuide()` → `set(step)`,
+  `tick()` every frame, `hide()`; a step = { key, rect(), el(), round, light, avoid(), pad, count, title, html, buttons, skip }.
+  Everything dimmed but a yellow (#ffd23f) glowing, pulsing ring round the target (box-shadow cut-out, `::after` pulse, off under
+  `prefers-reduced-motion`), a yellow-edged bubble placed below / above / right / left of it (or of `avoid`, the whole ship while
+  placing blocks), else docked at the far edge. Clicks go through to the page (pointer-events none except the bubble). While a
+  modal `<dialog>` is open the guide moves inside it (`dialog:modal`), since the top layer makes the rest inert. Scrolls its
+  target into view once per step (phones: swipe rows, the panel under the map).
+- **Galaxy** (`app.js`, "the guided Basic tutorial"): the step is worked out every frame from the screen (`guideTick`), so a
+  cancelled dialog, Back to galaxy or a step done another way just moves it: welcome (Start / Skip) → (if your world isn't open)
+  your home world, ringed in Your worlds or on the map (`planetRect`) → step 1 Build by Shipyards → step 2 Design a new ship… in
+  the yard dialog → step 3–4 in the designer → finale once you have more shipyards than when it started (any way: the list
+  too): "That's all you need to play!… Log in every now and then and build more shipyards… Try the Advanced tutorial from this
+  Tutorial button" (ring on `#tut-btn`), Finish. Hidden while any other window, a replay, the end card or the designer for
+  something else is open. **Auto-start** (`maybeAutoGuide`, from the 250 ms loop): once per page visit, after the name/colour and
+  home-world dialogs, for a player not out, not a bot, with no shipyards anywhere and nothing stored under
+  `lsb.guide.basic.v1.<online|local>.<seed>.<player>` ('done' / 'skipped'; Skip toasts how to restart). So nobody in a running
+  game with shipyards sees it. **Tutorial button** → `#tut-choose` (Basic tutorial / Advanced tutorial); the old pages' dialog is
+  titled "Advanced tutorial", unchanged otherwise.
+- **Designer** (`designer/app.js`, "the guided Basic tutorial: designing the first ship"; ship in `src/designer/tutorialShip.js`):
+  the galaxy adds `guide: 'basic'` to the embed message (yard mode, tour on); the first such message loads **`tutorialHull()`**
+  (13×9: 11×5 armour, 3-block nose, hub in the middle; 211 cr), pencil tool, no block selected. Steps (from the grid every frame):
+  intro (nose points right at the enemy, the hub) → pick Laser → put lasers on the **2 glowing squares** on the top and bottom
+  edges (`TUT_LASERS`; why: a gun fires wherever its shot doesn't pass through its own ship, buried = red X; arcs shown, Q state
+  put back after) → pick Thruster → **5 glowing squares** along the back (`TUT_THRUSTERS`; why: outside only, back pushes forward,
+  nose backs off, top/bottom sideways, spread out turns, more thrust = faster in battle and on the map) → Build shipyard (price,
+  10×, 5 every 90 min free; if invalid: fix the red issues). Squares pulse yellow on the canvas (`drawGuideCells`). Skip there
+  posts `lsb-guide-skip`. Finished ship: 551 cr, shipyard 5,510, top speed 17.4, 2 lasers. Debug hook
+  `shipDesigner.guideCells()` (screen points of the squares left).
+- **Starter ship** (`applyResearch`): while the sample destroyer a new browser opens on is untouched (`defaultVer`), its
+  unresearched single-block guns become lasers and other unresearched blocks armour, so it can be built (checked: Build enabled,
+  "My destroyer").
+- Patch notes Version 3.0: two Starting out lines (the tutorial; the buildable sample ship).
+- **Checked** in headless Chrome on the real server (`/tmp`-style `tour.mjs`, fresh galaxy): the whole tour at 1300×850 and on a
+  412×915 touch phone (welcome → home world → Build → Design → designer intro → Laser → 2 squares → Thruster → 5 squares → Build
+  shipyard → finale → gone), no page errors; Tutorial chooser, Advanced opens the pages, Basic restarts it, Skip ends it; a player
+  with a shipyard gets no auto-start. Test in `tools/test-designer.mjs` (the hull valid; finished: no issues, lasers not buried,
+  thrusters outside, > 15 speed, no researched blocks). `npm test` passes. No battle code changed (bench and replays not needed).
 
 **Horrors, second round: angel, dragon and witch are horrors; their units are fragile and take the creature with them; strikes
 never reach past an intact block; the witch's rapid claws; new angel and witch looks (owner, 11 Dec 2026: "i made some

@@ -342,6 +342,13 @@ dialog {
 .notes li { font-size: 13px; line-height: 1.45; margin-bottom: 4px; }
 /* tutorial (owner, 23 Nov 2026) */
 #tutorial { width: min(640px, 94vw); }
+#tut-choose { width: min(480px, 94vw); }
+#tut-choose .head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+#tut-choose .head h3 { margin: 0; flex: 1; }
+.tut-choices { display: flex; flex-direction: column; gap: 10px; }
+.tut-choices button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 12px 14px; }
+.tut-choices button b { font-size: 14px; }
+.tut-choices button span { text-transform: none; letter-spacing: 0.01em; font-weight: 400; font-size: 13px; line-height: 1.45; }
 #tutorial .head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 #tutorial .head h3 { margin: 0; flex: 1; }
 .tut-count { font: 11px var(--mono); color: var(--dim); letter-spacing: 0.04em; }
@@ -560,7 +567,7 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
     <div class="readout"><small>Galaxy time</small><strong id="clock">Day 1</strong></div>
     <div class="group speed" role="group" aria-label="Game speed" id="speed"></div>
     <div class="topbtns">
-    <button id="tut-btn" title="How to play: a short step-by-step guide">Tutorial</button>
+    <button id="tut-btn" title="How to play: the guided Basic tutorial (build your first shipyard) or the Advanced tutorial (everything else)">Tutorial</button>
     <button id="research-btn" title="Your research: what you can build, and what you're researching next" hidden>Research<span class="rs-now" id="research-now"></span></button>
     <button id="sim-btn" title="Test any designs against each other in a practice battle. Nothing is spent.">Battle simulator</button>
     <button id="orders-btn" title="Change the stance and start position of every ship of a design you have in play">Fleet stances</button>
@@ -655,9 +662,17 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
     <p class="hint">Hover a stance or start position for what it does. Defences never move, so they only have a start position (which rows they stand in).</p>
   </dialog>
 
+  <dialog id="tut-choose" aria-labelledby="tutc-title">
+    <div class="head"><h3 id="tutc-title">Tutorial</h3><button class="small" id="tutc-close">Close</button></div>
+    <div class="tut-choices">
+      <button class="go" id="tutc-basic"><b>Basic tutorial</b><span>Build your first shipyard and design its ship, step by step, with what to press glowing yellow. Everything you need to play, in about two minutes.</span></button>
+      <button id="tutc-adv"><b>Advanced tutorial</b><span>Everything else you can do: admirals and their orders, defences, research, citizens, trade, pirates, diplomacy, governments and watching battles.</span></button>
+    </div>
+  </dialog>
+
   <dialog id="tutorial" aria-labelledby="tut-title">
     <div class="head">
-      <h3 id="tut-title">Tutorial</h3>
+      <h3 id="tut-title">Advanced tutorial</h3>
       <span class="tut-count" id="tut-count"></span>
       <button class="small" id="tut-close">Close</button>
     </div>
