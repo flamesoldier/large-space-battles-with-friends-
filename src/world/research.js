@@ -57,7 +57,7 @@ for (const t of TECHS) for (const b of t.blocks) BLOCK_TECH[b] = t.key;
 // Government units (owner, 11 Dec 2026: "I want a government choice to be permanent and I'll give each of them an extra
 // unit"): a block only players with that government can build. Read straight from world.gov here (government.js imports this
 // file). Like research, only in galaxies with research; militia and saves without research can use anything.
-export const GOV_BLOCKS = { [BT.ANGEL]: 'commonwealth' };
+export const GOV_BLOCKS = { [BT.ANGEL]: 'commonwealth', [BT.DRAGON]: 'liberation' };
 const GOV_NAMES = { commonwealth: 'Commonwealth', purist: 'Purist Regime', liberation: 'Liberation Front' };
 const govNow = (world, pid) => { const g = world.gov?.[pid]; return !g ? null : g.next && world.clock >= g.at ? g.next : g.cur; };
 /** May `pid` build block type b as far as governments go? */

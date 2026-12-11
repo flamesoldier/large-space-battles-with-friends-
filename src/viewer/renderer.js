@@ -441,6 +441,32 @@ vec3 hullBlock(int code, vec2 p) {
             + G * oR * coil * 0.12 * e) * d;
     }
   }
+  else if (type == 14 && var >= 10000) { // dragon's summoning gate (11 Dec 2026): black obsidian, a ring of red runes, a slit dragon's
+    // eye in the middle under three claw marks; it smoulders, and burns bright while the battle is young (the dragon came through it)
+    int pv = var - 10000;
+    vec2 q = (vec2(float(pv / 20), float(pv - (pv / 20) * 20)) + p * 0.5 + 0.5) / 20.0 - 0.5;
+    vec2 aq = abs(q);
+    col = mix(col, vec3(0.16, 0.11, 0.12), 0.8);
+    float R = length(q), m = max(aq.x, aq.y), ang = atan(q.y, q.x);
+    float base = 0.5 + 0.08 * step(0.5, fract(q.x * 7.0 + 0.3 * sin(q.y * 23.0))) * step(0.5, fract(q.y * 6.0)); // cracked obsidian
+    float rim = smoothstep(0.45, 0.47, m);
+    base = mix(base, 0.8 - dot(q, L) * 0.6, rim);
+    float ring = 1.0 - smoothstep(0.01, 0.022, abs(R - 0.40));
+    float runes = step(0.6, fract(ang / 6.2832 * 18.0)) * (1.0 - smoothstep(0.0, 0.025, abs(R - 0.36)));
+    float eye = 1.0 - smoothstep(0.0, 0.02, length(vec2(q.x / 1.0, q.y / 0.45)) - 0.13);
+    float pupil = 1.0 - smoothstep(0.0, 0.015, abs(q.y) - 0.018 * (1.0 - smoothstep(0.0, 0.12, abs(q.x))));
+    float claws = 0.0;
+    for (int k = -1; k <= 1; k++) claws = max(claws, (1.0 - smoothstep(0.008, 0.02, abs(q.y - float(k) * 0.07 - (q.x + 0.25) * 0.25))) * step(-0.3, q.x) * step(q.x, -0.18));
+    base = mix(base, 0.25, eye);
+    lit *= mix(1.0, base, d);
+    if (!dead) {
+      float young = 1.0 - smoothstep(60.0, 300.0, uTime);
+      float flick = 0.7 + 0.3 * sin(uTime * 0.31 + R * 17.0) * sin(uTime * 0.17 + ang * 3.0);
+      glow = (vec3(1.0, 0.25, 0.06) * (ring * 0.7 + runes * 0.9 + claws * 0.6) * flick
+            + vec3(1.0, 0.55, 0.1) * eye * (1.0 - pupil) * (0.5 + 0.5 * young) * flick
+            + vec3(1.0, 0.35, 0.08) * (1.0 - smoothstep(0.0, 0.42, R)) * 0.6 * young) * d;
+    }
+  }
   else if (type == 14 && var >= 9000) { // angel's summoning circle (11 Dec 2026): a pale stone floor, a gold ring of runes round a
     // pair of spread wings and an upright sword, glowing gold; it brightens and shimmers while the battle is young (she came through it)
     int pv = var - 9000;
@@ -721,7 +747,7 @@ function blockPalette(team, dead) {
   const T = TEAM[team], k = dead ? 0.7 : 1; // wrecks stay readable, just burnt
   const p = [];
   p[BT.HUB] = T.hub; p[BT.ARMOR] = T.armor; p[BT.HEAVY] = T.heavy; p[BT.FRAME] = T.frame;
-  p[BT.THRUSTER] = '#3d434f'; p[BT.MEGA] = '#4a3f5c'; p[BT.LASER] = team ? '#ffd9c9' : '#d8f4ff'; p[BT.CANNON] = '#9aa1ab'; p[BT.MISSILE] = '#b9b16c'; p[BT.PD] = PD_COLOR; p[BT.LANCE] = team ? '#8a4f63' : '#5b5f9c'; p[BT.GUIDED] = '#8fb79e'; p[BT.BAY] = '#c9a23c'; p[BT.FLAK] = '#6e6656'; p[BT.AUTO] = '#a7a08e'; p[BT.SHIELD] = '#2b6f7a'; p[BT.RIFT] = '#3c5a48'; p[BT.CARGO] = '#8a6a3c'; p[BT.CLONE] = '#2f7a5a'; p[BT.HORROR] = '#34503d'; p[BT.ANGEL] = '#d9c79a';
+  p[BT.THRUSTER] = '#3d434f'; p[BT.MEGA] = '#4a3f5c'; p[BT.LASER] = team ? '#ffd9c9' : '#d8f4ff'; p[BT.CANNON] = '#9aa1ab'; p[BT.MISSILE] = '#b9b16c'; p[BT.PD] = PD_COLOR; p[BT.LANCE] = team ? '#8a4f63' : '#5b5f9c'; p[BT.GUIDED] = '#8fb79e'; p[BT.BAY] = '#c9a23c'; p[BT.FLAK] = '#6e6656'; p[BT.AUTO] = '#a7a08e'; p[BT.SHIELD] = '#2b6f7a'; p[BT.RIFT] = '#3c5a48'; p[BT.CARGO] = '#8a6a3c'; p[BT.CLONE] = '#2f7a5a'; p[BT.HORROR] = '#34503d'; p[BT.ANGEL] = '#d9c79a'; p[BT.DRAGON] = '#5a1a16';
   return p.map((c) => (c ? rgba(dead ? shade(c, k) : c) : 0));
 }
 const PAL = [[blockPalette(0, false), blockPalette(1, false)], [blockPalette(0, true), blockPalette(1, true)]];
@@ -748,6 +774,7 @@ function lookFor(hex) {
     p[BT.PD] = PD_COLOR; p[BT.LANCE] = shade(mixHex(hex, '#40404a', 0.5), 0.9); p[BT.GUIDED] = '#8fb79e'; p[BT.BAY] = '#c9a23c'; p[BT.FLAK] = shade(mixHex(hex, '#6e6656', 0.7), 0.95); p[BT.SHIELD] = shade(mixHex(hex, '#2b6f7a', 0.75), 0.95); p[BT.AUTO] = shade(mixHex(hex, '#a7a08e', 0.75), 1); p[BT.RIFT] = shade(mixHex(hex, '#3c5a48', 0.85), 1);
     p[BT.CARGO] = '#8a6a3c'; p[BT.CLONE] = '#2f7a5a'; // merchant ships (piracy, 7 Dec 2026)
     p[BT.HORROR] = shade(mixHex(hex, '#34503d', 0.8), 1); // horror pod (8 Dec 2026)
+    p[BT.DRAGON] = mixHex(hex, '#5a1a16', 0.85); // dragon's summoning gate (11 Dec 2026): obsidian and red whatever the side
     p[BT.ANGEL] = mixHex(hex, '#d9c79a', 0.85); // angel's summoning circle (11 Dec 2026): pale stone and gold whatever the side
     return p.map((c) => (c ? rgba(dead ? shade(c, 0.7) : c) : 0));
   };
@@ -825,6 +852,9 @@ const C = {
   hrBody: rgba('#10261a'), hrHide: rgba('#22543a'), hrPlate: rgba('#173a26'), hrVein: rgba('#b8ff4a', 255), hrAura: rgba('#1fff5a', 255), hrTent: rgba('#4dff7a', 255), hrTip: rgba('#d8ff8a', 255), hrEye: rgba('#f4ff5a', 255), hrCore: rgba('#eaffea', 255),
   hrFlesh: rgba('#2e6a42'), hrTentS: rgba('#1d4a2e'), hrDark: rgba('#07120b'), hrLip: rgba('#3f5a36'), hrMist: rgba('#3f8a55', 255), hrIchor: rgba('#9dff5a', 255), // third round: flesh, tentacles, eye sockets, lips
   // Angels (11 Dec 2026): glowing white and gold (owner: "glowing white/gold with angel wings and a sword").
+  // Red dragons (11 Dec 2026): red scales, dark wing membranes, bone horns, yellow eyes; their fireballs orange and gold.
+  dgScale: rgba('#b3241c'), dgDark: rgba('#5e100c'), dgMem: rgba('#7a1a14'), dgBelly: rgba('#d8622a'), dgHorn: rgba('#e8d2a0'), dgEye: rgba('#ffd24a', 255), dgGlow: rgba('#ff4a14', 255),
+  fbCore: rgba('#fff4c0', 255), fbBody: rgba('#ffb028', 255), fbGlow: rgba('#ff4410', 255), fbSmoke: rgba('#5a4a44', 255),
   anGlow: rgba('#ffd46a', 255), anWhite: rgba('#fff8e6', 255), anCore: rgba('#ffffff', 255), anFeather: rgba('#f6f1e4'), anTip: rgba('#efd38a'), anRobe: rgba('#fbf7ee'), anGold: rgba('#e2b24a'), anHair: rgba('#f0cf7e'), anBlade: rgba('#e8f0ff'), anHalo: rgba('#ffe28a', 255), whiteShield: rgba('#fffdf4', 255),
   autoHalo: rgba('#ff8a1e', 255), autoFlash: rgba('#ffd27a', 255), autoSpark: rgba('#ffb347', 255), flShrap: rgba('#ffc070', 255), tracer: rgba('#ffe58a', 255), tracerHot: rgba('#fffbe8', 255), flSmoke: rgba('#8c8278', 255),
 };
@@ -976,6 +1006,7 @@ export class Renderer {
             solid.push(x, y, tr.a, k >= 0 ? rf.chg[k] : 0, k >= 0 ? rf.st[k] : 0, 10 + 16 * mask + 256 * v + deadBit, pal[type]);
           }
           else if (type === BT.CARGO || type === BT.CLONE) solid.push(x, y, tr.a, 0.5, 0.5, 10 + BT.FRAME + 16 * mask + 256 * ((type === BT.CLONE ? 16 : 8) + (v & 7)) + deadBit, pal[type]); // shader type 4 (frame), var 8+ crate, 16+ vat
+          else if (type === BT.DRAGON) solid.push(x, y, tr.a, 0.5, 0.5, 10 + BT.SHIELD + 16 * mask + 256 * (10000 + v) + deadBit, pal[type]); // shader type 14, var 10000+ = dragon's summoning gate
           else if (type === BT.ANGEL) solid.push(x, y, tr.a, 0.5, 0.5, 10 + BT.SHIELD + 16 * mask + 256 * (9000 + v) + deadBit, pal[type]); // shader type 14 (shield), var 9000+ = angel's summoning circle
           else if (type === BT.HORROR) solid.push(x, y, tr.a, 0.5, 0.5, 10 + BT.SHIELD + 16 * mask + 256 * (8000 + v) + deadBit, pal[type]); // shader type 14 (shield), var 8000+ = horror pod
           else if (type === BT.MEGA) solid.push(x, y, tr.a, 0.5, 0.5, 10 + BT.THRUSTER + 16 * mask + 256 * (8 + (v & 7)) + deadBit, pal[type]); // shader type 5, var 8+ = mega
@@ -1160,6 +1191,7 @@ export class Renderer {
     if (m.fighter) this.drawFighters(m.fighter, t, vis, minW);
     if (m.rift) this.drawRifts(m.rift, t, vis, minW);
     if (m.riftShot) this.drawRiftShots(m.riftShot, t, vis, minW);
+    if (m.fire) this.drawFireballs(m.fire, t, vis, minW);
     // Detonations: 0 = missile shot down, 1 = cannon shell, 2 = heavy missile, 3 = heavy-laser block cooking off,
     // 4 = plasma bolt bursting into a hull, 5 = plasma bolt's final blast (both blue)
     const E = m.expl;
@@ -1168,7 +1200,8 @@ export class Renderer {
       if (E.s[i] === 11 || E.s[i] === 12) { this.drawRiftBoom(E, i, t, vis, minW); continue; }
       if (E.s[i] === 13) continue; // an admiral's ship teleporting out: drawn by drawTeleports
       if (E.s[i] >= 14 && E.s[i] <= 16) { this.drawHorrorBoom(E, i, t, vis, minW); continue; }
-      if (E.s[i] === 17 || E.s[i] === 18) { this.drawAngelBoom(E, i, t, vis, minW); continue; } // an angel coming through (17), dying (18) // horrors: 14 dying, 15 coming through, 16 a pod bursting
+      if (E.s[i] === 17 || E.s[i] === 18) { this.drawAngelBoom(E, i, t, vis, minW); continue; }
+      if (E.s[i] >= 19 && E.s[i] <= 21) { this.drawDragonBoom(E, i, t, vis, minW); continue; } // a fireball bursting (19), a dragon dying (20), coming through (21) // an angel coming through (17), dying (18) // horrors: 14 dying, 15 coming through, 16 a pod bursting
       if (E.s[i] === 6) { this._hasFrag = !!(m.frag && m.frag.n > 0); this.drawFlakBurst(E, i, t, vis, minW); continue; }
       if (E.s[i] === 9) { this.drawFlakHit(E, i, t, vis, minW); continue; }
       if (E.s[i] === 10) { this.drawFlakFire(E, i, t, vis, minW); continue; }
@@ -1492,6 +1525,7 @@ export class Renderer {
     for (let q = la; q < lb; q++) {
       const f = F.liveIdx[q], st = fighterAt(F, f, t, FIGHTER_DEATH, P);
       if (!st) continue;
+      if (F.hor[f] === 3) { this.drawDragon(P, F.fid[f], st, t, vis, minW); continue; }
       if (F.hor[f] === 2) { this.drawAngel(P, F.fid[f], st, t, vis, minW); continue; }
       if (F.hor[f]) { this.drawHorror(P, F.fid[f], st, t, vis, minW); continue; }
       if (st === 2) { this.drawFighterDeath(P, f, F.fid[f], F.team[f], t, vis, minW); continue; }
@@ -1701,6 +1735,120 @@ export class Renderer {
       const fx = x + Math.cos(b) * r, fy = y + Math.sin(b) * r, L = (1.2 + 0.8 * h(j + 80)) * (0.4 + 0.6 * k);
       sol.push(fx, fy, spin, L, 0.45 * (0.4 + 0.6 * k), 9, j % 3 ? C.anFeather : C.anTip);
       g.push(fx, fy, 0, 1.2, 1.2, 1, alpha2(C.anGlow, 0.4 * k));
+    }
+  }
+
+  /**
+   * A red dragon (owner, 11 Dec 2026: "a red dragon from another dimension. It would shoot a cone of fireballs"), seen from above:
+   * a long sinuous body of red scales with a ridge down its spine, a tail swinging behind, two great bat wings (bony fingers with dark
+   * membrane between them) beating slowly, a horned head with burning yellow eyes and embers in its jaws, in a smouldering red glow.
+   * Within about HORROR_REACH of its middle like the other creatures; bigger only when tiny on screen. Killed (st 2) it shrinks away
+   * while explosion 20 burns.
+   */
+  drawDragon(P, fid, st, t, vis, minW) {
+    const g = this.glow, sol = this.solid;
+    const piece = P.t1 - P.t0, dt = st === 2 ? t - P.t1 : 0, age = st === 2 ? piece : t - P.t0;
+    const x = P.x + P.vx * (age + dt * 0.3), y = P.y + P.vy * (age + dt * 0.3);
+    const die = st === 2 ? Math.max(0.02, 1 - dt / 8) : 1;
+    const k = Math.max(1, (12 * minW / 1.1) / (2 * HORROR_REACH)) * die;
+    if (!vis(x, y, 14 * k)) return;
+    const a = Math.atan2(P.vy, P.vx), c = Math.cos(a), s = Math.sin(a), ph = fid * 1.7;
+    const at = (f, n) => [x + (c * f - s * n) * k, y + (s * f + c * n) * k];
+    g.push(x, y, 0, 11 * k, 11 * k, 1, alpha2(C.dgGlow, 0.13 + 0.3 * Math.min(1, k / die - 1)));
+    const beat = Math.sin(t * 0.2 + ph), sway = (j) => Math.sin(t * 0.16 + ph - j * 0.7) * j * 0.22;
+    // the wings, under the body: from the shoulder to the wrist a bony arm, from the wrist four fingers fanning back with
+    // membrane between them
+    for (const side of [-1, 1]) {
+      const wf = 0.3 + 1.1 * beat, wn = side * (4.6 - 0.4 * Math.abs(beat)), [sx, sy] = at(0.9, side * 0.9), [wx, wy] = at(wf, wn);
+      for (let j = 3; j >= 0; j--) { // membrane panels, then the fingers over them
+        const fa = a + Math.PI - side * (0.2 + 0.42 * j), len = (4.6 - 0.35 * j) * k;
+        sol.push(wx + Math.cos(fa) * len * 0.42, wy + Math.sin(fa) * len * 0.42, fa, len * 0.5, (1.15 - 0.1 * j) * k, 9, C.dgMem);
+      }
+      const mf = (0.9 + wf) / 2 - 1.6, [mx, my] = at(mf, side * 2.3); // membrane between the arm and the body
+      sol.push(mx, my, a + Math.PI - side * 0.25, 2.2 * k, 1.5 * k, 9, C.dgMem);
+      for (let j = 0; j < 4; j++) {
+        const fa = a + Math.PI - side * (0.2 + 0.42 * j), len = (4.6 - 0.35 * j) * k;
+        sol.push(wx + Math.cos(fa) * len * 0.5, wy + Math.sin(fa) * len * 0.5, fa, len * 0.5, 0.17 * k, 3, C.dgDark);
+      }
+      const aa = Math.atan2(wy - sy, wx - sx), al = Math.hypot(wx - sx, wy - sy);
+      sol.push((sx + wx) / 2, (sy + wy) / 2, aa, al / 2, 0.32 * k, 3, C.dgScale);
+      g.push(wx, wy, 0, 0.5 * k, 0.5 * k, 1, alpha2(C.dgHorn, 0.5 * die)); // a claw at the wrist
+    }
+    // the tail swinging behind, tapering to a spade
+    let tf = -1.6;
+    for (let j = 1; j <= 6; j++) {
+      const f0 = tf, f1 = tf - 1.25, [ax0, ay0] = at(f0, sway(j - 1)), [ax1, ay1] = at(f1, sway(j));
+      const ta = Math.atan2(ay1 - ay0, ax1 - ax0);
+      sol.push((ax0 + ax1) / 2, (ay0 + ay1) / 2, ta, 0.8 * k, (0.75 - 0.09 * j) * k, 9, j % 2 ? C.dgScale : C.dgDark);
+      tf = f1;
+      if (j === 6) sol.push(ax1, ay1, ta, 0.6 * k, 0.5 * k, 9, C.dgDark);
+    }
+    // the body: a scaled back, a lighter belly showing at the sides, a ridge down the spine (the gold quill line)
+    const [bx, by] = at(0, 0);
+    sol.push(bx, by, a + Math.PI, 2.6 * k, 1.45 * k, 9, C.dgBelly);
+    sol.push(bx, by, a + Math.PI, 2.5 * k, 1.2 * k, 9, C.dgScale);
+    const [nx, ny] = at(2.1, sway(0) * 0.3);
+    sol.push(nx, ny, a, 1.1 * k, 0.75 * k, 9, C.dgScale); // neck
+    // the head: a horned wedge, burning eyes, embers in the jaws
+    const [hx, hy] = at(3.4, 0);
+    sol.push(hx, hy, a, 1.15 * k, 0.72 * k, 9, C.dgScale);
+    for (const side of [-1, 1]) {
+      const [cx, cy] = at(2.9, side * 0.55);
+      sol.push(cx - Math.cos(a) * 0.4 * k, cy - Math.sin(a) * 0.4 * k, a + Math.PI - side * 0.45, 0.6 * k, 0.17 * k, 9, C.dgHorn);
+      const [ex, ey] = at(3.55, side * 0.32);
+      g.push(ex, ey, 0, Math.max(0.22 * k, minW * 0.6), Math.max(0.22 * k, minW * 0.6), 1, alpha2(C.dgEye, die));
+    }
+    const [mx, my] = at(4.5, 0), emb = 0.5 + 0.5 * Math.sin(t * 0.9 + ph) * Math.sin(t * 0.37 + ph);
+    g.push(mx, my, 0, (0.8 + 0.8 * emb) * k, (0.8 + 0.8 * emb) * k, 1, alpha2(C.dgGlow, (0.4 + 0.5 * emb) * die));
+    if (st !== 2 && P.first && t - P.t0 < 20) { const fl = 1 - (t - P.t0) / 20; g.push(P.x, P.y, 0, 10 + 16 * fl, 10 + 16 * fl, 1, alpha2(C.dgGlow, 0.8 * fl)); }
+  }
+
+  /** Dragons' fireballs (shot kind 12): a roiling orange ball with a gold core and a trail of flame and smoke. */
+  drawFireballs(S, t, vis, minW) {
+    const g = this.glow;
+    const [la, lb] = S.live(t);
+    for (let q = la; q < lb; q++) {
+      const i = S.liveIdx[q];
+      if (S.t0[i] > t || t > S.t1[i]) continue;
+      const age = t - S.t0[i], vx = S.vx[i], vy = S.vy[i], x = S.x[i] + vx * age, y = S.y[i] + vy * age;
+      if (!vis(x, y, 20)) continue;
+      const fade = S.hit[i] ? 1 : Math.min(1, (S.t1[i] - t) / 6);
+      const a = Math.atan2(vy, vx), c = Math.cos(a), s = Math.sin(a), sp = Math.hypot(vx, vy);
+      const trail = Math.min(age * sp, 10) / 2;
+      if (trail > 0.3) {
+        g.push(x - c * trail, y - s * trail, a, trail, Math.max(2.2, minW * 2.5), 2, alpha2(C.fbGlow, 0.5 * fade));
+        g.push(x - c * trail * 1.6, y - s * trail * 1.6, a, trail, Math.max(1.4, minW * 1.6), 2, alpha2(C.fbSmoke, 0.25 * fade));
+      }
+      const fl = 0.8 + 0.2 * Math.sin(t * 3.7 + i * 1.3);
+      g.push(x, y, 0, Math.max(3.2, minW * 3.5) * fl, Math.max(3.2, minW * 3.5) * fl, 1, alpha2(C.fbGlow, 0.7 * fade));
+      g.push(x, y, 0, Math.max(1.8, minW * 2), Math.max(1.8, minW * 2), 1, alpha2(C.fbBody, fade));
+      g.push(x, y, 0, Math.max(0.8, minW), Math.max(0.8, minW), 1, alpha2(C.fbCore, fade));
+    }
+  }
+
+  /** Explosion 19: a fireball bursting into flame. 20: a dragon dying (a great fireball, scales flung out, smoke). 21: a dragon coming through (a red tear). */
+  drawDragonBoom(E, i, t, vis, minW) {
+    const g = this.glow, sol = this.solid, age = t - E.t[i], x = E.x[i], y = E.y[i], sz = E.s[i];
+    const life = sz === 19 ? 12 : sz === 20 ? 60 : 40;
+    if (age > life || !vis(x, y, 60)) return;
+    const u = age / life, k = 1 - u, h = (j) => hash01(i * 37 + 11, j);
+    if (sz === 19) {
+      g.push(x, y, 0, 2 + 6 * u, 2 + 6 * u, 1, alpha2(C.fbGlow, 0.9 * k));
+      if (u < 0.4) g.push(x, y, 0, 1.5 + 3 * u, 1.5 + 3 * u, 1, alpha2(C.fbBody, 1 - u / 0.4));
+      for (let j = 0; j < 4; j++) { const b = h(j) * 6.283, r = 2 + 6 * u * (0.5 + h(j + 9)); g.push(x + Math.cos(b) * r, y + Math.sin(b) * r, 0, 0.5 + minW, 0.5 + minW, 1, alpha2(C.fbCore, k)); }
+      return;
+    }
+    if (sz === 21) {
+      g.push(x, y, 0, 6 + 24 * Math.sqrt(u), 6 + 24 * Math.sqrt(u), 5, alpha2(C.dgGlow, 0.7 * k));
+      g.push(x, y, 0, 16 * k + 4, 16 * k + 4, 1, alpha2(C.fbBody, 0.8 * k * k));
+      return;
+    }
+    if (age < 12) g.push(x, y, 0, 8 + 22 * (age / 12), 8 + 22 * (age / 12), 1, alpha2(C.fbBody, 1 - age / 12));
+    g.push(x, y, 0, 10 + 20 * Math.sqrt(u), 10 + 20 * Math.sqrt(u), 1, alpha2(C.fbGlow, 0.6 * k));
+    for (let j = 0; j < 7; j++) { const b = h(j) * 6.283, r = 6 + 18 * Math.sqrt(u) * h(j + 30); g.push(x + Math.cos(b) * r, y + Math.sin(b) * r, 0, 4 + 6 * u, 4 + 6 * u, 1, alpha2(C.fbSmoke, 0.35 * k)); }
+    for (let j = 0; j < 14; j++) { // scales and a wing bone flung out, tumbling
+      const b = h(j + 50) * 6.283, r = (5 + 28 * h(j + 70)) * (1 - (1 - u) ** 2), spin = b + age * 0.12 * (j & 1 ? 1 : -1);
+      sol.push(x + Math.cos(b) * r, y + Math.sin(b) * r, spin, (0.9 + 0.7 * h(j + 90)) * (0.4 + 0.6 * k), 0.4 * (0.4 + 0.6 * k), 9, j % 3 ? C.dgScale : C.dgDark);
     }
   }
 

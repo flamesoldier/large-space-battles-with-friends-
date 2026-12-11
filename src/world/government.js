@@ -31,7 +31,8 @@ export const GOVS = [
   { key: 'purist', name: 'Purist Regime', short: 'Double royalties, purge a species',
     what: `Your own species pays you ${PURIST_ROYALTY_MULT}× the royalties, wherever it lives. And drive a species (not your own) off one of your worlds: they rise up against you as a rebel fleet worth 72 hours of their income. Natives rebel as militia, a player's species as that player's fleet.` },
   { key: 'liberation', name: 'Liberation Front', short: 'Twice the births, take up arms',
-    what: `Your species is born ${LIBERATION_BIRTH_MULT === 2 ? 'twice' : `${LIBERATION_BIRTH_MULT}×`} as fast wherever it lives: growth, cloning vats and merchants' cloning vats. And your species can take up arms: on your worlds and your allies' they become ships guarding the world for good; on a world you're at war with they rise up and fight for it. A fleet worth 72 hours of their income. Never declares war.` },
+    what: `Your species is born ${LIBERATION_BIRTH_MULT === 2 ? 'twice' : `${LIBERATION_BIRTH_MULT}×`} as fast wherever it lives: growth, cloning vats and merchants' cloning vats. And your species can take up arms: on your worlds and your allies' they become ships guarding the world for good; on a world you're at war with they rise up and fight for it. A fleet worth 72 hours of their income. Never declares war.`,
+    unit: "Dragon's summoning gate (20×20, 7,500 cr): summons a red dragon at the start of every battle that breathes cones of fireballs at close range." },
 ];
 export const GOV = Object.fromEntries(GOVS.map((g) => [g.key, g]));
 export const GOV_SWITCH_MS = GOV_SWITCH_HOURS * HOUR_MS;

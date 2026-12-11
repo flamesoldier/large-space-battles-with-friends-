@@ -3432,6 +3432,11 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(T.buildShipyard(w, 0, ah, ang).ok, 'Ann builds a shipyard of angel titans');
   ok(!T.buildShipyard(w, 1, bh, { ...ang, name: 'Bo seraph' }).ok, 'Bo can\'t');
   ok(!T.buildDefense(w, 1, bh, { ...ang, cells: ang.cells.map((c) => (c === BT.THRUSTER || c === BT.MEGA ? BT.ARMOR : c)), name: 'Bo shrine' }, 1).ok, 'nor as a defence');
+  const drg = { ...ang, name: 'Wyrm', cells: ang.cells.map((c) => (c === BT.ANGEL ? BT.DRAGON : c)) };
+  ok(!T.buildShipyard(w, 0, ah, drg).ok && /Liberation Front only/.test(T.buildShipyard(w, 0, ah, drg).error) && RS.lockedBlocks(w, 0).has(BT.DRAGON) && RS.lockName(BT.DRAGON) === 'gov:Liberation Front', 'the dragon\'s gate is the Liberation Front\'s: not Ann\'s');
+  const w2 = createResearchWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 63 });
+  for (const pid of [0, 1]) { w2.players[pid].credits = 1e8; for (const t of RS.TECHS) w2.research.p[pid].done[t.key] = 0; }
+  ok(T.chooseGovernment(w2, 1, 'liberation').ok && T.buildShipyard(w2, 1, w2.players[1].home, drg).ok && !RS.lockedBlocks(w2, 1).has(BT.DRAGON), 'Bo with the Liberation Front builds dragon titans');
   const old = createWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 62 }); delete old.research;
   ok(!RS.lockedBlocks(old, 0).has(BT.ANGEL), 'a galaxy with no research (older saves) leaves it open, like everything else');
 }

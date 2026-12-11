@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { makeDesign, CLASSES } from '../src/shared/designs.js';
 import { NAV, DANCE, Battle } from '../src/sim/battle.js';
-import { BT, BLOCKS, MULTIBLOCK, SHIELD, WEAPON, RIFT_POP, HORROR, HORROR_POD, ANGEL, isWeapon, shieldRegen, shieldCap } from '../src/shared/blocks.js';
+import { BT, BLOCKS, MULTIBLOCK, SHIELD, WEAPON, RIFT_POP, HORROR, HORROR_POD, ANGEL, DRAGON, isWeapon, shieldRegen, shieldCap } from '../src/shared/blocks.js';
 import { riftParticle, riftSpeedStep } from '../src/shared/rift.js';
 import { analyzeDesign, cropDesign, encodeDesign, decodeDesign, weaponFacing } from '../src/shared/shipStats.js';
 import { binOf, binOpen, lineOfFire } from '../src/shared/arcs.js';
@@ -1536,6 +1536,47 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   const W = m.whiteAt(m.ents[1], c.wsT[0] + 1, { v: 0, hit: 0, down: -1, given: -1 });
   assert.ok(W.v > 0.99 && W.given >= 0, `the viewer shows the white shield as it's given (${W.v})`);
   console.log(`  angels: summoned at the circle, white shield ${ANGEL.shield} to the hardest-hit friend, sword ${Math.round(foeHit / 1000)}k into the enemy in a minute`);
+}
+
+// ---- The Liberation Front's red dragon (owner, 11 Dec 2026: "a red dragon from another dimension. It would shoot a cone of
+// fireballs at close range and has more health and damage than the angel"; answers: 20×20 for 7,500 cr, 1.5× the angel, enemies
+// only, range 80).
+{
+  let drg = null, spot = null;
+  for (let sd = 1; !drg && sd < 40; sd++) {
+    const d = makeDesign('titan', sd);
+    for (let y0 = 1; !drg && y0 + 21 <= d.h; y0++) for (let x0 = 1; !drg && x0 + 21 <= d.w; x0++) {
+      if (d.hub % d.w >= x0 - 1 && d.hub % d.w <= x0 + 20 && ((d.hub / d.w) | 0) >= y0 - 1 && ((d.hub / d.w) | 0) <= y0 + 20) continue;
+      const cells = d.cells.slice();
+      let fine = true;
+      for (let j = 0; j < 20 && fine; j++) for (let i = 0; i < 20; i++) { const c = (y0 + j) * d.w + x0 + i, t = cells[c]; if (!(t === BT.ARMOR || t === BT.HEAVY || t === BT.FRAME)) { fine = false; break; } cells[c] = BT.DRAGON; }
+      if (fine && analyzeDesign({ ...d, cells }).ok) { drg = { ...d, name: 'dragon titan', cells }; spot = { x0, y0 }; }
+    }
+  }
+  const a = analyzeDesign(drg);
+  assert.ok(a.ok && a.dragons === 1 && !a.weapons.some((x) => x.type === BT.DRAGON) && a.warnings.some((x) => x.startsWith('DRAGON')), "a dragon's gate is a valid 20x20 unit, not a gun, with a warning");
+  assert.equal(BLOCKS[BT.DRAGON].cost * 400, 7500, 'a gate costs 7,500');
+  assert.equal(DRAGON.hp, 1.5 * ANGEL.hp, 'a dragon has 1.5× the angel\'s hit points');
+  assert.equal((DRAGON.count * DRAGON.damage) / DRAGON.cooldown, 1.5 * ANGEL.damage / ANGEL.cooldown, 'and 1.5× her damage a second');
+  assert.equal(DRAGON.range, 80, 'range 80');
+  const fr = makeDesign('frigate', 21);
+  const b = new Battle({ designs: [drg, fr], ships: [{ design: 0, team: 0, x: -150, y: 0, a: 0 }, { design: 1, team: 0, x: -150, y: drg.h + 30, a: 0 }, { design: 1, team: 1, x: 150, y: 0, a: Math.PI, fixed: true }], seed: 7, maxTime: 60 });
+  const Fi = b.Fi, di = [...Array(Fi.n).keys()].find((j) => Fi.hor[j] === 3);
+  assert.ok(b.dN === 1 && Fi.team[di] === 0 && Fi.hp[di] === DRAGON.hp, 'one dragon at the start, on its ship\'s side');
+  const cx = spot.x0 + 10 - drg.w / 2, cy = spot.y0 + 10 - drg.h / 2;
+  assert.ok(Math.hypot(Fi.x[di] - (cx - 150), Fi.y[di] - cy) < 1e-6, 'summoned at the gate');
+  for (const e of b.byId) for (let k = 0; k < e.hp.length; k++) e.hp[k] *= 1e3;
+  let own = 0, foe = 0;
+  const dc = b.damageCell.bind(b);
+  b.damageCell = (e, c, d, m) => { if (b.dmgW === BT.DRAGON && e.kind === 0) { if (e.team === 0) own += d; else foe += d; } dc(e, c, d, m); };
+  b.run();
+  const c = b.toReplay().cols;
+  let fire = 0; for (const k of c.shotKind) if (k === 12) fire++;
+  assert.ok(foe > 0 && own === 0, `fireballs burn the enemy (${Math.round(foe)}), never its own side`);
+  assert.ok(fire >= DRAGON.count && fire % DRAGON.count === 0 && c.shotKind.includes(11) && c.expS.includes(21) && c.expS.includes(19), `recorded: the dragon (11), its coming (21), ${fire} fireballs in cones of ${DRAGON.count} (12), their bursts (19)`);
+  const m = new ReplayModel(packReplay(...Object.values(b.toReplay())));
+  assert.ok(m.fighter && [...m.fighter.hor].includes(3) && m.fire && m.fire.n === fire && m.meta.dragon.spawned === 1, 'the viewer knows the dragon and its fireballs');
+  console.log(`  dragons: summoned at the gate, ${fire} fireballs, ${Math.round(foe / 1000)}k into the enemy in a minute`);
 }
 
 // ---- Horrors keep their bodies out of ships and wrecks (owner, 8 Dec 2026, third round: "sometimes parts of their body move into

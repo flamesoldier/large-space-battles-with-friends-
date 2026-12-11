@@ -377,6 +377,7 @@ export class ReplayModel {
     this.frag = meta.shotSpeed[6] ? liveIndex(straight(6)) : null; // flak shrapnel, each piece a projectile (14 Nov 2026)
     this.fighter = fighters(c, q); // fighters from fighter bays (shot kind 4, Nov 2026), or null
     this.riftShot = meta.shotSpeed[8] && perKind[8] ? liveIndex(straight(8)) : null; // rift engine projectiles once released (22 Nov 2026)
+    this.fire = meta.shotSpeed[12] && perKind[12] ? liveIndex(straight(12)) : null; // dragons' fireballs (11 Dec 2026)
     this.decodeRifts(meta, c);
     const nl = c.lasT.length;
     this.laser = { n: nl, t: c.lasT, x0: new Float32Array(nl), y0: new Float32Array(nl), x1: new Float32Array(nl), y1: new Float32Array(nl), team: c.lasTeam, hit: c.lasHit, kind: c.lasKind,
@@ -795,7 +796,7 @@ function unitPos(d) {
         if (n >= 0 && !seen[n] && cells[n] === T) { seen[n] = 1; stack.push(n); }
     }
     let dir = 0;
-    if (T !== BT.SHIELD && T !== BT.RIFT && T !== BT.CARGO && T !== BT.CLONE && T !== BT.HORROR && T !== BT.ANGEL) { // shields, rift engines, merchant holds, horror pods and angels' circles don't point
+    if (T !== BT.SHIELD && T !== BT.RIFT && T !== BT.CARGO && T !== BT.CLONE && T !== BT.HORROR && T !== BT.ANGEL && T !== BT.DRAGON) { // shields, rift engines, merchant holds, horror pods and angels' circles don't point
       const lf = lineOfFire(cells, null, w, h, group[0], {}, group);
       dir = unitDir({ m0: lf.m0, m1: lf.m1, route: lf.buried && T === BT.BAY ? bayRoute(cells, null, w, h, group) : null });
     }
@@ -827,10 +828,10 @@ function unitPos(d) {
  */
 export const FIGHTER_SLICE = 16, FIGHTER_POST = 13; // the renderer's FIGHTER_DEATH (12) must stay under FIGHTER_POST
 function fighters(c, q) {
-  if (!c.gmRec || (!c.shotKind.includes(4) && !c.shotKind.includes(9) && !c.shotKind.includes(10))) return null;
+  if (!c.gmRec || (!c.shotKind.includes(4) && !c.shotKind.includes(9) && !c.shotKind.includes(10) && !c.shotKind.includes(11))) return null;
   const nShot = c.shotT0.length, fOf = new Int32Array(nShot).fill(-1);
   let n = 0;
-  for (let i = 0; i < nShot; i++) if (c.shotKind[i] === 4 || c.shotKind[i] === 9 || c.shotKind[i] === 10) fOf[i] = n++; // 9: interdimensional horrors (8 Dec 2026), 10: angels (11 Dec 2026), recorded like fighters
+  for (let i = 0; i < nShot; i++) if (c.shotKind[i] === 4 || c.shotKind[i] === 9 || c.shotKind[i] === 10 || c.shotKind[i] === 11) fOf[i] = n++; // 9: interdimensional horrors (8 Dec 2026), 10: angels, 11: dragons (11 Dec 2026), recorded like fighters
   const fid = new Uint32Array(n), start = new Uint32Array(n + 1);
   for (let i = 0; i < nShot; i++) if (fOf[i] >= 0) { fid[fOf[i]] = i; start[fOf[i] + 1] = 1; } // the launch point
   const ng = c.gmRec.length;
@@ -848,7 +849,7 @@ function fighters(c, q) {
   let last = 0;
   for (let f = 0; f < n; f++) {
     const i = fid[f];
-    F.team[f] = c.shotTeam[i]; F.dead[f] = c.shotHit[i] === 2 ? 1 : 0; F.hor[f] = c.shotKind[i] === 9 ? 1 : c.shotKind[i] === 10 ? 2 : 0;
+    F.team[f] = c.shotTeam[i]; F.dead[f] = c.shotHit[i] === 2 ? 1 : 0; F.hor[f] = c.shotKind[i] === 9 ? 1 : c.shotKind[i] === 10 ? 2 : c.shotKind[i] === 11 ? 3 : 0;
     F.tA[f] = c.shotT0[i];
     F.tB[f] = start[f + 1] - start[f] > 1 ? Math.max(c.shotT0[i], c.gmT[pt[start[f + 1] - 1]] / 10) : c.shotT0[i];
     const b = Math.floor((F.tB[f] + (F.dead[f] ? FIGHTER_POST : 0)) / FIGHTER_SLICE);

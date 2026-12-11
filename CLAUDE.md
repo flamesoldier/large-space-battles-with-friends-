@@ -37,8 +37,40 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is on `v3-dev`, and so are permanent governments with a unit each, the Commonwealth's angel first (11 Dec 2026, below); horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is on `v3-dev`, and so are permanent governments with a unit each, the Commonwealth's angel first and the Liberation Front's dragon (11 Dec 2026, below); horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
+
+**The Liberation Front's red dragon (owner, 11 Dec 2026: "Let's work on the other 2 first. Next would be the liberation front.
+They get a red dragon from another dimension. It would shoot a cone of fireballs at close range and has more health and damage than
+the angel")**, on `v3-dev`, **not live**. Asked (AskUserQuestion): block = **"20×20, 7,500 cr"**; strength = **"1.5× the angel"**;
+fireballs = **"Enemies only"**; range = **"80"** (his own number). The Purist Regime's unit comes later (owner will describe it). My
+defaults, told to him: works exactly like the angel's circle otherwise (one dragon per gate at the battle's start, stays until killed,
+counts for nothing in rout / battle end, hp × his ship's admiral health bonus, fireballs × damage bonus, horrors fight it, not immune
+to interdimensional damage, Liberation Front players only, open in galaxies without research and the Battle simulator).
+- **Block** (`blocks.js`): `BT.DRAGON` **22**, 20×20 (minIntact 1), 18.75 cr a block (7,500), 200 hp, mass 4; not a gun. **`DRAGON`**
+  { hp 66,000, speed 26, turn 2, r 7, orbit 35, range 80, cooldown 1.5, count 6, cone 0.35, fire 90, damage 1,350, splash 4, plasma
+  2,500, worth 15,000 }: 6 × 1,350 every 1.5 s = 5,400 a second, 1.5× the angel's sword. Gating: `GOV_BLOCKS[BT.DRAGON] = 'liberation'`;
+  `government.js` Liberation card `unit`. `shipStats.js`: error "must be whole 20×20 units", warning "DRAGON…", returns `dragons`.
+- **Sim** (`battle.js`): `addDragon` (fighters' list, `Fi.hor` **3**, shot kind **11**, arrival explosion **21**), `this.dN`,
+  `dSpawned`, the circle spawn queue takes gates too; `dragonBreath(i)`: 6 fireballs in a ±0.35 rad cone at a block of the ship it
+  circles within 80 (else an enemy fighter), projectile `K_FIRE` 12 (shot kind **12**, `meta.shotSpeed[12]`), stops on the first ship, wreck or enemy fighter it meets (`sweep -1`), `budgetBlast` only on enemies, burst explosion
+  **19**; death explosion **20**; `meta.dragon`. `W_TYPES` 23, balance data + BT.DRAGON.
+- **Viewer**: `model.js` fighters() reads kind 11 (`F.hor` 3), `m.fire` (fireballs, shot kind 12). `renderer.js` `drawDragon` (red
+  scaled body and belly, swinging tail, long neck, horned head, glowing eyes, embers at the mouth, great bat wings of membrane over
+  finger bones, beating), `drawFireballs` (white-hot core in an orange ball, glowing smoky trail), `drawDragonBoom` (19 fiery burst, 20
+  death: flash, flames, falling scales, 21 arrival: a red tear and flames); gate = shader type 14 var 10000+ (obsidian, red rune ring,
+  slit eye, claw marks). Designer: key **J**, `dragonUnit`, tooltip.
+- **Measured** (`/tmp`-style `ang/dstr.mjs`: the angel test with a gate instead (4 titans 86×29, 24,728 cr each; angel titans 22,228,
+  plain 20,828) vs equal credits of generated destroyers / cruisers / battleships, seeds 1–4, value kept own / enemy): dragon titans
+  .25 / .15, 0 / .26, .75 / .25, 0 / .44 (win 2, the enemy loses 56–85%); angel titans win 1, plain 0. Fire damage 0.6–1.05M a battle
+  (the angel's sword ~0.27–0.35M): range 80 lets it hit far more of the time, so it lands ~3× the angel, not 1.5×. 0.25–0.7 s compute.
+  Bench 1,000 vs 1,000 identical shot for shot (144:95, 4.31 MB, 14.4 s). Replays sent: "Dragons BEFORE - 4 plain titans", "Dragons
+  AFTER - 4 titans with a dragon each" (seed 3).
+- Tests: `tools/test-designer.mjs` "dragons" (valid 20×20 unit, not a gun, 7,500 cr, 1.5× the angel's hp and damage, range 80,
+  summoned at the gate on its side, fireballs hurt only the enemy, recorded kinds 11 / 12 / 19 / 21 in cones of 6, the viewer reads
+  them); `tools/test-world.mjs` (Ann, Commonwealth, can't build a gate; Bo, Liberation Front, can). Patch notes Version 3.0 line,
+  tutorial governments page. `npm test` passes (the server test's "its replay is listed" failed once, passed twice on rerun: replays
+  are now compressed in the background, timing).
 
 **Permanent governments; the Commonwealth's angel (owner, 11 Dec 2026: "My next change is I want a government choice to be permanent
 and I'll give each of them an extra unit. Each one will be a weapon that summons a creature from another dimension once at the start

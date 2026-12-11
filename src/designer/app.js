@@ -2,7 +2,7 @@
 // All game numbers come from src/shared (blocks.js, shipStats.js, economy.js), the same code the
 // battle sim and server use.
 
-import { BT, BLOCKS, WEAPON, MULTIBLOCK, HULL_CLASSES, COOKOFF, SHIELD, FLAK_POP, RIFT_POP, HORROR, HORROR_POD, ANGEL, shieldRegen, shieldCap, isThruster, isMerchantBlock, BATTLE_SPEED_MULT } from '../shared/blocks.js';
+import { BT, BLOCKS, WEAPON, MULTIBLOCK, HULL_CLASSES, COOKOFF, SHIELD, FLAK_POP, RIFT_POP, HORROR, HORROR_POD, ANGEL, DRAGON, shieldRegen, shieldCap, isThruster, isMerchantBlock, BATTLE_SPEED_MULT } from '../shared/blocks.js';
 import { ARC_BINS, binAngle, binOpen, arcCentre } from '../shared/arcs.js';
 import { openDir, unitDir, lookAngle } from '../shared/weaponLook.js';
 import { routeLength } from '../shared/bayRoute.js';
@@ -32,12 +32,12 @@ function numSlot(el, text, min = 7) {
 // Same colours as the replay viewer's Azure side, so a design looks like it will in battle.
 const COLOR = {
   [BT.HUB]: '#86e8ff', [BT.ARMOR]: '#5c7ea3', [BT.HEAVY]: '#41597a', [BT.FRAME]: '#90a6c0', [BT.THRUSTER]: '#3d434f', [BT.MEGA]: '#4a3f5c',
-  [BT.LASER]: '#d8f4ff', [BT.CANNON]: '#9aa1ab', [BT.MISSILE]: '#b9b16c', [BT.PD]: '#c2413f', [BT.LANCE]: '#2c3150', [BT.GUIDED]: '#8fb79e', [BT.BAY]: '#c9a23c', [BT.FLAK]: '#5d574b', [BT.SHIELD]: '#2b6f7a', [BT.AUTO]: '#a7a08e', [BT.RIFT]: '#24382d', [BT.CARGO]: '#8a6a3c', [BT.CLONE]: '#3c8a5c', [BT.HORROR]: '#34503d', [BT.ANGEL]: '#d9c79a',
+  [BT.LASER]: '#d8f4ff', [BT.CANNON]: '#9aa1ab', [BT.MISSILE]: '#b9b16c', [BT.PD]: '#c2413f', [BT.LANCE]: '#2c3150', [BT.GUIDED]: '#8fb79e', [BT.BAY]: '#c9a23c', [BT.FLAK]: '#5d574b', [BT.SHIELD]: '#2b6f7a', [BT.AUTO]: '#a7a08e', [BT.RIFT]: '#24382d', [BT.CARGO]: '#8a6a3c', [BT.CLONE]: '#3c8a5c', [BT.HORROR]: '#34503d', [BT.ANGEL]: '#d9c79a', [BT.DRAGON]: '#5a1a16',
 };
 // Palette order and number keys.
 const PALETTE = [
   [BT.FRAME, '1'], [BT.ARMOR, '2'], [BT.HEAVY, '3'], [BT.THRUSTER, '4'], [BT.MEGA, 't'], [BT.LASER, '5'],
-  [BT.CANNON, '6'], [BT.AUTO, 'u'], [BT.PD, '7'], [BT.MISSILE, '8'], [BT.GUIDED, 'g'], [BT.BAY, 'c'], [BT.LANCE, '9'], [BT.FLAK, 'k'], [BT.SHIELD, 'e'], [BT.HORROR, 'p'], [BT.ANGEL, 'i'], [BT.RIFT, 'v'], [BT.CARGO, 'o'], [BT.CLONE, 'n'], [BT.HUB, '0'], [0, 'x'],
+  [BT.CANNON, '6'], [BT.AUTO, 'u'], [BT.PD, '7'], [BT.MISSILE, '8'], [BT.GUIDED, 'g'], [BT.BAY, 'c'], [BT.LANCE, '9'], [BT.FLAK, 'k'], [BT.SHIELD, 'e'], [BT.HORROR, 'p'], [BT.ANGEL, 'i'], [BT.DRAGON, 'j'], [BT.RIFT, 'v'], [BT.CARGO, 'o'], [BT.CLONE, 'n'], [BT.HUB, '0'], [0, 'x'],
 ];
 const WEAPON_ORDER = [BT.LASER, BT.CANNON, BT.AUTO, BT.PD, BT.MISSILE, BT.GUIDED, BT.BAY, BT.LANCE, BT.FLAK, BT.RIFT];
 
@@ -87,6 +87,7 @@ const BLOCK_HINT = {
   [BT.CLONE]: () => `Merchant ships only. Each unit makes ${CLONES_PER_VAT === 1 ? '1 citizen' : `${CLONES_PER_VAT} citizens`} of your species at every world on the trade route, each trip.`,
   [BT.HORROR]: () => `No attack. When it's destroyed (or the hub is) it bursts in ${HORROR_POD.count} interdimensional projectiles that hurt every ship nearby, yours too, and lets out a horror (about ${nf(HORROR.worth)} cr of fighting strength) that attacks every fleet. Good when outnumbered.`,
   [BT.ANGEL]: () => `Commonwealth only. No attack: when the battle starts it summons an angel (${nf(ANGEL.hp)} health, a sword doing ${nf(ANGEL.damage)} a second) who fights for you, and every ${ANGEL.grace} s gives the friendly ship near her that's being hit hardest a white shield of ${nf(ANGEL.shield)} (one shield generator's worth; it never refills).`,
+  [BT.DRAGON]: () => `Liberation Front only. No attack: when the battle starts it summons a red dragon (${nf(DRAGON.hp)} health) that fights for you, breathing a cone of ${DRAGON.count} fireballs every ${DRAGON.cooldown} s at enemies within ${DRAGON.range} blocks (about ${nf((DRAGON.count * DRAGON.damage) / DRAGON.cooldown)} damage a second).`,
   [BT.RIFT]: (W) => `Every minute it opens a rift of ${nf(W.count)} projectiles among the enemy, at any range. Detonates after ${RIFT_POP.after} lost blocks, so protect it.`,
 };
 const PLASMA_WARNING = "WARNING: HUGE FRIENDLY FIRE. ITS BOLT CARVES THROUGH YOUR OWN SHIPS AS WELL AS THE ENEMY'S, AND ITS BLOCKS EXPLODE WHEN DESTROYED, WRECKING YOUR SHIP AND ANY ALLY NEARBY.";
@@ -395,7 +396,7 @@ function draw() {
       if (!visible(gr.x0, gr.y0, gr.x1, gr.y1)) continue;
       const x = sx(gr.x0 + ox), y = sy(gr.y0 + oy), ww = (gr.x1 - gr.x0 + 1) * z, hh = (gr.y1 - gr.y0 + 1) * z;
       if (gr.ok && ww > 12 && isMerchantBlock(gr.type)) merchantUnit(x, y, ww, hh, gr.type);
-      else if (gr.ok && ww > 12) (gr.type === BT.BAY ? bayUnit : gr.type === BT.AUTO ? autoUnit : gr.type === BT.FLAK ? flakUnit : gr.type === BT.SHIELD ? shieldUnit : gr.type === BT.HORROR ? horrorUnit : gr.type === BT.ANGEL ? angelUnit : gr.type === BT.RIFT ? riftUnit : plasmaUnit)(x, y, ww, hh, z, w);
+      else if (gr.ok && ww > 12) (gr.type === BT.BAY ? bayUnit : gr.type === BT.AUTO ? autoUnit : gr.type === BT.FLAK ? flakUnit : gr.type === BT.SHIELD ? shieldUnit : gr.type === BT.HORROR ? horrorUnit : gr.type === BT.ANGEL ? angelUnit : gr.type === BT.DRAGON ? dragonUnit : gr.type === BT.RIFT ? riftUnit : plasmaUnit)(x, y, ww, hh, z, w);
       g.strokeStyle = gr.ok ? 'rgba(200,205,255,0.4)' : '#ff6b6b'; g.lineWidth = Math.max(1, dpr());
       g.strokeRect(x + 0.5, y + 0.5, ww - 1, hh - 1);
     }
@@ -712,6 +713,20 @@ function angelUnit(x, y, ww, hh) {
   for (const s of [-1, 1]) for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(cx - R * 0.12, cy, R * (0.1 + k * 0.035), s > 0 ? Math.PI * 0.55 : Math.PI * 1.1, s > 0 ? Math.PI * 0.9 : Math.PI * 1.45); g.stroke(); } // wings
 }
 
+/** A dragon's summoning gate (11 Dec 2026), drawn like the viewer's: black obsidian, a ring of red runes, a burning slit eye. */
+function dragonUnit(x, y, ww, hh) {
+  const cx = x + ww / 2, cy = y + hh / 2, R = Math.min(ww, hh);
+  g.fillStyle = '#1c1314'; g.fillRect(x, y, ww, hh);
+  g.fillStyle = '#2a1c1d'; g.fillRect(x + R * 0.04, y + R * 0.04, ww - R * 0.08, hh - R * 0.08);
+  const gr = g.createRadialGradient(cx, cy, 0, cx, cy, R * 0.42);
+  gr.addColorStop(0, 'rgba(255,120,40,0.7)'); gr.addColorStop(0.6, 'rgba(200,40,10,0.25)'); gr.addColorStop(1, 'rgba(200,40,10,0)');
+  g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, R * 0.42, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#ff4a14'; g.lineWidth = R * 0.022; g.beginPath(); g.arc(cx, cy, R * 0.4, 0, Math.PI * 2); g.stroke();
+  g.setLineDash([R * 0.035, R * 0.025]); g.lineWidth = R * 0.016; g.beginPath(); g.arc(cx, cy, R * 0.36, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+  g.fillStyle = '#ffb028'; g.beginPath(); g.ellipse(cx, cy, R * 0.13, R * 0.06, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#1c0a06'; g.beginPath(); g.ellipse(cx, cy, R * 0.02, R * 0.055, 0, 0, Math.PI * 2); g.fill();
+}
+
 /** A rift engine (22 Nov 2026), drawn like the viewer's: armoured housing, two rings, a green vortex. */
 function riftUnit(x, y, ww, hh) {
   const cx = x + ww / 2, cy = y + hh / 2, R = Math.min(ww, hh);
@@ -923,7 +938,7 @@ canvas.addEventListener('pointerdown', (e) => {
   last = null;
   if (tool === 'pencil' || MULTIBLOCK[type] || type === BT.HUB) {
     ed.checkpoint(); drag.started = true;
-    if (MULTIBLOCK[type]) { if (!ed.stamp(x, y, type)) toast(type === BT.BAY ? `A fighter bay needs a clear ${MULTIBLOCK[type].size}×${MULTIBLOCK[type].size} space inside the grid, away from the hub.` : `${type === BT.ANGEL ? 'An' : 'A'} ${type === BT.CARGO ? 'cargo hold' : type === BT.CLONE ? 'cloning vat unit' : type === BT.AUTO ? 'auto gun' : type === BT.FLAK ? 'flak cannon' : type === BT.SHIELD ? 'shield generator' : type === BT.HORROR ? 'horror pod' : type === BT.ANGEL ? "angel's summoning circle" : type === BT.RIFT ? 'rift engine' : 'plasma cannon'} needs a clear ${MULTIBLOCK[type].size}×${MULTIBLOCK[type].size} space inside the grid, away from the hub.`); drag.once = true; }
+    if (MULTIBLOCK[type]) { if (!ed.stamp(x, y, type)) toast(type === BT.BAY ? `A fighter bay needs a clear ${MULTIBLOCK[type].size}×${MULTIBLOCK[type].size} space inside the grid, away from the hub.` : `${type === BT.ANGEL ? 'An' : 'A'} ${type === BT.CARGO ? 'cargo hold' : type === BT.CLONE ? 'cloning vat unit' : type === BT.AUTO ? 'auto gun' : type === BT.FLAK ? 'flak cannon' : type === BT.SHIELD ? 'shield generator' : type === BT.HORROR ? 'horror pod' : type === BT.ANGEL ? "angel's summoning circle" : type === BT.DRAGON ? "dragon's summoning gate" : type === BT.RIFT ? 'rift engine' : 'plasma cannon'} needs a clear ${MULTIBLOCK[type].size}×${MULTIBLOCK[type].size} space inside the grid, away from the hub.`); drag.once = true; }
     else if (type === BT.HUB) { ed.setCell(x, y, BT.HUB); drag.once = true; }
     else strokeTo(x, y, type);
   } else if (tool === 'fill') {

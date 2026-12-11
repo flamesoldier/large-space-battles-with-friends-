@@ -11,7 +11,7 @@
 //    their position at any time with a formula and nothing has to be recorded.
 //  * Everything is recorded as events + low-rate transform samples (see toReplay()).
 
-import { BT, BLOCKS, WEAPON, MULTIBLOCK, COOKOFF, FLAK_POP, RIFT_POP, HORROR, HORROR_POD, HORROR_DEATH, ANGEL, SHIELD, shieldRegen, shieldCap, isWeapon, isThruster, thrustInfo, moveStats, MOVE, flakBurstValue } from '../shared/blocks.js';
+import { BT, BLOCKS, WEAPON, MULTIBLOCK, COOKOFF, FLAK_POP, RIFT_POP, HORROR, HORROR_POD, HORROR_DEATH, ANGEL, DRAGON, SHIELD, shieldRegen, shieldCap, isWeapon, isThruster, thrustInfo, moveStats, MOVE, flakBurstValue } from '../shared/blocks.js';
 import { riftParticle, riftSpeedStep } from '../shared/rift.js';
 import { lineOfFire, updateLineOfFire, binOf, binOpen, binAngle, ARC_BINS } from '../shared/arcs.js';
 import { bayRoute } from '../shared/bayRoute.js';
@@ -62,7 +62,7 @@ const NAV_GOAL = 24; // a distance map's goal is the square of this many map squ
 const NAV_SECTORS = 16; // a goal outside the map: which of these stretches of its edge faces it
 const NAV_DX = [-1, 0, 1, -1, 1, -1, 0, 1], NAV_DY = [-1, -1, -1, 0, 0, 1, 1, 1];
 export const FACE_MARGIN = 4; // holdFacing keeps the target this many arc slices (5.6° each) inside a gun's arc
-export const W_TYPES = 22; // block types (BT.*) a damage tally is kept for (balance data); 21 since the horror pod (BT.HORROR 20), 22 since the angel's summoning circle (BT.ANGEL 21: her sword)
+export const W_TYPES = 23; // block types (BT.*) a damage tally is kept for (balance data); 21 since the horror pod (BT.HORROR 20), 22 since the angel's summoning circle (BT.ANGEL 21: her sword), 23 since the dragon's gate (BT.DRAGON 22: its fireballs)
 export const MAX_TEAMS = 16; // sides in one battle (players plus militia); fr[] is indexed (a << 4) | b
 // Debris stays hittable and solid for the whole battle (owner: debris is part of the fight).
 // The retire mechanism is kept as a cap that can be set if very long battles ever get slow.
@@ -73,7 +73,7 @@ const FLAK_STAND = [4, 16]; // a burst goes off this many blocks short of the hu
 // goes off in the middle of them instead of near a ship.
 const FLAK_FPICKS = 12, FLAK_SWARM_MIN = 3;
 const FLAK_PICKS = 16, FLAK_RECENT = 30, FLAK_CROWD_R = 40, FLAK_CROWD_EVERY = 10; // flak: ships looked at per burst, ticks a target counts as just hit, crowd radius beyond its hull, crowd recount (ticks)
-const K_KINETIC = 0, K_SHELL = 1, K_MISSILE = 2, K_PLASMA = 3, K_FIGHTER = 4, K_FLAK = 5, K_FRAG = 6, K_AUTO = 7, K_RIFT = 8, K_VOID = 9, K_HORROR = 10, K_HBOLT = 11; // K_HBOLT: a horror's green bolt (8 Dec 2026, second round), recorded as rift shots (kind 8); K_VOID: a horror pod's burst (8 Dec 2026), recorded as rift shots (kind 8); K_HORROR: a horror (recorded as shot kind 9, a path like a fighter's) // K_AUTO: auto gun bullets (20 Nov 2026), handled like shells; K_RIFT: the rift engine's green projectiles (22 Nov 2026)
+const K_KINETIC = 0, K_SHELL = 1, K_MISSILE = 2, K_PLASMA = 3, K_FIGHTER = 4, K_FLAK = 5, K_FRAG = 6, K_AUTO = 7, K_RIFT = 8, K_VOID = 9, K_HORROR = 10, K_HBOLT = 11, K_FIRE = 12; // K_FIRE: a dragon's fireball (11 Dec 2026), recorded as shot kind 12; // K_HBOLT: a horror's green bolt (8 Dec 2026, second round), recorded as rift shots (kind 8); K_VOID: a horror pod's burst (8 Dec 2026), recorded as rift shots (kind 8); K_HORROR: a horror (recorded as shot kind 9, a path like a fighter's) // K_AUTO: auto gun bullets (20 Nov 2026), handled like shells; K_RIFT: the rift engine's green projectiles (22 Nov 2026)
 const RIFT_W = WEAPON[BT.RIFT];
 // Rift spot (riftSpot; owner, 22 Nov 2026, fourth round: open among as many enemy ships as possible, and stay put):
 // enemy ships looked at as candidate centres, swirl reach (a ship this close to the centre counts 1), outer reach (counts
@@ -253,6 +253,7 @@ export class Battle {
     // Angels (owner, 11 Dec 2026: the Commonwealth's unit, ANGEL): summoned once at the start by each summoning circle, on
     // their ship's side. aN = angels alive now. Battles with no circle never look at any of this.
     this.aN = 0; this.aSpawned = 0; this.hasAngel = false; this._angelSpawn = [];
+    this.dN = 0; this.dSpawned = 0; // red dragons (11 Dec 2026, the Liberation Front's unit), summoned the same way
     for (const d of designs) if (d && d.cells && d.cells.includes(BT.ANGEL)) { this.hasAngel = true; break; }
     this.voidDmg = false; // an interdimensional blast is going off: horrors don't feel it (blast)
     this.sweepOrg = -1; // sweep skips wrecks of this ship too (a pod's burst flies out through its own ship's wreckage)
@@ -338,7 +339,7 @@ export class Battle {
       this.addHorror(Math.cos(a) * d, Math.sin(a) * d, a, false);
     }
     // Every angel's summoning circle summons its angel where it is, facing the way its ship faces.
-    for (const [e, lx, ly] of this._angelSpawn) this.addAngel(e.x + lx * e.c - ly * e.s, e.y + lx * e.s + ly * e.c, e.a, e.team, e.id);
+    for (const [e, lx, ly, t] of this._angelSpawn) (t === BT.DRAGON ? this.addDragon : this.addAngel).call(this, e.x + lx * e.c - ly * e.s, e.y + lx * e.s + ly * e.c, e.a, e.team, e.id);
     this._angelSpawn.length = 0;
   }
 
@@ -394,7 +395,7 @@ export class Battle {
       }
       let sx = 0, sy = 0;
       for (const c of group) { sx += (c % d.w) + 0.5 - d.w / 2; sy += ((c / d.w) | 0) + 0.5 - d.h / 2; }
-      if (t === BT.ANGEL) { this._angelSpawn.push([e, sx / group.length, sy / group.length]); continue; } // summons an angel at the start (constructor), nothing else
+      if (t === BT.ANGEL || t === BT.DRAGON) { this._angelSpawn.push([e, sx / group.length, sy / group.length, t]); continue; } // summons an angel at the start (constructor), nothing else
       if (t === BT.SHIELD) { // not a gun: it feeds the ship's shield pool
         (e.gens ||= []).push({ cells: group, lx: sx / group.length, ly: sy / group.length, popped: false });
         continue;
@@ -2240,6 +2241,34 @@ export class Battle {
   }
 
   /**
+   * A dragon breathes fire (owner, 11 Dec 2026: "shoot a cone of fireballs at close range"): when a block of the ship it circles is
+   * within DRAGON.range, DRAGON.count fireballs fly out over a cone DRAGON.cone either side of that block, led for their flight (else
+   * at an enemy fighter or horror in reach). K_FIRE projectiles, shot kind 12. False if nothing is in reach.
+   */
+  dragonBreath(i) {
+    const Fi = this.Fi, D = DRAGON, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i], r = D.range;
+    let ax, ay, vx = 0, vy = 0;
+    const tg = this.byId[Fi.target[i]];
+    if (tg && !tg.dead && tg.kind === SHIP && !this.fr[(team << 4) | tg.team] && Math.hypot(tg.x - x, tg.y - y) - tg.radius <= r && this.aimInRange(tg, x, y, r * r)) {
+      ax = this._ax; ay = this._ay; vx = tg.vx; vy = tg.vy;
+    } else {
+      const j = this.nearestFighter(x, y, r, team);
+      if (j < 0) return false;
+      ax = Fi.x[j]; ay = Fi.y[j]; vx = Fi.vx[j]; vy = Fi.vy[j];
+    }
+    const t = Math.min(Math.hypot(ax - x, ay - y) / D.fire, 2), a0 = Math.atan2(ay + vy * t - y, ax + vx * t - x);
+    const life = Math.round((r * 1.3) / D.fire / DT), k = this.kOf(Fi.own[i]);
+    this.dmgBy = team; this.dmgW = BT.DRAGON; this.dmgSrc = Fi.own[i];
+    for (let n = 0; n < D.count; n++) {
+      const ang = a0 + D.cone * ((n + 0.5) / D.count * 2 - 1) + (this.rng() - 0.5) * 0.08;
+      const step = 170 + Math.floor(this.rng() * 61), v = (D.fire * step) / 200; // 85–115% of its speed, in the replay's steps
+      const rec = this.shotStart(K_FIRE, team, x, y, ang, false, step);
+      this.addProjectile(K_FIRE, BT.DRAGON, x, y, Math.cos(ang) * v, Math.sin(ang) * v, life, Fi.own[i], team, -1, D.damage * k, 0, rec);
+    }
+    return true;
+  }
+
+  /**
    * An angel gives a white shield (owner, 11 Dec 2026: "she can give ships a shield that glows white instead of blue it has no
    * recharge and the same hitpoints as a single shield generator, her ability to give a shield to a ship recharges though";
    * answers: every 60 s, to "The ship taking most damage"): of the friendly ships within ANGEL.aura, the one hit hardest over
@@ -2779,6 +2808,24 @@ export class Battle {
           this.removeProjectile(i--);
           continue;
         }
+      } else if (kind === K_FIRE) {
+        // A dragon's fireball (11 Dec 2026): stops on the first ship or wreck of any side, or enemy fighter; burns only enemies
+        // (owner: "Enemies only"), spending its damage on the blocks nearest where it hits. Explosion 19, a burst of flame.
+        const hit = this.sweep(x0, y0, x1, y1, -1);
+        const j = this.fFoe[P.team[i]] ? this.fighterOnSegment(x0, y0, x1, y1, P.team[i], hit ? this.hitT : 1) : -1;
+        if (j >= 0 || hit) {
+          let hx, hy, t;
+          this.dmgBy = P.team[i]; this.dmgW = BT.DRAGON; this.dmgSrc = P.owner[i];
+          if (j >= 0) { t = this._ft; hx = this.Fi.x[j]; hy = this.Fi.y[j]; this.hurtFighter(j, P.dmg[i]); }
+          else {
+            t = this.hitT; hx = x0 + (x1 - x0) * t; hy = y0 + (y1 - y0) * t;
+            if (this.canDamage(this.hitE, P.team[i])) this.budgetBlast(this.hitE, hx, hy, DRAGON.splash, P.dmg[i]);
+          }
+          this.shotEnd(rec, this.now - 1 + t, 1);
+          this.recExplosion(hx, hy, 19);
+          this.removeProjectile(i--);
+          continue;
+        }
       } else if (kind === K_HBOLT) {
         // A horror's green bolt (8 Dec 2026): stops on the first fighter, ship or wreck it meets (any side: horrors are at war
         // with everyone) and spends its damage on the blocks nearest where it hits. Explosion 11, the green blast.
@@ -2799,7 +2846,7 @@ export class Battle {
         }
       } else if (kind === K_PLASMA) {
         // A plasma bolt burns every fighter it passes, friend or foe, like everything else.
-        if (this.fobjs.length) this.fightersOnSegment(x0, y0, x1, y1, (j) => { if (this.Fi.hor[j]) { if (this.fighterFoe(j, P.team[i])) this.hurtFighter(j, (this.Fi.hor[j] === 2 ? ANGEL : HORROR).plasma * this.kOf(P.owner[i])); } else this.Fi.hp[j] = 0; });
+        if (this.fobjs.length) this.fightersOnSegment(x0, y0, x1, y1, (j) => { if (this.Fi.hor[j]) { if (this.fighterFoe(j, P.team[i])) this.hurtFighter(j, (this.Fi.hor[j] === 3 ? DRAGON : this.Fi.hor[j] === 2 ? ANGEL : HORROR).plasma * this.kOf(P.owner[i])); } else this.Fi.hp[j] = 0; });
         if (this.plasmaStep(i, x0, y0, x1, y1)) {
           this.shotEnd(rec, this.now - 1 + this.hitT, 1);
           this.recExplosion(this._ax, this._ay, 5); // 5: the spent bolt's final blast
@@ -3017,6 +3064,21 @@ export class Battle {
     this.recExplosion(x, y, 17);
   }
 
+  /**
+   * A red dragon comes through at (x, y) for side `team`, summoned by ship `own`'s gate (owner, 11 Dec 2026). Like the angel (Fi.hor
+   * 3), with DRAGON's numbers; recorded as shot kind 11 with a path like a fighter's, and a red tear where it comes through
+   * (explosion 21).
+   */
+  addDragon(x, y, ang, team, own) {
+    this.addFighter(x, y, ang, team, -1, 0, own);
+    const Fi = this.Fi, i = Fi.n - 1;
+    Fi.hor[i] = 3; Fi.hp[i] = DRAGON.hp * (own >= 0 ? this.byId[own].hpK : 1); Fi.cd[i] = 1 + this.rng();
+    Fi.vx[i] = Math.cos(ang) * DRAGON.speed; Fi.vy[i] = Math.sin(ang) * DRAGON.speed;
+    this.R.shotKind.set(Fi.rec[i], 11);
+    this.dN++; this.dSpawned++;
+    this.recExplosion(x, y, 21);
+  }
+
   removeFighter(i) {
     const Fi = this.Fi, j = --Fi.n;
     if (i === j) return;
@@ -3076,9 +3138,10 @@ export class Battle {
       if (Fi.hp[i] <= 0) { // shot down
         this.fighterPoint(i, this.now);
         this.shotEnd(Fi.rec[i], this.now, 2);
-        this.recExplosion(Fi.x[i], Fi.y[i], Fi.hor[i] === 1 ? 14 : Fi.hor[i] === 2 ? 18 : 0); // 14: a horror dying, 18: an angel
+        this.recExplosion(Fi.x[i], Fi.y[i], Fi.hor[i] === 1 ? 14 : Fi.hor[i] === 2 ? 18 : Fi.hor[i] === 3 ? 20 : 0); // 14: a horror dying, 18: an angel, 20: a dragon
         if (Fi.hor[i] === 1) { this.hN--; this.hBursts.push(this.now + HORROR_POP_TICKS, Fi.x[i], Fi.y[i]); } // it bloats, then bursts (horrorBurst)
         else if (Fi.hor[i] === 2) this.aN--;
+        else if (Fi.hor[i] === 3) this.dN--;
         this.removeFighter(i--);
         continue;
       }
@@ -3105,6 +3168,7 @@ export class Battle {
       if (Fi.cd[i] > 0 || Fi.rt[i] >= 0) continue; // no shooting while still inside its carrier
       if (Fi.hor[i] === 1) { Fi.cd[i] = this.horrorBolt(i) ? HORROR.cooldown * (0.85 + 0.3 * this.rng()) : 0.2; continue; }
       if (Fi.hor[i] === 2) { Fi.cd[i] = this.angelSword(i) ? ANGEL.cooldown * (0.85 + 0.3 * this.rng()) : 0.2; continue; }
+      if (Fi.hor[i] === 3) { Fi.cd[i] = this.dragonBreath(i) ? DRAGON.cooldown * (0.85 + 0.3 * this.rng()) : 0.2; continue; }
       Fi.cd[i] = this.fighterGun(i) ? FIGHTER.cooldown * (0.85 + 0.3 * this.rng()) : 0.2;
     }
   }
@@ -3142,7 +3206,7 @@ export class Battle {
    * points every 0.3 s and the viewer joins them), at most HORROR_SHOVE × its speed.
    */
   horrorBody(i) {
-    const Fi = this.Fi, H = Fi.hor[i] === 2 ? ANGEL : HORROR, R = H.r + HORROR_SKIN, x = Fi.x[i], y = Fi.y[i]; // angels (11 Dec 2026) too: same body size
+    const Fi = this.Fi, H = Fi.hor[i] === 3 ? DRAGON : Fi.hor[i] === 2 ? ANGEL : HORROR, R = H.r + HORROR_SKIN, x = Fi.x[i], y = Fi.y[i]; // angels (11 Dec 2026) too: same body size
     let px = x + Fi.vx[i] * DT, py = y + Fi.vy[i] * DT;
     for (let pass = 0; pass < 2; pass++) {
       let moved = false;
@@ -3158,7 +3222,7 @@ export class Battle {
         if (g >= Rs) return;
         px += this._hnx * (Rs - g); py += this._hny * (Rs - g); moved = true;
       });
-      if (this.hN + this.aN > 1) { // other horrors and angels, where last tick's fighter grid has them (its own entry is exactly at x, y)
+      if (this.hN + this.aN + this.dN > 1) { // other horrors and angels, where last tick's fighter grid has them (its own entry is exactly at x, y)
         const need = 2 * H.r;
         this.fgrid.queryBox(px - need, py - need, px + need, py + need, (o) => {
           if (o.radius !== H.r || (o.x === x && o.y === y)) return;
@@ -3220,7 +3284,7 @@ export class Battle {
    * way round). A dead or disarmed target: every 5 ticks look for the nearest armed enemy ship.
    */
   steerFighter(i) {
-    const Fi = this.Fi, hor = Fi.hor[i] !== 0, F = Fi.hor[i] === 2 ? ANGEL : hor ? HORROR : FIGHTER, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i]; // hor: a horror or an angel (a body, not a fighter)
+    const Fi = this.Fi, hor = Fi.hor[i] !== 0, F = Fi.hor[i] === 3 ? DRAGON : Fi.hor[i] === 2 ? ANGEL : hor ? HORROR : FIGHTER, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i]; // hor: a horror or an angel (a body, not a fighter)
     const prey = !hor && this.fFoeLast[team] ? this.huntFighter(i) : -1; // horrors and angels go for ships, swatting fighters only in reach
     let tg = prey >= 0 ? null : this.byId[Fi.target[i]];
     // A horror turns on whatever armed ship is nearest, looking again every 2 s (it doesn't chase one ship across the map).
@@ -3519,7 +3583,7 @@ export class Battle {
 
   /** First enemy fighter the segment passes within FIGHTER_R of, before param tMax; sets _ft. */
   fighterOnSegment(x0, y0, x1, y1, team, tMax) {
-    const Fi = this.Fi, R = this.hN || this.aN ? Math.max(HORROR.r, ANGEL.r) : FIGHTER_R, sdx = x1 - x0, sdy = y1 - y0, len2 = sdx * sdx + sdy * sdy || 1e-9;
+    const Fi = this.Fi, R = this.hN || this.aN || this.dN ? Math.max(HORROR.r, ANGEL.r, DRAGON.r) : FIGHTER_R, sdx = x1 - x0, sdy = y1 - y0, len2 = sdx * sdx + sdy * sdy || 1e-9;
     let best = -1, bt = tMax;
     this.fgrid.queryBox(Math.min(x0, x1) - R, Math.min(y0, y1) - R, Math.max(x0, x1) + R, Math.max(y0, y1) + R, (o) => {
       const j = o.i;
@@ -3536,7 +3600,7 @@ export class Battle {
 
   /** Call fn(j) for every live fighter the segment passes within FIGHTER_R of. */
   fightersOnSegment(x0, y0, x1, y1, fn) {
-    const Fi = this.Fi, R = this.hN || this.aN ? Math.max(HORROR.r, ANGEL.r) : FIGHTER_R, sdx = x1 - x0, sdy = y1 - y0, len2 = sdx * sdx + sdy * sdy || 1e-9;
+    const Fi = this.Fi, R = this.hN || this.aN || this.dN ? Math.max(HORROR.r, ANGEL.r, DRAGON.r) : FIGHTER_R, sdx = x1 - x0, sdy = y1 - y0, len2 = sdx * sdx + sdy * sdy || 1e-9;
     this.fgrid.queryBox(Math.min(x0, x1) - R, Math.min(y0, y1) - R, Math.max(x0, x1) + R, Math.max(y0, y1) + R, (o) => {
       const j = o.i;
       if (Fi.hp[j] <= 0) return;
@@ -3568,7 +3632,7 @@ export class Battle {
     const rec = R.shotT0.push(this.now);
     R.shotSpd.push(spd); // speed × 200 / the kind's shotSpeed, 0 = exactly shotSpeed (only shrapnel varies)
     R.shotFlight.push(0); R.shotX.push(q16(x, this.evQ)); R.shotY.push(q16(y, this.evQ)); R.shotAng.push(qAng(ang));
-    R.shotHit.push(0); R.shotTeam.push(team); R.shotKind.push(kind === K_RIFT || kind === K_VOID || kind === K_HBOLT ? 8 : kind === K_AUTO ? 7 : kind === K_FRAG ? 6 : kind === K_FLAK ? 5 : kind === K_FIGHTER ? 4 : guided ? 3 : kind === K_MISSILE ? 1 : kind === K_PLASMA ? 2 : 0);
+    R.shotHit.push(0); R.shotTeam.push(team); R.shotKind.push(kind === K_FIRE ? 12 : kind === K_RIFT || kind === K_VOID || kind === K_HBOLT ? 8 : kind === K_AUTO ? 7 : kind === K_FRAG ? 6 : kind === K_FLAK ? 5 : kind === K_FIGHTER ? 4 : guided ? 3 : kind === K_MISSILE ? 1 : kind === K_PLASMA ? 2 : 0);
     return rec;
   }
   /** hit: 0 expired, 1 hit something, 2 shot down by point defence. */
@@ -4358,11 +4422,12 @@ export class Battle {
     const meta = {
       version: 1, friendlyFire: this.friendlyFire, trackTotal: total, evQ: this.evQ, dt: DT, trackEvery: TRACK_EVERY, shoveEvery: SHOVE_EVERY, velQ: VEL_Q, missileEvery: MISSILE_EVERY, posQ: POS_Q, angQ: ANG_Q,
       ticks: this.tick, shipCount: S, chunkCount: this.byId.length - S,
-      autoFlightMs: 1, shotSpeed: [WEAPON[BT.CANNON].speed, WEAPON[BT.MISSILE].speed, WEAPON[BT.LANCE].speed, WEAPON[BT.GUIDED].speed, FIGHTER.speed, WEAPON[BT.FLAK].speed, WEAPON[BT.FLAK].fragSpeed, WEAPON[BT.AUTO].speed, RIFT_W.speed, HORROR.speed, ANGEL.speed], fighterSpeed: FIGHTER.speed, rift: { radius: RIFT_W.radius, orbit: RIFT_W.orbit, swirl: RIFT_W.swirl },
+      autoFlightMs: 1, shotSpeed: [WEAPON[BT.CANNON].speed, WEAPON[BT.MISSILE].speed, WEAPON[BT.LANCE].speed, WEAPON[BT.GUIDED].speed, FIGHTER.speed, WEAPON[BT.FLAK].speed, WEAPON[BT.FLAK].fragSpeed, WEAPON[BT.AUTO].speed, RIFT_W.speed, HORROR.speed, ANGEL.speed, DRAGON.speed, DRAGON.fire], fighterSpeed: FIGHTER.speed, rift: { radius: RIFT_W.radius, orbit: RIFT_W.orbit, swirl: RIFT_W.swirl },
       designs: this.designs.map((d) => ({ name: d.name, cls: d.cls, stance: d.stance, w: d.w, h: d.h, hub: d.hub, cells: Array.from(d.cells) })),
       survivors: [...this.teamAlive], teams: this.nT,
       ...(this.teleports.length ? { teleports: this.teleports } : {}),
       // 8 Dec 2026: horrors (shot kind 9, paths like fighters'), their side and hit radius
+      ...(this.dSpawned ? { dragon: { spawned: this.dSpawned, left: this.dN, r: DRAGON.r } } : {}),
       ...(this.aSpawned ? { angel: { spawned: this.aSpawned, left: this.aN, r: ANGEL.r, shield: ANGEL.shield } } : {}),
       ...(this.hT >= 0 ? { horror: { team: this.hT, spawned: this.hSpawned, left: this.hN, r: HORROR.r } } : {}),
     };
