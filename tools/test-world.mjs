@@ -2813,13 +2813,13 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   for (const pid of [0, 1]) for (const t of RS.TECHS) w.research.p[pid].done[t.key] = 0;
   ok(!T.chooseGovernment(w, 0, 'monarchy').ok, 'no such government');
   ok(T.chooseGovernment(w, 0, 'commonwealth').ok && T.govOf(w, 0) === 'commonwealth', 'the first choice is at once');
-  // Commonwealth growth: 1.5% of empty housing an hour on Ann's worlds, 1% on Bo's.
+  // Commonwealth growth: since 11 Dec 2026 no faster growth (its bonus is for admirals now): 1% on both.
   const CA = w.citizens[ah], CB = w.citizens[bh];
   CA.d += 10; CB.d += 10;
   const emptyA = housingOf(CA) - popOf(CA), emptyB = housingOf(CB) - popOf(CB), pa = popOf(CA), pb = popOf(CB);
   runWorld(w, w.clock + H, resolve);
   const ga = (popOf(CA) - pa) / emptyA, gb = (popOf(CB) - pb) / emptyB;
-  ok(Math.abs(ga - 0.015) < 0.0005 && Math.abs(gb - 0.01) < 0.0005, `Commonwealth worlds grow ${(ga * 100).toFixed(2)}% an hour, others ${(gb * 100).toFixed(2)}%`);
+  ok(Math.abs(ga - 0.01) < 0.0005 && Math.abs(gb - 0.01) < 0.0005, `Commonwealth worlds grow ${(ga * 100).toFixed(2)}% an hour like others (${(gb * 100).toFixed(2)}%)`);
   // Switching takes 24 h; the old one stays in force meanwhile; picking it again calls the switch off.
   const t0 = w.clock;
   ok(T.chooseGovernment(w, 0, 'purist').ok && T.govOf(w, 0) === 'commonwealth' && T.govSwitch(w, 0)?.to === 'purist', 'switching: still the Commonwealth');
@@ -3303,6 +3303,106 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   upgradeWorld(w3);
   ok(Math.abs(worldIncome(w3, w3.planets[h2.id]) - worldIncome(w2, h2)) < 1e-9, 'save/load keeps it');
   console.log(`  admiral bonuses: level 4 = +15% (${withA.length} battles with his fleet tagged); home tax ${tax0} → ${(tax0 * 1.15).toFixed(0)} cr/h; strategic worlds ${BOON_KEYS.join(', ')}`);
+}
+
+// ---- 3.0: governments, second version (owner, 11 Dec 2026: "Commonwealth could get a bonus to admirals(fleet attack,defence and
+// world income)depending on how many species are at that admirals world. Commonwealth would no longer get their old bonus. Purist
+// would get 100% extra royalties. Liberation get whenever one of there species gets put on a planet by any means they get an extra
+// 1. so double population rate"). Asked: "+5% per extra species", "his home world".
+{
+  const T = await import('../src/world/world.js');
+  const E = await import('../src/shared/economy.js');
+  const H = HOUR_MS, r3 = (x) => Math.round(x * 1000) / 1000;
+  const setGov = (w, pid, key) => { w.gov ??= {}; w.gov[pid] = { cur: key, next: null, at: w.clock }; };
+  // Commonwealth: +5% per species past the first on his home world.
+  const w = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 51 });
+  w.players[0].credits = 1e7;
+  const ah = w.players[0].home, P = w.planets[ah];
+  T.buildShipyard(w, 0, ah, { ...makeDesign('frigate', 4), name: 'Picket' });
+  const A = T.admiralOf(w, P), C = w.citizens[ah];
+  const tax0 = T.worldIncome(w, P);
+  setGov(w, 0, 'commonwealth');
+  ok(T.admiralBonus(w, A).dmg === 0 && T.worldIncome(w, P) === tax0, 'Commonwealth, one species at home: no bonus');
+  C.p[playerSpecies(1)] = 40; C.p[nativeSpecies(ah)] = 25; C.p.n999 = 0.5;
+  ok(T.speciesCount(w, ah) === 3, 'three species count (one with half a citizen does not)');
+  const b = T.admiralBonus(w, A);
+  ok(b.dmg === 0.1 && b.hp === 0.1 && b.income === 0.1, `three species: +10% damage, health and income (${b.dmg}, ${b.hp}, ${b.income})`);
+  ok(Math.abs(T.worldIncome(w, P) / popOf(C) - 1.1) < 1e-9, 'his home world pays 10% more tax');
+  ok(Math.abs(T.admiralPower(w, A) - 1.1) < 1e-9, 'the war planner counts his fleet 10% stronger');
+  A.total = levelFor(0).need * 7; A.level = 4;
+  ok(T.admiralBonus(w, A).dmg === 0.25, 'level 4 adds on top: +25%');
+  const groups = [{ team: 0, owner: 0, flag: A.id, adm: A.id, n: 1, design: A.ship }, { team: 0, owner: 0, adm: A.id, n: 5, design: P.yards[0].design }];
+  T.applyAdmiralBonuses(w, groups);
+  ok(r3(groups[1].dmgK) === 1.25 && r3(groups[1].hpK) === 1.25, 'his fleet fights with it');
+  setGov(w, 0, 'purist');
+  ok(T.admiralBonus(w, A).dmg === 0.15, 'another government: levels only');
+  setGov(w, 0, 'commonwealth');
+  P.owner = 1;
+  ok(T.commonwealthBonus(w, A).add === 0, 'his home world held by someone else: nothing');
+  P.owner = 0;
+  // Switching away: the bonus lasts until the switch, and income changes only at a population count.
+  w.gov[0] = { cur: 'commonwealth', next: 'liberation', at: w.clock + 2 * H };
+  runWorld(w, w.clock + 2 * H - 1000, () => { throw new Error('no battles'); });
+  ok(T.admiralBonus(w, A).dmg === 0.25, 'a second before the switch: still +25%');
+  runWorld(w, w.clock + 0.2 * H, () => { throw new Error('no battles'); });
+  ok(T.admiralBonus(w, A).dmg === 0.15 && Math.abs(T.worldIncome(w, P) / popOf(C) - 1.15) < 1e-9, 'after it: +15% from levels only');
+
+  // Purist Regime: royalties from its own species double, wherever they live; others' unchanged.
+  const p = createResearchWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 52 });
+  const ph = p.players[0].home, bh = p.players[1].home;
+  p.citizens[bh].p[playerSpecies(0)] = 100; p.citizens[ph].p[playerSpecies(1)] = 60;
+  const ra = citizenRates(p).get(0), rb = citizenRates(p).get(1);
+  setGov(p, 0, 'purist');
+  const ra2 = citizenRates(p).get(0), rb2 = citizenRates(p).get(1);
+  const own = popOf({ p: { a: p.citizens[ph].p[playerSpecies(0)] } }) + 100;
+  ok(Math.abs(ra2 - ra - own * E.CITIZEN_ROYALTY) < 1e-6 && rb2 === rb, `Purist: Ann's royalties double (+${Math.round(own)} cr/h from ${Math.round(own)} of her species, Bo's 100 on his home world included); Bo's unchanged`);
+
+  // Liberation Front: its species is born twice as fast, on any world, never past the housing.
+  const L = createResearchWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 53 });
+  const lh = L.players[0].home, mh = L.players[1].home;
+  const CA = L.citizens[lh], CB = L.citizens[mh];
+  CA.d += 10; CB.d += 10;
+  CB.p[playerSpecies(0)] = 500; // Ann's species on Bo's home world: 500 of 2,500
+  const copy = JSON.parse(JSON.stringify(L));
+  setGov(L, 0, 'liberation');
+  const ea = housingOf(CA) - popOf(CA), pa = popOf(CA), annB = CB.p[playerSpecies(0)], boB = CB.p[playerSpecies(1)];
+  runWorld(L, L.clock + H, () => { throw new Error('no battles'); });
+  const ga = (popOf(CA) - pa) / ea;
+  ok(Math.abs(ga - 0.02) < 0.0006, `Liberation: Ann's home fills ${(ga * 100).toFixed(2)}% of its empty housing an hour (others 1%)`);
+  runWorld(copy, copy.clock + H, () => { throw new Error('no battles'); });
+  const dAnn = CB.p[playerSpecies(0)] - annB, dAnnOld = copy.citizens[mh].p[playerSpecies(0)] - annB;
+  const dBo = CB.p[playerSpecies(1)] - boB, dBoOld = copy.citizens[mh].p[playerSpecies(1)] - boB;
+  ok(Math.abs(dAnn / dAnnOld - 2) < 0.03 && Math.abs(dBo / dBoOld - 1) < 0.01, `on Bo's world her species grows ${(dAnn / dAnnOld).toFixed(2)}× as fast, his ${(dBo / dBoOld).toFixed(2)}×`);
+  // Never past the housing: a nearly full Liberation world.
+  CA.p[playerSpecies(0)] = housingOf(CA) - 0.5; CA.v = 5;
+  runWorld(L, L.clock + 3 * H, () => { throw new Error('no battles'); });
+  ok(popOf(CA) <= housingOf(CA) + 1e-6, 'never past the housing');
+  // Vats: 20 an hour instead of 10.
+  CA.d += 50; const v0 = CA.p[playerSpecies(0)], room = housingOf(CA) - popOf(CA);
+  CA.v = 2;
+  const L2 = JSON.parse(JSON.stringify(L));
+  L2.gov = {};
+  runWorld(L, L.clock + 0.1 * H, () => { throw new Error('no battles'); });
+  runWorld(L2, L2.clock + 0.1 * H, () => { throw new Error('no battles'); });
+  const vNew = L.citizens[lh].p[playerSpecies(0)] - v0, vOld = L2.citizens[lh].p[playerSpecies(0)] - v0;
+  ok(room > 50 && Math.abs(vNew / vOld - 2) < 0.02, `cloning vats make ${(vNew / vOld).toFixed(2)}× as many`);
+  // Merchants' cloning vats: twice the clones.
+  const n1 = L.lanes.find(([a, b2]) => a === lh || b2 === lh), nb = n1[0] === lh ? n1[1] : n1[0];
+  L.planets[nb].owner = 0;
+  const q = T.quoteTrip(L, 0, lh, [lh, nb], { holds: 0, vats: 3, ships: 1, speed: 10 });
+  L.gov = {};
+  const q0 = T.quoteTrip(L, 0, lh, [lh, nb], { holds: 0, vats: 3, ships: 1, speed: 10 });
+  ok(q.ok && q.clones === 2 * q0.clones && q0.clones === 3 * E.CLONES_PER_VAT, `merchants' vats: ${q.clones} clones a stop instead of ${q0.clones}`);
+  // A jump and small steps agree with a Liberation species in the mix.
+  const J1 = createResearchWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 54 });
+  J1.citizens[J1.players[1].home].p[playerSpecies(0)] = 300; J1.citizens[J1.players[1].home].d += 20;
+  setGov(J1, 0, 'liberation'); setGov(J1, 1, 'purist');
+  const J2 = JSON.parse(JSON.stringify(J1));
+  runWorld(J1, J1.clock + 20 * H, () => { throw new Error('no battles'); });
+  for (let k = 1; k <= 200; k++) runWorld(J2, J2.clock + 0.1 * H - (k % 3) * 1000, () => { throw new Error('no battles'); });
+  runWorld(J2, J1.clock, () => { throw new Error('no battles'); });
+  ok(JSON.stringify(J1.citizens) === JSON.stringify(J2.citizens) && Math.abs(J1.players[0].credits - J2.players[0].credits) < 1e-3 && Math.abs(J1.players[1].credits - J2.players[1].credits) < 1e-3, 'one 20-hour jump and 200 small steps give the same citizens and credits');
+  console.log(`  governments v2: Commonwealth 3 species → +10%; Purist royalties ×${E.PURIST_ROYALTY_MULT}; Liberation growth ${(ga * 100).toFixed(2)}%, vats ×${(vNew / vOld).toFixed(2)}, merchant clones ×2`);
 }
 
 console.log(`world: ${checks} checks passed`);

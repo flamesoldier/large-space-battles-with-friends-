@@ -14,7 +14,7 @@ import {
 } from '../shared/economy.js';
 import { mulberry32 } from '../shared/rng.js';
 import { HOUR_MS } from './rules.js';
-import { growthOf } from './government.js';
+import { growthOf, birthMult, royaltyMult } from './government.js';
 import { taxMults, taxMultAt } from './admiralBonus.js';
 
 export const POP_STEP_MS = Math.round(POP_STEP_HOURS * HOUR_MS);
@@ -103,20 +103,27 @@ export function addLateCitizens(world, pid, planetId) {
 export function citizenRates(world, mult = () => 1) {
   const out = new Map();
   const add = (pid, v) => { if (pid === null || pid === undefined || !(v > 0)) return; const pl = world.players[pid]; if (!pl || pl.eliminated) return; out.set(pid, (out.get(pid) || 0) + v); };
-  const tm = taxMults(world); // 3.0 admiral bonuses: a levelled admiral's home world pays its holder more tax
+  // Governments are read at the last count's time, so income stays constant between counts (a switch counts from the next one).
+  const t = countTime(world);
+  const tm = taxMults(world, t); // 3.0 admiral bonuses: a levelled admiral's home world pays its holder more tax
+  const rm = new Map(); // 3.0 Purist Regime: double royalties
+  const rmOf = (o) => { let v = rm.get(o); if (v === undefined) rm.set(o, (v = royaltyMult(world, o, t))); return v; };
   for (const P of world.planets) {
     const C = world.citizens[P.id];
     if (!C) continue;
     let tot = 0;
-    for (const [k, n] of Object.entries(C.p)) { tot += n; add(speciesOwner(world, k), n * CITIZEN_ROYALTY); }
+    for (const [k, n] of Object.entries(C.p)) { tot += n; const o = speciesOwner(world, k); add(o, n * CITIZEN_ROYALTY * rmOf(o)); }
     add(P.owner, tot * CITIZEN_TAX * (tm.get(P.id) ?? 1));
   }
   for (const [pid, v] of out) out.set(pid, v * mult(pid));
   return out;
 }
 
+/** Game time of the last population count (governments and admiral income are read then), or the clock in older saves. */
+export const countTime = (world) => (world.popTick !== undefined ? world.popTick * POP_STEP_MS : world.clock);
+
 /** What one world pays its holder an hour (tax only, with its admiral's income bonus; no royalties, no bot multiplier). */
-export const worldTax = (world, P) => popOf(world.citizens?.[P.id]) * CITIZEN_TAX * taxMultAt(world, P);
+export const worldTax = (world, P) => popOf(world.citizens?.[P.id]) * CITIZEN_TAX * taxMultAt(world, P, countTime(world));
 
 /** One world's citizens as [{ key, name, owner, n, royalty }] biggest first. */
 export function speciesAt(world, planetId) {
@@ -132,23 +139,31 @@ const r3 = (x) => Math.round(x * 1000) / 1000;
 
 /**
  * One population count at grid index `tick` (game time tick × POP_STEP_MS). For every world: cloning vats make their
- * holder's species (while there is room), then POP_GROWTH (the Commonwealth: COMMONWEALTH_GROWTH) of the empty housing fills at the species ratio already
+ * holder's species (while there is room), then POP_GROWTH of the empty housing fills at the species ratio already
  * there; every AUTO_DOME_HOURS each world gets a new dome (after the count).
  */
 export function census(world, tick) {
   const dome = tick % AUTO_DOME_STEPS === 0, t = tick * POP_STEP_MS;
+  // 3.0 Liberation Front (11 Dec 2026): its species' births count double, never past the housing.
+  const bm = new Map(), bmOf = (o) => { let v = bm.get(o); if (v === undefined) bm.set(o, (v = birthMult(world, o, t))); return v; };
+  const libs = !!world.gov && Object.values(world.gov).some((g) => g.cur === 'liberation' || g.next === 'liberation');
   for (const P of world.planets) {
     const C = world.citizens[P.id];
     if (!C) continue;
     let tot = popOf(C), room = housingOf(C) - tot;
     if (room > 0 && C.v > 0 && P.owner !== null) {
-      const k = playerSpecies(P.owner), add = Math.min(room, C.v * VAT_RATE * POP_STEP_HOURS);
+      const k = playerSpecies(P.owner), add = Math.min(room, C.v * VAT_RATE * POP_STEP_HOURS * bmOf(P.owner));
       C.p[k] = r3((C.p[k] || 0) + add); tot += add; room -= add;
     }
     if (room > 0) {
       const g = room * stepFor(world, P, t);
-      if (tot > 0) for (const k of Object.keys(C.p)) C.p[k] = r3(C.p[k] + (g * C.p[k]) / tot);
-      else { const k = P.owner !== null ? playerSpecies(P.owner) : nativeSpecies(P.id); C.p[k] = r3((C.p[k] || 0) + g); }
+      if (tot > 0 && !libs) for (const k of Object.keys(C.p)) C.p[k] = r3(C.p[k] + (g * C.p[k]) / tot);
+      else if (tot > 0) {
+        // Each species' share of the births, doubled for the Liberation Front's, all scaled down if that would overfill.
+        const ks = Object.keys(C.p), adds = ks.map((k) => (g * C.p[k] * bmOf(speciesOwner(world, k))) / tot);
+        const sum = adds.reduce((a, b) => a + b, 0), f = sum > room ? room / sum : 1;
+        ks.forEach((k, i) => { C.p[k] = r3(C.p[k] + adds[i] * f); });
+      } else { const k = P.owner !== null ? playerSpecies(P.owner) : nativeSpecies(P.id); C.p[k] = r3((C.p[k] || 0) + Math.min(room, g * (P.owner !== null ? bmOf(P.owner) : 1))); }
     }
     if (dome) C.d++;
   }

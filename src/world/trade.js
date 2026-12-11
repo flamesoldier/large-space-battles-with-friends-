@@ -29,6 +29,7 @@ import { playerSpecies } from './citizens.js';
 import { log, allied, relationOf, registerDesign, worldLanes, designOf } from './world.js';
 import { noteIncome } from './stats.js';
 import { needTech, researchProblem } from './research.js';
+import { birthMult } from './government.js';
 
 export const MERCHANT_MS = MERCHANT_INTERVAL_MIN * 60 * 1000;
 
@@ -287,7 +288,7 @@ export function quoteTrip(world, pid, planetId, stops = null, extra = null) {
   for (let k = 1; k < live.length; k++) { const a = world.planets[live[k - 1]], b = world.planets[live[k]]; dist += Math.hypot(a.x - b.x, a.y - b.y); }
   const ls = F.speed > 0 ? laneSpeed(travelSpeed(F.speed)) : 0;
   const hours = ls ? (2 * dist) / ls : Infinity;
-  return { ok: true, stops: live, hours, ships: F.ships, holds: F.holds, vats: F.vats, perHold, profit, tolls, net, clones: Math.round(F.vats * CLONES_PER_VAT * 1000) / 1000, matches, blocked: live.length < route.length };
+  return { ok: true, stops: live, hours, ships: F.ships, holds: F.holds, vats: F.vats, perHold, profit, tolls, net, clones: Math.round(F.vats * CLONES_PER_VAT * birthMult(world, pid) * 1000) / 1000, matches, blocked: live.length < route.length };
 }
 
 // ---------------------------------------------------------------- trips (events)

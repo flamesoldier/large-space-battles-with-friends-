@@ -37,8 +37,49 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is on `v3-dev`; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
+
+**Governments, second version: Commonwealth admirals, Purist royalties, Liberation births (owner, 11 Dec 2026: "I was thinking of
+making the government types more interesting I was thinking Commonwealth could get a bonus to admirals(fleet attack,defence and world
+income)depending on how many species are at that admirals world. Commonwealth would no longer get their old bonus. Purist would get 100%
+extra royalties. Liberation get whenever one of there species gets put on a planet by any means they get an extra 1. so double population
+rate")**, on `v3-dev`, **not live**. Replaces the Commonwealth's 1.5% growth (7 Dec entry below; he asked for that himself). Asked
+(AskUserQuestion): size = **"+5% per extra species"** (offered: +5% per species counting all (recommended) / +10% per species); which
+world = **"His home world"** (offered: where he is right now). My defaults, told to him: a species counts from 1 citizen
+(`COMMONWEALTH_MIN_CITIZENS`), natives and other players' species alike, only while his player holds his home world; the Commonwealth
+bonus adds to his level and strategic-world bonus (same damage / health / income paths, so the war planner's `admiralPower` counts it too);
+purging (Purist) and taking up arms (Liberation) unchanged; Purist "royalties" = what its own species pays it (1 → 2 cr/h a citizen,
+wherever it lives); Liberation "by any means" = natural growth (its species' share of the births doubled, never past the housing; the
+mix is scaled down if it would overfill), cloning vats (20 an hour) and merchants' cloning vats (2 a vat unit a stop, set when the trip
+leaves); rebel fleets still count the normal royalty (72 h of tax + 1 royalty); governments are read at the last population count's time
+for income (so a switch shows from the next 6-minute count and a jump still equals small steps).
+- **Numbers** (`economy.js`): `COMMONWEALTH_GROWTH` gone; `COMMONWEALTH_SPECIES_BONUS` 0.05, `COMMONWEALTH_MIN_CITIZENS` 1,
+  `PURIST_ROYALTY_MULT` 2, `LIBERATION_BIRTH_MULT` 2.
+- **Code**: `government.js` `growthOf` = `POP_GROWTH` for everyone, new `birthMult`, `royaltyMult`, card texts (`GOVS`). `admiralBonus.js`
+  `speciesCount`, `commonwealthBonus(world, A, t)` → { add, species }; `admiralBonus(world, A, t)` passes it to `admiralBonusFor(level,
+  boon, extra)` (`flagship.js`); `taxMults(world, t)`. `citizens.js` `countTime(world)` (= `popTick` × step), `citizenRates` (royalty ×
+  `royaltyMult`, tax mults at the count time), `census` (Liberation: vats × 2, weighted shares; the old formula untouched when nobody has
+  or is switching to the Liberation Front). `trade.js` `quoteTrip` clones × `birthMult`. `world.js` exports `speciesCount`,
+  `commonwealthBonus`. Page: admiral panel Bonuses "(incl. Commonwealth +N% for K species at home)" and a hint line; world panel
+  Citizens growth line names the Liberation species born twice as fast, royalty line names Purist players (2 cr/h). Tutorial governments
+  page, Research window cards and the patch notes Governments line rewritten. No save format change.
+- **Measured** (`/tmp`-style `gov/run.mjs`: 4 bots × 7 worlds, stand-in battles, 5 days, bot 0 given each government at hour 51 (the
+  earliest Government can be researched going straight down the economy side), 4 seeds; bots buy no vats and don't trade): **Commonwealth
+  gave nothing in all 16 runs**: every admiral's home world had 1 species (own home: his own; captured worlds: natives only), so it only
+  pays with cloning vats on captured worlds (2 species = +5%) or other players' species arriving by trade or capture; **Purist** income
+  at day 5 8,163 → 19,374 / 19,284 → 24,890 / 24,911 → 30,005 / 25,399 → 22,442 (bot incomes are ×2; for a person about +1 cr/h for
+  each of his species' citizens, ~+2,800 at day 5, ~+50% of home world income at once); **Liberation** own species 2,803 → 3,169 (+13%
+  in 2.7 days, home housing filling 2% an hour instead of 1%), income about +700 (bot ×2). Outcomes (worlds held) vary with the stand-in
+  battles. Told the owner: Purist is now much the strongest early, Commonwealth the weakest unless the player mixes species.
+- Tests: `tools/test-world.mjs` "governments, second version" (Commonwealth: one species nothing, 3 species (one with half a citizen
+  not counted) +10% damage / health / income and `admiralPower` 1.1, level 4 → +25%, his fleet's groups get 1.25, another government or
+  home held by someone else nothing, a switch away drops it at the switch; Purist: Ann's royalties double (incl. her species on Bo's
+  world), Bo's unchanged; Liberation: home fills 1.99% an hour, her species on Bo's world grows 2× and his 1×, never past the housing,
+  vats ×2, merchants' clones ×2; a 20 h jump = 200 small steps with Liberation and Purist in play); the 7 Dec test now expects the
+  Commonwealth to grow 1% like everyone. `npm test` passes. No battle code changed (bench and replays not needed: the bonus goes through
+  the 9 Dec admiral damage / health path). Checked in headless Chrome on `dist/galaxy.html` (1300×850 and 412×915: admiral Bonuses row
+  with 3 species, Purist royalty line, Liberation growth line; no page errors).
 
 **Every CPU for battles; replays compressed in the background (owner, 10 Dec 2026: "Late game with hundreds of thousands of
 ships fighting battles can last a long time. I've already asked and using more CPU's( we have 8 and I can easily upgrade to 24)
@@ -682,7 +723,7 @@ asked him); every number is a first guess except the horror's strength, which wa
   Replays sent: "Outnumbered BEFORE - plain cruisers", "Outnumbered AFTER - horror pod cruisers", "Doomsday rift lets horrors through",
   "Horrors holding a world vs 20000 cr of ships".
 
-**Governments and rebellions (owner, 7 Dec 2026: "my players wanted government types this would be a research after pirates. reduce
+**Governments and rebellions** (the Commonwealth's 1.5% growth was replaced on 11 Dec 2026: see "Governments, second version" above) **(owner, 7 Dec 2026: "my players wanted government types this would be a research after pirates. reduce
 other research times to compensate, once researched this would give you a choice between 3 government types the first gives the
 player a boost to citizen production speed from 1% to 1.5%. the second type enables you to fight a species(not their own) this gets rid
 of a species on a planet that player owns but the citizens create a mixed fleet rebellion equal to 72 hours worth of income of the

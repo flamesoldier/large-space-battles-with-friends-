@@ -16,17 +16,21 @@
 // Data: world.gov = { [pid]: { cur: key | null, next: key | null, at: game time the switch to `next` happens } }, made on
 // the first choice (older saves have none: nobody has a government).
 
-import { COMMONWEALTH_GROWTH, POP_GROWTH, GOV_SWITCH_HOURS } from '../shared/economy.js';
+import { POP_GROWTH, GOV_SWITCH_HOURS, COMMONWEALTH_SPECIES_BONUS, PURIST_ROYALTY_MULT, LIBERATION_BIRTH_MULT } from '../shared/economy.js';
 import { hasTech, TECH } from './research.js';
 import { HOUR_MS } from './rules.js';
 
+// Second version (owner, 11 Dec 2026; numbers and his words in economy.js): the Commonwealth's admirals get a bonus for every
+// extra species on their home world (admiralBonus.js), the Purist Regime doubles its royalties and the Liberation Front's
+// species are born twice as fast (citizens.js, trade.js). Purging and taking up arms are unchanged.
+const pct = (x) => `${Math.round(x * 100)}%`;
 export const GOVS = [
-  { key: 'commonwealth', name: 'Commonwealth', short: 'Faster growth',
-    what: `Citizens on every world you hold grow ${COMMONWEALTH_GROWTH * 100}% of the empty housing an hour instead of ${POP_GROWTH * 100}%.` },
-  { key: 'purist', name: 'Purist Regime', short: 'Purge a species',
-    what: 'Drive a species (not your own) off one of your worlds. They rise up against you: a rebel fleet worth 72 hours of their income fights you for the world. Natives rebel as militia, a player\'s species as that player\'s fleet.' },
-  { key: 'liberation', name: 'Liberation Front', short: 'Take up arms',
-    what: 'Your own species take up arms: on your worlds and your allies\' they become ships guarding the world for good; on a world you\'re at war with they rise up and fight for it. A fleet worth 72 hours of their income. Never declares war.' },
+  { key: 'commonwealth', name: 'Commonwealth', short: 'Many species, stronger admirals',
+    what: `Each admiral gets +${pct(COMMONWEALTH_SPECIES_BONUS)} ship damage, ship health and income for every species past the first living on his home world (citizens of other players' species and natives alike).` },
+  { key: 'purist', name: 'Purist Regime', short: 'Double royalties, purge a species',
+    what: `Your own species pays you ${PURIST_ROYALTY_MULT}× the royalties, wherever it lives. And drive a species (not your own) off one of your worlds: they rise up against you as a rebel fleet worth 72 hours of their income. Natives rebel as militia, a player's species as that player's fleet.` },
+  { key: 'liberation', name: 'Liberation Front', short: 'Twice the births, take up arms',
+    what: `Your species is born ${LIBERATION_BIRTH_MULT === 2 ? 'twice' : `${LIBERATION_BIRTH_MULT}×`} as fast wherever it lives: growth, cloning vats and merchants' cloning vats. And your species can take up arms: on your worlds and your allies' they become ships guarding the world for good; on a world you're at war with they rise up and fight for it. A fleet worth 72 hours of their income. Never declares war.` },
 ];
 export const GOV = Object.fromEntries(GOVS.map((g) => [g.key, g]));
 export const GOV_SWITCH_MS = GOV_SWITCH_HOURS * HOUR_MS;
@@ -47,9 +51,16 @@ export function govSwitch(world, pid, t = world.clock) {
   return g?.next && t < g.at ? { to: g.next, at: g.at } : null;
 }
 
-/** Natural growth (share of empty housing an hour) on worlds `pid` holds at time t. */
-export const growthOf = (world, pid, t = world.clock) =>
-  (pid !== null && pid !== undefined && govOf(world, pid, t) === 'commonwealth' ? COMMONWEALTH_GROWTH : POP_GROWTH);
+/** Natural growth (share of empty housing an hour). Since 11 Dec 2026 the same for everyone (the Commonwealth's 1.5% is gone). */
+export const growthOf = () => POP_GROWTH;
+
+/** How many citizens each one born of `pid`'s species brings at time t (Liberation Front: 2). */
+export const birthMult = (world, pid, t = world.clock) =>
+  (pid !== null && pid !== undefined && world.gov && govOf(world, pid, t) === 'liberation' ? LIBERATION_BIRTH_MULT : 1);
+
+/** `pid`'s royalties multiplier at time t (Purist Regime: 2). */
+export const royaltyMult = (world, pid, t = world.clock) =>
+  (pid !== null && pid !== undefined && world.gov && govOf(world, pid, t) === 'purist' ? PURIST_ROYALTY_MULT : 1);
 
 /**
  * Pick a government. The first one is at once; after that the new one takes GOV_SWITCH_HOURS and the old one stays in

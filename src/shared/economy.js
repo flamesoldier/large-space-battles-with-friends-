@@ -115,9 +115,19 @@ export const DOME_CAPACITY = 100;
 export const AUTO_DOME_HOURS = 6;
 // Natural growth: this share of the empty housing fills each hour, at the ratio of species already there.
 export const POP_GROWTH = 0.01;
-// 3.0 governments (owner, 7 Dec 2026: "the first gives the player a boost to citizen production speed from 1% to 1.5%"):
-// the Commonwealth's growth on every world its player holds (all species there). Domes and vats keep their prices.
-export const COMMONWEALTH_GROWTH = 0.015;
+// 3.0 governments, second version (owner, 11 Dec 2026: "Commonwealth could get a bonus to admirals(fleet attack,defence and
+// world income)depending on how many species are at that admirals world. Commonwealth would no longer get their old bonus.
+// Purist would get 100% extra royalties. Liberation get whenever one of there species gets put on a planet by any means they
+// get an extra 1. so double population rate"). Replaces the Commonwealth's 1.5% growth (7 Dec 2026).
+// Commonwealth: each species past the first on an admiral's home world (owner chose "+5% per extra species" and "his home
+// world") adds this to his ship damage, ship health and income bonus. A species counts from this many citizens.
+export const COMMONWEALTH_SPECIES_BONUS = 0.05;
+export const COMMONWEALTH_MIN_CITIZENS = 1;
+// Purist Regime: royalties from its own species, wherever they live, × this (100% extra).
+export const PURIST_ROYALTY_MULT = 2;
+// Liberation Front: every citizen of its species born anywhere (natural growth, cloning vats, merchants' cloning vats) comes
+// with one more, × this (still never past a world's housing, except merchants' clones, which ignore housing as before).
+export const LIBERATION_BIRTH_MULT = 2;
 // Switching government takes this long; the old one stays in force until then (owner: "it takes 24 hours to switch during
 // the switching time the player still benefits from the current government"). The first choice is at once.
 export const GOV_SWITCH_HOURS = 24;

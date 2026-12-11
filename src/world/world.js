@@ -29,7 +29,7 @@ import {
   setupCitizens, addLateCitizens, citizenRates, census, nextCensusAt, worldTax, playerSpecies, popOf, POP_STEP_MS,
 } from './citizens.js';
 import { makeFlagship, flagshipBudget, levelFor, BOONS, BOON_KEYS } from '../shared/flagship.js';
-import { admiralBonus } from './admiralBonus.js';
+import { admiralBonus, speciesCount, commonwealthBonus } from './admiralBonus.js';
 import { generateGalaxy, linkHomesInward, segmentsCross, pointSegDist, nameGen } from './galaxyGen.js';
 import { planRoute, travelSpeed, laneMap, laneSpeed } from './routes.js';
 import { makeBattleScenario } from './battleSetup.js';
@@ -1361,7 +1361,7 @@ export function admiralOf(world, P, owner = P.owner) {
 /** Every admiral a player has (active ones first). */
 export const admiralsOf = (world, pid) => Object.values(world.admirals || {}).filter((A) => A.owner === pid).sort((a, b) => b.active - a.active || a.planet - b.planet);
 
-export { admiralBonus };
+export { admiralBonus, speciesCount, commonwealthBonus };
 
 /** How much stronger an admiral's bonuses make his fleet in a fight (Lanchester: strength ∝ damage × health, so value × √). */
 export const admiralPower = (world, A) => { const b = admiralBonus(world, A); return Math.sqrt((1 + b.dmg) * (1 + b.hp)); };

@@ -30,8 +30,8 @@ export const BOONS = {
 };
 export const BOON_KEYS = Object.keys(BOONS);
 /** An admiral's bonuses { dmg, hp, income } at `level`, raised at a world with boon key `boon` (or none). */
-export function admiralBonusFor(level, boon = null) {
-  const b = Math.round(levelBonus(level) * 1000) / 1000, out = { dmg: b, hp: b, income: b }, B = BOONS[boon];
+export function admiralBonusFor(level, boon = null, extra = 0) {
+  const b = Math.round((levelBonus(level) + extra) * 1000) / 1000, out = { dmg: b, hp: b, income: b }, B = BOONS[boon];
   if (B) out[B.stat] = Math.round((out[B.stat] + B.add) * 1000) / 1000;
   return out;
 }

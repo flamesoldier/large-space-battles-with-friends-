@@ -15,7 +15,7 @@ import { replayPageParts } from './replayFile.js';
 import { BT, HORROR } from '../shared/blocks.js';
 import { decodeDesign, encodeDesign, analyzeDesign, designCost, STANCE_INFO, PLACE_INFO } from '../shared/shipStats.js';
 import { SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, SHIPYARD_CROWDING_VALUE, SHIPYARD_SELL_REFUND, crowdingMult, defensePrice, DEFENSE_PRICE_SHARE, MAX_DEFENSE_ORDER, MAX_SHIPYARD_ORDER, crowdingSurcharge, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS, EDIT_HOURS,
-  DOME_PRICE, VAT_PRICE, VAT_RATE, DOME_CAPACITY, AUTO_DOME_HOURS, POP_GROWTH, CITIZEN_TAX, CITIZEN_ROYALTY, BUILDING_PAYBACK_HOURS, REBEL_HOURS as GOV_REBEL_HOURS } from '../shared/economy.js';
+  DOME_PRICE, VAT_PRICE, VAT_RATE, DOME_CAPACITY, AUTO_DOME_HOURS, POP_GROWTH, CITIZEN_TAX, CITIZEN_ROYALTY, BUILDING_PAYBACK_HOURS, REBEL_HOURS as GOV_REBEL_HOURS, COMMONWEALTH_SPECIES_BONUS } from '../shared/economy.js';
 import { speciesAt, popOf, housingOf, playerSpecies } from '../world/citizens.js';
 import { portraitHTML, shrinkPicture } from './species.js';
 import { flagshipBudget, levelFor, BOONS, ADMIRAL_LEVEL_BONUS } from '../shared/flagship.js';
@@ -33,7 +33,7 @@ import {
   relationOf, RELATIONS, RELATION_NAME, proposalOf, proposalLevel, dropRelation, atPeace,
   tradeOn, goodsAt, RESOURCES, RESOURCE, resourceValue, mayTradeAt, routeProblem, setRoute, quoteTrip, buildMerchantYard, editMerchantYard, quoteMerchantEdit, merchantProblem, tripsOf, worldLanes, MERCHANT_MS,
   researchOn, researchView, chooseResearch, techOpen, lockedBlocks, missingTechs, hasTech, TECH, TECHS, BLOCK_TECH, RESEARCH_HOURS,
-  GOVS, GOV, govOn, govOf, govSwitch, growthOf, chooseGovernment, purgeSpecies, inciteRebellion, purgeProblem, inciteProblem, rebellionQuote,
+  GOVS, GOV, govOn, govOf, govSwitch, growthOf, birthMult, royaltyMult, commonwealthBonus, chooseGovernment, purgeSpecies, inciteRebellion, purgeProblem, inciteProblem, rebellionQuote,
   PIRATE, PIRATE_COLOR, MAX_PIRATE_HIRE, piratesOn, pirateFleetsOf, hireableDesigns, pirateCost, hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates, merchantTargets, battleTargets, pirateSummary,
 } from '../world/world.js';
 import { MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TRADE_BASE, RESOURCE_VALUE, TOLL_SHARE, CLONES_PER_VAT, MAX_ROUTE_STOPS, shipyardPrice, MERCHANT_YARD_MULT, merchantYardPrice, VATS_PER_FREE_VAT } from '../shared/economy.js';
@@ -950,9 +950,11 @@ function citizensPanel(P, mine) {
   const C = world.citizens?.[P.id];
   if (!C) return '';
   const tot = popOf(C), house = housingOf(C), room = Math.max(0, house - tot);
-  const vatMake = mine || P.owner !== null ? Math.min(room, C.v * VAT_RATE) : 0;
-  const gRate = growthOf(world, P.owner); // 3.0: the Commonwealth grows faster
-  const grow = vatMake + Math.max(0, room - vatMake) * gRate;
+  const gRate = growthOf(world, P.owner);
+  // 3.0 Liberation Front (11 Dec 2026): its species is born twice as fast (vats and its share of the growth).
+  const libs = Object.keys(C.p).map((k) => world.species[k]?.owner ?? null).filter((o) => o !== null && birthMult(world, o) > 1);
+  const vatMake = (mine || P.owner !== null ? Math.min(room, C.v * VAT_RATE) : 0) * (P.owner !== null ? birthMult(world, P.owner) : 1);
+  const grow = Math.min(room, vatMake + Math.max(0, room - vatMake) * gRate * (libs.length ? (Object.entries(C.p).reduce((a, [k, n]) => a + n * birthMult(world, world.species[k]?.owner ?? null), 0) / Math.max(1, tot)) : 1));
   const domeMs = AUTO_DOME_HOURS * HOUR_MS, nextDome = (Math.floor(world.clock / domeMs) + 1) * domeMs;
   const list = speciesAt(world, P.id);
   let html = `<h2>Citizens (${fmt(tot)})</h2>`;
@@ -961,8 +963,9 @@ function citizensPanel(P, mine) {
     return `<button class="sp-row" data-act="species" data-key="${esc(sp.key)}" title="See this species">${portraitHTML(world, sp.key, 30)}<span><b>${esc(sp.name)}</b><br><span class="hint">${owner}</span></span><em>${fmt(sp.n)}<br><span class="hint">${Math.round((sp.n / Math.max(1, tot)) * 100)}%</span></em></button>`;
   }).join('')}</div>`;
   html += rebellionRows(P, list);
-  html += `<p class="hint">Housing for <b>${fmt(house)}</b> in ${fmt(C.d)} dome${C.d === 1 ? '' : 's'} (${DOME_CAPACITY} each), ${fmt(room)} empty. A new dome goes up by itself every ${AUTO_DOME_HOURS} h (next in <span data-arrive="${nextDome}"></span>). ${room > 0 ? `Growing about <b>+${grow < 10 ? grow.toFixed(1) : fmt(grow)}</b> an hour: ${+(gRate * 100).toFixed(1)}% of the empty housing fills each hour${gRate !== POP_GROWTH ? ' (Commonwealth)' : ''}, in the same mix of species already here${C.v ? `, and ${fmt(C.v)} cloning vat${C.v === 1 ? '' : 's'} make${C.v === 1 ? 's' : ''} up to ${fmt(C.v * VAT_RATE)} of ${P.owner === null ? 'nobody' : esc(playerName(world, P.owner))}'s species an hour` : ''}.` : 'Full: it grows again when the next dome goes up.'}</p>`;
-  html += `<p class="hint">Every citizen pays whoever holds this world ${CITIZEN_TAX} cr/h, and pays the player whose species it is ${CITIZEN_ROYALTY} cr/h on top, wherever it lives.</p>`;
+  html += `<p class="hint">Housing for <b>${fmt(house)}</b> in ${fmt(C.d)} dome${C.d === 1 ? '' : 's'} (${DOME_CAPACITY} each), ${fmt(room)} empty. A new dome goes up by itself every ${AUTO_DOME_HOURS} h (next in <span data-arrive="${nextDome}"></span>). ${room > 0 ? `Growing about <b>+${grow < 10 ? grow.toFixed(1) : fmt(grow)}</b> an hour: ${+(gRate * 100).toFixed(1)}% of the empty housing fills each hour, in the same mix of species already here${libs.length ? ` (the Liberation Front's ${[...new Set(libs)].map((o) => esc(world.species[playerSpecies(o)]?.name ?? '?')).join(', ')} born twice as fast)` : ''}${C.v ? `, and ${fmt(C.v)} cloning vat${C.v === 1 ? '' : 's'} make${C.v === 1 ? 's' : ''} up to ${fmt(C.v * VAT_RATE)} of ${P.owner === null ? 'nobody' : esc(playerName(world, P.owner))}'s species an hour` : ''}.` : 'Full: it grows again when the next dome goes up.'}</p>`;
+  const purs = [...new Set(Object.keys(C.p).map((k) => world.species[k]?.owner ?? null).filter((o) => o !== null && royaltyMult(world, o) > 1))];
+  html += `<p class="hint">Every citizen pays whoever holds this world ${CITIZEN_TAX} cr/h, and pays the player whose species it is ${CITIZEN_ROYALTY} cr/h on top, wherever it lives${purs.length ? ` (${purs.map((o) => esc(playerName(world, o))).join(', ')}: Purist Regime, ${fmt(CITIZEN_ROYALTY * royaltyMult(world, purs[0]))} cr/h)` : ''}.</p>`;
   if (mine && !me().eliminated) {
     const cr = me().credits;
     html += `<div class="row"><button class="small go" data-act="buy" data-kind="dome" data-n="1" ${busy || cr < DOME_PRICE || !hasTech(world, ui.me, 'dome') ? 'disabled' : ''} title="${hasTech(world, ui.me, 'dome') ? '' : 'Not researched yet: research Housing domes first (Research button). '}+${DOME_CAPACITY} housing. Pays for itself in about ${BUILDING_PAYBACK_HOURS} h when it fills with your own species.">Housing dome · ${fmt(DOME_PRICE)} cr</button><button class="small" data-act="buy" data-kind="dome" data-n="10" ${busy || cr < DOME_PRICE * 10 || !hasTech(world, ui.me, 'dome') ? 'disabled' : ''}>×10 · ${fmt(DOME_PRICE * 10)} cr</button>
@@ -1073,8 +1076,9 @@ function admiralPanel(P) {
       <dt>Where</dt><dd>${admiralWhere(A)}</dd>
       <dt>Orders</dt><dd>${ORDER_TEXT(A)}</dd>
       ${admiralPlanText(A)}
-      <dt>Bonuses</dt><dd>${(() => { const b = admiralBonus(world, A), B = BOONS[world.planets[A.planet].boon]; const t = bonusText(b);
-        return `${t || 'none yet'}${B ? ` <span class="hint">(incl. <span style="color:${B.color}">${B.name}</span>)</span>` : ''}<br><span class="hint">Damage and health: only the ships with him, in his battles. Income: ${esc(world.planets[A.planet].name)}'s tax. Level ${A.level + 1}: +${pctOf(ADMIRAL_LEVEL_BONUS)} more of each.</span>`; })()}</dd>
+      <dt>Bonuses</dt><dd>${(() => { const b = admiralBonus(world, A), B = BOONS[world.planets[A.planet].boon]; const t = bonusText(b), cw = commonwealthBonus(world, A);
+        const inc = [B ? `<span style="color:${B.color}">${B.name}</span>` : '', cw.add > 0 ? `Commonwealth +${pctOf(cw.add)} for ${cw.species} species at home` : ''].filter(Boolean).join(', ');
+        return `${t || 'none yet'}${inc ? ` <span class="hint">(incl. ${inc})</span>` : ''}<br><span class="hint">Damage and health: only the ships with him, in his battles. Income: ${esc(world.planets[A.planet].name)}'s tax. Level ${A.level + 1}: +${pctOf(ADMIRAL_LEVEL_BONUS)} more of each.${govOf(world, A.owner) === 'commonwealth' ? ` Commonwealth: +${pctOf(COMMONWEALTH_SPECIES_BONUS)} more of each for every species past the first living on ${esc(world.planets[A.planet].name)}.` : ''}</span>`; })()}</dd>
       <dt>His ship</dt><dd>${esc(D?.name ?? '?')} <span class="hint">(${fmt(worthOf(world, A.ship))} of ${fmt(flagshipBudget(A.level))} cr${A.custom ? '' : ', ready-made'})</span></dd>
       <dt>With him</dt><dd>${countShips(ships) ? forceText(countShips(ships), fleetValue(world, ships)) : 'no ships'}</dd>
       ${countShips(wait) ? `<dt>Waiting at home</dt><dd>${forceText(countShips(wait), fleetValue(world, wait))}</dd>` : ''}
