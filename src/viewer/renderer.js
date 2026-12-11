@@ -441,6 +441,40 @@ vec3 hullBlock(int code, vec2 p) {
             + G * oR * coil * 0.12 * e) * d;
     }
   }
+  else if (type == 14 && var >= 11000) { // witch's summoning mirror (11 Dec 2026): a dark violet glass mirror in a silver frame of
+    // thorns, a crescent moon and a five-pointed star of light in the glass; it shimmers, and glows bright while the battle is young
+    int pv = var - 11000;
+    vec2 q = (vec2(float(pv / 20), float(pv - (pv / 20) * 20)) + p * 0.5 + 0.5) / 20.0 - 0.5;
+    vec2 aq = abs(q);
+    col = mix(col, vec3(0.18, 0.11, 0.24), 0.8);
+    float R = length(q), m = max(aq.x, aq.y), ang = atan(q.y, q.x);
+    float oval = length(vec2(q.x / 0.42, q.y / 0.46));
+    float glass = 1.0 - smoothstep(0.96, 1.0, oval);
+    float frame = (1.0 - smoothstep(0.0, 0.06, abs(oval - 1.03))) * (0.75 + 0.25 * sin(ang * 22.0));
+    float base = mix(0.55 - dot(q, L) * 0.3, 0.25 + 0.1 * sin(q.x * 31.0 + q.y * 17.0), glass);
+    base = mix(base, 0.95 - dot(q, L) * 0.4, frame);
+    float rim = smoothstep(0.45, 0.47, m);
+    base = mix(base, 0.75 - dot(q, L) * 0.5, rim);
+    float star = 0.0;
+    for (int k = 0; k < 5; k++) { // a pentagram: five lines joining every second point of a pentagon
+      float a0 = 1.5708 + float(k) * 2.5133, a1 = a0 + 2.5133;
+      vec2 A = vec2(cos(a0), sin(a0)) * 0.27, B = vec2(cos(a1), sin(a1)) * 0.27, ab = B - A;
+      float h = clamp(dot(q - A, ab) / dot(ab, ab), 0.0, 1.0);
+      star = max(star, 1.0 - smoothstep(0.006, 0.016, length(q - A - ab * h)));
+    }
+    float circ = 1.0 - smoothstep(0.006, 0.016, abs(R - 0.29));
+    float moon = (1.0 - smoothstep(0.0, 0.01, length(q - vec2(0.0, -0.36)) - 0.06)) * smoothstep(0.0, 0.01, length(q - vec2(0.025, -0.37)) - 0.05);
+    lit *= mix(1.0, base, d);
+    if (!dead) {
+      float young = 1.0 - smoothstep(60.0, 300.0, uTime);
+      float sh = 0.75 + 0.25 * sin(uTime * 0.23 + q.x * 9.0 - q.y * 7.0);
+      vec3 V = vec3(0.75, 0.3, 1.0), Pk = vec3(1.0, 0.55, 0.95);
+      glow = (V * (star + circ) * (0.6 + 0.4 * young) * sh
+            + Pk * moon * 0.9
+            + V * glass * (0.12 + 0.35 * young) * sh * (1.0 - smoothstep(0.0, 0.4, R))
+            + vec3(0.85, 0.8, 1.0) * frame * 0.12) * d;
+    }
+  }
   else if (type == 14 && var >= 10000) { // dragon's summoning gate (11 Dec 2026): black obsidian, a ring of red runes, a slit dragon's
     // eye in the middle under three claw marks; it smoulders, and burns bright while the battle is young (the dragon came through it)
     int pv = var - 10000;
@@ -605,7 +639,9 @@ void main(){
       o = vec4(col, 1.0);
     }
   } else if (vShape > 8.5 && vShape < 9.5) { // 9: an angel's feather or robe (11 Dec 2026): a pale lit teardrop, pointed at +x
-    vec2 p = vUV; float w = max(0.06, 1.0 - 0.8 * max(p.x, 0.0));
+    // 9.2: the same teardrop of silk or hair (a witch's gown, 11 Dec 2026): no quill, a soft sheen; 9.4: a smooth ellipse (her skin)
+    bool silk = vShape > 9.1, oval = vShape > 9.3;
+    vec2 p = vUV; float w = oval ? 1.0 : max(0.06, 1.0 - 0.8 * max(p.x, 0.0));
     float r = length(vec2(p.x, p.y / w));
     if (r > 1.0) discard;
     vec2 L = rotd(vec2(-0.6, -0.8), vAng);
@@ -614,7 +650,8 @@ void main(){
     float vane = 0.94 + 0.06 * sin(p.y / w * 9.0 + p.x * 14.0); // fine barbs
     vec3 col = vCol.rgb * lam * vane;
     col = mix(col, col * 0.78, smoothstep(0.75, 1.0, r));
-    col += vec3(0.95, 0.75, 0.3) * (1.0 - smoothstep(0.0, 0.12, abs(p.y / w))) * 0.22 * step(-0.95, p.x); // a gold quill down its middle
+    if (!silk) col += vec3(0.95, 0.75, 0.3) * (1.0 - smoothstep(0.0, 0.12, abs(p.y / w))) * 0.22 * step(-0.95, p.x); // a gold quill down its middle
+    else col += vec3(0.9, 0.8, 1.0) * pow(max(dot(n, normalize(vec3(L, 1.4))), 0.0), oval ? 10.0 : 24.0) * (oval ? 0.18 : 0.3); // a soft sheen
     o = vec4(col, 1.0);
   } else if (vShape > 4.5 && vShape < 5.5) { // ring (flak shockwave): a thin bright band at the edge
     float d = length(vUV);
@@ -747,7 +784,7 @@ function blockPalette(team, dead) {
   const T = TEAM[team], k = dead ? 0.7 : 1; // wrecks stay readable, just burnt
   const p = [];
   p[BT.HUB] = T.hub; p[BT.ARMOR] = T.armor; p[BT.HEAVY] = T.heavy; p[BT.FRAME] = T.frame;
-  p[BT.THRUSTER] = '#3d434f'; p[BT.MEGA] = '#4a3f5c'; p[BT.LASER] = team ? '#ffd9c9' : '#d8f4ff'; p[BT.CANNON] = '#9aa1ab'; p[BT.MISSILE] = '#b9b16c'; p[BT.PD] = PD_COLOR; p[BT.LANCE] = team ? '#8a4f63' : '#5b5f9c'; p[BT.GUIDED] = '#8fb79e'; p[BT.BAY] = '#c9a23c'; p[BT.FLAK] = '#6e6656'; p[BT.AUTO] = '#a7a08e'; p[BT.SHIELD] = '#2b6f7a'; p[BT.RIFT] = '#3c5a48'; p[BT.CARGO] = '#8a6a3c'; p[BT.CLONE] = '#2f7a5a'; p[BT.HORROR] = '#34503d'; p[BT.ANGEL] = '#d9c79a'; p[BT.DRAGON] = '#5a1a16';
+  p[BT.THRUSTER] = '#3d434f'; p[BT.MEGA] = '#4a3f5c'; p[BT.LASER] = team ? '#ffd9c9' : '#d8f4ff'; p[BT.CANNON] = '#9aa1ab'; p[BT.MISSILE] = '#b9b16c'; p[BT.PD] = PD_COLOR; p[BT.LANCE] = team ? '#8a4f63' : '#5b5f9c'; p[BT.GUIDED] = '#8fb79e'; p[BT.BAY] = '#c9a23c'; p[BT.FLAK] = '#6e6656'; p[BT.AUTO] = '#a7a08e'; p[BT.SHIELD] = '#2b6f7a'; p[BT.RIFT] = '#3c5a48'; p[BT.CARGO] = '#8a6a3c'; p[BT.CLONE] = '#2f7a5a'; p[BT.HORROR] = '#34503d'; p[BT.ANGEL] = '#d9c79a'; p[BT.DRAGON] = '#5a1a16'; p[BT.WITCH] = '#3a2448';
   return p.map((c) => (c ? rgba(dead ? shade(c, k) : c) : 0));
 }
 const PAL = [[blockPalette(0, false), blockPalette(1, false)], [blockPalette(0, true), blockPalette(1, true)]];
@@ -774,6 +811,7 @@ function lookFor(hex) {
     p[BT.PD] = PD_COLOR; p[BT.LANCE] = shade(mixHex(hex, '#40404a', 0.5), 0.9); p[BT.GUIDED] = '#8fb79e'; p[BT.BAY] = '#c9a23c'; p[BT.FLAK] = shade(mixHex(hex, '#6e6656', 0.7), 0.95); p[BT.SHIELD] = shade(mixHex(hex, '#2b6f7a', 0.75), 0.95); p[BT.AUTO] = shade(mixHex(hex, '#a7a08e', 0.75), 1); p[BT.RIFT] = shade(mixHex(hex, '#3c5a48', 0.85), 1);
     p[BT.CARGO] = '#8a6a3c'; p[BT.CLONE] = '#2f7a5a'; // merchant ships (piracy, 7 Dec 2026)
     p[BT.HORROR] = shade(mixHex(hex, '#34503d', 0.8), 1); // horror pod (8 Dec 2026)
+    p[BT.WITCH] = mixHex(hex, '#3a2448', 0.85); // witch's summoning mirror (11 Dec 2026): dark violet glass and silver whatever the side
     p[BT.DRAGON] = mixHex(hex, '#5a1a16', 0.85); // dragon's summoning gate (11 Dec 2026): obsidian and red whatever the side
     p[BT.ANGEL] = mixHex(hex, '#d9c79a', 0.85); // angel's summoning circle (11 Dec 2026): pale stone and gold whatever the side
     return p.map((c) => (c ? rgba(dead ? shade(c, 0.7) : c) : 0));
@@ -854,6 +892,8 @@ const C = {
   // Angels (11 Dec 2026): glowing white and gold (owner: "glowing white/gold with angel wings and a sword").
   // Red dragons (11 Dec 2026): red scales, dark wing membranes, bone horns, yellow eyes; their fireballs orange and gold.
   dgScale: rgba('#b3241c'), dgDark: rgba('#5e100c'), dgMem: rgba('#7a1a14'), dgBelly: rgba('#d8622a'), dgHorn: rgba('#e8d2a0'), dgEye: rgba('#ffd24a', 255), dgGlow: rgba('#ff4a14', 255),
+  // Interdimensional witches (11 Dec 2026): violet skin, black hair and gown, purple glowing claws and eyes; hex missiles magenta.
+  wcSkin: rgba('#9a62c4'), wcDark: rgba('#1e1028'), wcGown: rgba('#3b1856'), wcTrim: rgba('#c9a8ff'), wcHair: rgba('#120818'), wcClaw: rgba('#f2d0ff'), wcGlow: rgba('#b84cff', 255), wcCore: rgba('#ffe6ff', 255), wcPink: rgba('#ff5ae6', 255),
   fbCore: rgba('#fff4c0', 255), fbBody: rgba('#ffb028', 255), fbGlow: rgba('#ff4410', 255), fbSmoke: rgba('#5a4a44', 255),
   anGlow: rgba('#ffd46a', 255), anWhite: rgba('#fff8e6', 255), anCore: rgba('#ffffff', 255), anFeather: rgba('#f6f1e4'), anTip: rgba('#efd38a'), anRobe: rgba('#fbf7ee'), anGold: rgba('#e2b24a'), anHair: rgba('#f0cf7e'), anBlade: rgba('#e8f0ff'), anHalo: rgba('#ffe28a', 255), whiteShield: rgba('#fffdf4', 255),
   autoHalo: rgba('#ff8a1e', 255), autoFlash: rgba('#ffd27a', 255), autoSpark: rgba('#ffb347', 255), flShrap: rgba('#ffc070', 255), tracer: rgba('#ffe58a', 255), tracerHot: rgba('#fffbe8', 255), flSmoke: rgba('#8c8278', 255),
@@ -1006,6 +1046,7 @@ export class Renderer {
             solid.push(x, y, tr.a, k >= 0 ? rf.chg[k] : 0, k >= 0 ? rf.st[k] : 0, 10 + 16 * mask + 256 * v + deadBit, pal[type]);
           }
           else if (type === BT.CARGO || type === BT.CLONE) solid.push(x, y, tr.a, 0.5, 0.5, 10 + BT.FRAME + 16 * mask + 256 * ((type === BT.CLONE ? 16 : 8) + (v & 7)) + deadBit, pal[type]); // shader type 4 (frame), var 8+ crate, 16+ vat
+          else if (type === BT.WITCH) solid.push(x, y, tr.a, 0.5, 0.5, 10 + BT.SHIELD + 16 * mask + 256 * (11000 + v) + deadBit, pal[type]); // shader type 14, var 11000+ = witch's summoning mirror
           else if (type === BT.DRAGON) solid.push(x, y, tr.a, 0.5, 0.5, 10 + BT.SHIELD + 16 * mask + 256 * (10000 + v) + deadBit, pal[type]); // shader type 14, var 10000+ = dragon's summoning gate
           else if (type === BT.ANGEL) solid.push(x, y, tr.a, 0.5, 0.5, 10 + BT.SHIELD + 16 * mask + 256 * (9000 + v) + deadBit, pal[type]); // shader type 14 (shield), var 9000+ = angel's summoning circle
           else if (type === BT.HORROR) solid.push(x, y, tr.a, 0.5, 0.5, 10 + BT.SHIELD + 16 * mask + 256 * (8000 + v) + deadBit, pal[type]); // shader type 14 (shield), var 8000+ = horror pod
@@ -1154,6 +1195,7 @@ export class Renderer {
       if (L.kind[i] === 2) this.drawLanceCharge(m, L, i, t, vis, minW);
     for (let i = lowerBound(L.t, t - Math.max(LANCE_LIFE, GRACE_LIFE)); i < L.n && L.t[i] <= t; i++) {
       if (L.kind[i] === 2) { this.drawLance(m, L, i, t, vis, minW); continue; }
+      if (L.kind[i] === 8) { this.drawClaw(m, L, i, t, vis, minW); continue; } // a witch's claws
       if (L.kind[i] === 6 || L.kind[i] === 7) { this.drawAngelBeam(m, L, i, t, vis, minW); continue; } // an angel's sword stroke (6) and the light she shields a ship with (7)
       if (L.kind[i] === 5) { this.drawLash(m, L, i, t, vis, minW); continue; } // a horror's claws (replays from before 8 Dec 2026's green bolts)
       const fg = L.kind[i] === 3; // fighter gun: a short quick flicker in the side's colour
@@ -1192,6 +1234,7 @@ export class Renderer {
     if (m.rift) this.drawRifts(m.rift, t, vis, minW);
     if (m.riftShot) this.drawRiftShots(m.riftShot, t, vis, minW);
     if (m.fire) this.drawFireballs(m.fire, t, vis, minW);
+    if (m.hex) this.drawHexes(m.hex, t, vis, minW);
     // Detonations: 0 = missile shot down, 1 = cannon shell, 2 = heavy missile, 3 = heavy-laser block cooking off,
     // 4 = plasma bolt bursting into a hull, 5 = plasma bolt's final blast (both blue)
     const E = m.expl;
@@ -1201,6 +1244,7 @@ export class Renderer {
       if (E.s[i] === 13) continue; // an admiral's ship teleporting out: drawn by drawTeleports
       if (E.s[i] >= 14 && E.s[i] <= 16) { this.drawHorrorBoom(E, i, t, vis, minW); continue; }
       if (E.s[i] === 17 || E.s[i] === 18) { this.drawAngelBoom(E, i, t, vis, minW); continue; }
+      if (E.s[i] >= 22 && E.s[i] <= 24) { this.drawWitchBoom(E, i, t, vis, minW); continue; } // a witch coming through (22), dying (23), a hex missile bursting (24)
       if (E.s[i] >= 19 && E.s[i] <= 21) { this.drawDragonBoom(E, i, t, vis, minW); continue; } // a fireball bursting (19), a dragon dying (20), coming through (21) // an angel coming through (17), dying (18) // horrors: 14 dying, 15 coming through, 16 a pod bursting
       if (E.s[i] === 6) { this._hasFrag = !!(m.frag && m.frag.n > 0); this.drawFlakBurst(E, i, t, vis, minW); continue; }
       if (E.s[i] === 9) { this.drawFlakHit(E, i, t, vis, minW); continue; }
@@ -1525,6 +1569,7 @@ export class Renderer {
     for (let q = la; q < lb; q++) {
       const f = F.liveIdx[q], st = fighterAt(F, f, t, FIGHTER_DEATH, P);
       if (!st) continue;
+      if (F.hor[f] === 4) { this.drawWitch(P, F.fid[f], st, t, vis, minW); continue; }
       if (F.hor[f] === 3) { this.drawDragon(P, F.fid[f], st, t, vis, minW); continue; }
       if (F.hor[f] === 2) { this.drawAngel(P, F.fid[f], st, t, vis, minW); continue; }
       if (F.hor[f]) { this.drawHorror(P, F.fid[f], st, t, vis, minW); continue; }
@@ -1849,6 +1894,135 @@ export class Renderer {
     for (let j = 0; j < 14; j++) { // scales and a wing bone flung out, tumbling
       const b = h(j + 50) * 6.283, r = (5 + 28 * h(j + 70)) * (1 - (1 - u) ** 2), spin = b + age * 0.12 * (j & 1 ? 1 : -1);
       sol.push(x + Math.cos(b) * r, y + Math.sin(b) * r, spin, (0.9 + 0.7 * h(j + 90)) * (0.4 + 0.6 * k), 0.4 * (0.4 + 0.6 * k), 9, j % 3 ? C.dgScale : C.dgDark);
+    }
+  }
+
+  /**
+   * An interdimensional witch (owner, 11 Dec 2026: "a purple woman with claws sort of like a beautiful interdimensional witch"), seen
+   * from above: long black hair streaming behind her, a black and violet gown flowing back into tattered trails, violet skin, two arms
+   * reaching forward with long glowing claws, a pointed hat brim round her head, burning violet eyes, in a purple aura. When she stops
+   * to cast (her recorded path barely moving) a ring of purple sigils turns under her and her hands blaze. True size; bigger only when
+   * tiny on screen. Killed (st 2) she shrinks away while explosion 23 bursts.
+   */
+  drawWitch(P, fid, st, t, vis, minW) {
+    const g = this.glow, sol = this.solid;
+    const piece = P.t1 - P.t0, dt = st === 2 ? t - P.t1 : 0, age = st === 2 ? piece : t - P.t0;
+    const x = P.x + P.vx * (age + dt * 0.3), y = P.y + P.vy * (age + dt * 0.3);
+    const die = st === 2 ? Math.max(0.02, 1 - dt / 8) : 1;
+    const k = Math.max(1, (12 * minW / 1.1) / (2 * HORROR_REACH)) * die;
+    if (!vis(x, y, 14 * k)) return;
+    const sp = Math.hypot(P.vx, P.vy), cast = st !== 2 && sp < 1.2; // blocks a tick (she flies at 4): she's stopped to fire
+    const a = Math.atan2(P.vy, P.vx), c = Math.cos(a), s = Math.sin(a), ph = fid * 1.9, K = k * 1.35;
+    const at = (f, n) => [x + (c * f - s * n) * K, y + (s * f + c * n) * K]; // f: ahead, n: to her left, in her own size
+    g.push(x, y, 0, 10 * k, 10 * k, 1, alpha2(C.wcGlow, 0.12 + 0.3 * Math.min(1, k / die - 1) + (cast ? 0.15 : 0)));
+    if (cast) { // a ring of sigils turning under her
+      g.push(x, y, 0, 6 * K, 6 * K, 5, alpha2(C.wcGlow, 0.55));
+      for (let j = 0; j < 8; j++) { const b = t * 0.08 + j * 0.785; g.push(x + Math.cos(b) * 6 * K, y + Math.sin(b) * 6 * K, b, 0.35 * K, 0.14 * K, 4, alpha2(C.wcPink, 0.8)); }
+    }
+    const wave = (j) => Math.sin(t * 0.25 + ph - j * 0.8) * j * 0.16;
+    // her gown spreading out behind her into long tattered trails, black over deep violet
+    for (let j = 0; j < 7; j++) {
+      const n0 = (j - 3) * 0.42, len = 1.6 + 0.5 * ((j * 7) % 3), [ax, ay] = at(-1.1 - len * 0.9, n0 * 1.25 + wave(2 + (j % 3)));
+      sol.push(ax, ay, a + Math.PI + n0 * 0.22, len * K, 0.34 * K, 9.2, j % 2 ? C.wcGown : C.wcDark);
+    }
+    const [gx, gy] = at(-0.7, 0);
+    sol.push(gx, gy, a + Math.PI, 1.9 * K, 1.0 * K, 9.2, C.wcGown); // the bodice and skirt
+    // long black hair streaming back over the gown
+    for (let j = 0; j < 4; j++) { const [hx, hy] = at(0.1 - 0.95 * j, wave(j) * 1.3); sol.push(hx, hy, a + Math.PI, 1.0 * K, (0.5 - 0.08 * j) * K, 9.2, C.wcHair); }
+    // bare violet shoulders
+    for (const side of [-1, 1]) { const [ux, uy] = at(0.15, side * 0.62); sol.push(ux, uy, a, 0.42 * K, 0.36 * K, 9.4, C.wcSkin); }
+    // two slender arms reaching forward, claws spread (raking in turn); casting, both thrust out ahead with light in her hands
+    for (const side of [-1, 1]) {
+      const swing = cast ? 0.4 : Math.sin(t * 0.7 + ph + (side > 0 ? 0 : Math.PI)) * 0.7;
+      const [sx, sy] = at(0.2, side * 0.8), [ex, ey] = at(2.0 + swing, side * (cast ? 0.45 : 1.0));
+      const aa = Math.atan2(ey - sy, ex - sx), al = Math.hypot(ex - sx, ey - sy);
+      sol.push((sx + ex) / 2, (sy + ey) / 2, aa, al * 0.55, 0.15 * K, 9.4, C.wcSkin);
+      for (let j = -1; j <= 1; j++) { // three long curved claws
+        const ca = aa + j * 0.3 + side * 0.12, cl = 0.85 * K;
+        sol.push(ex + Math.cos(ca) * cl * 0.55, ey + Math.sin(ca) * cl * 0.55, ca, cl * 0.6, 0.09 * K, 9.2, C.wcClaw);
+        g.push(ex + Math.cos(ca) * cl * 1.1, ey + Math.sin(ca) * cl * 1.1, 0, Math.max(0.2 * K, minW * 0.5), Math.max(0.2 * K, minW * 0.5), 1, alpha2(C.wcGlow, 0.9 * die));
+      }
+      g.push(ex, ey, 0, (cast ? 1.4 : 0.6) * K, (cast ? 1.4 : 0.6) * K, 1, alpha2(cast ? C.wcPink : C.wcGlow, (cast ? 0.9 : 0.4) * die));
+    }
+    // her head under a witch's hat: the wide brim, its point bent back, a silver band; her face and burning eyes in front of it
+    const [qx, qy] = at(0.6, 0);
+    sol.push(qx, qy, a, 0.95 * K, 0.95 * K, 9.4, C.wcDark);
+    g.push(qx, qy, 0, 0.95 * K, 0.95 * K, 5, alpha2(C.wcTrim, 0.35 * die));
+    const [px2, py2] = at(-0.1, wave(1) * 0.5);
+    sol.push(px2, py2, a + Math.PI, 0.7 * K, 0.28 * K, 9.2, C.wcGown); // the hat's point, bent back
+    const [fx, fy] = at(1.25, 0);
+    sol.push(fx, fy, a, 0.36 * K, 0.3 * K, 9.4, C.wcSkin);
+    for (const side of [-1, 1]) { const [ex, ey] = at(1.32, side * 0.13); g.push(ex, ey, 0, Math.max(0.12 * K, minW * 0.5), Math.max(0.12 * K, minW * 0.5), 1, alpha2(C.wcCore, die)); }
+    if (st !== 2 && P.first && t - P.t0 < 20) { const fl = 1 - (t - P.t0) / 20; g.push(P.x, P.y, 0, 10 + 16 * fl, 10 + 16 * fl, 1, alpha2(C.wcGlow, 0.8 * fl)); }
+  }
+
+  /** A witch's claws (beam kind 8): three glowing violet slashes raked across where they land. */
+  drawClaw(m, L, i, t, vis, minW) {
+    const g = this.glow, life = 6, age = t - L.t[i];
+    if (age < 0 || age > life) return;
+    const B = m.beamAt(i, t, this._beam || (this._beam = { x0: 0, y0: 0, x1: 0, y1: 0 }));
+    const x0 = B.x0, y0 = B.y0, x1 = B.x1, y1 = B.y1;
+    if (!vis(x1, y1, 20)) return;
+    const u = age / life, k = 1 - u, d = Math.atan2(y1 - y0, x1 - x0), sw = Math.min(1, age / 2), sa = d + 1.5708 + ((i & 1) ? 0.5 : -0.5);
+    for (let j = -1; j <= 1; j++) {
+      const ox = x1 + Math.cos(d) * j * 0.9, oy = y1 + Math.sin(d) * j * 0.9, L2 = 2.4 * sw;
+      g.push(ox, oy, sa, L2, Math.max(0.5, minW * 1.2), 4, alpha2(C.wcGlow, 0.85 * k));
+      g.push(ox, oy, sa, L2 * 0.9, Math.max(0.2, minW * 0.4), 4, alpha2(C.wcCore, k));
+    }
+    if (L.hit[i]) g.push(x1, y1, 0, 2 + 3 * u, 2 + 3 * u, 1, alpha2(C.wcPink, 0.7 * k));
+  }
+
+  /** Witches' hex missiles (shot kind 14): a slim dark missile wrapped in magenta light, a spiralling violet trail behind it. */
+  drawHexes(S, t, vis, minW) {
+    const g = this.glow, sol = this.solid;
+    const [la, lb] = S.live(t);
+    for (let q = la; q < lb; q++) {
+      const i = S.liveIdx[q];
+      if (S.t0[i] > t || t > S.t1[i]) continue;
+      const age = t - S.t0[i], vx = S.vx[i], vy = S.vy[i], x = S.x[i] + vx * age, y = S.y[i] + vy * age;
+      if (!vis(x, y, 20)) continue;
+      const fade = S.hit[i] ? 1 : Math.min(1, (S.t1[i] - t) / 6);
+      const a = Math.atan2(vy, vx), c = Math.cos(a), s = Math.sin(a), sp = Math.hypot(vx, vy);
+      const trail = Math.min(age * sp, 14) / 2;
+      if (trail > 0.3) {
+        g.push(x - c * trail, y - s * trail, a, trail, Math.max(1.4, minW * 1.8), 2, alpha2(C.wcGlow, 0.55 * fade));
+        for (let j = 1; j <= 4; j++) { // the spiral
+          const f = j * 1.6, w = Math.sin(age * 1.2 - j * 1.4 + i) * 0.9;
+          if (f > trail * 2) break;
+          g.push(x - c * f - s * w, y - s * f + c * w, 0, Math.max(0.5, minW), Math.max(0.5, minW), 1, alpha2(C.wcPink, 0.7 * fade * (1 - j / 5)));
+        }
+      }
+      sol.push(x, y, a, Math.max(1.1, minW * 1.5), Math.max(0.3, minW * 0.5), 9, C.wcDark);
+      g.push(x + c * 0.8, y + s * 0.8, 0, Math.max(1.6, minW * 2.2), Math.max(1.6, minW * 2.2), 1, alpha2(C.wcPink, 0.8 * fade));
+      g.push(x + c * 0.8, y + s * 0.8, 0, Math.max(0.6, minW), Math.max(0.6, minW), 1, alpha2(C.wcCore, fade));
+    }
+  }
+
+  /** Explosion 22: a witch coming through (a violet tear). 23: a witch dying (a flash, shards of her mirror-light and torn gown). 24: a hex missile bursting. */
+  drawWitchBoom(E, i, t, vis, minW) {
+    const g = this.glow, sol = this.solid, age = t - E.t[i], x = E.x[i], y = E.y[i], sz = E.s[i];
+    const life = sz === 24 ? 10 : sz === 23 ? 50 : 40;
+    if (age > life || !vis(x, y, 60)) return;
+    const u = age / life, k = 1 - u, h = (j) => hash01(i * 41 + 13, j);
+    if (sz === 24) {
+      g.push(x, y, 0, 2 + 6 * u, 2 + 6 * u, 1, alpha2(C.wcGlow, 0.9 * k));
+      g.push(x, y, 0, 2 + 5 * u, 2 + 5 * u, 5, alpha2(C.wcPink, 0.8 * k));
+      if (u < 0.4) g.push(x, y, 0, 1.2 + 2 * u, 1.2 + 2 * u, 1, alpha2(C.wcCore, 1 - u / 0.4));
+      return;
+    }
+    if (sz === 22) {
+      g.push(x, y, 0, 6 + 22 * Math.sqrt(u), 6 + 22 * Math.sqrt(u), 5, alpha2(C.wcGlow, 0.7 * k));
+      g.push(x, y, 0, 14 * k + 4, 14 * k + 4, 1, alpha2(C.wcPink, 0.7 * k * k));
+      for (let j = 0; j < 8; j++) { const b = h(j) * 6.283, r = (3 + 18 * h(j + 20)) * Math.sqrt(u); g.push(x + Math.cos(b) * r, y + Math.sin(b) * r, 0, 0.7 + minW, 0.7 + minW, 1, alpha2(C.wcCore, 0.9 * k)); }
+      return;
+    }
+    if (age < 10) g.push(x, y, 0, 6 + 20 * (age / 10), 6 + 20 * (age / 10), 1, alpha2(C.wcCore, 1 - age / 10));
+    g.push(x, y, 0, 8 + 24 * Math.sqrt(u), 8 + 24 * Math.sqrt(u), 5, alpha2(C.wcGlow, 0.6 * k));
+    for (let j = 0; j < 14; j++) { // shards of violet light and strips of her gown flung out, tumbling
+      const b = h(j + 50) * 6.283, r = (4 + 24 * h(j + 70)) * (1 - (1 - u) ** 2), spin = b + age * 0.14 * (j & 1 ? 1 : -1);
+      const fx = x + Math.cos(b) * r, fy = y + Math.sin(b) * r;
+      if (j % 2) sol.push(fx, fy, spin, (0.9 + 0.6 * h(j + 90)) * (0.4 + 0.6 * k), 0.3 * (0.4 + 0.6 * k), 9, j % 4 === 1 ? C.wcGown : C.wcDark);
+      else g.push(fx, fy, spin, 1.2 * (0.4 + 0.6 * k), 0.3, 4, alpha2(C.wcPink, 0.8 * k));
     }
   }
 

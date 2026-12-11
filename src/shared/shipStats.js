@@ -7,7 +7,7 @@
 // the two agree; if you change the formulas in battle.js, change them here too.
 
 import { bayRoute } from './bayRoute.js';
-import { BT, BLOCKS, WEAPON, MULTIBLOCK, isMerchantBlock, HULL_CLASSES, MAX_BLOCKS, MAX_W, MAX_H, COOKOFF, RIFT_POP, HORROR_POD, ANGEL, DRAGON, SHIELD, shieldRegen as shieldRegenOf, shieldCap, isWeapon, isThruster, outerThrust, thrustInfo, moveStats, flakBurstValue, BATTLE_SPEED_MULT } from './blocks.js';
+import { BT, BLOCKS, WEAPON, MULTIBLOCK, isMerchantBlock, HULL_CLASSES, MAX_BLOCKS, MAX_W, MAX_H, COOKOFF, RIFT_POP, HORROR_POD, ANGEL, DRAGON, WITCH, SHIELD, shieldRegen as shieldRegenOf, shieldCap, isWeapon, isThruster, outerThrust, thrustInfo, moveStats, flakBurstValue, BATTLE_SPEED_MULT } from './blocks.js';
 import { lineOfFire, openDegrees } from './arcs.js';
 
 // Escort and Brawler were taken out (owner, Nov 2026). A design saved with either loads as Front
@@ -137,7 +137,7 @@ export function analyzeDesign(d) {
   const groups = multiblockGroups(cells, w, h);
   const gens = groups.filter((g) => g.type === BT.SHIELD); // shield generators aren't guns
   for (const g of groups) {
-    if (g.type === BT.SHIELD || g.type === BT.HORROR || g.type === BT.ANGEL || g.type === BT.DRAGON || isMerchantBlock(g.type)) continue; // shields, horror pods, angels' circles, dragons' gates, cargo holds and cloning vats aren't guns
+    if (g.type === BT.SHIELD || g.type === BT.HORROR || g.type === BT.ANGEL || g.type === BT.DRAGON || g.type === BT.WITCH || isMerchantBlock(g.type)) continue; // shields, horror pods, angels' circles, dragons' gates, cargo holds and cloning vats aren't guns
     let sx = 0, sy = 0;
     for (const c of g.cells) { sx += (c % w) + 0.5; sy += ((c / w) | 0) + 0.5; }
     if (g.type === BT.RIFT) { // needs no line of sight: works from deep inside the ship
@@ -182,6 +182,7 @@ export function analyzeDesign(d) {
   if (badGroups.some((g) => g.type === BT.HORROR)) errors.push('Horror pods must be whole 10×10 units, not touching each other.');
   if (badGroups.some((g) => g.type === BT.ANGEL)) errors.push("Angel's summoning circles must be whole 20×20 units, not touching each other.");
   if (badGroups.some((g) => g.type === BT.DRAGON)) errors.push("Dragon's summoning gates must be whole 20×20 units, not touching each other.");
+  if (badGroups.some((g) => g.type === BT.WITCH)) errors.push("Witch's summoning mirrors must be whole 20×20 units, not touching each other.");
   if (badGroups.some((g) => g.type === BT.CARGO)) errors.push('Cargo holds must be whole 10×10 units, not touching each other.');
   if (badGroups.some((g) => g.type === BT.CLONE)) errors.push('Cloning vats must be whole 10×10 units, not touching each other.');
   if (badGroups.some((g) => g.type === BT.BAY)) errors.push(`Fighter bays must be whole ${MULTIBLOCK[BT.BAY].size}×${MULTIBLOCK[BT.BAY].size} units, not touching each other.`);
@@ -204,6 +205,8 @@ export function analyzeDesign(d) {
   if (angels) warnings.push(`ANGEL${angels > 1 ? 'S' : ''}: ${angels > 1 ? `each circle summons an angel` : 'the circle summons an angel'} once, when the battle starts (no attack of its own). She fights with her sword and every ${ANGEL.grace} s gives the friendly ship near her that's being hit hardest a white shield.`);
   const dragons = groups.filter((g) => g.type === BT.DRAGON && g.ok).length;
   if (dragons) warnings.push(`DRAGON${dragons > 1 ? 'S' : ''}: ${dragons > 1 ? 'each gate summons a red dragon' : 'the gate summons a red dragon'} once, when the battle starts (no attack of its own). It breathes a cone of fireballs at enemies within ${DRAGON.range} blocks.`);
+  const witches = groups.filter((g) => g.type === BT.WITCH && g.ok).length;
+  if (witches) warnings.push(`WITCH${witches > 1 ? 'ES' : ''}: ${witches > 1 ? 'each mirror summons an interdimensional witch' : 'the mirror summons an interdimensional witch'} once, when the battle starts (no attack of its own). She claws at enemies close by and now and then stops to fire ${WITCH.count} hex missiles at one up to ${WITCH.reach} blocks away.`);
   if (groups.some((g) => g.type === BT.LANCE)) warnings.push(`FRIENDLY FIRE: plasma bolts carve through your own ships too. Plasma cannon blocks also explode when destroyed and chain-react, wrecking everything within about ${COOKOFF.radius} blocks of the gun, your own ship included. Armour it well.`);
 
   // Shield generators: each whole one adds to the shield pool. One that dies explodes, and that sets
@@ -222,7 +225,7 @@ export function analyzeDesign(d) {
   if (okGens.length && !warnings.some((x) => x.startsWith('Shield'))) warnings.push(`Shield generator blocks have only ${BLOCKS[BT.SHIELD].hp} hp, and if one dies the whole generator explodes (${SHIELD.damage} damage within ${SHIELD.radius} blocks, your own ship included). Bury them deep inside armour.`);
 
   return {
-    shield, shieldRegen, gens, pods, angels, dragons, podGroups: groups.filter((g) => g.type === BT.HORROR), // horror pods (8 Dec 2026)
+    shield, shieldRegen, gens, pods, angels, dragons, witches, podGroups: groups.filter((g) => g.type === BT.HORROR), // horror pods (8 Dec 2026)
     merch: groups.filter((g) => isMerchantBlock(g.type)), cargo: groups.filter((g) => g.type === BT.CARGO && g.ok).length, clones: groups.filter((g) => g.type === BT.CLONE && g.ok).length, // trade: whole merchant units
     blocks, cost, mass, hp, thrust, thrOut, thrIn, maxSpeed, travelSpeed, turn, turnDeg: (turn * 180) / Math.PI, move: mob, thrustBy: ti,
     hullClass: cls, byType, weapons, fire, dps, alpha,

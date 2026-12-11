@@ -37,12 +37,49 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is on `v3-dev`, and so are permanent governments with a unit each, the Commonwealth's angel first and the Liberation Front's dragon (11 Dec 2026, below); horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is live, and so are permanent governments with a unit each: the Commonwealth's angel, the Liberation Front's dragon and the Purist Regime's witch (11 Dec 2026, below); horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
+
+**The Purist Regime's interdimensional witch; all three government units and governments v2 live (owner, 11 Dec 2026: "It's time
+for the purist unit then once that's done make them all live, the purist unit will be a purple woman with claws sort of like a
+beautiful interdimensional witch she has less hitpoints but is fast occasionally she will stop and fire 5 quick missiles in succession
+same price as the angel but higher dps and speed")**, **live 11 Dec 2026** together with the dragon, the angel, permanent governments and
+governments v2 (`v3-dev` fast-forwarded onto `main`). Nothing asked (his description was enough). My defaults, told to him: "less
+hitpoints" / "higher dps and speed" read against the angel; works like the angel and dragon otherwise (one per mirror at the start,
+until killed, counts for nothing in rout, admiral bonuses, Purist Regime only); claws are her ordinary attack, the salvo her special;
+the missiles fly straight (aimed with lead, no homing), burn only enemies and point defence can't shoot them (like the dragon's
+fireballs and horrors' bolts).
+- **Block** (`blocks.js`): `BT.WITCH` **23**, 20×20 (minIntact 1), 12.5 cr a block (5,000, the angel's price), 200 hp, mass 4; not a gun.
+  **`WITCH`** { hp 30,000, speed 40, turn 3, r 6, orbit 10, range 22, damage 2,500, splash 4, cooldown 0.8, salvo 8, count 5, gap 0.25,
+  reach 260, hex 110, hexDamage 2,200, hexSplash 5, still 0.08, plasma 2,500, worth 10,000 }: claws ~3,125 a second + 11,000 every ~8 s
+  ≈ 4,500 a second (the angel 3,600, the dragon 5,400). Gating `GOV_BLOCKS[BT.WITCH] = 'purist'`; Purist card `unit`. `shipStats.js`:
+  error, warning "WITCH…", returns `witches`.
+- **Sim** (`battle.js`): `addWitch` (`Fi.hor` **4**, shot kind **13**, arrival explosion **22**, first salvo 3–6 s in), `wN`, `wSpawned`;
+  new fighter array **`Fi.sv`** (missiles left in the salvo; `Fi.gc` = time to the next shot / salvo, as for the angel's grace);
+  `witchSees` (a block of her target within `reach`) starts a salvo: `steerFighter` slows her to `still` × speed facing the target and
+  claws pause; `witchHex` every `gap` s (projectile `K_HEX` 13, shot kind **14**, burst explosion **24**, enemies only, `dmgW`
+  BT.WITCH); `witchClaw` (beam kind **8**); death explosion **23**; `meta.witch`, `shotSpeed[13..14]`; `W_TYPES` 24, balance data +
+  BT.WITCH.
+- **Viewer**: `model.js` kind 13 → `F.hor` 4 (also in `fighters()`'s guard), `m.hex`. `renderer.js` `drawWitch` (violet skin, black
+  and violet gown trailing into tattered strips, black hair, witch's hat brim with its point bent back, burning eyes, slender arms with
+  three glowing claws each raking in turn; stopped to cast (recorded path < 1.2 blocks a tick) a turning ring of sigils under her and
+  her hands blazing), `drawClaw` (three violet slashes), `drawHexes` (dark missile in magenta light, spiralling trail), `drawWitchBoom`
+  (22 a violet tear, 23 flash + shards and gown strips, 24 burst); solid shape **9.2** (shape 9 without the quill, silk sheen) and
+  **9.4** (smooth ellipse) in the fragment shader; mirror = shader type 14 var 11000+ (violet glass in a silver frame, glowing
+  pentagram and crescent, bright while the battle is young). Designer key **Y**, `witchUnit`, tooltip.
+- **Measured** (`/tmp`-style `ang/wstr.mjs`, the angel/dragon test with a mirror: 4 titans 22,228 cr each vs equal credits of
+  destroyers / cruisers / battleships, seeds 1–4, kept own / enemy): witch 0 / .49, 1.00 / .10, .75 / .20, 0 / .64 (win 2);
+  angel won 1, dragon 2, plain 0. Claw + hex damage 326–446k a battle (angel sword 270–344k, dragon fire 0.6–1.05M). 0.2–0.7 s compute.
+  Bench 1,000 vs 1,000 identical (144:95, 4.31 MB, 14.8 s). Replays sent: "Witches BEFORE - 4 plain titans", "Witches AFTER - 4 titans
+  with a witch each" (seed 3).
+- Tests: `tools/test-designer.mjs` "witches" (valid unit, angel's price, fewer hp and faster than the angel, more damage a second, salvos
+  of 5; summoned at the mirror; hurts only the enemy; every hex fired while she's stopped, a salvo within ~1 s; kinds 13 / 22 / 24 /
+  beam 8; viewer reads her and `m.hex`); `tools/test-world.mjs` (Bo, Liberation, can't build a mirror; Ann, Purist, can, and can't
+  build a dragon). `npm test` passes. Checked in headless Chrome (replay page: witch flying, casting, missiles, mirror; no page errors).
 
 **The Liberation Front's red dragon (owner, 11 Dec 2026: "Let's work on the other 2 first. Next would be the liberation front.
 They get a red dragon from another dimension. It would shoot a cone of fireballs at close range and has more health and damage than
-the angel")**, on `v3-dev`, **not live**. Asked (AskUserQuestion): block = **"20×20, 7,500 cr"**; strength = **"1.5× the angel"**;
+the angel")**, **live 11 Dec 2026** (with the witch). Asked (AskUserQuestion): block = **"20×20, 7,500 cr"**; strength = **"1.5× the angel"**;
 fireballs = **"Enemies only"**; range = **"80"** (his own number). The Purist Regime's unit comes later (owner will describe it). My
 defaults, told to him: works exactly like the angel's circle otherwise (one dragon per gate at the battle's start, stays until killed,
 counts for nothing in rout / battle end, hp × his ship's admiral health bonus, fireballs × damage bonus, horrors fight it, not immune
@@ -76,7 +113,7 @@ to interdimensional damage, Liberation Front players only, open in galaxies with
 and I'll give each of them an extra unit. Each one will be a weapon that summons a creature from another dimension once at the start
 of a battle. Let's start with Commonwealth they get an angel creature glowing white/gold with angel wings and a sword that she attacks
 with she can give ships a shield that glows white instead of blue it has no recharge and the same hitpoints as a single shield
-generator, her ability to give a shield to a ship recharges though")**, on `v3-dev`, **not live**. Replaces the 7 Dec rule "switching
+generator, her ability to give a shield to a ship recharges though")**, **live 11 Dec 2026** (with the witch). Replaces the 7 Dec rule "switching
 takes 24 hours" (his own words then). Asked (AskUserQuestion): block = **"20×20, 5,000 cr"** (offered 10×10 1,500 (recommended) /
 10×10 3,000); strength = **"Double a horror"** (offered about a horror (recommended) / half); new shield **"Every 60 seconds"**; to
 **"The ship taking most damage"** (offered most valuable nearby / unshielded first). My defaults, told to him: a switch already under
@@ -132,7 +169,7 @@ without research (older saves) and the Battle simulator leave it open; pirates c
 making the government types more interesting I was thinking Commonwealth could get a bonus to admirals(fleet attack,defence and world
 income)depending on how many species are at that admirals world. Commonwealth would no longer get their old bonus. Purist would get 100%
 extra royalties. Liberation get whenever one of there species gets put on a planet by any means they get an extra 1. so double population
-rate")**, on `v3-dev`, **not live**. Replaces the Commonwealth's 1.5% growth (7 Dec entry below; he asked for that himself). Asked
+rate")**, **live 11 Dec 2026** (with the witch). Replaces the Commonwealth's 1.5% growth (7 Dec entry below; he asked for that himself). Asked
 (AskUserQuestion): size = **"+5% per extra species"** (offered: +5% per species counting all (recommended) / +10% per species); which
 world = **"His home world"** (offered: where he is right now). My defaults, told to him: a species counts from 1 citizen
 (`COMMONWEALTH_MIN_CITIZENS`), natives and other players' species alike, only while his player holds his home world; the Commonwealth

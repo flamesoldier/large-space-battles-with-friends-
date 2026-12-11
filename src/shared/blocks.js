@@ -24,6 +24,7 @@ export const BT = {
   HORROR: 20, // Interdimensional horror pod (owner, 8 Dec 2026): a 10x10 unit with no attack; when it's destroyed (or its ship is) it bursts in a spray of interdimensional projectiles that hurt everyone and lets out a horror (HORROR) that attacks every fleet. The viewer draws it as shader type 14 with var 8000+
   ANGEL: 21, // Angel's summoning circle (owner, 11 Dec 2026): the Commonwealth's own unit, a 20x20 block that summons an angel (ANGEL) once at the start of a battle. The viewer draws it as shader type 14 with var 9000+
   DRAGON: 22, // Dragon's summoning gate (owner, 11 Dec 2026): the Liberation Front's own unit, a 20x20 block that summons a red dragon (DRAGON) once at the start of a battle. The viewer draws it as shader type 14 with var 10000+
+  WITCH: 23, // Witch's summoning mirror (owner, 11 Dec 2026): the Purist Regime's own unit, a 20x20 block that summons an interdimensional witch (WITCH) once at the start of a battle. The viewer draws it as shader type 14 with var 11000+
   RIFT: 16, // Doomsday Interdimensional Rift Engine (owner, 22 Nov 2026): a 100x100 superweapon that opens a rift among the enemy. The viewer's shape code holds 4 type bits, so it draws this one as shader type 0 (empty cells are never drawn)
 };
 
@@ -38,6 +39,7 @@ export const MULTIBLOCK = {
   [BT.HORROR]: { size: 10, minIntact: 1 }, // horror pod: not a gun; it bursts once HORROR_POD.after of its blocks are gone
   [BT.ANGEL]: { size: 20, minIntact: 1 }, // angel's summoning circle: not a gun; it summons her once when the battle starts
   [BT.DRAGON]: { size: 20, minIntact: 1 }, // dragon's summoning gate: not a gun; it summons the dragon once when the battle starts
+  [BT.WITCH]: { size: 20, minIntact: 1 }, // witch's summoning mirror: not a gun; it summons the witch once when the battle starts
   [BT.CARGO]: { size: 10, minIntact: 1 }, // merchant only (trade): never in battle
   [BT.CLONE]: { size: 10, minIntact: 1 }, // merchant only (trade): never in battle
   [BT.FLAK]: { size: 10, minIntact: 0.5 }, // flak cannon: same footprint as the plasma cannon // fighter bay (owner: big, it takes up space inside ships): keeps launching while 18 of its 36 blocks survive
@@ -74,6 +76,7 @@ export const BLOCKS = {
   [BT.HORROR]: { name: 'Interdimensional horror pod', hp: 200, mass: 4, cost: 15 }, // owner, 8 Dec 2026: "another 1500 cost weapon that has no attack"; flak's size, price and hit points
   [BT.ANGEL]: { name: "Angel's summoning circle", hp: 200, mass: 4, cost: 12.5 }, // owner, 11 Dec 2026: "20×20, 5,000 cr" (Commonwealth only); the horror pod's hit points a block
   [BT.DRAGON]: { name: "Dragon's summoning gate", hp: 200, mass: 4, cost: 18.75 }, // owner, 11 Dec 2026: "20×20, 7,500 cr" (Liberation Front only)
+  [BT.WITCH]: { name: "Witch's summoning mirror", hp: 200, mass: 4, cost: 12.5 }, // owner, 11 Dec 2026: "same price as the angel" (5,000 cr; Purist Regime only)
   [BT.CARGO]: { name: 'Cargo hold', hp: 45, mass: 2, cost: 20 }, // trade (owner, 7 Dec 2026): 2,000 cr a 10x10 unit (9 Dec 2026: kept, so a one-hold hauler costs about a pirate destroyer)
   [BT.CLONE]: { name: 'Cloning vats', hp: 45, mass: 2, cost: 5 }, // trade (owner, 7 Dec 2026); 9 Dec 2026: 500 cr a 10x10 unit (was 5,000): 1 citizen a world a trip, so a vat ship's merchant shipyard pays back in ~30 h on a 5-world route, like a vat building
   [BT.FLAK]: { name: 'Flak cannon', hp: 200, mass: 4, cost: 15 }, // owner, 14 Nov 2026: plasma's size and price, 1,500 a 10x10 unit; it doesn't explode when destroyed, so 200 hp (owner, 15 Nov: plasma's 750 makes up for its chain explosion) // hp was 120 (owner, Nov 2026: plasma ships lost their guns at once); 1,500 a 10x10 unit (was 3,500): an anti-capital weapon, see CLAUDE.md
@@ -275,6 +278,17 @@ export const ANGEL = { hp: 44000, speed: 28, turn: 2.2, r: 7, orbit: 10, range: 
 // on the blocks nearest where it hits (out to `splash`, like a cannon shell). With no ship in reach it breathes at an enemy fighter
 // or horror in reach. Speed, turning, orbit and the cone are my guesses; `worth` is its value (balance data).
 export const DRAGON = { hp: 66000, speed: 26, turn: 2, r: 7, orbit: 35, range: 80, cooldown: 1.5, count: 6, cone: 0.35, fire: 90, damage: 1350, splash: 4, plasma: 2500, worth: 15000 };
+// The interdimensional witch (owner, 11 Dec 2026: "the purist unit will be a purple woman with claws sort of like a beautiful
+// interdimensional witch she has less hitpoints but is fast occasionally she will stop and fire 5 quick missiles in succession same
+// price as the angel but higher dps and speed"). Her mirror (BT.WITCH) is 20×20 for 5,000 cr like the angel's circle; summoned the same
+// way (one per mirror at the start, on its ship's side, until killed). She hunts the nearest armed enemy ship, circles `orbit` off its
+// hull and rakes it with her claws (`damage` every `cooldown` s on the blocks nearest where they land, out to `splash`, when a block is
+// within `range`). Every `salvo` s (±15%), when a block of an enemy ship is within `reach`, she stops (slowing to `still` of her speed,
+// facing it) and fires `count` hex missiles `gap` s apart, flying straight at `hex` blocks/s, each spending `hexDamage` on the blocks
+// nearest where it hits (out to `hexSplash`); like the dragon's fireballs they stop on the first ship, wreck or enemy fighter and burn
+// only enemies, and point defence can't shoot them. Numbers are mine: 30,000 hit points (the angel 44,000), speed 40 (28), about 3,125
+// a second from her claws + 11,000 every 8 s from her missiles ≈ 4,500 a second (the angel 3,600). `worth` is her value (balance data).
+export const WITCH = { hp: 30000, speed: 40, turn: 3, r: 6, orbit: 10, range: 22, damage: 2500, splash: 4, cooldown: 0.8, salvo: 8, count: 5, gap: 0.25, reach: 260, hex: 110, hexDamage: 2200, hexSplash: 5, still: 0.08, plasma: 2500, worth: 10000 };
 // Shield generator (owner, 15 Nov 2026). Each working 10x10 generator adds `capacity` to its ship's shield
 // pool and refills it at `regen` per second, all the time. While the pool holds, every hit on the ship
 // (any weapon, its own cook-offs included) drains the pool instead of the blocks; what a hit can't be

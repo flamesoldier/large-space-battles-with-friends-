@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { makeDesign, CLASSES } from '../src/shared/designs.js';
 import { NAV, DANCE, Battle } from '../src/sim/battle.js';
-import { BT, BLOCKS, MULTIBLOCK, SHIELD, WEAPON, RIFT_POP, HORROR, HORROR_POD, ANGEL, DRAGON, isWeapon, shieldRegen, shieldCap } from '../src/shared/blocks.js';
+import { BT, BLOCKS, MULTIBLOCK, SHIELD, WEAPON, RIFT_POP, HORROR, HORROR_POD, ANGEL, DRAGON, WITCH, isWeapon, shieldRegen, shieldCap } from '../src/shared/blocks.js';
 import { riftParticle, riftSpeedStep } from '../src/shared/rift.js';
 import { analyzeDesign, cropDesign, encodeDesign, decodeDesign, weaponFacing } from '../src/shared/shipStats.js';
 import { binOf, binOpen, lineOfFire } from '../src/shared/arcs.js';
@@ -1577,6 +1577,49 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   const m = new ReplayModel(packReplay(...Object.values(b.toReplay())));
   assert.ok(m.fighter && [...m.fighter.hor].includes(3) && m.fire && m.fire.n === fire && m.meta.dragon.spawned === 1, 'the viewer knows the dragon and its fireballs');
   console.log(`  dragons: summoned at the gate, ${fire} fireballs, ${Math.round(foe / 1000)}k into the enemy in a minute`);
+}
+
+// ---- The Purist Regime's witch (owner, 11 Dec 2026: "a purple woman with claws… less hitpoints but is fast occasionally she will
+// stop and fire 5 quick missiles in succession same price as the angel but higher dps and speed").
+{
+  let wch = null, spot = null;
+  for (let sd = 1; !wch && sd < 40; sd++) {
+    const d = makeDesign('titan', sd);
+    for (let y0 = 1; !wch && y0 + 21 <= d.h; y0++) for (let x0 = 1; !wch && x0 + 21 <= d.w; x0++) {
+      if (d.hub % d.w >= x0 - 1 && d.hub % d.w <= x0 + 20 && ((d.hub / d.w) | 0) >= y0 - 1 && ((d.hub / d.w) | 0) <= y0 + 20) continue;
+      const cells = d.cells.slice();
+      let fine = true;
+      for (let j = 0; j < 20 && fine; j++) for (let i = 0; i < 20; i++) { const c = (y0 + j) * d.w + x0 + i, t = cells[c]; if (!(t === BT.ARMOR || t === BT.HEAVY || t === BT.FRAME)) { fine = false; break; } cells[c] = BT.WITCH; }
+      if (fine && analyzeDesign({ ...d, cells }).ok) { wch = { ...d, name: 'witch titan', cells }; spot = { x0, y0 }; }
+    }
+  }
+  const a = analyzeDesign(wch);
+  assert.ok(a.ok && a.witches === 1 && !a.weapons.some((x) => x.type === BT.WITCH) && a.warnings.some((x) => x.startsWith('WITCH')), "a witch's mirror is a valid 20x20 unit, not a gun, with a warning");
+  assert.equal(BLOCKS[BT.WITCH].cost * 400, BLOCKS[BT.ANGEL].cost * 400, "a mirror costs the angel's circle's price");
+  assert.ok(WITCH.hp < ANGEL.hp && WITCH.speed > ANGEL.speed, 'fewer hit points than the angel, faster');
+  assert.ok(WITCH.damage / WITCH.cooldown + (WITCH.count * WITCH.hexDamage) / WITCH.salvo > ANGEL.damage / ANGEL.cooldown && WITCH.count === 5, 'more damage a second than the angel, salvos of 5');
+  const fr = makeDesign('frigate', 21);
+  const b = new Battle({ designs: [wch, fr], ships: [{ design: 0, team: 0, x: -150, y: 0, a: 0 }, { design: 1, team: 0, x: -150, y: wch.h + 30, a: 0 }, { design: 1, team: 1, x: 150, y: 0, a: Math.PI, fixed: true }], seed: 7, maxTime: 60 });
+  const Fi = b.Fi, di = [...Array(Fi.n).keys()].find((j) => Fi.hor[j] === 4);
+  assert.ok(b.wN === 1 && Fi.team[di] === 0 && Fi.hp[di] === WITCH.hp, 'one witch at the start, on her ship\'s side');
+  const cx = spot.x0 + 10 - wch.w / 2, cy = spot.y0 + 10 - wch.h / 2;
+  assert.ok(Math.hypot(Fi.x[di] - (cx - 150), Fi.y[di] - cy) < 1e-6, 'summoned at the mirror');
+  for (const e of b.byId) for (let k = 0; k < e.hp.length; k++) e.hp[k] *= 1e3;
+  let own = 0, foe = 0, slow = 0, salvoT = [];
+  const dc = b.damageCell.bind(b);
+  b.damageCell = (e, c, d, m) => { if (b.dmgW === BT.WITCH && e.kind === 0) { if (e.team === 0) own += d; else foe += d; } dc(e, c, d, m); };
+  const wh = b.witchHex.bind(b);
+  b.witchHex = (i) => { if (Math.hypot(b.Fi.vx[i], b.Fi.vy[i]) <= WITCH.speed * WITCH.still + 1e-6) slow++; salvoT.push(b.now); return wh(i); };
+  b.run();
+  const c = b.toReplay().cols;
+  let hex = 0; for (const k of c.shotKind) if (k === 14) hex++;
+  assert.ok(foe > 0 && own === 0, `claws and hex missiles hurt the enemy (${Math.round(foe)}), never her own side`);
+  assert.ok(hex >= 5 && hex % 5 === 0 && slow === hex, `${hex} hex missiles in salvos of 5, each fired while she's stopped`);
+  for (let k = 0; k + 4 < salvoT.length; k += 5) assert.ok(salvoT[k + 4] - salvoT[k] <= 12, 'a salvo is quick (5 in about a second)');
+  assert.ok(c.shotKind.includes(13) && c.expS.includes(22) && c.expS.includes(24) && c.lasKind.includes(8), 'recorded: the witch (13), her coming (22), hex bursts (24), claws (beam 8)');
+  const m = new ReplayModel(packReplay(...Object.values(b.toReplay())));
+  assert.ok(m.fighter && [...m.fighter.hor].includes(4) && m.hex && m.hex.n === hex && m.meta.witch.spawned === 1, 'the viewer knows the witch and her missiles');
+  console.log(`  witches: summoned at the mirror, ${hex} hex missiles (${hex / 5} salvos), ${Math.round(foe / 1000)}k into the enemy in a minute`);
 }
 
 // ---- Horrors keep their bodies out of ships and wrecks (owner, 8 Dec 2026, third round: "sometimes parts of their body move into

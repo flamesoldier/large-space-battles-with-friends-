@@ -3437,6 +3437,9 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   const w2 = createResearchWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 63 });
   for (const pid of [0, 1]) { w2.players[pid].credits = 1e8; for (const t of RS.TECHS) w2.research.p[pid].done[t.key] = 0; }
   ok(T.chooseGovernment(w2, 1, 'liberation').ok && T.buildShipyard(w2, 1, w2.players[1].home, drg).ok && !RS.lockedBlocks(w2, 1).has(BT.DRAGON), 'Bo with the Liberation Front builds dragon titans');
+  const wch = { ...ang, name: 'Hexer', cells: ang.cells.map((c) => (c === BT.ANGEL ? BT.WITCH : c)) };
+  ok(!T.buildShipyard(w2, 1, w2.players[1].home, wch).ok && RS.lockName(BT.WITCH) === 'gov:Purist Regime', "the witch's mirror is the Purist Regime's: not Bo's");
+  ok(T.chooseGovernment(w2, 0, 'purist').ok && T.buildShipyard(w2, 0, w2.players[0].home, wch).ok && RS.lockedBlocks(w2, 0).has(BT.DRAGON), 'Ann with the Purist Regime builds witch titans, not dragons');
   const old = createWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 62 }); delete old.research;
   ok(!RS.lockedBlocks(old, 0).has(BT.ANGEL), 'a galaxy with no research (older saves) leaves it open, like everything else');
 }
