@@ -36,7 +36,7 @@ import {
   GOVS, GOV, govOn, govOf, govSwitch, growthOf, birthMult, royaltyMult, commonwealthBonus, chooseGovernment, purgeSpecies, inciteRebellion, purgeProblem, inciteProblem, rebellionQuote,
   PIRATE, PIRATE_COLOR, MAX_PIRATE_HIRE, piratesOn, pirateFleetsOf, hireableDesigns, pirateCost, hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates, merchantTargets, battleTargets, pirateSummary,
 } from '../world/world.js';
-import { MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TRADE_BASE, RESOURCE_VALUE, TOLL_SHARE, CLONES_PER_VAT, MAX_ROUTE_STOPS, shipyardPrice, MERCHANT_YARD_MULT, merchantYardPrice, VATS_PER_FREE_VAT } from '../shared/economy.js';
+import { MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TRADE_BASE, RESOURCE_VALUE, TOLL_SHARE, CLONES_PER_VAT, shipyardPrice, MERCHANT_YARD_MULT, merchantYardPrice, VATS_PER_FREE_VAT } from '../shared/economy.js';
 import { readBattle, shipColors, battleOptions } from '../world/battleSetup.js';
 import { fleetPosition } from '../world/routes.js';
 import { PlanetSprites, planetLook } from './planetArt.js';
@@ -812,7 +812,6 @@ function planetPanel(P) {
       <dt>Income</dt><dd${world.citizens ? ' title="What its citizens pay whoever holds it. Each player\'s own citizens also pay that player royalties, wherever they live."' : ''}>${fmt(worldIncome(world, P))} cr/h${world.citizens ? ' tax' : ''}</dd>
       <dt>Hyperlanes</dt><dd>${lanes}</dd>
       ${BOONS[P.boon] ? `<dt>Strategic</dt><dd title="${esc(BOONS[P.boon].blurb)}">${boonLine(P)}<br><span class="hint">An admiral raised here (with the first shipyard) gets ${boonWhat(BOONS[P.boon])}, for good, on top of his level.</span></dd>` : ''}
-      <dt>Shipyards</dt><dd>${P.yards.length}${P.yards.length ? ` (${fmt(yardListValue(P))} cr)` : ''}</dd>
       ${defenseCount(P) ? `<dt>Defences</dt><dd>${fmt(defenseCount(P))}</dd>` : ''}
       ${(() => { // 2.0: when the next fleet leaves and where it would go now
         const nf = world.auto && friendly && !world.admirals ? nextFleetOf(P) : null;
@@ -834,8 +833,30 @@ function planetPanel(P) {
         return h;
       })()}
     </dl>`;
-  html += citizensPanel(P, mine);
-  html += tradePanel(P, mine);
+  // Shipyards first (owner, 11 Dec 2026: "the game was designed to be played by someone with zero time who could log in
+  // once a day and build some shipyards the planets menu is cluttered and shipyards being the most important should be at
+  // the top"): right under the world's facts; then any battle here, ships, admirals, defences, citizens and trade.
+  // Collapsible (the choice is remembered in ui.yardsOpen); the Build button stays in the header either way.
+  if (mine || P.yards.length) {
+    const open = ui.yardsOpen !== false;
+    html += `<h2><button class="fold" data-act="fold-yards" aria-expanded="${open}">${open ? '▾' : '▸'} Shipyards (${P.yards.length}${P.yards.length ? ` · ${fmtCr(yardListValue(P))}` : ''})</button>${mine ? `<button class="small go" data-act="yard" ${busy || me().eliminated ? 'disabled' : ''}>Build</button>` : ''}</h2>`;
+    if (open) {
+      if (!P.yards.length) html += `<p class="hint">None yet. A shipyard builds ${SHIPS_PER_BUILD} ships of its design every ${SHIPYARD_INTERVAL_MIN} min, for free, forever. All the shipyards on a world build at the same moment.${world.admirals ? ' Your first shipyard here brings this world an admiral to lead its ships.' : ''}</p>`;
+      if (mine && P.yards.length) html += `<p class="hint"><b>Edit</b> changes a shipyard to any other design, as often as you like: you pay the difference if the new one is dearer, and get nothing back if it's cheaper. It stops building for ${fmtHours(EDIT_HOURS)} while it's changed.</p>`;
+      for (const y of P.yards) {
+        const d = world.designs[y.design], selling = y.sellAt != null, editing = y.editAt != null;
+        const job = editing ? jobsAt(world, P.id, 'edit').find((j) => j.yard === y.id) : null;
+        const sellBtn = !mine ? ''
+          : selling ? `<button class="small" data-act="unsell" data-yard="${y.id}" ${busy ? 'disabled' : ''} title="Call off the sale (started before version 3): the shipyard starts building again">Keep it</button>`
+          : `<button class="small" data-act="edit-yard" data-yard="${y.id}" ${busy || editing ? 'disabled' : ''} title="Change this shipyard to another design: pay the difference if it's dearer, nothing back if it's cheaper. Takes ${fmtHours(EDIT_HOURS)}.">Edit</button>`;
+        const status = selling ? `<span class="selling">selling: +${fmt(sellValue(y))} cr in <span data-arrive="${y.sellAt}"></span></span>`
+          : editing ? `<span class="selling">changing to ${esc(world.designs[job?.design]?.name ?? '?')}: ready in <span data-arrive="${y.editAt}"></span></span>`
+          : `next in <span data-next="${y.next}"></span>`;
+        html += `<div class="yard${selling || editing ? ' sold' : ''}"><b>${esc(d.name)}</b>${mine && d.owner === ui.me ? `<button class="small" data-act="rename" data-design="${esc(y.design)}" ${busy ? 'disabled' : ''} title="Rename this ship design (everywhere it appears)">Rename</button>` : ''}${sellBtn}
+        <span>${esc(d.cls)} · ${status} · ${fmt(y.built)} built${mine ? ` · paid ${fmt(y.paid)}` : ''}</span></div>`;
+      }
+    }
+  }
 
   // Siege: everyone at the world, and whether they'll fight when the battle starts (free-for-all:
   // each player fights the players they're at war with; anyone with no enemy here sits it out).
@@ -876,8 +897,6 @@ function planetPanel(P) {
     else html += movePanel(P, myShips);
   }
   if (!friendly && !haveShips) html += `<p class="hint">${P.owner === null ? (P.horrors > 0 ? 'Unclaimed: held by interdimensional horrors.' : 'Unclaimed: held by militia.') : 'Enemy world.'} ${world.admirals ? 'Your admirals choose their own targets; to aim one here, select his world and order him to attack this one.' : world.auto ? 'Your fleets attack the nearest enemy worlds by themselves; to aim them here, make it a destination for your worlds (below).' : 'Send a fleet here and win the battle to take it:'} Winning it destroys every shipyard on it and its income becomes yours.</p>`;
-  // Shipyards: below the ships so they don't push the move controls down; collapsible (the
-  // choice is remembered in ui.yardsOpen). The Build button stays in the header either way.
   if (world.admirals) html += admiralPanel(P) + visitingAdmirals(P); // 3.0: the admiral right under the ships he leads; others parked here (10 Dec 2026)
   if (mine) {
     const n = defenseCount(P, ui.me);
@@ -894,26 +913,8 @@ function planetPanel(P) {
     }
     html += `<p class="hint">${n ? 'Listed with the ships above. ' : ''}Defences cost ${Math.round(DEFENSE_PRICE_SHARE * 100)}% of their blocks' price and take <b>${fmtHours(DEFENSE_BUILD_HOURS)}</b> to build, quick enough to build when an attack is coming. They never move and fight for this world. When one is destroyed it's gone, and they're all lost (finished or not) if the world falls.</p>`;
   }
-  if (mine || P.yards.length) {
-    const open = ui.yardsOpen !== false;
-    html += `<h2><button class="fold" data-act="fold-yards" aria-expanded="${open}">${open ? '▾' : '▸'} Shipyards (${P.yards.length})</button>${mine ? `<button class="small go" data-act="yard" ${busy || me().eliminated ? 'disabled' : ''}>Build</button>` : ''}</h2>`;
-    if (open) {
-      if (!P.yards.length) html += `<p class="hint">None yet. A shipyard builds ${SHIPS_PER_BUILD} ships of its design every ${SHIPYARD_INTERVAL_MIN} min, for free, forever. All the shipyards on a world build at the same moment.${world.admirals ? ' Your first shipyard here brings this world an admiral to lead its ships.' : ''}</p>`;
-      if (mine && P.yards.length) html += `<p class="hint"><b>Edit</b> changes a shipyard to any other design, as often as you like: you pay the difference if the new one is dearer, and get nothing back if it's cheaper. It stops building for ${fmtHours(EDIT_HOURS)} while it's changed.</p>`;
-      for (const y of P.yards) {
-        const d = world.designs[y.design], selling = y.sellAt != null, editing = y.editAt != null;
-        const job = editing ? jobsAt(world, P.id, 'edit').find((j) => j.yard === y.id) : null;
-        const sellBtn = !mine ? ''
-          : selling ? `<button class="small" data-act="unsell" data-yard="${y.id}" ${busy ? 'disabled' : ''} title="Call off the sale (started before version 3): the shipyard starts building again">Keep it</button>`
-          : `<button class="small" data-act="edit-yard" data-yard="${y.id}" ${busy || editing ? 'disabled' : ''} title="Change this shipyard to another design: pay the difference if it's dearer, nothing back if it's cheaper. Takes ${fmtHours(EDIT_HOURS)}.">Edit</button>`;
-        const status = selling ? `<span class="selling">selling: +${fmt(sellValue(y))} cr in <span data-arrive="${y.sellAt}"></span></span>`
-          : editing ? `<span class="selling">changing to ${esc(world.designs[job?.design]?.name ?? '?')}: ready in <span data-arrive="${y.editAt}"></span></span>`
-          : `next in <span data-next="${y.next}"></span>`;
-        html += `<div class="yard${selling || editing ? ' sold' : ''}"><b>${esc(d.name)}</b>${mine && d.owner === ui.me ? `<button class="small" data-act="rename" data-design="${esc(y.design)}" ${busy ? 'disabled' : ''} title="Rename this ship design (everywhere it appears)">Rename</button>` : ''}${sellBtn}
-        <span>${esc(d.cls)} · ${status} · ${fmt(y.built)} built${mine ? ` · paid ${fmt(y.paid)}` : ''}</span></div>`;
-      }
-    }
-  }
+  html += citizensPanel(P, mine);
+  html += tradePanel(P, mine);
   if (!world.admirals) html += world.auto ? destPanel(P, mine) : rallyPanel(P, mine, friendly);
   return html;
 }
@@ -2291,7 +2292,7 @@ function editRoute(id) {
 }
 /** Worlds the draft could go to next: joined to its last stop by a lane, allowed, not on it yet. */
 function tradeNext() {
-  if (tradeHome === null || tradeDraft.length >= MAX_ROUTE_STOPS) return new Set();
+  if (tradeHome === null) return new Set(); // no length limit (owner, 11 Dec 2026)
   const last = tradeDraft[tradeDraft.length - 1], out = new Set();
   for (const v of worldLanes(world).get(last) || []) if (!tradeDraft.includes(v) && mayTradeAt(world, ui.me, v)) out.add(v);
   return out;
@@ -2310,24 +2311,33 @@ function renderTradeMap() {
   let routes = '';
   for (const [id, Rt] of Object.entries(world.routes || {})) if (Rt.owner === ui.me && Number(id) !== tradeHome) routes += path(Rt.stops, 'rgba(255,209,102,0.45)', R * 0.006);
   routes += path(tradeDraft, '#ffd166', R * 0.011);
-  const resMake = tradeRes ? new Set(world.planets.filter((P) => goodsAt(world, P.id).m.includes(tradeRes)).map((P) => P.id)) : null;
+  // 11 Dec 2026 (owner: "only highlight other planets that need that resource not make that resource… its hard to tell the
+  // next available planet for the trade route and the need that resource symbol apart"): worlds that want the resource get a
+  // filled orange glow; worlds you can add to the route next a solid gold ring with a +; nothing marks other makers.
   const resWant = tradeRes ? new Set(world.planets.filter((P) => goodsAt(world, P.id).w.includes(tradeRes)).map((P) => P.id)) : null;
+  let glows = ''; // drawn under every world, so a glow never covers a neighbour
   const dots = world.planets.map((P) => {
     const home = P.home >= 0, onRoute = tradeDraft.indexOf(P.id), ok = P.owner !== null && mayTradeAt(world, ui.me, P.id);
     const rr = home ? r0 * 1.6 : r0;
     let ring = '';
-    if (next.has(P.id)) ring = `<circle cx="${P.x}" cy="${P.y}" r="${rr * 1.9}" fill="none" class="nextok" stroke-width="${R * 0.004}"/>`;
-    if (resMake?.has(P.id)) ring += `<circle cx="${P.x}" cy="${P.y}" r="${rr * 2.4}" fill="none" stroke="#5be39a" stroke-width="${R * 0.005}"/>`;
-    if (resWant?.has(P.id)) ring += `<circle cx="${P.x}" cy="${P.y}" r="${rr * 2.9}" fill="none" stroke="#ff9f43" stroke-width="${R * 0.004}" stroke-dasharray="2 2"/>`;
+    if (resWant?.has(P.id) && P.id !== tradeFocus) glows += `<circle cx="${P.x}" cy="${P.y}" r="${rr * 2.6}" class="wants"/>`;
+    if (next.has(P.id)) ring += `<circle cx="${P.x}" cy="${P.y}" r="${rr * 1.9}" fill="none" class="nextok" stroke-width="${R * 0.005}"/><text class="nextplus" x="${P.x + rr * 1.5}" y="${P.y + rr * 2.6}">+</text>`;
     const g = goodsAt(world, P.id), tip = `${P.name}${P.owner === null ? ' (militia)' : ` (${playerName(world, P.owner)})`}\nMakes: ${g.m.map((k) => RESOURCE[k].name).join(', ') || '—'}\nWants: ${g.w.map((k) => RESOURCE[k].name).join(', ') || '—'}`;
+    // Rarity of what it makes (owner, 11 Dec 2026: "each planet should have a little symbol next to it… the rarity of the good
+    // it produces"): a grey dot for common, a blue diamond for uncommon, a gold star for rare, up and left of the world.
+    const mk = RESOURCE[g.m[0]], sx = P.x - rr * 1.75, sy = P.y - rr * 1.75, s = rr * 0.75;
+    const rarity = !mk ? '' : mk.tier === 'rare' ? `<path class="rar rare" d="${starPath(sx, sy, s * 1.3)}"/>`
+      : mk.tier === 'uncommon' ? `<path class="rar uncommon" d="M${sx} ${sy - s}L${sx + s * 0.8} ${sy}L${sx} ${sy + s}L${sx - s * 0.8} ${sy}Z"/>`
+      : `<circle class="rar common" cx="${sx}" cy="${sy}" r="${s * 0.55}"/>`;
     const label = onRoute >= 0 ? `<text x="${P.x + rr * 1.6}" y="${P.y - rr * 1.6}">${onRoute === 0 ? '⌂' : onRoute}</text>` : '';
-    return `${ring}<circle cx="${P.x}" cy="${P.y}" r="${rr}" fill="${colorOf(P.owner)}" opacity="${(ok || onRoute >= 0 ? 1 : 0.45) * (tradeRes && !resMake.has(P.id) && !resWant.has(P.id) && onRoute < 0 && P.id !== tradeFocus ? 0.4 : 1)}" stroke="${P.id === tradeFocus ? '#fff' : 'none'}" stroke-width="${R * 0.004}" data-w="${P.id}"><title>${esc(tip)}</title></circle>${label}`;
+    return `${ring}<circle cx="${P.x}" cy="${P.y}" r="${rr}" fill="${colorOf(P.owner)}" opacity="${(ok || onRoute >= 0 ? 1 : 0.45) * (tradeRes && !resWant.has(P.id) && onRoute < 0 && !next.has(P.id) && P.id !== tradeFocus ? 0.4 : 1)}" stroke="${P.id === tradeFocus ? '#fff' : 'none'}" stroke-width="${R * 0.004}" data-w="${P.id}"><title>${esc(tip)}</title></circle>${rarity}${label}`;
   }).join('');
   $('trade-map').setAttribute('viewBox', `${-R} ${-R} ${2 * R} ${2 * R}`);
-  $('trade-map').innerHTML = `<g class="lanes" stroke-width="${R * 0.004}">${lanes}</g>${routes}${dots}`;
+  $('trade-map').innerHTML = `<g class="lanes" stroke-width="${R * 0.004}">${lanes}</g>${glows}${routes}${dots}`;
   $('trade-key').innerHTML = (tradeHome === null ? `${CLICK} one of your worlds to plan its trade route. Faded worlds are ones your merchants can't call at (not yours, an ally's or a trading partner's).`
-    : `${CLICK} a world with a dashed gold ring to add it (it must be joined to the last stop by a hyperlane), or the last stop to take it off. Up to ${MAX_ROUTE_STOPS} worlds.`)
-    + ` ${CLICK} any world to see who wants what it makes: <span style="color:#5be39a">green rings</span> make it, <span style="color:#ff9f43">orange rings</span> want it.`;
+    : `${CLICK} a world with a <b style="color:#ffd166">gold ring and +</b> to add it next (it must be joined to the last stop by a hyperlane), or the last stop to take it off. A route can be as long as you like; a longer one takes longer to come home.`)
+    + ` ${CLICK} any world to see the worlds that want what it makes: they <b style="color:#ff9f43">glow orange</b>.`
+    + ` <span class="rarkey">What each world makes: <svg viewBox="-6 -6 12 12"><circle class="rar common" r="3"/></svg> common <svg viewBox="-6 -6 12 12"><path class="rar uncommon" d="M0 -5L4 0L0 5L-4 0Z"/></svg> uncommon <svg viewBox="-6 -6 12 12"><path class="rar rare" d="${starPath(0, 0, 5.5)}"/></svg> rare.</span>`;
   $('trade-side').innerHTML = tradeSide();
 }
 /**
@@ -2335,6 +2345,12 @@ function renderTradeMap() {
  * the planets that want that resource"): the worlds that want resource `key`, nearest first by hyperlane jumps from `from`
  * (they're also ringed orange on the trade map).
  */
+/** A five-pointed star centred on (x, y), outer radius r (the trade map's mark for a world making a rare resource). */
+function starPath(x, y, r) {
+  let d = '';
+  for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, q = k % 2 ? r * 0.45 : r; d += `${k ? 'L' : 'M'}${(x + q * Math.cos(a)).toFixed(2)} ${(y + q * Math.sin(a)).toFixed(2)}`; }
+  return d + 'Z';
+}
 function wantersText(from, key) {
   const want = world.planets.filter((Q) => Q.id !== from && goodsAt(world, Q.id).w.includes(key));
   if (!want.length) return `<p class="hint">No world wants ${esc(RESOURCE[key].name)}.</p>`;
@@ -2343,7 +2359,7 @@ function wantersText(from, key) {
   const jumps = (id) => hops.get(id) ?? Infinity;
   want.sort((a, b) => jumps(a.id) - jumps(b.id) || a.name.localeCompare(b.name));
   const near = want.slice(0, 8).map((Q) => `<button class="small want-w" data-tfocus="${Q.id}" title="${esc(Q.owner === null ? 'Militia' : playerName(world, Q.owner))}"><b>${esc(Q.name)}</b> <span class="hint">${Number.isFinite(jumps(Q.id)) ? `${jumps(Q.id)} jump${jumps(Q.id) === 1 ? '' : 's'}` : 'no lane'}${Q.owner !== null && Q.owner !== ui.me && !mayTradeAt(world, ui.me, Q.id) ? ' · can\'t call' : ''}</span></button>`).join('');
-  return `<p><b>${want.length} world${want.length === 1 ? '' : 's'} want${want.length === 1 ? 's' : ''}</b> ${resChip(key)} (orange rings). Nearest:</p><div class="want-list">${near}</div>`;
+  return `<p><b>${want.length} world${want.length === 1 ? '' : 's'} want${want.length === 1 ? 's' : ''}</b> ${resChip(key)} (glowing orange). Nearest:</p><div class="want-list">${near}</div>`;
 }
 function tradeSide() {
   let h = '';
@@ -2391,7 +2407,7 @@ function tradeSide() {
   h += `<h4>Resources</h4><table>${resourcesIn(world).map((x) => {
     const mk = world.planets.filter((Q) => goodsAt(world, Q.id).m.includes(x.key)).length, wt = world.planets.filter((Q) => goodsAt(world, Q.id).w.includes(x.key)).length;
     return `<tr class="res-row${tradeRes === x.key ? ' on' : ''}" data-tres="${x.key}"><td>${resChip(x.key)}</td><td>+${fmt(RESOURCE_VALUE[x.tier])} cr</td><td>${mk} make</td><td>${wt} want</td></tr>`;
-  }).join('')}</table><p class="hint">${tradeRes ? `<b>${esc(RESOURCE[tradeRes].name)}</b>: green rings make it, orange dashed rings want it. ` : ''}A world on a route that wants a resource another world on it makes adds that resource's value to every cargo hold, each trip. Every world held by another player takes a ${Math.round(TOLL_SHARE * 100)}% toll. Placeholder numbers, to be balanced.</p>`;
+  }).join('')}</table><p class="hint">${tradeRes ? `<b>${esc(RESOURCE[tradeRes].name)}</b>: the worlds that want it glow orange. ` : ''}A world on a route that wants a resource another world on it makes adds that resource's value to every cargo hold, each trip. Every world held by another player takes a ${Math.round(TOLL_SHARE * 100)}% toll. Placeholder numbers, to be balanced.</p>`;
   return h;
 }
 $('trade-btn').addEventListener('click', () => openTradeMap(sel?.kind === 'planet' && world.planets[sel.id]?.owner === ui.me ? sel.id : null));

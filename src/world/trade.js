@@ -21,7 +21,7 @@
 import { mulberry32 } from '../shared/rng.js';
 import { analyzeDesign, merchantProblem } from '../shared/shipStats.js';
 import {
-  merchantYardPrice, MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TRADE_BASE, RESOURCE_VALUE, TOLL_SHARE, CLONES_PER_VAT, MAX_ROUTE_STOPS, MAX_SHIPYARD_ORDER,
+  merchantYardPrice, MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TRADE_BASE, RESOURCE_VALUE, TOLL_SHARE, CLONES_PER_VAT, MAX_SHIPYARD_ORDER,
 } from '../shared/economy.js';
 import { HOUR_MS } from './rules.js';
 import { travelSpeed, laneSpeed } from './routes.js';
@@ -246,7 +246,6 @@ export function mayTradeAt(world, pid, planetId) {
 /** Why a list of stops can't be a route for `pid` from stops[0], or null. */
 export function routeProblem(world, pid, stops) {
   if (!Array.isArray(stops) || stops.length < 2) return 'A route needs your world and at least one more.';
-  if (stops.length > MAX_ROUTE_STOPS) return `A route can have at most ${MAX_ROUTE_STOPS} worlds.`;
   const adj = worldLanes(world), seen = new Set();
   for (let k = 0; k < stops.length; k++) {
     const id = stops[k], Q = world.planets[id];

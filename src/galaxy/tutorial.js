@@ -9,7 +9,7 @@ import {
   PLANET_INCOME_PER_LANE, STARTING_CREDITS, NEUTRAL_GARRISON_BASE, NEUTRAL_GARRISON_HOURS,
   HOME_CITIZENS, CITIZEN_TAX, CITIZEN_ROYALTY, DOME_CAPACITY, DOME_PRICE, VAT_PRICE, VAT_RATE, AUTO_DOME_HOURS, POP_GROWTH,
   BUILDING_PAYBACK_HOURS, BOUNTY_MIN, BOUNTY_EVEN, BOUNTY_MAX, BOUNTY_SPAN,
-  MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TOLL_SHARE, CLONES_PER_VAT, MAX_ROUTE_STOPS, MERCHANT_YARD_MULT, VATS_PER_FREE_VAT,
+  MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TOLL_SHARE, CLONES_PER_VAT, MERCHANT_YARD_MULT, VATS_PER_FREE_VAT,
   COMMONWEALTH_SPECIES_BONUS, PURIST_ROYALTY_MULT, REBEL_HOURS,
 } from '../shared/economy.js';
 import { BATTLE_HOLD_MIN, BATTLE_MAX_TIME, LOCK_HOURS } from '../world/rules.js';
@@ -162,9 +162,9 @@ export function tutorialPages(click = 'Click') {
       <li><b>How to win:</b> the galaxy is won the moment one alliance holds every world, militia worlds included. Everyone in that alliance wins.</li></ul>` },
 
     { title: 'Trade', art: ART.allies, html: `
-      <p>Every world <b>makes</b> one resource and <b>wants</b> three (see its Trade section): one common, one uncommon and one rare, usually ones that aren't made nearby. Rare resources are worth the most. On the Trade screen, ${click.toLowerCase()} any world to ring every world that wants what it makes.</p>
+      <p>Every world <b>makes</b> one resource and <b>wants</b> three (see its Trade section): one common, one uncommon and one rare, usually ones that aren't made nearby. Rare resources are worth the most. On the Trade screen a mark beside each world shows what kind of resource it makes (a grey dot for common, a blue diamond for uncommon, a gold star for rare), and when you ${click.toLowerCase()} any world, every world that wants what it makes glows orange. While you plan a route, the worlds you can add next have a gold ring and a +.</p>
       <ul><li>Build a <b>merchant shipyard</b> on one of your worlds (it costs ${n(MERCHANT_YARD_MULT)}× its ship) and design a merchant ship for it: <b>Cargo holds</b> earn credits each trip, <b>Cloning vats</b> make ${CLONES_PER_VAT === 1 ? 'one' : n(CLONES_PER_VAT)} of your citizens at every world on the route each trip. It needs thrusters, and guns if you want it to fight off pirates.</li>
-      <li>Open <b>Trade</b> at the top and plan the world's <b>trade route</b>: worlds joined by hyperlanes, up to ${n(MAX_ROUTE_STOPS)}, through your own worlds and those of your allies and trading partners. One route per world; more merchant shipyards there make a bigger fleet.</li>
+      <li>Open <b>Trade</b> at the top and plan the world's <b>trade route</b>: worlds joined by hyperlanes, as many as you like (a longer route takes longer to come home), through your own worlds and those of your allies and trading partners. One route per world; more merchant shipyards there make a bigger fleet.</li>
       <li>Every ${n(MERCHANT_INTERVAL_MIN)} minutes each merchant shipyard sends ${MERCHANT_SHIPS === 1 ? 'its ship' : `${n(MERCHANT_SHIPS)} ships`} along the route and back (all of a world's merchant ships sail together). When they get home you're paid. A route with a world making a resource another world on it wants pays far more.</li>
       <li>Each world on the route held by another player takes a ${pct(TOLL_SHARE)} toll of the trip's profit, so other players' merchants earn you money too.</li>
       <li>Losing the world destroys its merchant shipyards. Trips already out still come home and are paid.</li></ul>` },

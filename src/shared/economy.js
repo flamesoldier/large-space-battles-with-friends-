@@ -209,5 +209,5 @@ export const CLONES_PER_VAT = 5;
  */
 // 11 Dec 2026: 1 (was 10): every vat unit robbed is one free cloning vat (owner: "they now transfer 1 to 1").
 export const VATS_PER_FREE_VAT = 1;
-/** Longest route: worlds on it, its home included. */
-export const MAX_ROUTE_STOPS = 8;
+// Trade routes have no length limit (owner, 11 Dec 2026: "there should be no cap on how many planets you can have on a trade
+// route the long time it takes to complete will balance this"; was MAX_ROUTE_STOPS 8). A route can't visit a world twice.

@@ -2424,8 +2424,13 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(!T.setRoute(tw, 0, ah, [ah, n1, n2]).ok, 'nor a neutral player\'s');
   T.proposeAlliance(tw, 0, 1, 'trade'); T.acceptAlliance(tw, 1, 0);
   ok(T.setRoute(tw, 0, ah, [ah, n1, n2]).ok, 'a trading partner\'s world can');
-  const long = Array.from({ length: E.MAX_ROUTE_STOPS + 1 }, (_, k) => k);
-  ok(T.routeProblem(tw, 0, long), 'routes have a length limit');
+  { // no length limit (owner, 11 Dec 2026): a 14-world chain of Ann's worlds is a route
+    const lw = structuredClone(tw), adj = T.worldLanes(lw), chain = [ah];
+    const grow = () => { if (chain.length >= 14) return true; for (const b of adj.get(chain.at(-1)) || []) if (!chain.includes(b)) { chain.push(b); if (grow()) return true; chain.pop(); } return false; };
+    grow();
+    for (const id of chain) lw.planets[id].owner = 0;
+    ok(chain.length === 14 && T.routeProblem(lw, 0, chain) === null, `a ${chain.length}-world route has no length limit`);
+  }
 
   // A route with a match pays more: make n2 want what n1 makes.
   tw.goods[n1].m = ['he3']; tw.goods[n2].w = ['he3']; tw.goods[ah].w = []; tw.goods[ah].m = ['ice']; tw.goods[n1].w = []; tw.goods[n2].m = ['ore'];

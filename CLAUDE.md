@@ -540,6 +540,25 @@ tutorial admiral line add "(a world with shipyards under attack comes before cap
     home behind a world Bo took (heads home through it 4 of 4; live takes elsewhere), an admiral three jumps from a shipyard world Bo
     sits next to (defends ≥ 5 of 6; live 0 of 6). No battle code changed (bench and replays not needed).
 
+**Shipyards first in the world panel; trade routes with no length limit; a clearer trade map (owner, 11 Dec 2026: "the game
+was designed to be played by someone with zero time who could log in once a day and build some shipyards the planets menu is
+cluttered and shipyards being the most important should be at the top. there should be no cap on how many planets you can have on
+a trade route the long time it takes to complete will balance this. speaking of trade only highlight other planets that need that
+resource not make that resource… also its hard to tell the next available planet for the trade route and the need that resource
+symbol apart. on the trade galaxy each planet should have a little symbol next to it with so a player can easily tell the rarity of
+the good it produces")**, on `v3-dev`, **not live**. Nothing asked (his words were exact; the route cap of 8 was my 7 Dec default,
+not his decision). Page only, apart from the cap; no save format change.
+- **World panel** (`planetPanel` in `galaxy/app.js`): order now facts → **Shipyards** (header "Shipyards (N · value)", still
+  foldable, Build in the header) → any siege → ships here → admiral(s) → defences → citizens → trade → (2.0 destination / 1.0 rally).
+  The facts' Shipyards row is gone (the section header says it).
+- **No route cap**: `MAX_ROUTE_STOPS` removed (`economy.js`, `trade.js` `routeProblem`, trade map `tradeNext`, tutorial); a route
+  still can't visit a world twice, so it's bounded by the map. Test: a 14-world chain of Ann's worlds is a valid route.
+- **Trade map** (`renderTradeMap`): worlds that **want** the selected resource glow orange (filled translucent disc, class `wants`,
+  drawn under every world); makers are no longer marked; worlds you can add next have a **solid gold ring and a +** (`nextok`,
+  `nextplus`); a **rarity mark** up-left of each world for what it makes: grey dot common, blue diamond uncommon, gold star rare
+  (`.rar`, `starPath`); key line explains all three. Side panel texts say "glow orange". Patch notes Trade lines and a Shipyards line;
+  tutorial Trade page. Not checked in a browser (no headless browser can be installed here).
+
 **One speed everywhere: galaxy map speed = battle speed (owner, 11 Dec 2026, after asking why his one-thruster merchant took 2.2
 days: "currently 22 is max speed for ships but they go 33 in battle can we make them that much faster on the galaxy map too making
 it equal everywhere and more simple, this would help ships maneuver better on the galaxy map(hopefully not mess up admiral ai) and

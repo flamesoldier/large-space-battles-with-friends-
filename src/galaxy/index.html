@@ -533,7 +533,11 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
 #trade-map { width: 100%; aspect-ratio: 1; background: #070b12; border: 1px solid var(--line); user-select: none; }
 #trade-map .lanes line { stroke: rgba(140, 170, 210, 0.3); }
 #trade-map [data-w] { cursor: pointer; }
-#trade-map .nextok { stroke: #ffd166; stroke-dasharray: 3 2; }
+#trade-map .nextok { stroke: #ffd166; }
+#trade-map .wants { fill: rgba(255, 159, 67, 0.32); stroke: #ff9f43; stroke-width: 1.2; pointer-events: none; }
+#trade-map text.nextplus { fill: #ffd166; font: 800 15px system-ui, sans-serif; }
+.rar { pointer-events: none; } .rar.common { fill: #c9d3e0; } .rar.uncommon { fill: #8fd3ff; } .rar.rare { fill: #ffd166; stroke: #6b4a00; stroke-width: 0.6; }
+#trade-key .rarkey { white-space: nowrap; } #trade-key .rarkey svg { width: 12px; height: 12px; vertical-align: -2px; }
 #trade-map text { fill: #e8eef8; font: 600 11px system-ui, sans-serif; pointer-events: none; paint-order: stroke; stroke: #070b12; stroke-width: 3px; }
 #trade-side { max-height: 78vh; overflow: auto; font-size: 13px; }
 #trade-side h4 { margin: 10px 0 4px; }
