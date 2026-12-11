@@ -1899,7 +1899,7 @@ function guideTick() {
     else {
       guideCells = thr;
       dGuide.set({ key: 'd-thr-place', rect: () => cellsRect(thr), light: true, avoid: guideHull, count: n('engines'), title: 'Thrusters go on the outside',
-        html: `<p>A thruster only works on the <b>outside of the ship</b>, with a clear line out into space (a buried one gets a red X).</p><p>Its direction matters too: thrusters at the <b>back push the ship forward</b>, ones on the nose let it back away, and ones on the top or bottom move it sideways. Spreading them out helps it turn. More thrust means a faster ship, in battle and across the galaxy map.</p><p>${CL} the <b>${thr.length} glowing square${thr.length === 1 ? '' : 's'}</b> along the back.</p>`, skip });
+        html: `<p>A thruster only works on the <b>outside of the ship</b>, with a clear line out into space (a buried one gets a red X).</p><p>Its direction matters too: thrusters at the <b>back push the ship forward</b>, ones on the nose let it back away, and ones on the top or bottom move it sideways. Spreading them out helps it turn.</p><p><b>More thrusters also make your ships faster on the galaxy map</b>, so its fleets reach the fighting (and get home to defend) sooner.</p><p>${CL} the <b>${thr.length} glowing square${thr.length === 1 ? '' : 's'}</b> along the back.</p>`, skip });
     }
   } else {
     if (guideArcsWas !== null) { showArcs = guideArcsWas; guideArcsWas = null; syncArcs(); }

@@ -91,6 +91,11 @@ the next UI tidy-up worth doing; not done.
   shipyard → finale → gone), no page errors; Tutorial chooser, Advanced opens the pages, Basic restarts it, Skip ends it; a player
   with a shipyard gets no auto-start. Test in `tools/test-designer.mjs` (the hull valid; finished: no issues, lasers not buried,
   thrusters outside, > 15 speed, no researched blocks). `npm test` passes. No battle code changed (bench and replays not needed).
+- **Two more lines (owner, same evening: "you should add a bit that says thrusters make ships faster on the galaxy map too, and
+  that your admirals will automatically fight for you so you don't have to do anything")**, not live: thruster step adds "More
+  thrusters also make your ships faster on the galaxy map, so its fleets reach the fighting (and get home to defend) sooner";
+  finale adds "Your admirals fight for you automatically. They lead your ships into battle, capture worlds and defend your
+  shipyards by themselves, so you don't have to do anything" (admiral galaxies only).
 
 **Horrors, second round: angel, dragon and witch are horrors; their units are fragile and take the creature with them; strikes
 never reach past an intact block; the witch's rapid claws; new angel and witch looks (owner, 11 Dec 2026: "i made some
