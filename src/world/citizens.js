@@ -163,7 +163,9 @@ export function census(world, tick) {
         const ks = Object.keys(C.p), adds = ks.map((k) => (g * C.p[k] * bmOf(speciesOwner(world, k))) / tot);
         const sum = adds.reduce((a, b) => a + b, 0), f = sum > room ? room / sum : 1;
         ks.forEach((k, i) => { C.p[k] = r3(C.p[k] + adds[i] * f); });
-      } else { const k = P.owner !== null ? playerSpecies(P.owner) : nativeSpecies(P.id); C.p[k] = r3((C.p[k] || 0) + Math.min(room, g * (P.owner !== null ? bmOf(P.owner) : 1))); }
+      }
+      // A world with nobody on it (e.g. purged) grows nobody: only cloning vats or merchants bring a species back
+      // (owner, 11 Dec 2026: "if there is no species on a planet citizens shouldn't spawn").
     }
     if (dome) C.d++;
   }

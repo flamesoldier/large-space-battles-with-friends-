@@ -70,6 +70,8 @@ assert.ok(a.errors.some((s) => s.includes('10×10')));
 // Editor operations.
 const ed = new ShipEditor();
 const hub = ed.hub(), hx = hub % ed.w, hy = (hub / ed.w) | 0;
+assert.equal(ed.mirror, false, 'mirror is off when the designer opens (owner, 11 Dec 2026)');
+ed.mirror = true;
 ed.paint(hx + 1, hy - 3, BT.ARMOR);
 assert.equal(ed.get(hx + 1, hy + 3), BT.ARMOR, 'mirror paints across the hub row');
 ed.mirror = false;

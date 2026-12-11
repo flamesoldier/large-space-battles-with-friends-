@@ -21,7 +21,7 @@ export class ShipEditor {
     this.name = 'New design';
     this.stance = 'line';
     this.place = 'auto'; // start position in battle (PLACE_INFO)
-    this.mirror = true;
+    this.mirror = false; // owner, 11 Dec 2026: "mirror should be off by default in the ship planner"
     this.undoStack = []; this.redoStack = [];
     this.rec = null; // the action being recorded: { i: [], o: [], n: [] }
     this.quiet = false; // true while undoing/redoing or setting up (writes aren't recorded)

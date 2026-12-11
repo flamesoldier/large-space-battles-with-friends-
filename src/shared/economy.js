@@ -135,7 +135,8 @@ export const GOV_SWITCH_HOURS = 24;
 // (owner: "a mixed fleet rebellion equal to 72 hours worth of income of the citizens of that type").
 export const REBEL_HOURS = 72;
 // A cloning vat makes this many of its world holder's own species an hour, while there is empty housing.
-export const VAT_RATE = 10;
+// Owner, 11 Dec 2026 ("world cloning vats half"): 5 an hour (was 10), so VAT_PRICE halves too (4,050, was 8,100).
+export const VAT_RATE = 5;
 // Population is counted on a fixed grid of game time (every 6 minutes), so the server and the page agree exactly
 // however they split time up; income is constant between counts.
 export const POP_STEP_HOURS = 0.1;
@@ -148,7 +149,7 @@ const K = -Math.log(1 - POP_GROWTH); // continuous fill rate per hour
 // OWN × cap × (h − (1 − e^(−Kh)) / K). Rounded to 10 cr. 820 cr at 30 h.
 export const DOME_PRICE = Math.round((OWN * DOME_CAPACITY * (BUILDING_PAYBACK_HOURS - (1 - Math.exp(-K * BUILDING_PAYBACK_HOURS)) / K)) / 10) * 10;
 // A vat adds VAT_RATE citizens an hour, but they take housing natural growth would have filled (K of it an hour), so
-// after h hours it has earned about OWN × rate × (h²/2 − K h³/6). Rounded to 10 cr. 8,100 cr at 30 h.
+// after h hours it has earned about OWN × rate × (h²/2 − K h³/6). Rounded to 10 cr. 4,050 cr at 30 h (8,100 when it made 10 an hour).
 const T = BUILDING_PAYBACK_HOURS;
 export const VAT_PRICE = Math.round((OWN * VAT_RATE * (T * T / 2 - (K * T * T * T) / 6)) / 10) * 10;
 // Most domes or vats one order can buy (a guard against typos).
@@ -200,11 +201,13 @@ export const RESOURCE_VALUE = { common: 100, uncommon: 200, rare: 400 };
 /** Share of a trip's profit each world on the route held by another player takes as a toll. */
 export const TOLL_SHARE = 0.05;
 /** Citizens of the owner's species a Cloning vats unit makes at every world on the route, each trip (owner: 1, the minimum). */
-export const CLONES_PER_VAT = 1;
+// 11 Dec 2026: 5 (was 1), with the unit 5× dearer (owner: "clone vats for trade 5 times more expensive 5 times more effective").
+export const CLONES_PER_VAT = 5;
 /**
  * Pirates who rob merchants get one free cloning vat (a building, VAT_PRICE) for every this many vat units aboard;
  * the rest carries over to later raids (owner, 9 Dec 2026: "1 free vat for every 10 vats kept track over multiple raids").
  */
-export const VATS_PER_FREE_VAT = 10;
+// 11 Dec 2026: 1 (was 10): every vat unit robbed is one free cloning vat (owner: "they now transfer 1 to 1").
+export const VATS_PER_FREE_VAT = 1;
 /** Longest route: worlds on it, its home included. */
 export const MAX_ROUTE_STOPS = 8;

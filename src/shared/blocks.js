@@ -78,7 +78,7 @@ export const BLOCKS = {
   [BT.DRAGON]: { name: "Dragon's summoning gate", hp: 200, mass: 4, cost: 18.75 }, // owner, 11 Dec 2026: "20×20, 7,500 cr" (Liberation Front only)
   [BT.WITCH]: { name: "Witch's summoning mirror", hp: 200, mass: 4, cost: 12.5 }, // owner, 11 Dec 2026: "same price as the angel" (5,000 cr; Purist Regime only)
   [BT.CARGO]: { name: 'Cargo hold', hp: 45, mass: 2, cost: 20 }, // trade (owner, 7 Dec 2026): 2,000 cr a 10x10 unit (9 Dec 2026: kept, so a one-hold hauler costs about a pirate destroyer)
-  [BT.CLONE]: { name: 'Cloning vats', hp: 45, mass: 2, cost: 5 }, // trade (owner, 7 Dec 2026); 9 Dec 2026: 500 cr a 10x10 unit (was 5,000): 1 citizen a world a trip, so a vat ship's merchant shipyard pays back in ~30 h on a 5-world route, like a vat building
+  [BT.CLONE]: { name: 'Cloning vats', hp: 45, mass: 2, cost: 25 }, // 11 Dec 2026: 2,500 cr a unit (was 500), 5 citizens a world a trip (owner: "clone vats for trade 5 times more expensive 5 times more effective"); trade (owner, 7 Dec 2026); 9 Dec 2026: 500 cr a 10x10 unit (was 5,000): 1 citizen a world a trip, so a vat ship's merchant shipyard pays back in ~30 h on a 5-world route, like a vat building
   [BT.FLAK]: { name: 'Flak cannon', hp: 200, mass: 4, cost: 15 }, // owner, 14 Nov 2026: plasma's size and price, 1,500 a 10x10 unit; it doesn't explode when destroyed, so 200 hp (owner, 15 Nov: plasma's 750 makes up for its chain explosion) // hp was 120 (owner, Nov 2026: plasma ships lost their guns at once); 1,500 a 10x10 unit (was 3,500): an anti-capital weapon, see CLAUDE.md
 };
 // Version 3.0 (owner, 6 Dec 2026: "To survive the new combat system change all ship blocks to double the health thats

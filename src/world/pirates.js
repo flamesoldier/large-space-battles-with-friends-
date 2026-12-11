@@ -331,7 +331,7 @@ export function ambushEnds(world, planetId, plan, result) {
       gotVats = got;
     }
     W.stats.loot += Q.profit; W.stats.vats += Q.vats;
-    const vatText = Q.vats ? `, ${Q.vats} cloning vat unit${Q.vats > 1 ? 's' : ''} (${gotVats ? `${gotVats} free cloning vat${gotVats > 1 ? 's' : ''}; ` : ''}${fmtNum(pl?.vatLoot || 0)} of ${VATS_PER_FREE_VAT} toward the next)` : '';
+    const vatText = Q.vats ? `, ${Q.vats} cloning vat unit${Q.vats > 1 ? 's' : ''} (${gotVats ? `${gotVats} free cloning vat${gotVats > 1 ? 's' : ''}; ` : ''}${VATS_PER_FREE_VAT > 1 || pl?.vatLoot ? `${fmtNum(pl?.vatLoot || 0)} of ${VATS_PER_FREE_VAT} toward the next` : 'one for each unit'})` : '';
     W.last = { t: world.clock, text: `Robbed ${playerName(world, owner)}'s merchants at ${P.name}: +${fmtCr(Q.profit)}${vatText}.` };
     story = `Pirates ${mEscaped ? 'beat' : 'destroyed'} ${playerName(world, owner)}'s merchant fleet as it left ${P.name} and took its cargo: ${[Q.profit > 0 ? `${fmtCr(Q.profit)} of trade lost` : '', Q.vats ? `${Q.vats} cloning vat unit${Q.vats > 1 ? 's' : ''} taken, no citizens made` : ''].filter(Boolean).join(', ') || 'nothing of value'}.${mEscaped ? ` ${mEscaped} ship${mEscaped > 1 ? 's' : ''} got away empty-handed; the trip is off.` : ''}`;
   } else {

@@ -2231,6 +2231,19 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   const shareOwn = own1 / popOf(w4.citizens[X.id]);
   w4.citizens[X.id].v = 0; advanceTo(w4, 20 * HOUR_MS);
   ok(Math.abs((w4.citizens[X.id].p[playerSpecies(0)] || 0) / popOf(w4.citizens[X.id]) - shareOwn) < 0.002, 'without vats new citizens come in the mix already there');
+  // A world with nobody on it grows nobody (owner, 11 Dec 2026: "if there is no species on a planet citizens shouldn't spawn
+  // (for example a purge should get rid of everything then the player builds a clone vat)"); a vat brings your species.
+  {
+    const e4 = JSON.parse(JSON.stringify(w)), Y = M[1], CY = e4.citizens[Y.id];
+    e4.planets[Y.id].owner = 0; CY.p = {}; CY.v = 0;
+    advanceTo(e4, 12 * HOUR_MS);
+    ok(popOf(CY) === 0 && Object.keys(CY.p).length === 0, `an emptied world stays empty for 12 h (${popOf(CY)} citizens)`);
+    e4.players[0].credits += VAT_PRICE;
+    ok(buyBuildings(e4, 0, Y.id, 'vat', 1).ok, 'a cloning vat on the empty world');
+    advanceTo(e4, 15 * HOUR_MS);
+    const n = CY.p[playerSpecies(0)] || 0;
+    ok(Object.keys(CY.p).length === 1 && n > 3 * VAT_RATE - 0.5, `only Ann's species came, from the vat and then by growth (${n.toFixed(1)} in 3 h)`);
+  }
   // Payback: a dome filled with your own species earns its price in about 30 hours (and a vat too).
   const p5 = JSON.parse(JSON.stringify(w)), q5 = JSON.parse(JSON.stringify(w));
   q5.citizens[H.id].d += 1; // q5 has one more dome than p5 from the start (Ann's home)
@@ -2518,16 +2531,16 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   const ent = w.log[w.log.length - 1];
   ok(ent.battle?.pirates && ent.battle.won && w.trips.length === tripsBefore, `pirates won: no trip sails (${ent.battle.seconds} s)`);
   console.log(`  pirate ambush: ${ent.text}`);
-  ok(Math.abs(Bo.credits - bCalm - q.profit) < 1 && !Bo.freeVats && Bo.vatLoot === q.vats, `Bo took the whole pay, tolls included (+${q.profit}), and ${q.vats} cloning vat unit toward a free vat (1 per ${E.VATS_PER_FREE_VAT})`);
+  ok(Math.abs(Bo.credits - bCalm - q.profit) < 1 && Bo.freeVats === q.vats && !Bo.vatLoot, `Bo took the whole pay, tolls included (+${q.profit}), and ${q.vats} free cloning vat${q.vats > 1 ? 's' : ''} (one for each unit robbed)`);
   ok(!/Bo/.test(ent.text) && !ent.battle.players.some((x) => x.id === 1) && ent.battle.players.some((x) => x.id === T.PIRATE) && T.playerName(w, T.PIRATE) === 'Pirates', 'anonymous: the log and record say Pirates, never Bo');
   ok(h1.fleet.target?.planet === ah && countShips(h1.fleet.ships) > 0 && h1.fleet.stats.loot === q.profit, 'the pirates keep waiting for the next merchants');
   ok(Math.abs(A.credits - aCalm) < 1e-6 && calm.trips.length === tripsBefore + 1, 'Ann got nothing from it (unrobbed, her merchants would have sailed)'); void bBefore; void aBefore;
-  // Free vats: one per VATS_PER_FREE_VAT vat units robbed, counted over raids (owner, 9 Dec 2026: "9 vats one raid and 3 the other
-  // gets 1 free vat with some excess"); the first ones Bo builds cost nothing.
+  // Free vats: one for each vat unit robbed (owner, 11 Dec 2026: "they now transfer 1 to 1"; was one per 10, counted over
+  // raids); the first ones Bo builds cost nothing.
   {
     const pz = {};
-    ok(T.lootVats(pz, 9) === 0 && !pz.freeVats && pz.vatLoot === 9 && T.lootVats(pz, 3) === 1 && pz.freeVats === 1 && pz.vatLoot === 2, '9 vat units then 3: one free vat, 2 toward the next');
-    ok(T.lootVats(pz, 25) === 2 && pz.freeVats === 3 && pz.vatLoot === 7, '25 more: two more free vats, 7 toward the next');
+    ok(E.VATS_PER_FREE_VAT === 1 && T.lootVats(pz, 9) === 9 && pz.freeVats === 9 && !pz.vatLoot && T.lootVats(pz, 3) === 3 && pz.freeVats === 12, '9 vat units then 3: 12 free vats');
+    ok(T.lootVats(pz, 0.5) === 0 && pz.vatLoot === 0.5 && T.lootVats(pz, 0.5) === 1 && pz.freeVats === 13 && !pz.vatLoot, 'half a unit twice (a damaged ship): one more');
   }
   T.lootVats(Bo, E.VATS_PER_FREE_VAT * 2 - q.vats);
   const bv = Bo.credits, r = buyBuildings(w, 1, Bo.home, 'vat', 3);

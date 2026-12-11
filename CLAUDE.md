@@ -40,6 +40,26 @@ to it.
 **Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is live, and so are permanent governments with a unit each: the Commonwealth's angel, the Liberation Front's dragon and the Purist Regime's witch (11 Dec 2026, below); horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
+**Empty worlds stay empty; Mirror off; cloning vats rebalanced (owner, 11 Dec 2026: "if there is no species on a planet citizens
+shouldn't spawn(for example a purge should get rid of everything then the player builds a clone vat). mirror should be off by default
+in the ship planner.a name for housing dome that implies that is makes everything needed to survive.clone vats for trade 5 times more
+expensive 5 times more effective world cloning vats half they now transfer 1 to 1.")**, on `v3-dev`, **not live**. Changes the 9 Dec
+trade balance numbers (vats 1 citizen, 500 cr a unit, 1 free vat per 10) at his request. My reading, told to him: "world cloning vats
+half" = half the output and so half the price (the price is worked out from the output to pay back in 30 h); "transfer 1 to 1" = every
+cloning vat unit pirates rob is one free cloning vat (was one per 10). The dome's new name waits for his pick.
+- **Empty worlds** (`census` in `citizens.js`): natural growth only happens where someone lives (was: an empty world grew its holder's
+  species, or natives on a militia world). Vats and merchants' clones still bring a species. World panel: "Nobody lives here, so nobody
+  is born" and the growth figure counts only vats there.
+- **Mirror** (`ShipEditor` in `src/designer/editor.js`): `mirror` starts false in the ship, defence and merchant designers (M or the
+  Mirror button turns it on; not remembered between visits, as before).
+- **Vats** (`economy.js`, `blocks.js`): `VAT_RATE` 10 → **5** an hour, so `VAT_PRICE` 8,100 → **4,050**; Cloning vats block 5 → **25 cr**
+  (2,500 a unit), `CLONES_PER_VAT` 1 → **5**; `VATS_PER_FREE_VAT` 10 → **1** (`lootVats` still keeps a part-unit tally for damaged
+  ships). Pirates screen, tutorial and the ambush log line say one free vat per unit. Applies at once to vats already built.
+- Tests: `tools/test-world.mjs` (an emptied world stays empty 12 h, a vat then brings only Ann's species; free vats 9 + 3 = 12, half a
+  unit twice = 1; Bo's robbed unit is a free vat), `tools/test-designer.mjs` (mirror off when the editor opens). `npm test` passes. No
+  battle code changed (bench and replays not needed). Patch notes Version 3.0: Citizens line (4,050 / 5 an hour, empty worlds), Trade
+  line (2,500 a unit, 5 citizens), Piracy line (one free vat per unit), new Ships line (Mirror starts off).
+
 **The Purist Regime's interdimensional witch; all three government units and governments v2 live (owner, 11 Dec 2026: "It's time
 for the purist unit then once that's done make them all live, the purist unit will be a purple woman with claws sort of like a
 beautiful interdimensional witch she has less hitpoints but is fast occasionally she will stop and fire 5 quick missiles in succession
