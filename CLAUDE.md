@@ -37,7 +37,7 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is live, and so are permanent governments with a unit each: the Commonwealth's angel, the Liberation Front's dragon and the Purist Regime's witch (11 Dec 2026, below); horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is live, and so are permanent governments with a unit each: the Commonwealth's angel, the Liberation Front's dragon and the Purist Regime's witch (11 Dec 2026, below); horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; simpler trade (one resource made, three wanted) and one speed everywhere (galaxy map speed = battle speed, 11 Dec 2026, below) are live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
 **Empty worlds stay empty; Mirror off; cloning vats rebalanced (owner, 11 Dec 2026: "if there is no species on a planet citizens
@@ -432,7 +432,7 @@ tutorial admiral line add "(a world with shipyards under attack comes before cap
 **One speed everywhere: galaxy map speed = battle speed (owner, 11 Dec 2026, after asking why his one-thruster merchant took 2.2
 days: "currently 22 is max speed for ships but they go 33 in battle can we make them that much faster on the galaxy map too making
 it equal everywhere and more simple, this would help ships maneuver better on the galaxy map(hopefully not mess up admiral ai) and
-buff trade")**, on `v3-dev`, **not live**. Nothing asked (his words were exact). Changes the 2.0 decision "travel ÷3" by his own
+buff trade")**, **live 11 Dec 2026** (owner: "make both live", with the simpler trade below and the other task's citizens changes; pushed to `main` together from `v3-dev`). Nothing asked (his words were exact). Changes the 2.0 decision "travel ÷3" by his own
 word: every fleet and merchant trip is now **1.5× as fast** as before. Merchants always moved by the same rule as warships
 (`laneSpeed(travelSpeed(speed))`, slowest design); his ship was slow because one thruster gives the floor speed (2.5, now 3.75).
 - **Code**: `blocks.js` `mobility` and `moveStats` return `travel` = the battle speed (× `BATTLE_SPEED_MULT` 1.5: 3.75–33); turn
@@ -451,6 +451,14 @@ word: every fleet and merchant trip is now **1.5× as fast** as before. Merchant
   1.02 / 2.25M. All reinvested, income at day 7: domes ~7.9M cr/h, 1-thruster trade ~0.36M, 10-thruster ~4.3M (was 1.1M). A
   10-thruster merchant shipyard pays for itself ~29 h after it's built (first trip home at 20 h). Earlier the owner was offered
   4× faster trade trips (first pay the same day); he chose this instead.
+- **Max-speed traders** (owner, same day: "trade should win as it can be stopped by piracy try max speed traders instead… and see if
+  they win before we buff further"; nothing changed in the code): a one-hold hauler reaches 33 with **17 thrusters** (2,380 cr, yard
+  7,140; 10 thrusters = 20.5; 1 mega + 7 thrusters costs the same). Same route (1,100 cr a hold), all reinvested, income an hour at day
+  1 / 3 / 5 / 7 / 10: domes 6.5k / 105k / 0.94M / 7.9M / 191M; 10-thruster 4.8k / 89k / 0.79M / 6.6M / 153M; **17-thruster 8.1k /
+  123k / 1.2M / 11.2M / 314M** (ahead of domes from day 1, ~1.6× by day 10). 100,000 once: speed barely matters (each yard sends one
+  ship every 90 min whatever its speed; speed only shortens the wait for the first return). Poor routes lose: 400 cr a hold, day 8
+  0.8M vs domes 21.7M. Told the owner no further buff is needed while players have a good route (median best 5-world route on a 14 ×
+  15 map pays 2,300 a hold).
 - Tests: `tools/test-world.mjs` lane-speed checks use the 11.55 reference; the turn-back test uses a 6-hour trip (hops are now
   shorter than the 3-hour hold). `npm test` passes. No battle code changed (bench not needed).
 
@@ -458,7 +466,7 @@ word: every fleet and merchant trip is now **1.5× as fast** as before. Merchant
 merchant ship… reinvesting all money into merchant ships" with "a player who builds only housing domes"; bug "one rare resource
 is wanted by only 1 planet" (screenshot: Exotic crystals 3 make / 1 want); "each planet makes ONE resource and wants 3: 1 common, 1
 uncommon, 1 rare… 2 rare, 4 uncommon and 8 common… for every 14 planets 2 make rare, 4 make uncommon and 8 make common"; "clicking
-on a planet that makes something should show all the planets that want that resource")**, on `v3-dev`, **not live**. Replaces the
+on a planet that makes something should show all the planets that want that resource")**, **live 11 Dec 2026** (owner: "make both live"). Replaces the
 9 Dec rules "one common + one uncommon want, 60% a rare" and "rare makers max(1, round(N/40)) + 0–1" for new games (owner's yes to
 the plan below: "Yes, set them up"). Running games keep their resources.
 - **Comparison first** (`/tmp`-style `trsim/run.mjs`: real world code, 3 players, research removed, each holding home + its 5
