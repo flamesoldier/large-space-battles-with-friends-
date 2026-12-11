@@ -408,6 +408,31 @@ tutorial admiral line add "(a world with shipyards under attack comes before cap
     home behind a world Bo took (heads home through it 4 of 4; live takes elsewhere), an admiral three jumps from a shipyard world Bo
     sits next to (defends ≥ 5 of 6; live 0 of 6). No battle code changed (bench and replays not needed).
 
+**One speed everywhere: galaxy map speed = battle speed (owner, 11 Dec 2026, after asking why his one-thruster merchant took 2.2
+days: "currently 22 is max speed for ships but they go 33 in battle can we make them that much faster on the galaxy map too making
+it equal everywhere and more simple, this would help ships maneuver better on the galaxy map(hopefully not mess up admiral ai) and
+buff trade")**, on `v3-dev`, **not live**. Nothing asked (his words were exact). Changes the 2.0 decision "travel ÷3" by his own
+word: every fleet and merchant trip is now **1.5× as fast** as before. Merchants always moved by the same rule as warships
+(`laneSpeed(travelSpeed(speed))`, slowest design); his ship was slow because one thruster gives the floor speed (2.5, now 3.75).
+- **Code**: `blocks.js` `mobility` and `moveStats` return `travel` = the battle speed (× `BATTLE_SPEED_MULT` 1.5: 3.75–33); turn
+  rate and agility still from the raw speed, so battles are identical (sim untouched). `rules.js` `LANE_REF_SPEED` 7.7 → **11.55**
+  (× 1.5), so lane speed stays ∝ speed^0.485 and every fleet is exactly 1.5× faster on lanes and in normal space (a reference
+  destroyer is still 10× faster on a lane). `upgradeWorld` already recomputes every design's map speed on load, so the running
+  game's fleets speed up at the deploy (legs already in flight keep their times). `FLAGSHIP_SPEED` 14 kept (it's thrust ÷ mass × 30,
+  as before), so ready-made flagships are the same ships. Designer: Top speed shows one number "· battle and map", Thruster
+  tooltip "45 × thrust ÷ mass, max 33". Trade screen's sample merchant speed 11 → 16.5. Patch notes Ships line rewritten.
+- **Admirals** (`/tmp`-style `trsim/war.mjs`: 4 bots × 15 worlds, stand-in battles, 5 days, seeds 1–7, before → after):
+  player-vs-player battles 173 → 308 (fleets meet sooner), within 1.5 : 1 31% → 43%, over 3 : 1 26% → 25%, median of medians
+  ~1.93 → ~1.64; nobody knocked out either way; world-rule time ~4.7 → ~8 s per 5 game days (more events). The planner's time
+  numbers (24 h threat window, 3 h hold, `PLAN_HOUR`) are unchanged, so more worlds fall within a day's reach.
+- **Trade again** (`trsim/run.mjs`, 1,100 cr a hold, 6-world route, seed 1; 100,000 cr once, back by day 1 / 3 / 5 / 10): domes
+  0.07 / 0.5 / 1.2 / 3.6M; 1-thruster merchants (trip 69 → 46 h) 0 / 0.3 / 0.86 / 2.27M; 10-thruster (30 → 20 h) 0.03 / 0.52 /
+  1.02 / 2.25M. All reinvested, income at day 7: domes ~7.9M cr/h, 1-thruster trade ~0.36M, 10-thruster ~4.3M (was 1.1M). A
+  10-thruster merchant shipyard pays for itself ~29 h after it's built (first trip home at 20 h). Earlier the owner was offered
+  4× faster trade trips (first pay the same day); he chose this instead.
+- Tests: `tools/test-world.mjs` lane-speed checks use the 11.55 reference; the turn-back test uses a 6-hour trip (hops are now
+  shorter than the 3-hour hold). `npm test` passes. No battle code changed (bench not needed).
+
 **Simpler trade: one resource made, three wanted; who wants it on the trade map (owner, 11 Dec 2026: compare "a bare-bones
 merchant ship… reinvesting all money into merchant ships" with "a player who builds only housing domes"; bug "one rare resource
 is wanted by only 1 planet" (screenshot: Exotic crystals 3 make / 1 want); "each planet makes ONE resource and wants 3: 1 common, 1

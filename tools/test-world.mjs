@@ -82,10 +82,11 @@ for (let n = 2; n <= MAX_PLAYERS; n++)
   ok(Math.abs(space.hours - d / 5) < 1e-9, 'normal space at fleet speed');
   ok(Math.abs(lane.hours - d / laneSpeed(5)) < 1e-9 && lane.legs[0].lane, 'hyperlane at lane speed');
   // 2.0: a typical destroyer is exactly 10× faster on a lane; twice the speed is only 40% faster there.
-  const ref = travelSpeed(7.7);
+  const ref = travelSpeed(11.55); // 11 Dec 2026: map speeds are battle speeds (×1.5), so the reference destroyer is 11.55
   ok(Math.abs(laneSpeed(ref) / ref - HYPERLANE_SPEEDUP) < 1e-9, 'reference ship: lanes 10× faster');
+  ok(Math.abs(laneSpeed(travelSpeed(1.5 * 7.7)) / laneSpeed(travelSpeed(7.7 * 1)) - Math.pow(1.5, Math.log2(1.4))) < 1e-9, 'lane speed still ∝ speed^0.485');
   ok(Math.abs(laneSpeed(2 * ref) / laneSpeed(ref) - 1.4) < 1e-9, 'twice as fast is 40% faster on a lane');
-  ok(Math.abs(travelSpeed(2 * 7.7) / ref - 2) < 1e-9, 'normal space still at full speed');
+  ok(Math.abs(travelSpeed(2 * 11.55) / ref - 2) < 1e-9, 'normal space still at full speed');
   // The world passes a prebuilt lane Map: it must route exactly like the plain list.
   const m = laneMap(g.lanes);
   let usedLane = 0;
@@ -1256,10 +1257,11 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     for (const Q of t.planets) { Q.owner = Q.id === b ? 1 : 0; Q.garrison = []; }
     const sh = registerDesign(t, 0, { ...makeDesign('destroyer', 3), name: 'Ship' });
     const hop = lanePlanHours(t, a, b, sh);
-    const mk = (id, leftAgo, n) => { const at = t.clock - Math.round(leftAgo * HOUR_MS) + Math.round(hop * HOUR_MS); return { id, owner: 0, ships: { [sh]: n }, from: a, to: b, legs: [{ from: a, to: b, lane: true, hours: hop, at }], leg: 0, next: at, wait: null, speed: 1, retreat: false, depart: at - Math.round(hop * HOUR_MS), arrive: at, goal: null }; };
+    const mk = (id, leftAgo, n, H = hop) => { const at = t.clock - Math.round(leftAgo * HOUR_MS) + Math.round(H * HOUR_MS); return { id, owner: 0, ships: { [sh]: n }, from: a, to: b, legs: [{ from: a, to: b, lane: true, hours: H, at }], leg: 0, next: at, wait: null, speed: 1, retreat: false, depart: at - Math.round(H * HOUR_MS), arrive: at, goal: null }; };
     const first = mk(990301, hop, 2); // arriving now: starts the siege
     const soon = mk(990302, hop - 1, 3); // an hour out: in time for a 3-hour hold
-    const late = mk(990303, 0.25 * hop, 4); // just left: would be far too late
+    const slowH = Math.max(hop, 6); // 11 Dec 2026: ships are 1.5× faster on the map, so this lane's hop can be under the hold
+    const late = mk(990303, 0.25 * slowH, 4, slowH); // just left on a long trip: would be far too late
     t.fleets.push(first, soon, late);
     ok(HOLD_MS === 3 * HOUR_MS, 'sieges hold for 3 hours');
     const before = fleetPosition(t.planets, late, t.clock);
@@ -1270,7 +1272,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     ok(late.to === a && late.turned === b, 'one that would arrive after the battle starts turns back');
     const now = fleetPosition(t.planets, late, t.clock);
     ok(Math.hypot(now.x - before.x, now.y - before.y) < 1e-3, 'it turns round where it is');
-    ok(Math.abs(late.next - t.clock - 0.25 * hop * HOUR_MS) < 2, 'the way back takes as long as it had flown');
+    ok(Math.abs(late.next - t.clock - 0.25 * slowH * HOUR_MS) < 2, 'the way back takes as long as it had flown');
     runWorld(t, late.next, null);
     ok(!t.fleets.includes(late) && countShipsT(shipsAt(t.planets[a], 0)) === 4 && holdReason(t, t.planets[a], 0, { [sh]: 4 }) === 'siege', 'back home it waits for the battle to end');
   }

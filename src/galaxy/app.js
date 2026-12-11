@@ -2301,7 +2301,7 @@ function tradeQuote() {
   if (tradeHome === null || tradeDraft.length < 2) return null;
   const P = world.planets[tradeHome];
   if (P.myards?.length) return { q: quoteTrip(world, ui.me, tradeHome, tradeDraft), sample: false };
-  return { q: quoteTrip(world, ui.me, tradeHome, tradeDraft, { ships: MERCHANT_SHIPS, holds: MERCHANT_SHIPS, vats: 0, speed: 11 }), sample: true };
+  return { q: quoteTrip(world, ui.me, tradeHome, tradeDraft, { ships: MERCHANT_SHIPS, holds: MERCHANT_SHIPS, vats: 0, speed: 16.5 }), sample: true }; // a sample merchant's speed (11 Dec 2026: map speed = battle speed)
 }
 function renderTradeMap() {
   const R = world.radius * 1.08, next = tradeNext(), r0 = R * 0.017;

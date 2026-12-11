@@ -24,7 +24,9 @@ export const HYPERLANE_SPEEDUP = 10;
 // that world pinned the whole time.
 // Owner, 5 Dec 2026: retreats through normal space are as fast as hyperlane travel (was half).
 export const SPACE_VS_LANE = 1;
-export const LANE_REF_SPEED = 7.7; // a typical destroyer: its lane time is exactly 10× faster than space
+// 11 Dec 2026: map speeds became battle speeds (× BATTLE_SPEED_MULT 1.5, blocks.js), and this grew with them (was 7.7), so
+// every fleet is exactly 1.5× as fast on lanes and in normal space as before, and speed still counts for as much.
+export const LANE_REF_SPEED = 11.55; // a typical destroyer: its lane time is exactly 10× faster than space
 export const LANE_SPEED_EXP = Math.log2(1.4);
 // Ships slower than this (no real engines) can't leave their world: they are fixed defences.
 export const MIN_FLEET_SPEED = 0.5;

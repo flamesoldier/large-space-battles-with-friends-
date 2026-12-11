@@ -10,7 +10,7 @@ import { analyzeDesign, designCost } from './shipStats.js';
 
 export const ADMIRAL_SHIP_VALUE = 10000; // level 1; × 2 every level
 export const ADMIRAL_FIRST_LEVEL = 200000; // destroyed to reach level 2; then twice as much more each level
-export const FLAGSHIP_SPEED = 14; // map top speed the ready-made flagships aim for
+export const FLAGSHIP_SPEED = 14; // thrust ÷ mass the ready-made flagships aim for (×30, as in version 2; 21 on the map and in battle since 11 Dec 2026)
 
 // Admiral bonuses (owner, 9 Dec 2026: "when admirals are created they should have 0% buffs to their fleet and planet but after that
 // each level should give 5% ship damage 5 % health and 5% planet income"): level 1 gives nothing, each level after it

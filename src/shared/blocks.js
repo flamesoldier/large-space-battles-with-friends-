@@ -88,15 +88,17 @@ export const BLOCKS = {
 export const BLOCK_HP_MULT = 3;
 
 // Battle speed (owner, 6 Dec 2026, version 3.0, with the dance: "you may need to increase ship speed"). A design's speed
-// from thrust and mass is worked out as in version 2 (2.5 to 22) and is still what the galaxy map travels at; in battle it
-// is multiplied by this, and so are how fast it turns and how quickly it changes speed (so a ship waltzes round its partner
-// in tens of seconds, not minutes). Missiles fly at twice the fastest ship (owner's rule): see WEAPON missile speed.
+// from thrust and mass is worked out as in version 2 (2.5 to 22) and multiplied by this, and so are how fast it turns and how
+// quickly it changes speed. Missiles fly at twice the fastest ship (owner's rule): see WEAPON missile speed.
+// 11 Dec 2026 (owner: "currently 22 is max speed for ships but they go 33 in battle can we make them that much faster on the
+// galaxy map too making it equal everywhere and more simple"): the galaxy map's speed (`travel`) is the battle speed too
+// (3.75 to 33), and rules.js LANE_REF_SPEED grew by the same 1.5, so every fleet and merchant trip is 1.5× as fast.
 export const BATTLE_SPEED_MULT = 1.5;
 /** Speed in battle and on the galaxy map, turn rate and agility of a hull. The sim's refit and the designer share it. */
 export function mobility(thrust, mass, w) {
   const travel = Math.max(2.5, Math.min(22, (30 * thrust) / mass));
   const M = BATTLE_SPEED_MULT;
-  return { travel, maxSpeed: travel * M, turn: Math.max(0.05, Math.min(2.5, (1.6 * travel) / w)) * M, agility: Math.max(0.25, Math.min(2, travel / 8)) * M };
+  return { travel: travel * M, maxSpeed: travel * M, turn: Math.max(0.05, Math.min(2.5, (1.6 * travel) / w)) * M, agility: Math.max(0.25, Math.min(2, travel / 8)) * M };
 }
 for (const b of Object.values(BLOCKS)) b.hp *= BLOCK_HP_MULT;
 // Thrusters must be on the outside (owner, 8 Dec 2026: "Thrusters are currently bugged they work even inside a ship, they
@@ -212,7 +214,7 @@ export function moveStats(info, w) {
   const f = tr(info.fwd), b = tr(info.back), u = tr(info.up), d = tr(info.down);
   const turnP = tn(info.tp), turnN = tn(info.tn);
   return {
-    travel: f, maxSpeed: f * S, backSpeed: b * S, upSpeed: u * S, downSpeed: d * S,
+    travel: f * S, maxSpeed: f * S, backSpeed: b * S, upSpeed: u * S, downSpeed: d * S,
     agility: ag(f), backAg: ag(b), upAg: ag(u), downAg: ag(d), turnP, turnN, turn: Math.min(turnP, turnN),
   };
 }
