@@ -968,7 +968,7 @@ function citizensPanel(P, mine) {
   html += `<p class="hint">Every citizen pays whoever holds this world ${CITIZEN_TAX} cr/h, and pays the player whose species it is ${CITIZEN_ROYALTY} cr/h on top, wherever it lives${purs.length ? ` (${purs.map((o) => esc(playerName(world, o))).join(', ')}: Purist Regime, ${fmt(CITIZEN_ROYALTY * royaltyMult(world, purs[0]))} cr/h)` : ''}.</p>`;
   if (mine && !me().eliminated) {
     const cr = me().credits;
-    html += `<div class="row"><button class="small go" data-act="buy" data-kind="dome" data-n="1" ${busy || cr < DOME_PRICE || !hasTech(world, ui.me, 'dome') ? 'disabled' : ''} title="${hasTech(world, ui.me, 'dome') ? '' : 'Not researched yet: research Housing domes first (Research button). '}+${DOME_CAPACITY} housing. Pays for itself in about ${BUILDING_PAYBACK_HOURS} h when it fills with your own species.">Housing dome · ${fmt(DOME_PRICE)} cr</button><button class="small" data-act="buy" data-kind="dome" data-n="10" ${busy || cr < DOME_PRICE * 10 || !hasTech(world, ui.me, 'dome') ? 'disabled' : ''}>×10 · ${fmt(DOME_PRICE * 10)} cr</button>
+    html += `<div class="row"><button class="small go" data-act="buy" data-kind="dome" data-n="1" ${busy || cr < DOME_PRICE || !hasTech(world, ui.me, 'dome') ? 'disabled' : ''} title="${hasTech(world, ui.me, 'dome') ? '' : 'Not researched yet: research Biosphere domes first (Research button). '}Makes the air, water and food for ${DOME_CAPACITY} more citizens. Pays for itself in about ${BUILDING_PAYBACK_HOURS} h when it fills with your own species.">Biosphere dome · ${fmt(DOME_PRICE)} cr</button><button class="small" data-act="buy" data-kind="dome" data-n="10" ${busy || cr < DOME_PRICE * 10 || !hasTech(world, ui.me, 'dome') ? 'disabled' : ''}>×10 · ${fmt(DOME_PRICE * 10)} cr</button>
       <button class="small go" data-act="buy" data-kind="vat" data-n="1" ${busy || (cr < VAT_PRICE && !me().freeVats) || !hasTech(world, ui.me, 'vats') ? 'disabled' : ''} title="${hasTech(world, ui.me, 'vats') ? '' : 'Not researched yet: research Cloning vats first (Research button). '}Makes ${VAT_RATE} of your own species an hour while there is empty housing. Pays for itself in about ${BUILDING_PAYBACK_HOURS} h. Destroyed if the world is taken.">Cloning vat · ${me().freeVats ? `free (${fmt(me().freeVats)} left)` : `${fmt(VAT_PRICE)} cr`}</button></div>`;
     html += `<p class="hint">${C.v ? `<b>${fmt(C.v)} cloning vat${C.v === 1 ? '' : 's'}</b> here. ` : ''}Cloning vats are how you bring your own species to a world you took. They need empty housing, so build domes too. Vats are destroyed if the world is taken; domes and citizens stay.</p>`;
   }
@@ -1597,7 +1597,7 @@ function openRename(designId, planetId = null, admiralId = null, species = false
 async function buyHere(planetId, kind, n) {
   const r = await perform({ type: 'buy', planet: planetId, kind, count: n }, () => buyBuildings(world, ui.me, planetId, kind, n));
   if (!r.ok) return toast(r.error, true);
-  const what = kind === 'dome' ? (n === 1 ? 'A housing dome' : `${n} housing domes`) : (n === 1 ? 'A cloning vat' : `${n} cloning vats`);
+  const what = kind === 'dome' ? (n === 1 ? 'A biosphere dome' : `${n} biosphere domes`) : (n === 1 ? 'A cloning vat' : `${n} cloning vats`);
   toast(`${what} built at ${world.planets[planetId].name} (${r.free ? `${fmt(r.free)} free from robbed merchants, ` : ''}${fmt(r.price)} cr).`);
   save(); renderPanel(true);
 }
@@ -1650,7 +1650,7 @@ $('species-btn').addEventListener('click', () => openSpecies());
 // ------------------------------------------------------------ 3.0 research (owner, 7 Dec 2026)
 // A tree that researches itself (weapons first, in a random order fixed per game) unless you pick what's next. Point
 // defence first, then two branches: weapons (cannons, auto guns, guided missiles, fighter bays → plasma, flak, shields →
-// Doomsday) and economy (housing domes → cloning vats → merchant shipyards → pirates). Anything not researched is greyed out.
+// Doomsday) and economy (biosphere domes → cloning vats → merchant shipyards → pirates). Anything not researched is greyed out.
 const START_BLOCKS = 'Lasers · Missile launchers (rockets) · Thrusters · Mega thrusters · Armour · Heavy armour · Frame · Hub';
 let researchSig = '', researchDoneN = null, researchFor = null;
 function openResearch() {

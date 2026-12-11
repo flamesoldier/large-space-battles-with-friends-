@@ -44,9 +44,10 @@ to it.
 shouldn't spawn(for example a purge should get rid of everything then the player builds a clone vat). mirror should be off by default
 in the ship planner.a name for housing dome that implies that is makes everything needed to survive.clone vats for trade 5 times more
 expensive 5 times more effective world cloning vats half they now transfer 1 to 1.")**, on `v3-dev`, **not live**. Changes the 9 Dec
-trade balance numbers (vats 1 citizen, 500 cr a unit, 1 free vat per 10) at his request. My reading, told to him: "world cloning vats
+trade balance numbers (vats 1 citizen, 500 cr a unit, 1 free vat per 10) at his request. **Live 11 Dec 2026** with the trade rework and one speed everywhere (owner: "make both live"). My reading, told to him: "world cloning vats
 half" = half the output and so half the price (the price is worked out from the output to pay back in 30 h); "transfer 1 to 1" = every
-cloning vat unit pirates rob is one free cloning vat (was one per 10). The dome's new name waits for his pick.
+cloning vat unit pirates rob is one free cloning vat (was one per 10). Dome name: offered Habitat dome (recommended) / Life-support dome / Biosphere dome / Arcology; he chose **"biosphere dome"** ("lets go biosphere dome and make both live").
+- **Biosphere dome**: player-facing "Housing dome(s)" → "Biosphere dome(s)" (world panel buttons and tooltip "makes the air, water and food for 100 more citizens", buy toast, research card name and text, tutorial, patch notes); code names (`dome`, `DOME_*`) and comments unchanged.
 - **Empty worlds** (`census` in `citizens.js`): natural growth only happens where someone lives (was: an empty world grew its holder's
   species, or natives on a militia world). Vats and merchants' clones still bring a species. World panel: "Nobody lives here, so nobody
   is born" and the growth figure counts only vats there.

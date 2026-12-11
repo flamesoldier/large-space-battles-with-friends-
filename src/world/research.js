@@ -41,7 +41,7 @@ export const TECHS = [
   { key: 'shield', name: 'Shield generators', side: 'weapons', tier: 2, hours: 9.5, needs: ['cannon', 'auto', 'guided', 'bay'], blocks: [BT.SHIELD], what: 'Shield generators: a regenerating shield for big ships.' },
   { key: 'horror', name: 'Horror pods', side: 'weapons', tier: 2, hours: 9.5, needs: ['cannon', 'auto', 'guided', 'bay'], blocks: [BT.HORROR], what: 'Interdimensional horror pods: when destroyed they burst and let loose a horror that attacks every fleet.' }, // owner, 8 Dec 2026: tier 2
   { key: 'doomsday', name: 'Doomsday Rift Engine', side: 'weapons', tier: 3, hours: 19.25, needs: ['plasma', 'flak', 'shield', 'horror'], blocks: [BT.RIFT], what: 'The Doomsday Interdimensional Rift Engine superweapon.' },
-  { key: 'dome', name: 'Housing domes', side: 'economy', tier: 1, hours: 3.25, needs: ['pd'], blocks: [], what: 'Buy housing domes on your worlds (more room for citizens).' },
+  { key: 'dome', name: 'Biosphere domes', side: 'economy', tier: 1, hours: 3.25, needs: ['pd'], blocks: [], what: 'Buy biosphere domes on your worlds (each makes the air, water and food for more citizens).' },
   { key: 'vats', name: 'Cloning vats', side: 'economy', tier: 2, hours: 6.5, needs: ['dome'], blocks: [BT.CLONE], what: 'Buy cloning vats on your worlds, and the cloning vats block for merchant ships.' },
   { key: 'merchant', name: 'Merchant shipyards', side: 'economy', tier: 3, hours: 9.75, needs: ['vats'], blocks: [BT.CARGO], what: 'Merchant shipyards, trade routes and the cargo hold block.' },
   { key: 'pirates', name: 'Pirates', side: 'economy', tier: 4, hours: 13, needs: ['merchant'], blocks: [], what: 'Hire pirate fleets.' },
