@@ -32,7 +32,7 @@ import {
   worldIncome, buyBuildings, renameSpecies, setSpeciesPortrait, homeChoices, mayChooseHome, chooseHome,
   relationOf, RELATIONS, RELATION_NAME, proposalOf, proposalLevel, dropRelation, atPeace,
   tradeOn, goodsAt, RESOURCES, RESOURCE, resourceValue, mayTradeAt, routeProblem, setRoute, quoteTrip, buildMerchantYard, editMerchantYard, quoteMerchantEdit, merchantProblem, tripsOf, worldLanes, MERCHANT_MS,
-  researchOn, researchView, chooseResearch, techOpen, lockedBlocks, missingTechs, hasTech, TECH, TECHS, BLOCK_TECH, RESEARCH_HOURS,
+  researchOn, researchView, chooseResearch, techOpen, lockedBlocks, lockName, govProblem, missingTechs, hasTech, TECH, TECHS, BLOCK_TECH, RESEARCH_HOURS,
   GOVS, GOV, govOn, govOf, govSwitch, growthOf, birthMult, royaltyMult, commonwealthBonus, chooseGovernment, purgeSpecies, inciteRebellion, purgeProblem, inciteProblem, rebellionQuote,
   PIRATE, PIRATE_COLOR, MAX_PIRATE_HIRE, piratesOn, pirateFleetsOf, hireableDesigns, pirateCost, hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates, merchantTargets, battleTargets, pirateSummary,
 } from '../world/world.js';
@@ -1692,20 +1692,21 @@ function renderResearch() {
   h += `<p class="hint">Research never stops: when one finishes the next starts by itself. Each weapons step opens once every item before it is done. You can pick <b>any</b> item, even one that needs others first: research then does what it needs first, by itself, and then it. Anything not researched yet is greyed out in the designers and can't be built; ships you already have keep their weapons. ${CLICK} <b>Research now</b> to switch (the one you leave keeps its progress) or <b>Next</b> to queue it.</p>`;
   $('research-body').innerHTML = h;
 }
-// 3.0 governments (owner, 7 Dec 2026): picked here once Government is researched; switching takes 24 h.
-let govArm = null; // a government button clicked once (click again to confirm a switch)
+// 3.0 governments (owner, 7 Dec 2026): picked here once Government is researched. Since 11 Dec 2026 the choice is permanent.
+let govArm = null; // a government button clicked once (click again to confirm: it can't be changed)
 function govSection(open) {
-  const cur = govOf(world, ui.me), sw = govSwitch(world, ui.me);
+  const cur = govOf(world, ui.me), sw = govSwitch(world, ui.me), chosen = !!world.gov?.[ui.me];
   let h = `<h3 style="margin:14px 0 6px">Government</h3>`;
-  if (!open) h += '<p class="hint">Research <b>Government</b> (after Pirates) to choose how your empire is run.</p>';
-  else h += `<p class="hint">${cur ? `Your government: <b>${esc(GOV[cur].name)}</b>.${sw ? ` Changing to <b>${esc(GOV[sw.to].name)}</b> in <span data-arrive="${sw.at}"></span>; until then the ${esc(GOV[cur].name)} stays in force.` : ' Changing government takes 24 hours; the one you have stays in force until then.'}` : 'Choose a government. Your first choice is at once; changing later takes 24 hours.'}</p>`;
+  if (!open) h += '<p class="hint">Research <b>Government</b> (after Pirates) to choose how your empire is run. The choice is for good.</p>';
+  else h += `<p class="hint">${chosen ? `Your government: <b>${esc(GOV[cur].name)}</b>, for good.${sw ? ` The change to <b>${esc(GOV[sw.to].name)}</b> you started earlier still happens in <span data-arrive="${sw.at}"></span>, then it stays for good.` : ''}` : '<b>Choose carefully: your government is permanent.</b> Each one gives its own bonus and unlocks its own summoning block for your ships.'}</p>`;
   h += '<div class="gov-row">';
   for (const g of GOVS) {
-    const state = g.key === cur ? 'cur' : sw?.to === g.key ? 'next' : open ? 'open' : 'locked';
-    const label = g.key === cur ? (sw ? 'Keep it (stop the change)' : '') : sw?.to === g.key ? '' : govArm === g.key ? (cur ? 'Click again: change (24 h)' : 'Click again to choose') : cur ? 'Change to this…' : 'Choose…';
+    const state = g.key === cur ? 'cur' : sw?.to === g.key ? 'next' : open && !chosen ? 'open' : 'locked';
+    const label = chosen ? '' : govArm === g.key ? 'Click again: choose for good' : 'Choose…';
     const btn = open && label && !me().eliminated ? `<div class="row"><button class="small ${govArm === g.key ? 'go' : ''}" data-gov="${g.key}" ${busy ? 'disabled' : ''}>${label}</button></div>` : '';
     const st = state === 'cur' ? '✓ In force' : state === 'next' ? 'Coming in' : '';
-    h += `<div class="rs-card ${state === 'open' ? '' : state}"><b>${esc(g.name)}</b><span class="t">${esc(g.short)}</span><p>${esc(g.what)}</p>${st ? `<div class="st">${st}</div>` : ''}${btn}</div>`;
+    const unit = g.unit ? `<p class="t">Unlocks: ${esc(g.unit)}</p>` : '';
+    h += `<div class="rs-card ${state === 'open' ? '' : state}"><b>${esc(g.name)}</b><span class="t">${esc(g.short)}</span><p>${esc(g.what)}</p>${unit}${st ? `<div class="st">${st}</div>` : ''}${btn}</div>`;
   }
   h += '</div>';
   const others = world.players.filter((p) => p.id !== ui.me && p.claimed !== false && govOf(world, p.id));
@@ -1735,13 +1736,12 @@ $('research-close').addEventListener('click', () => $('research').close());
 $('research-body').addEventListener('click', async (e) => {
   const gb = e.target.closest('[data-gov]');
   if (gb) {
-    const key = gb.dataset.gov, keep = key === govOf(world, ui.me);
-    if (!keep && govArm !== key) { govArm = key; researchSig = ''; renderResearch(); return; }
+    const key = gb.dataset.gov;
+    if (govArm !== key) { govArm = key; researchSig = ''; renderResearch(); return; }
     govArm = null;
     const r = await perform({ type: 'government', gov: key }, () => chooseGovernment(world, ui.me, key));
     if (!r.ok) return toast(r.error, true);
-    const sw = govSwitch(world, ui.me);
-    toast(keep ? `You keep the ${GOV[key].name}.` : sw ? `Changing to the ${GOV[key].name}: in force in ${inText(sw.at - world.clock)}.` : `You now have the ${GOV[key].name}.`);
+    toast(`You now have the ${GOV[key].name}, for good.`);
     save(); researchSig = ''; renderResearch(); renderPanel(true);
     return;
   }
@@ -1884,7 +1884,7 @@ function openYardDialog(planetId, mode = yardMode, editId = yardEdit) {
   });
   const hidden = all.filter((it) => prefs.hidden.includes(it.key));
   // 3.0 research: a design with a block not researched yet is greyed out and can't be built (owner).
-  const notYet = (d) => { const m = missingTechs(world, ui.me, d); return m.length ? `Not researched yet: ${m.map((k) => TECH[k].name).join(', ')}` : null; };
+  const notYet = (d) => { const m = missingTechs(world, ui.me, d); return m.length ? `Not researched yet: ${m.map((k) => TECH[k].name).join(', ')}` : govProblem(world, ui.me, d); };
   const ready = (it) => ((def && defenseProblem(it.design)) || (mer && merchantProblem(it.design)) || notYet(it.design) ? 0 : 1);
   const items = all.filter((it) => !prefs.hidden.includes(it.key))
     .sort((a, b) => (prefs.fav.includes(b.key) ? 1 : 0) - (prefs.fav.includes(a.key) ? 1 : 0) || ready(b) - ready(a));
@@ -2005,7 +2005,7 @@ function designerInfo(withDesigns = false) {
     : { type: 'lsb-designer-embed', mode: 'sim', credits: Math.floor(me().credits) };
   if (P) { // 3.0 research: blocks this player can't use yet, greyed out in the palette ({ block: research name })
     const locked = {};
-    for (const b of lockedBlocks(world, ui.me)) locked[b] = TECH[BLOCK_TECH[b]].name;
+    for (const b of lockedBlocks(world, ui.me)) locked[b] = lockName(b); // a research's name, or gov:<government> for a government's unit (11 Dec 2026)
     info.locked = locked;
   }
   if (P && designerMode === 'edit') { const y = P.yards.find((x) => x.id === designerArg); if (y) Object.assign(info, { editFrom: quoteEdit(world, y, designOf(world, y.design)).from, editName: world.designs[y.design].name }); }

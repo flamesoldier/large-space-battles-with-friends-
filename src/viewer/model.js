@@ -86,7 +86,7 @@ export class ReplayModel {
   }
 
   makeEnt(kind, team, w, h) {
-    const e = { kind, team, w, h, parent: null, look: null, radius: Math.hypot(w, h) / 2, map: new Int32Array(w * h).fill(-1), tmp: [], sv0: 0, svN: 0, sh0: 0, shN: 0, thr: null, thrBehind: null, thrBits: null, nb: null, unit: null, gun: null, aims: null, rfEng: null };
+    const e = { kind, team, w, h, parent: null, look: null, radius: Math.hypot(w, h) / 2, map: new Int32Array(w * h).fill(-1), tmp: [], sv0: 0, svN: 0, sh0: 0, shN: 0, ws0: 0, wsN: 0, thr: null, thrBehind: null, thrBits: null, nb: null, unit: null, gun: null, aims: null, rfEng: null };
     this.ents.push(e);
     return e;
   }
@@ -131,6 +131,7 @@ export class ReplayModel {
     }
     this.decodeShoves(meta, c);
     this.decodeShields(c);
+    this.decodeWhite(c);
   }
 
   /**
@@ -149,6 +150,41 @@ export class ReplayModel {
       if (!e.shN) e.sh0 = k;
       e.shN++;
     }
+  }
+
+  /** Angels' white shields (11 Dec 2026): records wsT / wsEnt / wsV, gathered per ship like decodeShields. Older replays have none. */
+  decodeWhite(c) {
+    const n = c.wsT ? c.wsT.length : 0;
+    const order = new Uint32Array(n);
+    for (let i = 0; i < n; i++) order[i] = i;
+    order.sort((a, b) => c.wsEnt[a] - c.wsEnt[b] || c.wsT[a] - c.wsT[b] || a - b);
+    this.ws = { t: new Float32Array(n), v: new Float32Array(n) };
+    for (let k = 0; k < n; k++) {
+      const i = order[k], e = this.ents[c.wsEnt[i]];
+      this.ws.t[k] = c.wsT[i]; this.ws.v[k] = c.wsV[i] / 255;
+      if (!e.wsN) e.ws0 = k;
+      e.wsN++;
+    }
+  }
+
+  /**
+   * A ship's white shield at time t (an angel gave it): out.v = how full (0..1), out.hit = how much it dropped over the last
+   * half second, out.down = ticks since it ran out (or -1), out.given = ticks since an angel last filled it (or -1). It never
+   * refills by itself, so the level only steps up when an angel gives a new one (no smoothing up).
+   */
+  whiteAt(e, t, out) {
+    out.v = 0; out.hit = 0; out.down = -1; out.given = -1;
+    if (!e.wsN) return out;
+    const T = this.ws.t, V = this.ws.v, a = e.ws0, b = a + e.wsN;
+    let lo = a, hi = b;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (T[m] <= t) lo = m + 1; else hi = m; }
+    const k = lo - 1;
+    if (k < a) return out;
+    out.v = V[k];
+    for (let j = k; j > a && T[j] >= t - 5; j--) if (V[j - 1] > V[j]) out.hit += V[j - 1] - V[j];
+    if (V[k] === 0 && k > a && V[k - 1] > 0) out.down = t - T[k];
+    for (let j = k; j >= a && T[j] >= t - 30; j--) if (j === a ? V[j] > 0 : V[j] > V[j - 1]) { out.given = t - T[j]; break; }
+    return out;
   }
 
   /**
@@ -702,7 +738,7 @@ export class ReplayModel {
     const H = this.meta.horror, F = this.fighter;
     if (H && F && H.team < this.teams) {
       for (let f = 0; f < F.n; f++) {
-        if (!F.hor[f]) continue;
+        if (F.hor[f] !== 1) continue; // horrors only (angels are 2)
         const a = Math.max(0, Math.ceil(F.tA[f] / per)), b = F.dead[f] ? Math.min(secs, Math.ceil(F.tB[f] / per)) : secs;
         for (let k = a; k < b; k++) s[H.team][k]++;
       }
@@ -759,7 +795,7 @@ function unitPos(d) {
         if (n >= 0 && !seen[n] && cells[n] === T) { seen[n] = 1; stack.push(n); }
     }
     let dir = 0;
-    if (T !== BT.SHIELD && T !== BT.RIFT && T !== BT.CARGO && T !== BT.CLONE && T !== BT.HORROR) { // shields, rift engines, merchant holds and horror pods don't point
+    if (T !== BT.SHIELD && T !== BT.RIFT && T !== BT.CARGO && T !== BT.CLONE && T !== BT.HORROR && T !== BT.ANGEL) { // shields, rift engines, merchant holds, horror pods and angels' circles don't point
       const lf = lineOfFire(cells, null, w, h, group[0], {}, group);
       dir = unitDir({ m0: lf.m0, m1: lf.m1, route: lf.buried && T === BT.BAY ? bayRoute(cells, null, w, h, group) : null });
     }
@@ -791,10 +827,10 @@ function unitPos(d) {
  */
 export const FIGHTER_SLICE = 16, FIGHTER_POST = 13; // the renderer's FIGHTER_DEATH (12) must stay under FIGHTER_POST
 function fighters(c, q) {
-  if (!c.gmRec || (!c.shotKind.includes(4) && !c.shotKind.includes(9))) return null;
+  if (!c.gmRec || (!c.shotKind.includes(4) && !c.shotKind.includes(9) && !c.shotKind.includes(10))) return null;
   const nShot = c.shotT0.length, fOf = new Int32Array(nShot).fill(-1);
   let n = 0;
-  for (let i = 0; i < nShot; i++) if (c.shotKind[i] === 4 || c.shotKind[i] === 9) fOf[i] = n++; // 9: interdimensional horrors (8 Dec 2026), recorded like fighters
+  for (let i = 0; i < nShot; i++) if (c.shotKind[i] === 4 || c.shotKind[i] === 9 || c.shotKind[i] === 10) fOf[i] = n++; // 9: interdimensional horrors (8 Dec 2026), 10: angels (11 Dec 2026), recorded like fighters
   const fid = new Uint32Array(n), start = new Uint32Array(n + 1);
   for (let i = 0; i < nShot; i++) if (fOf[i] >= 0) { fid[fOf[i]] = i; start[fOf[i] + 1] = 1; } // the launch point
   const ng = c.gmRec.length;
@@ -812,7 +848,7 @@ function fighters(c, q) {
   let last = 0;
   for (let f = 0; f < n; f++) {
     const i = fid[f];
-    F.team[f] = c.shotTeam[i]; F.dead[f] = c.shotHit[i] === 2 ? 1 : 0; F.hor[f] = c.shotKind[i] === 9 ? 1 : 0;
+    F.team[f] = c.shotTeam[i]; F.dead[f] = c.shotHit[i] === 2 ? 1 : 0; F.hor[f] = c.shotKind[i] === 9 ? 1 : c.shotKind[i] === 10 ? 2 : 0;
     F.tA[f] = c.shotT0[i];
     F.tB[f] = start[f + 1] - start[f] > 1 ? Math.max(c.shotT0[i], c.gmT[pt[start[f + 1] - 1]] / 10) : c.shotT0[i];
     const b = Math.floor((F.tB[f] + (F.dead[f] ? FIGHTER_POST : 0)) / FIGHTER_SLICE);

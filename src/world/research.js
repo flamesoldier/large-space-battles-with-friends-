@@ -22,7 +22,7 @@
 // researchEnds(); a 'research' event (dueEvent) then starts `next` if it's open, else the automatic pick. Saves from before
 // research have no world.research: everything is open there.
 
-import { BT } from '../shared/blocks.js';
+import { BT, BLOCKS } from '../shared/blocks.js';
 import { hash32 } from '../shared/rng.js';
 import { HOUR_MS } from './rules.js';
 
@@ -54,6 +54,21 @@ export const RESEARCH_HOURS = TECHS.reduce((s, t) => s + t.hours, 0);
 export const BLOCK_TECH = {};
 for (const t of TECHS) for (const b of t.blocks) BLOCK_TECH[b] = t.key;
 
+// Government units (owner, 11 Dec 2026: "I want a government choice to be permanent and I'll give each of them an extra
+// unit"): a block only players with that government can build. Read straight from world.gov here (government.js imports this
+// file). Like research, only in galaxies with research; militia and saves without research can use anything.
+export const GOV_BLOCKS = { [BT.ANGEL]: 'commonwealth' };
+const GOV_NAMES = { commonwealth: 'Commonwealth', purist: 'Purist Regime', liberation: 'Liberation Front' };
+const govNow = (world, pid) => { const g = world.gov?.[pid]; return !g ? null : g.next && world.clock >= g.at ? g.next : g.cur; };
+/** May `pid` build block type b as far as governments go? */
+export function govBlockOk(world, pid, b) {
+  const k = GOV_BLOCKS[b];
+  if (!k || !world?.research || pid === null || pid === undefined || pid < 0) return true;
+  return govNow(world, pid) === k;
+}
+/** What the designer shows for a locked block: a research's name, or "gov:<government>" for a government's unit. */
+export function lockName(b) { return GOV_BLOCKS[b] ? `gov:${GOV_NAMES[GOV_BLOCKS[b]]}` : TECH[BLOCK_TECH[b]]?.name ?? '?'; }
+
 export const researchOn = (world) => !!world?.research;
 const R = (world, pid) => world.research?.p?.[pid] ?? null;
 
@@ -75,6 +90,7 @@ export function lockedBlocks(world, pid) {
   const s = new Set();
   if (!world?.research) return s;
   for (const [b, key] of Object.entries(BLOCK_TECH)) if (!hasTech(world, pid, key)) s.add(Number(b));
+  for (const b of Object.keys(GOV_BLOCKS)) if (!govBlockOk(world, pid, Number(b))) s.add(Number(b));
   return s;
 }
 
@@ -88,9 +104,20 @@ export function missingTechs(world, pid, design) {
 
 /** Why `pid` can't build this design yet, or null. */
 export function researchProblem(world, pid, design) {
+  const g = govProblem(world, pid, design);
+  if (g) return g;
   const m = missingTechs(world, pid, design);
   if (!m.length) return null;
   return `Not researched yet: ${m.map((k) => TECH[k].name).join(', ')}. Research ${m.length > 1 ? 'them' : 'it'} first (Research button).`;
+}
+
+/** Why `pid` can't build this design for its government's units, or null (short: "Commonwealth only: …"). */
+export function govProblem(world, pid, design) {
+  if (!world?.research || !design?.cells) return null;
+  const bad = new Set();
+  for (const c of design.cells) if (GOV_BLOCKS[c] && !govBlockOk(world, pid, c)) bad.add(c);
+  if (!bad.size) return null;
+  return [...bad].map((b) => `${BLOCKS[b].name}: ${GOV_NAMES[GOV_BLOCKS[b]]} only (your government decides it, Research window).`).join(' ');
 }
 
 /** Why `pid` can't do something that needs research `key`, or null. */

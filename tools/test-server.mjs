@@ -281,7 +281,7 @@ try {
   r = await ann.act({ type: 'incite', planet: benHome });
   ok(!r.body.ok && /Liberation/.test(r.body.error), 'incite: only the Liberation Front');
   r = await ann.act({ type: 'government', gov: 'liberation' });
-  ok(r.body.ok && r.body.state.world.gov[0].next === 'liberation' && r.body.state.world.gov[0].cur === 'purist', 'government: changing takes time, the old one stays');
+  ok(!r.body.ok && /permanent/.test(r.body.error), 'government: the choice is permanent (11 Dec 2026)');
   {
     // a 100x100 rift engine in an armour hull
     const Wd = 104, Hd = 104, cells = new Uint8Array(Wd * Hd).fill(BT.ARMOR);

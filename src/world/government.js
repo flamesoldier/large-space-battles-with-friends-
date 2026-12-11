@@ -8,7 +8,7 @@
 // to be that players species").
 //
 // Owner's answers (AskUserQuestion): rebellions are fought after the usual 3-hour hold; no limit on how often; switching
-// government takes 24 hours and the old one stays in force meanwhile.
+// government took 24 hours (the old one stayed in force meanwhile) until 11 Dec 2026, when the choice became permanent.
 //
 // This file is pure (no world.js import): which government a player has, and the growth it gives. The rebellions
 // themselves (purgeSpecies, inciteRebellion) are in world.js beside the sieges they start.
@@ -26,7 +26,8 @@ import { HOUR_MS } from './rules.js';
 const pct = (x) => `${Math.round(x * 100)}%`;
 export const GOVS = [
   { key: 'commonwealth', name: 'Commonwealth', short: 'Many species, stronger admirals',
-    what: `Each admiral gets +${pct(COMMONWEALTH_SPECIES_BONUS)} ship damage, ship health and income for every species past the first living on his home world (citizens of other players' species and natives alike).` },
+    what: `Each admiral gets +${pct(COMMONWEALTH_SPECIES_BONUS)} ship damage, ship health and income for every species past the first living on his home world (citizens of other players' species and natives alike).`,
+    unit: "Angel's summoning circle (20×20, 5,000 cr): summons an angel at the start of every battle who fights with her sword and gives your hardest-hit ships white shields." },
   { key: 'purist', name: 'Purist Regime', short: 'Double royalties, purge a species',
     what: `Your own species pays you ${PURIST_ROYALTY_MULT}× the royalties, wherever it lives. And drive a species (not your own) off one of your worlds: they rise up against you as a rebel fleet worth 72 hours of their income. Natives rebel as militia, a player's species as that player's fleet.` },
   { key: 'liberation', name: 'Liberation Front', short: 'Twice the births, take up arms',
@@ -63,8 +64,10 @@ export const royaltyMult = (world, pid, t = world.clock) =>
   (pid !== null && pid !== undefined && world.gov && govOf(world, pid, t) === 'purist' ? PURIST_ROYALTY_MULT : 1);
 
 /**
- * Pick a government. The first one is at once; after that the new one takes GOV_SWITCH_HOURS and the old one stays in
- * force until then. Picking the one in force while switching calls the switch off. Returns { ok, error?, at? }.
+ * Pick a government. Since 11 Dec 2026 the choice is permanent (owner: "I want a government choice to be permanent and
+ * I'll give each of them an extra unit"): the first pick is at once and nothing can change it afterwards. A switch
+ * already under way in an older save (from when switching took GOV_SWITCH_HOURS) still happens at its time, then that
+ * government stays for good. Returns { ok, error?, at? }.
  */
 export function chooseGovernment(world, pid, key) {
   if (!govOn(world)) return { ok: false, error: 'This galaxy has no governments (it was started before version 3 research).' };
@@ -76,13 +79,9 @@ export function chooseGovernment(world, pid, key) {
   world.gov ??= {};
   const g = world.gov[pid];
   if (!g) { world.gov[pid] = { cur: key, next: null, at: world.clock }; return { ok: true, at: world.clock }; }
-  // Settle a switch that has happened.
-  if (g.next && world.clock >= g.at) { g.cur = g.next; g.next = null; }
-  if (key === g.cur) {
-    if (!g.next) return { ok: false, error: `You already have the ${GOV[key].name}.` };
-    g.next = null; return { ok: true, at: world.clock }; // switch called off
-  }
-  if (g.next === key) return { ok: true, at: g.at };
-  g.next = key; g.at = world.clock + GOV_SWITCH_MS;
-  return { ok: true, at: g.at };
+  const have = govOf(world, pid);
+  return { ok: false, error: `Your government is permanent: you have the ${GOV[have]?.name ?? 'government you chose'}${govSwitch(world, pid) ? ' (your change already under way still happens)' : ''}.` };
 }
+
+/** Can `pid` still pick a government (none yet)? */
+export const govChosen = (world, pid) => !!world.gov?.[pid];

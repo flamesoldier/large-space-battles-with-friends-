@@ -10,12 +10,13 @@ import {
   HOME_CITIZENS, CITIZEN_TAX, CITIZEN_ROYALTY, DOME_CAPACITY, DOME_PRICE, VAT_PRICE, VAT_RATE, AUTO_DOME_HOURS, POP_GROWTH,
   BUILDING_PAYBACK_HOURS, BOUNTY_MIN, BOUNTY_EVEN, BOUNTY_MAX, BOUNTY_SPAN,
   MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TOLL_SHARE, CLONES_PER_VAT, MAX_ROUTE_STOPS, MERCHANT_YARD_MULT, VATS_PER_FREE_VAT,
-  COMMONWEALTH_SPECIES_BONUS, PURIST_ROYALTY_MULT, GOV_SWITCH_HOURS, REBEL_HOURS,
+  COMMONWEALTH_SPECIES_BONUS, PURIST_ROYALTY_MULT, REBEL_HOURS,
 } from '../shared/economy.js';
 import { BATTLE_HOLD_MIN, BATTLE_MAX_TIME, LOCK_HOURS } from '../world/rules.js';
 import { ADMIRAL_SHIP_VALUE, ADMIRAL_FIRST_LEVEL, ADMIRAL_LEVEL_BONUS, BOONS } from '../shared/flagship.js';
 const pc = (x) => `${Math.round(x * 100)}%`;
 import { TECH, RESEARCH_HOURS } from '../world/research.js';
+import { BT, BLOCKS, ANGEL } from '../shared/blocks.js';
 
 const n = (v) => Math.round(v).toLocaleString('en-AU');
 const pct = (v) => `${Math.round(v * 100)}%`;
@@ -178,8 +179,8 @@ export function tutorialPages(click = 'Click') {
       <li>Merchants already on their way can't be attacked. Arm your merchant ships so they can fight pirates off: running away saves the ships, not the cargo. An unarmed merchant fleet loses to any armed pirate ship; pirates usually need more than the value of your merchants' weapons to win.</li></ul>` },
 
     { title: 'Governments and rebellions', art: ART.siege, html: `
-      <p>Once you research <b>Government</b> (after Pirates), pick one in the <b>Research</b> window. Your first choice is at once; changing later takes ${GOV_SWITCH_HOURS} hours, and your old government stays in force until then.</p>
-      <ul><li><b>Commonwealth</b>: each of your admirals gets +${Math.round(COMMONWEALTH_SPECIES_BONUS * 100)}% ship damage, ship health and income for every species past the first living on his home world.</li>
+      <p>Once you research <b>Government</b> (after Pirates), pick one in the <b>Research</b> window. <b>The choice is for good</b>: it can never be changed. Each government also unlocks its own summoning block for your designs.</p>
+      <ul><li><b>Commonwealth</b>: each of your admirals gets +${Math.round(COMMONWEALTH_SPECIES_BONUS * 100)}% ship damage, ship health and income for every species past the first living on his home world. Its unit: the <b>Angel's summoning circle</b> (20×20, ${n(BLOCKS[BT.ANGEL].cost * 400)} cr). At the start of every battle each circle summons an angel, glowing white and gold, who fights with her sword (${n(ANGEL.hp)} health) and every ${ANGEL.grace} seconds gives the friendly ship near her that's being hit hardest a <b>white shield</b> of ${n(ANGEL.shield)} (one shield generator's worth) that never refills.</li>
       <li><b>Purist Regime</b>: your own species pays you ${PURIST_ROYALTY_MULT}× the royalties, wherever it lives. And on a world you hold, drive out a species that isn't yours (world panel, Citizens). They rise up as a rebel fleet worth ${REBEL_HOURS} hours of what they paid (tax and royalties) and fight you for the world. Natives rebel as militia; another player's species rebels as that player's ships.</li>
       <li><b>Liberation Front</b>: your species is born twice as fast wherever it lives (natural growth, cloning vats and your merchants' cloning vats). And wherever it lives, they can <b>take up arms</b> as a fleet of yours worth ${REBEL_HOURS} hours of what they paid. On your own worlds and your allies' the ships join the garrison at once and guard that world for good. On a world you're at war with (militia worlds too) they rise up and fight for it. It never declares war: on the worlds of players you're trading with or neutral to the button stays greyed out until you're allied or at war.</li>
       <li>A rebellion is a siege: the battle comes after the usual ${Math.round(BATTLE_HOLD_MIN / 60)}-hour wait, and anyone can still send ships. Rebels who win take the world and <b>stay there for good</b>; rebels who lose are gone. A purge declares war on the purged species' player if you aren't at war already. Rebels are their player's own designs; money those can't use (every design dearer than its share, or the change left over) buys militia ships.</li></ul>` },

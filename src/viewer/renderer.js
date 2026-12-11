@@ -441,6 +441,36 @@ vec3 hullBlock(int code, vec2 p) {
             + G * oR * coil * 0.12 * e) * d;
     }
   }
+  else if (type == 14 && var >= 9000) { // angel's summoning circle (11 Dec 2026): a pale stone floor, a gold ring of runes round a
+    // pair of spread wings and an upright sword, glowing gold; it brightens and shimmers while the battle is young (she came through it)
+    int pv = var - 9000;
+    vec2 q = (vec2(float(pv / 20), float(pv - (pv / 20) * 20)) + p * 0.5 + 0.5) / 20.0 - 0.5;
+    vec2 aq = abs(q);
+    col = mix(col, vec3(0.86, 0.82, 0.72), 0.75); // pale stone whatever the side's colour
+    float R = length(q), m = max(aq.x, aq.y), ang = atan(q.y, q.x);
+    float base = 0.62 + 0.04 * step(0.5, fract((q.x + q.y) * 6.0)) * step(0.5, fract((q.x - q.y) * 6.0)); // flagstones
+    float rim = smoothstep(0.45, 0.47, m);
+    base = mix(base, 0.85 - dot(q, L) * 0.5, rim);
+    float ring = 1.0 - smoothstep(0.012, 0.024, abs(R - 0.40));
+    float ring2 = 1.0 - smoothstep(0.008, 0.016, abs(R - 0.33));
+    float runes = step(0.55, fract(ang / 6.2832 * 24.0)) * (1.0 - smoothstep(0.0, 0.022, abs(R - 0.365)));
+    // the emblem: a sword along the circle's length (+x) and two wings spread from its hilt
+    float blade = (1.0 - smoothstep(0.012, 0.022, abs(q.y))) * step(-0.12, q.x) * step(q.x, 0.27);
+    float guard = (1.0 - smoothstep(0.012, 0.022, abs(q.x + 0.12))) * step(abs(q.y), 0.09);
+    float wa = abs(atan(aq.y, -q.x - 0.02) - 0.7), wr = length(vec2(q.x + 0.12, aq.y));
+    float wing = (1.0 - smoothstep(0.0, 0.07, abs(wr - 0.17) * 1.2 + wa * 0.25)) * step(0.02, aq.y) * step(q.x, 0.02) * (0.6 + 0.4 * step(0.5, fract(wr * 30.0)));
+    float emb = max(max(blade, guard), wing);
+    base = mix(base, 0.95, max(ring, ring2) * 0.6);
+    base = mix(base, 0.9, emb * 0.5);
+    lit *= mix(1.0, base, d);
+    if (!dead) {
+      float young = 1.0 - smoothstep(60.0, 300.0, uTime); // she came through it at the start
+      float pulse = 0.7 + 0.3 * sin(uTime * 0.12 + R * 14.0);
+      glow = (vec3(1.0, 0.82, 0.38) * (max(ring, ring2) * 0.6 + runes * 0.9 * (0.6 + 0.4 * sin(uTime * 0.2 + ang * 6.0))) * pulse
+            + vec3(1.0, 0.95, 0.8) * emb * (0.35 + 0.65 * young) * pulse
+            + vec3(1.0, 0.9, 0.6) * (1.0 - smoothstep(0.0, 0.4, R)) * 0.5 * young) * d;
+    }
+  }
   else if (type == 14 && var >= 8000) { // interdimensional horror pod (8 Dec 2026): a heavy containment vat, a dark shape curled up behind
     // green glass in a riveted cradle, held by four clamps; green sigils pulse round the rim and the thing inside stirs
     int pv = var - 8000;
@@ -548,6 +578,18 @@ void main(){
       col = mix(col, col * 0.35, smoothstep(0.7, 1.0, abs(q.y) / rad) * 0.8); // darker along its sides only, so joints don't show
       o = vec4(col, 1.0);
     }
+  } else if (vShape > 8.5 && vShape < 9.5) { // 9: an angel's feather or robe (11 Dec 2026): a pale lit teardrop, pointed at +x
+    vec2 p = vUV; float w = max(0.06, 1.0 - 0.8 * max(p.x, 0.0));
+    float r = length(vec2(p.x, p.y / w));
+    if (r > 1.0) discard;
+    vec2 L = rotd(vec2(-0.6, -0.8), vAng);
+    vec3 n = normalize(vec3(p.x * 0.3, p.y / w * 0.8, sqrt(max(0.0, 1.0 - r * r))));
+    float lam = 0.62 + 0.38 * max(dot(n, normalize(vec3(L, 0.9))), 0.0);
+    float vane = 0.94 + 0.06 * sin(p.y / w * 9.0 + p.x * 14.0); // fine barbs
+    vec3 col = vCol.rgb * lam * vane;
+    col = mix(col, col * 0.78, smoothstep(0.75, 1.0, r));
+    col += vec3(0.95, 0.75, 0.3) * (1.0 - smoothstep(0.0, 0.12, abs(p.y / w))) * 0.22 * step(-0.95, p.x); // a gold quill down its middle
+    o = vec4(col, 1.0);
   } else if (vShape > 4.5 && vShape < 5.5) { // ring (flak shockwave): a thin bright band at the edge
     float d = length(vUV);
     float a = clamp(1.0 - abs(d - 0.84) / 0.16, 0.0, 1.0); a *= a;
@@ -679,7 +721,7 @@ function blockPalette(team, dead) {
   const T = TEAM[team], k = dead ? 0.7 : 1; // wrecks stay readable, just burnt
   const p = [];
   p[BT.HUB] = T.hub; p[BT.ARMOR] = T.armor; p[BT.HEAVY] = T.heavy; p[BT.FRAME] = T.frame;
-  p[BT.THRUSTER] = '#3d434f'; p[BT.MEGA] = '#4a3f5c'; p[BT.LASER] = team ? '#ffd9c9' : '#d8f4ff'; p[BT.CANNON] = '#9aa1ab'; p[BT.MISSILE] = '#b9b16c'; p[BT.PD] = PD_COLOR; p[BT.LANCE] = team ? '#8a4f63' : '#5b5f9c'; p[BT.GUIDED] = '#8fb79e'; p[BT.BAY] = '#c9a23c'; p[BT.FLAK] = '#6e6656'; p[BT.AUTO] = '#a7a08e'; p[BT.SHIELD] = '#2b6f7a'; p[BT.RIFT] = '#3c5a48'; p[BT.CARGO] = '#8a6a3c'; p[BT.CLONE] = '#2f7a5a'; p[BT.HORROR] = '#34503d';
+  p[BT.THRUSTER] = '#3d434f'; p[BT.MEGA] = '#4a3f5c'; p[BT.LASER] = team ? '#ffd9c9' : '#d8f4ff'; p[BT.CANNON] = '#9aa1ab'; p[BT.MISSILE] = '#b9b16c'; p[BT.PD] = PD_COLOR; p[BT.LANCE] = team ? '#8a4f63' : '#5b5f9c'; p[BT.GUIDED] = '#8fb79e'; p[BT.BAY] = '#c9a23c'; p[BT.FLAK] = '#6e6656'; p[BT.AUTO] = '#a7a08e'; p[BT.SHIELD] = '#2b6f7a'; p[BT.RIFT] = '#3c5a48'; p[BT.CARGO] = '#8a6a3c'; p[BT.CLONE] = '#2f7a5a'; p[BT.HORROR] = '#34503d'; p[BT.ANGEL] = '#d9c79a';
   return p.map((c) => (c ? rgba(dead ? shade(c, k) : c) : 0));
 }
 const PAL = [[blockPalette(0, false), blockPalette(1, false)], [blockPalette(0, true), blockPalette(1, true)]];
@@ -706,6 +748,7 @@ function lookFor(hex) {
     p[BT.PD] = PD_COLOR; p[BT.LANCE] = shade(mixHex(hex, '#40404a', 0.5), 0.9); p[BT.GUIDED] = '#8fb79e'; p[BT.BAY] = '#c9a23c'; p[BT.FLAK] = shade(mixHex(hex, '#6e6656', 0.7), 0.95); p[BT.SHIELD] = shade(mixHex(hex, '#2b6f7a', 0.75), 0.95); p[BT.AUTO] = shade(mixHex(hex, '#a7a08e', 0.75), 1); p[BT.RIFT] = shade(mixHex(hex, '#3c5a48', 0.85), 1);
     p[BT.CARGO] = '#8a6a3c'; p[BT.CLONE] = '#2f7a5a'; // merchant ships (piracy, 7 Dec 2026)
     p[BT.HORROR] = shade(mixHex(hex, '#34503d', 0.8), 1); // horror pod (8 Dec 2026)
+    p[BT.ANGEL] = mixHex(hex, '#d9c79a', 0.85); // angel's summoning circle (11 Dec 2026): pale stone and gold whatever the side
     return p.map((c) => (c ? rgba(dead ? shade(c, 0.7) : c) : 0));
   };
   L = { pal: [make(false), make(true)], lod: rgba(hex), engine: rgba(hex, 150), accent: hex };
@@ -754,6 +797,8 @@ const LANCE_CHARGE = 6, LANCE_LIFE = 16; // heavy laser: charge-up and beam life
 const RIFT_BOOM = 60; // ticks a rift engine's detonation is drawn for
 const HORROR_REACH = 8.5; // blocks from a horror's middle its drawing stays within: its body in the battle, HORROR.r 7 + 1.5 skin (8 Dec 2026, third round)
 const HORROR_POP = 5; // ticks a dying horror bloats before it bursts (8 Dec 2026, fourth round)
+const GRACE_LIFE = 20; // ticks the light an angel shields a ship with is drawn for (beam kind 7)
+const ANGEL_BOOM = 60; // ticks an angel coming through (explosion 17) or dying (18) is drawn for
 const HORROR_BOOM = 80; // ticks a horror's death, its coming through, or a pod bursting is drawn for
 const TELE_PRE = 10, TELE_POST = 18; // an admiral's ship teleporting out: ticks of shimmer before, effect after (3.0)
 const FIGHTER_DEATH = 12; // a shot-down fighter tumbles and burns out over this many ticks (1.2 s)
@@ -779,6 +824,8 @@ const C = {
   // Interdimensional horrors (8 Dec 2026): a dark green armoured hulk, glowing green tentacles and veins, yellow-green eyes.
   hrBody: rgba('#10261a'), hrHide: rgba('#22543a'), hrPlate: rgba('#173a26'), hrVein: rgba('#b8ff4a', 255), hrAura: rgba('#1fff5a', 255), hrTent: rgba('#4dff7a', 255), hrTip: rgba('#d8ff8a', 255), hrEye: rgba('#f4ff5a', 255), hrCore: rgba('#eaffea', 255),
   hrFlesh: rgba('#2e6a42'), hrTentS: rgba('#1d4a2e'), hrDark: rgba('#07120b'), hrLip: rgba('#3f5a36'), hrMist: rgba('#3f8a55', 255), hrIchor: rgba('#9dff5a', 255), // third round: flesh, tentacles, eye sockets, lips
+  // Angels (11 Dec 2026): glowing white and gold (owner: "glowing white/gold with angel wings and a sword").
+  anGlow: rgba('#ffd46a', 255), anWhite: rgba('#fff8e6', 255), anCore: rgba('#ffffff', 255), anFeather: rgba('#f6f1e4'), anTip: rgba('#efd38a'), anRobe: rgba('#fbf7ee'), anGold: rgba('#e2b24a'), anHair: rgba('#f0cf7e'), anBlade: rgba('#e8f0ff'), anHalo: rgba('#ffe28a', 255), whiteShield: rgba('#fffdf4', 255),
   autoHalo: rgba('#ff8a1e', 255), autoFlash: rgba('#ffd27a', 255), autoSpark: rgba('#ffb347', 255), flShrap: rgba('#ffc070', 255), tracer: rgba('#ffe58a', 255), tracerHot: rgba('#fffbe8', 255), flSmoke: rgba('#8c8278', 255),
 };
 
@@ -825,7 +872,7 @@ export class Renderer {
     this.sprog = sp;
     this.su = {};
     for (const n of ['uCam', 'uScale', 'uC', 'uH', 'uA', 'uMap', 'uMaxD', 'uEdge', 'uRim', 'uTime', 'uCol']) this.su[n] = gl.getUniformLocation(sp, n);
-    this.shields = []; // shield bubbles to draw this frame: [entity, x, y, angle, alpha, grow]
+    this.shields = []; // shield bubbles to draw this frame: [entity, x, y, angle, alpha, grow, white]
     this.shTex = new Map(); // entity -> { tex, ver }
     this.shModel = null;
     this.solid = new Batch(1 << 17);
@@ -887,7 +934,7 @@ export class Renderer {
           solid.push(tr.x + L.x[i] * c - L.y[i] * s, tr.y + L.x[i] * s + L.y[i] * c, tr.a, hs, hs, 3, L.col[i]);
           blocks++;
         }
-        if (!dead && e.shN) this.drawShield(model, e, t, tr, px);
+        if (!dead && (e.shN || e.wsN)) this.drawShield(model, e, t, tr, px);
         if (!dead && e.rfEng) this.drawRiftEngine(model, e, t, tr, px);
         continue;
       }
@@ -929,6 +976,7 @@ export class Renderer {
             solid.push(x, y, tr.a, k >= 0 ? rf.chg[k] : 0, k >= 0 ? rf.st[k] : 0, 10 + 16 * mask + 256 * v + deadBit, pal[type]);
           }
           else if (type === BT.CARGO || type === BT.CLONE) solid.push(x, y, tr.a, 0.5, 0.5, 10 + BT.FRAME + 16 * mask + 256 * ((type === BT.CLONE ? 16 : 8) + (v & 7)) + deadBit, pal[type]); // shader type 4 (frame), var 8+ crate, 16+ vat
+          else if (type === BT.ANGEL) solid.push(x, y, tr.a, 0.5, 0.5, 10 + BT.SHIELD + 16 * mask + 256 * (9000 + v) + deadBit, pal[type]); // shader type 14 (shield), var 9000+ = angel's summoning circle
           else if (type === BT.HORROR) solid.push(x, y, tr.a, 0.5, 0.5, 10 + BT.SHIELD + 16 * mask + 256 * (8000 + v) + deadBit, pal[type]); // shader type 14 (shield), var 8000+ = horror pod
           else if (type === BT.MEGA) solid.push(x, y, tr.a, 0.5, 0.5, 10 + BT.THRUSTER + 16 * mask + 256 * (8 + (v & 7)) + deadBit, pal[type]); // shader type 5, var 8+ = mega
           else solid.push(x, y, tr.a, 0.5, 0.5, 10 + type + 16 * mask + 256 * v + deadBit, pal[type]);
@@ -974,7 +1022,7 @@ export class Renderer {
             }
           }
         }
-        if (e.shN) this.drawShield(model, e, t, tr, px);
+        if (e.shN || e.wsN) this.drawShield(model, e, t, tr, px);
         if (e.rfEng) this.drawRiftEngine(model, e, t, tr, px);
       } else if (t - e.t0 < 14) {
         const k = 1 - (t - e.t0) / 14;
@@ -1016,7 +1064,7 @@ export class Renderer {
     gl.activeTexture(gl.TEXTURE0);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     // the vertex array's attribute 0 is the unit quad; the instanced attributes are unused here
-    for (let k = 0; k < L.length; k += 6) {
+    for (let k = 0; k < L.length; k += 7) {
       const e = L[k], M = e.shMap;
       let T = this.shTex.get(e);
       if (!T) { T = { tex: gl.createTexture(), ver: -1 }; this.shTex.set(e, T); }
@@ -1037,7 +1085,7 @@ export class Renderer {
       gl.uniform1f(u.uMaxD, M.maxD);
       gl.uniform1f(u.uEdge, Math.min(M.maxD - 0.5, M.m * grow));
       gl.uniform1f(u.uRim, 1.2 + 0.3 * M.m);
-      const col = C.shield;
+      const col = L[k + 6] ? C.whiteShield : C.shield; // an angel's shield glows white (owner, 11 Dec 2026)
       gl.uniform4f(u.uCol, (col & 255) / 255, ((col >> 8) & 255) / 255, ((col >> 16) & 255) / 255, L[k + 4]);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
     }
@@ -1045,11 +1093,21 @@ export class Renderer {
 
   /** Shield generators: a bubble hugging the ship, brighter when struck, popping when the shield goes down. */
   drawShield(model, e, t, tr, px) {
-    const S = model.shieldAt(e, t, this._sh || (this._sh = { v: 0, hit: 0, down: -1 }));
-    if (!(S.v > 0.004) && !(S.down >= 0 && S.down < 10)) return;
-    if (!model.shieldMap(e, t, px)) return;
-    if (S.v > 0.004) this.shields.push(e, tr.x, tr.y, tr.a, Math.min(1, 0.2 + 0.4 * S.v + Math.min(0.9, S.hit * 6)), 1);
-    else { const k = S.down / 10; this.shields.push(e, tr.x, tr.y, tr.a, 1 - k, 1 + k * 0.6); }
+    if (e.shN) {
+      const S = model.shieldAt(e, t, this._sh || (this._sh = { v: 0, hit: 0, down: -1 }));
+      if ((S.v > 0.004 || (S.down >= 0 && S.down < 10)) && model.shieldMap(e, t, px)) {
+        if (S.v > 0.004) this.shields.push(e, tr.x, tr.y, tr.a, Math.min(1, 0.2 + 0.4 * S.v + Math.min(0.9, S.hit * 6)), 1, 0);
+        else { const k = S.down / 10; this.shields.push(e, tr.x, tr.y, tr.a, 1 - k, 1 + k * 0.6, 0); }
+      }
+    }
+    if (e.wsN) { // an angel's white shield (11 Dec 2026): a white bubble just outside any blue one, flaring as it's given
+      const W = model.whiteAt(e, t, this._ws || (this._ws = { v: 0, hit: 0, down: -1, given: -1 }));
+      if (!(W.v > 0.004) && !(W.down >= 0 && W.down < 10)) return;
+      if (!model.shieldMap(e, t, px)) return;
+      const g = W.given >= 0 && W.given < 15 ? 1 - W.given / 15 : 0, grow = e.shN ? 1.3 : 1;
+      if (W.v > 0.004) this.shields.push(e, tr.x, tr.y, tr.a, Math.min(1, 0.3 + 0.4 * W.v + Math.min(0.9, W.hit * 6) + g), grow * (1 + 0.4 * g), 1);
+      else { const k = W.down / 10; this.shields.push(e, tr.x, tr.y, tr.a, 1 - k, grow * (1 + k * 0.6), 1); }
+    }
   }
 
   drawEffects(m, t, vis, px) {
@@ -1063,8 +1121,9 @@ export class Renderer {
     const L = m.laser;
     for (let i = lowerBound(L.t, t); i < L.n && L.t[i] <= t + LANCE_CHARGE; i++)
       if (L.kind[i] === 2) this.drawLanceCharge(m, L, i, t, vis, minW);
-    for (let i = lowerBound(L.t, t - LANCE_LIFE); i < L.n && L.t[i] <= t; i++) {
+    for (let i = lowerBound(L.t, t - Math.max(LANCE_LIFE, GRACE_LIFE)); i < L.n && L.t[i] <= t; i++) {
       if (L.kind[i] === 2) { this.drawLance(m, L, i, t, vis, minW); continue; }
+      if (L.kind[i] === 6 || L.kind[i] === 7) { this.drawAngelBeam(m, L, i, t, vis, minW); continue; } // an angel's sword stroke (6) and the light she shields a ship with (7)
       if (L.kind[i] === 5) { this.drawLash(m, L, i, t, vis, minW); continue; } // a horror's claws (replays from before 8 Dec 2026's green bolts)
       const fg = L.kind[i] === 3; // fighter gun: a short quick flicker in the side's colour
       const pd = L.kind[i] === 1 || fg, life = pd ? 1.5 : 6, age = t - L.t[i];
@@ -1105,10 +1164,11 @@ export class Renderer {
     // 4 = plasma bolt bursting into a hull, 5 = plasma bolt's final blast (both blue)
     const E = m.expl;
     const LIFE = [6, 8, 24, 22, 12, 24, 0, 22, 16], BASE = [1, 1.5, 5, 3, 3, 6, 0, 6, 2.5], GROW = [2.5, 5, 15, 16, 9, 20, 0, 24, 8]; // 7: shield generator exploding, 8: explosive cannon shell (20 Nov 2026)
-    for (let i = lowerBound(E.t, t - Math.max(FLAK_LIFE, RIFT_BOOM, HORROR_BOOM)); i < E.n && E.t[i] <= t; i++) {
+    for (let i = lowerBound(E.t, t - Math.max(FLAK_LIFE, RIFT_BOOM, HORROR_BOOM, ANGEL_BOOM)); i < E.n && E.t[i] <= t; i++) {
       if (E.s[i] === 11 || E.s[i] === 12) { this.drawRiftBoom(E, i, t, vis, minW); continue; }
       if (E.s[i] === 13) continue; // an admiral's ship teleporting out: drawn by drawTeleports
-      if (E.s[i] >= 14 && E.s[i] <= 16) { this.drawHorrorBoom(E, i, t, vis, minW); continue; } // horrors: 14 dying, 15 coming through, 16 a pod bursting
+      if (E.s[i] >= 14 && E.s[i] <= 16) { this.drawHorrorBoom(E, i, t, vis, minW); continue; }
+      if (E.s[i] === 17 || E.s[i] === 18) { this.drawAngelBoom(E, i, t, vis, minW); continue; } // an angel coming through (17), dying (18) // horrors: 14 dying, 15 coming through, 16 a pod bursting
       if (E.s[i] === 6) { this._hasFrag = !!(m.frag && m.frag.n > 0); this.drawFlakBurst(E, i, t, vis, minW); continue; }
       if (E.s[i] === 9) { this.drawFlakHit(E, i, t, vis, minW); continue; }
       if (E.s[i] === 10) { this.drawFlakFire(E, i, t, vis, minW); continue; }
@@ -1432,6 +1492,7 @@ export class Renderer {
     for (let q = la; q < lb; q++) {
       const f = F.liveIdx[q], st = fighterAt(F, f, t, FIGHTER_DEATH, P);
       if (!st) continue;
+      if (F.hor[f] === 2) { this.drawAngel(P, F.fid[f], st, t, vis, minW); continue; }
       if (F.hor[f]) { this.drawHorror(P, F.fid[f], st, t, vis, minW); continue; }
       if (st === 2) { this.drawFighterDeath(P, f, F.fid[f], F.team[f], t, vis, minW); continue; }
       const age = t - P.t0, vx = P.vx, vy = P.vy, x = P.x + vx * age, y = P.y + vy * age;
@@ -1529,6 +1590,118 @@ export class Renderer {
       g.push(ex, ey, b + 1.5708, Math.max(e * 0.55, minW * 0.5), Math.max(e * 0.18, minW * 0.3), 1, alpha2(C.hrCore, 0.9 * blink * die)); // a slit pupil of light
     }
     if (st !== 2 && P.first && t - P.t0 < 15) { const fl = 1 - (t - P.t0) / 15; g.push(P.x, P.y, 0, 10 + 14 * fl, 10 + 14 * fl, 1, alpha2(C.hrAura, 0.8 * fl)); }
+  }
+
+  /**
+   * An angel (owner, 11 Dec 2026: "an angel creature glowing white/gold with angel wings and a sword that she attacks with"),
+   * seen from above: a soft gold aura, two great white wings of overlapping gold-quilled feathers spread out to her sides and
+   * beating slowly, a white robe trailing behind, golden hair under a bright halo, and a glowing sword held out ahead that
+   * sweeps back and forth. Within about HORROR_REACH blocks of her middle (her body in the battle is the horrors' size); drawn
+   * bigger only when tiny on screen. Killed (st 2) she fades and shrinks while explosion 18 scatters her feathers.
+   */
+  drawAngel(P, fid, st, t, vis, minW) {
+    const g = this.glow, sol = this.solid, h = (j) => hash01(fid, j);
+    const piece = P.t1 - P.t0, dt = st === 2 ? t - P.t1 : 0, age = st === 2 ? piece : t - P.t0;
+    const x = P.x + P.vx * (age + dt * 0.3), y = P.y + P.vy * (age + dt * 0.3);
+    const die = st === 2 ? Math.max(0.02, 1 - dt / 8) : 1;
+    const k = Math.max(1, (12 * minW / 1.1) / (2 * HORROR_REACH)) * die;
+    if (!vis(x, y, 14 * k)) return;
+    const a = Math.atan2(P.vy, P.vx), c = Math.cos(a), s = Math.sin(a), ph = fid * 1.3;
+    const at = (f, n) => [x + (c * f - s * n) * k, y + (s * f + c * n) * k]; // f: blocks ahead, n: to her left
+    g.push(x, y, 0, 12 * k, 12 * k, 1, alpha2(C.anGlow, 0.16 + 0.3 * Math.min(1, k / die - 1))); // brighter when zoomed far out, to be found
+    g.push(x, y, 0, 6 * k, 6 * k, 1, alpha2(C.anWhite, 0.22 * die));
+    // the wings, spread out to her sides like a bird's seen from above: along each wing's leading edge (shoulder to tip) a row
+    // of small coverts, and behind it long flight feathers trailing back, longest at the tip, fanning out; the wings beat slowly
+    // (the tips sweep forward and back)
+    const beat = Math.sin(t * 0.22 + ph);
+    for (const side of [-1, 1]) {
+      const s0f = 0.4, s0n = side * 0.9, tf = 0.2 + 1.2 * beat, tn = side * (6.4 - 0.5 * Math.abs(beat));
+      for (let j = 6; j >= 0; j--) { // flight feathers, drawn tip first so the inner ones lie over them
+        const u = j / 6, ef = s0f + (tf - s0f) * u, en = s0n + (tn - s0n) * u;
+        const len = 2.6 + 2.4 * u ** 1.2 + 0.25 * h(j + side * 20), fa = a + Math.PI - side * (0.05 + 0.6 * u ** 1.5);
+        const [px, py] = at(ef, en), L = len * k;
+        sol.push(px + Math.cos(fa) * L * 0.5, py + Math.sin(fa) * L * 0.5, fa, L * 0.55, (0.8 + 0.1 * u) * k, 9, j >= 5 ? C.anTip : C.anFeather);
+        g.push(px + Math.cos(fa) * L * 0.6, py + Math.sin(fa) * L * 0.6, fa, L * 0.35, Math.max(0.35 * k, minW * 0.5), 4, alpha2(C.anGlow, 0.16 * die));
+      }
+      for (let j = 0; j <= 4; j++) { // coverts along the inner leading edge
+        const u = j / 6, ef = s0f + (tf - s0f) * u + 0.3, en = s0n + (tn - s0n) * u;
+        const [px, py] = at(ef, en), fa = a + Math.PI - side * 0.25;
+        sol.push(px + Math.cos(fa) * 0.4 * k, py + Math.sin(fa) * 0.4 * k, fa, 0.7 * k, 0.42 * k, 9, C.anFeather);
+      }
+    }
+    // the robe trailing behind her, a gold sash, her shoulders
+    const [rx, ry] = at(-1.4, 0);
+    sol.push(rx, ry, a + Math.PI, 3 * k, 1.3 * k, 9, C.anRobe);
+    const [bx, by] = at(0.3, 0);
+    sol.push(bx, by, a, 1.1 * k, 0.95 * k, 9, C.anRobe);
+    sol.push(bx, by, a + 1.5708, 0.95 * k, 0.16 * k, 3, C.anGold);
+    // the sword: held out ahead to her right, sweeping across in front of her
+    const sw = Math.sin(t * 0.6283 + ph), ba = a - 0.25 + 0.8 * sw, [hx, hy] = at(0.9, -0.9);
+    const bl = 4.2 * k, mx = hx + Math.cos(ba) * bl * 0.55, my = hy + Math.sin(ba) * bl * 0.55;
+    g.push(mx, my, ba, bl * 0.62, Math.max(0.9 * k, minW * 1.5), 4, alpha2(C.anGlow, 0.7 * die));
+    sol.push(mx, my, ba, bl * 0.5, 0.2 * k, 3, C.anBlade);
+    g.push(mx, my, ba, bl * 0.5, Math.max(0.12 * k, minW * 0.4), 4, alpha2(C.anCore, 0.9 * die));
+    sol.push(hx, hy, ba + 1.5708, 0.6 * k, 0.14 * k, 3, C.anGold); // crossguard
+    // her head: golden hair, a bright halo round it
+    const [qx, qy] = at(1.25, 0);
+    sol.push(qx, qy, a, 0.8 * k, 0.72 * k, 9, C.anHair);
+    g.push(qx, qy, 0, 1.5 * k, 1.5 * k, 5, alpha2(C.anHalo, (0.75 + 0.25 * Math.sin(t * 0.3 + ph)) * die));
+    g.push(qx, qy, 0, 1.6 * k, 1.6 * k, 1, alpha2(C.anGlow, 0.35 * die));
+    if (st !== 2 && P.first && t - P.t0 < 20) { const fl = 1 - (t - P.t0) / 20; g.push(P.x, P.y, 0, 10 + 16 * fl, 10 + 16 * fl, 1, alpha2(C.anWhite, 0.8 * fl)); }
+  }
+
+  /** An angel's sword stroke (beam kind 6): a bright arc slashed across where it lands. Her shielding light (7): a ray from her to the ship. */
+  drawAngelBeam(m, L, i, t, vis, minW) {
+    const g = this.glow, kind = L.kind[i], life = kind === 6 ? 7 : GRACE_LIFE, age = t - L.t[i];
+    if (age < 0 || age > life) return;
+    const B = m.beamAt(i, t, this._beam || (this._beam = { x0: 0, y0: 0, x1: 0, y1: 0 }));
+    const x0 = B.x0, y0 = B.y0, x1 = B.x1, y1 = B.y1, len = Math.hypot(x1 - x0, y1 - y0);
+    if (!vis((x0 + x1) / 2, (y0 + y1) / 2, len / 2 + 20)) return;
+    const u = age / life, k = 1 - u;
+    if (kind === 6) {
+      const d = Math.atan2(y1 - y0, x1 - x0), sweep = Math.min(1, age / 2.5), R = 4.5;
+      for (let n = 0; n < 6; n++) { // the arc, drawn as it's swept
+        const f = (n / 5) * sweep;
+        const ang = d + (f - 0.5) * 2.2 * ((i & 1) ? 1 : -1), px = x1 - Math.cos(d) * 1.5 + Math.cos(ang) * R, py = y1 - Math.sin(d) * 1.5 + Math.sin(ang) * R;
+        g.push(px, py, ang + 1.5708, 1.1, Math.max(0.5, minW) * (1 - Math.abs(f - 0.5)), 4, alpha2(C.anGlow, 0.9 * k));
+        g.push(px, py, ang + 1.5708, 0.9, Math.max(0.2, minW * 0.4), 4, alpha2(C.anCore, k));
+      }
+      if (L.hit[i]) g.push(x1, y1, 0, 2.5 + 3 * u, 2.5 + 3 * u, 1, alpha2(C.anGlow, 0.8 * k));
+      return;
+    }
+    const a = Math.atan2(y1 - y0, x1 - x0), reach = Math.min(1, age / 3);
+    const ex = x0 + (x1 - x0) * reach, ey = y0 + (y1 - y0) * reach, l2 = (len * reach) / 2;
+    g.push((x0 + ex) / 2, (y0 + ey) / 2, a, l2, Math.max(1.6, minW * 2), 4, alpha2(C.anGlow, 0.35 * k));
+    g.push((x0 + ex) / 2, (y0 + ey) / 2, a, l2, Math.max(0.5, minW), 4, alpha2(C.anCore, 0.85 * k));
+    if (reach >= 1) {
+      g.push(x1, y1, 0, 6 + 14 * u, 6 + 14 * u, 5, alpha2(C.anHalo, 0.8 * k));
+      g.push(x1, y1, 0, 10 * k + 3, 10 * k + 3, 1, alpha2(C.anWhite, 0.5 * k));
+    }
+  }
+
+  /** Explosion 17: an angel coming through (a pillar of white light, a gold ring, feathers drifting down). 18: an angel dying (a flash, her feathers scattering). */
+  drawAngelBoom(E, i, t, vis, minW) {
+    const g = this.glow, sol = this.solid, age = t - E.t[i], x = E.x[i], y = E.y[i];
+    if (age > ANGEL_BOOM || !vis(x, y, 60)) return;
+    const u = age / ANGEL_BOOM, k = 1 - u, h = (j) => hash01(i * 31 + 7, j);
+    if (E.s[i] === 17) {
+      g.push(x, y, 0, 8 + 30 * Math.sqrt(u), 8 + 30 * Math.sqrt(u), 5, alpha2(C.anHalo, 0.7 * k));
+      g.push(x, y, 0, 18 * k + 4, 18 * k + 4, 1, alpha2(C.anWhite, 0.9 * k * k));
+      g.push(x, y, 0, 6 * k + 2, 6 * k + 2, 1, alpha2(C.anCore, k));
+      for (let j = 0; j < 10; j++) { // golden motes rising out of the light
+        const b = h(j) * 6.283, r = (4 + 22 * h(j + 20)) * Math.sqrt(u);
+        g.push(x + Math.cos(b) * r, y + Math.sin(b) * r, 0, 0.8 + minW, 0.8 + minW, 1, alpha2(C.anGlow, 0.9 * k));
+      }
+      return;
+    }
+    if (age < 10) g.push(x, y, 0, 6 + 20 * (age / 10), 6 + 20 * (age / 10), 1, alpha2(C.anWhite, 1 - age / 10));
+    g.push(x, y, 0, 6 + 26 * Math.sqrt(u), 6 + 26 * Math.sqrt(u), 5, alpha2(C.anHalo, 0.6 * k));
+    for (let j = 0; j < 16; j++) { // feathers drifting out, turning over, fading
+      const b = h(j) * 6.283, r = (5 + 25 * h(j + 40)) * (1 - (1 - u) ** 2), spin = b + age * (0.05 + 0.1 * h(j + 60)) * (j & 1 ? 1 : -1);
+      const fx = x + Math.cos(b) * r, fy = y + Math.sin(b) * r, L = (1.2 + 0.8 * h(j + 80)) * (0.4 + 0.6 * k);
+      sol.push(fx, fy, spin, L, 0.45 * (0.4 + 0.6 * k), 9, j % 3 ? C.anFeather : C.anTip);
+      g.push(fx, fy, 0, 1.2, 1.2, 1, alpha2(C.anGlow, 0.4 * k));
+    }
   }
 
   /** A horror's claws (beam kind 5): a writhing green tentacle (old replays) lashing out to where it strikes, a burst there. */

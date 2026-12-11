@@ -37,8 +37,64 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is on `v3-dev`; horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is on `v3-dev`, and so are permanent governments with a unit each, the Commonwealth's angel first (11 Dec 2026, below); horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
+
+**Permanent governments; the Commonwealth's angel (owner, 11 Dec 2026: "My next change is I want a government choice to be permanent
+and I'll give each of them an extra unit. Each one will be a weapon that summons a creature from another dimension once at the start
+of a battle. Let's start with Commonwealth they get an angel creature glowing white/gold with angel wings and a sword that she attacks
+with she can give ships a shield that glows white instead of blue it has no recharge and the same hitpoints as a single shield
+generator, her ability to give a shield to a ship recharges though")**, on `v3-dev`, **not live**. Replaces the 7 Dec rule "switching
+takes 24 hours" (his own words then). Asked (AskUserQuestion): block = **"20×20, 5,000 cr"** (offered 10×10 1,500 (recommended) /
+10×10 3,000); strength = **"Double a horror"** (offered about a horror (recommended) / half); new shield **"Every 60 seconds"**; to
+**"The ship taking most damage"** (offered most valuable nearby / unshielded first). My defaults, told to him: a switch already under
+way in a save still happens, then stays; one angel per circle, summoned only at the battle's start (a circle shot away later changes
+nothing; she stays until killed); she counts for nothing in rout / battle end (a side whose ships are gone is out, her with it); her
+hp × her ship's admiral health bonus, sword × his damage bonus; the white shield goes on the friendly ship (own side or allies) within
+400 hit hardest over ~5 s, never one still holding half a white shield or more (else all four angels shielded the same ship at once),
+a new one tops it up to full (no stacking), it takes hits before the ship's own blue shield; on ships and defences alike;
+horrors fight her like anyone; the angel isn't immune to interdimensional damage (horrors are); only Commonwealth players can build the
+circle (shipyards, Edit, defences, flagships, merchant: `researchProblem`), greyed out for everyone else in the designer; galaxies
+without research (older saves) and the Battle simulator leave it open; pirates can still be hired from any design (owner, 7 Dec).
+- **Permanent** (`government.js` `chooseGovernment`): first pick at once, then refused ("Your government is permanent…"); `govChosen`.
+  Research window: "Choose carefully: your government is permanent", two clicks "Click again: choose for good", no buttons after;
+  Commonwealth card "Unlocks: Angel's summoning circle…" (`GOVS[].unit`). Tutorial and patch notes Governments line say it's for good.
+  `GOV_SWITCH_HOURS` kept in `economy.js` (older saves' switches).
+- **Block** (`blocks.js`): `BT.ANGEL` **21**, `MULTIBLOCK` 20×20 (minIntact 1), 12.5 cr a block (5,000), 200 hp (×3), mass 4; not a gun.
+  **`ANGEL`** { hp 44,000, speed 28, turn 2.2, r 7, orbit 10, range 24, damage 3,600, splash 5, cooldown 1, plasma 2,500, worth 10,000,
+  grace 60, graceFirst 5, aura 400, hurtWin 5, shield = `shieldCap(1)` 13,125 }. Gating (`research.js`): `GOV_BLOCKS { [BT.ANGEL]:
+  'commonwealth' }`, `govBlockOk`, `govProblem` (in `researchProblem`), `lockedBlocks` adds it, `lockName` ("gov:Commonwealth" for the
+  designer's palette text). `shipStats.js`: not a gun, error "must be whole 20×20 units", warning "ANGEL…", returns `angels`.
+- **Sim** (`battle.js`): `this.hasAngel` (a design with a circle), `aN`, `aSpawned`; `spawnShip` queues each circle (`_angelSpawn`),
+  the constructor summons them (`addAngel`: the fighters' list, `Fi.hor` 2, new `Fi.gc` grace timer, shot kind **10**, explosion **17**).
+  Horror code generalised to bodies (`steerFighter`, `horrorBody` with ANGEL's numbers; only `hor === 1` is a horror for its burst,
+  middle, void immunity). `angelSword` (a block of the ship she circles within reach: `budgetBlast` of 3,600, else an enemy fighter or
+  horror; beam kind **6**, `dmgW` BT.ANGEL), `angelGrace` (beam kind **7**), `hurtOf`, `recWhite`; death explosion **18**. Ships: one new
+  field **`ang`** (null, or a Float64Array [white shield, -, last record, its tick, damage lately, its tick] made in `tally` only when
+  `hasAngel`): the entity literal is at 127 properties, 128+ gives every ship its own hidden class (see `mv`). `shieldAbsorb` drains the
+  white shield first (`ANG_*` slots); `damageCell`, laser and plasma budgets and `killCells` check it too. Replay columns **wsT / wsEnt /
+  wsV**, `meta.angel`, `shotSpeed[10]`. `W_TYPES` 22, balance data `WEAPON_TYPES` + BT.ANGEL.
+- **Viewer**: `model.js` fighters() reads kind 10 (`F.hor` 2, horror counting only 1), `decodeWhite` / `whiteAt`, circle not a pointing
+  unit. `renderer.js` `drawAngel` (gold aura, two white wings of gold-quilled feathers along a beating leading edge, white robe, gold
+  sash, golden hair under a halo, a glowing sword sweeping ahead; true size, bigger only when tiny), new solid shape **9** (a lit
+  feather/teardrop), `drawAngelBeam` (6: a bright arc slashed where it lands; 7: a ray of light to the ship, a halo flash), `drawAngelBoom`
+  (17: a pillar of light, gold ring, motes; 18: a flash and her feathers scattering), white shield bubbles (shields list now 7 wide,
+  `C.whiteShield`, drawn just outside a blue one), block = shader type 14 var 9000+ (pale stone, gold rings of runes, wings and a sword,
+  bright while the battle is young). Designer: key **I**, `angelUnit`, tooltip, `lockText` ("only players with the Commonwealth
+  government can build it").
+- **Measured** (`/tmp`-style `ang/str.mjs`: 4 generated titans (86×29) with a 20×20 circle in their armour vs the same titans with heavy
+  armour there, each against equal credits of generated destroyers / cruisers / battleships, `makeVersusScenario`, seeds 1–4; share of
+  value left, own / enemy): plain titans 0 / .98, 0 / .71, .25 / .62, 0 / .86 (lose all 4); angel titans 0 / .20, .75 / .10, 0 / .48,
+  0 / .42 (win 1, the enemy loses 52–90%). Each battle: 4 angels, ~270–350k sword damage, 4–9 white shields given; 0.2–0.8 s compute.
+  Bench 1,000 vs 1,000 identical shot for shot (144:95, 4.31 MB), 14.5 vs 14.9 s compute. Replays sent: "Angels BEFORE - 4 plain titans",
+  "Angels AFTER - 4 titans with an angel each" (seed 2).
+- Tests: `tools/test-designer.mjs` "angels" (valid 20×20 unit, not a gun, 5,000 cr, twice a horror, white shield = one generator, broken
+  refused; no circle: no `ang`, < 128 ship fields; summoned at the circle on its side; the hardest-hit friend gets 13,125, then 60 s;
+  white before blue; never refills; recorded kinds 10 / 17 / 7 / ws; the sword hits only the enemy (beam 6); the viewer reads her and the
+  white shield); `tools/test-world.mjs` permanent government (no second pick; an older save's switch still happens) and "government
+  units" (greyed out with no government, refused, Ann Commonwealth builds, Bo Purist can't, nor as a defence, open with no research);
+  `tools/test-server.mjs` the second pick refused. `npm test` passes. Checked in headless Chrome: Research window (two-click choose,
+  then for good, 1300×850 and 412×915), designer palette and stamp, replay pages (angel, sword, light, white bubble; no page errors).
 
 **Governments, second version: Commonwealth admirals, Purist royalties, Liberation births (owner, 11 Dec 2026: "I was thinking of
 making the government types more interesting I was thinking Commonwealth could get a bonus to admirals(fleet attack,defence and world

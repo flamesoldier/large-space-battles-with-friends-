@@ -11,7 +11,7 @@
 //    their position at any time with a formula and nothing has to be recorded.
 //  * Everything is recorded as events + low-rate transform samples (see toReplay()).
 
-import { BT, BLOCKS, WEAPON, MULTIBLOCK, COOKOFF, FLAK_POP, RIFT_POP, HORROR, HORROR_POD, HORROR_DEATH, SHIELD, shieldRegen, shieldCap, isWeapon, isThruster, thrustInfo, moveStats, MOVE, flakBurstValue } from '../shared/blocks.js';
+import { BT, BLOCKS, WEAPON, MULTIBLOCK, COOKOFF, FLAK_POP, RIFT_POP, HORROR, HORROR_POD, HORROR_DEATH, ANGEL, SHIELD, shieldRegen, shieldCap, isWeapon, isThruster, thrustInfo, moveStats, MOVE, flakBurstValue } from '../shared/blocks.js';
 import { riftParticle, riftSpeedStep } from '../shared/rift.js';
 import { lineOfFire, updateLineOfFire, binOf, binOpen, binAngle, ARC_BINS } from '../shared/arcs.js';
 import { bayRoute } from '../shared/bayRoute.js';
@@ -62,7 +62,7 @@ const NAV_GOAL = 24; // a distance map's goal is the square of this many map squ
 const NAV_SECTORS = 16; // a goal outside the map: which of these stretches of its edge faces it
 const NAV_DX = [-1, 0, 1, -1, 1, -1, 0, 1], NAV_DY = [-1, -1, -1, 0, 0, 1, 1, 1];
 export const FACE_MARGIN = 4; // holdFacing keeps the target this many arc slices (5.6° each) inside a gun's arc
-export const W_TYPES = 21; // block types (BT.*) a damage tally is kept for (balance data); 21 since the horror pod (BT.HORROR 20)
+export const W_TYPES = 22; // block types (BT.*) a damage tally is kept for (balance data); 21 since the horror pod (BT.HORROR 20), 22 since the angel's summoning circle (BT.ANGEL 21: her sword)
 export const MAX_TEAMS = 16; // sides in one battle (players plus militia); fr[] is indexed (a << 4) | b
 // Debris stays hittable and solid for the whole battle (owner: debris is part of the fight).
 // The retire mechanism is kept as a cap that can be set if very long battles ever get slow.
@@ -86,6 +86,7 @@ const RIFT_FAR = 1500; // furthest from the crowd's middle a rift looks for open
 // Fighters (owner, Nov 2026): launched by fighter bays, kept in their own list (this.Fi), not P.
 const FIGHTER = WEAPON[BT.BAY].fighter;
 const FIGHTER_R = 2; // how close a shot must pass to hit one (blocks)
+const ANG_W = 0, ANG_WQ = 2, ANG_QT = 3, ANG_H = 4, ANG_HT = 5; // slots of a ship's `ang` (angels, 11 Dec 2026)
 const HORROR_POP_TICKS = 5; // a dead horror bursts this many ticks after it dies (the viewer's HORROR_POP)
 const HORROR_SKIN = 1.5; // a horror keeps its body (HORROR.r) this much further off hulls and wrecks (8 Dec 2026, third round)
 const HORROR_SHOVE = 3; // a ship ramming a horror can shove it aside at up to this × its own speed
@@ -249,6 +250,10 @@ export class Battle {
     if (!hSrc) for (const d of designs) if (d && d.cells && (d.cells.includes(BT.HORROR) || d.cells.includes(BT.RIFT))) { hSrc = true; break; }
     this.hT = -1; this.hN = 0; this.hSpawned = 0; this.hDealt = 0;
     if (hSrc && this.nT < MAX_TEAMS) { this.hT = this.nT; this.nT++; }
+    // Angels (owner, 11 Dec 2026: the Commonwealth's unit, ANGEL): summoned once at the start by each summoning circle, on
+    // their ship's side. aN = angels alive now. Battles with no circle never look at any of this.
+    this.aN = 0; this.aSpawned = 0; this.hasAngel = false; this._angelSpawn = [];
+    for (const d of designs) if (d && d.cells && d.cells.includes(BT.ANGEL)) { this.hasAngel = true; break; }
     this.voidDmg = false; // an interdimensional blast is going off: horrors don't feel it (blast)
     this.sweepOrg = -1; // sweep skips wrecks of this ship too (a pod's burst flies out through its own ship's wreckage)
     const nT = this.nT;
@@ -332,6 +337,9 @@ export class Battle {
       const a = (k * 2.39996) % TWO_PI, d = 25 + 9 * Math.sqrt(k);
       this.addHorror(Math.cos(a) * d, Math.sin(a) * d, a, false);
     }
+    // Every angel's summoning circle summons its angel where it is, facing the way its ship faces.
+    for (const [e, lx, ly] of this._angelSpawn) this.addAngel(e.x + lx * e.c - ly * e.s, e.y + lx * e.s + ly * e.c, e.a, e.team, e.id);
+    this._angelSpawn.length = 0;
   }
 
   // ---------------------------------------------------------------- setup
@@ -386,6 +394,7 @@ export class Battle {
       }
       let sx = 0, sy = 0;
       for (const c of group) { sx += (c % d.w) + 0.5 - d.w / 2; sy += ((c / d.w) | 0) + 0.5 - d.h / 2; }
+      if (t === BT.ANGEL) { this._angelSpawn.push([e, sx / group.length, sy / group.length]); continue; } // summons an angel at the start (constructor), nothing else
       if (t === BT.SHIELD) { // not a gun: it feeds the ship's shield pool
         (e.gens ||= []).push({ cells: group, lx: sx / group.length, ly: sy / group.length, popped: false });
         continue;
@@ -448,6 +457,7 @@ export class Battle {
       partner: null, dance: 0, dancers: 0, dRow: 1, dux: 1, duy: 0, dT: 0, // the dance (see DANCE): enemy partner, phase (0 opening pass, 1 casting off, 2 waltz), how many enemies have it as partner, row, the way its line advances, when it began casting off
       pods: null, // horror pods (8 Dec 2026): { cells, lx, ly, popped }
       gens: null, shield: 0, shieldMax: 0, shieldRegen: 0, shDown: false, shCharge: 0, shQ: -1, shT: -1000, // shield generators and the ship's shield pool (see SHIELD)
+      ang: null, // angels (11 Dec 2026), only in battles with one: Float64Array [white shield, -, its last recorded level, tick of that record, damage taken lately, tick of that] (see ANG_*). One field: the literal is at 127 properties (see mv)
     };
     this.byId.push(e);
     this.ents.push(e);
@@ -764,7 +774,7 @@ export class Battle {
     if (this.hT >= 0) this.armedWorth[this.hT] = this.hN * HORROR.worth; // horrors count against every side in a rout
     if (this.hN > 0) { // the horrors' middle: ships with no enemy ship left go for them (they're slower than most ships, 8 Dec 2026)
       const Fi = this.Fi; let hx = 0, hy = 0, hn = 0;
-      for (let i = 0; i < Fi.n; i++) if (Fi.hor[i] && Fi.hp[i] > 0) { hx += Fi.x[i]; hy += Fi.y[i]; hn++; }
+      for (let i = 0; i < Fi.n; i++) if (Fi.hor[i] === 1 && Fi.hp[i] > 0) { hx += Fi.x[i]; hy += Fi.y[i]; hn++; }
       if (hn) { this.horX = hx / hn; this.horY = hy / hn; }
     }
     // Dancers: how many enemies have each ship as their partner; and the middle of every armed ship (the couples drift round it).
@@ -2207,6 +2217,71 @@ export class Battle {
     return true;
   }
 
+  /**
+   * An angel swings her sword (owner, 11 Dec 2026: "a sword that she attacks with"): at a block of the ship she circles within
+   * ANGEL.range, spending ANGEL.damage on the blocks nearest it like a cannon shell, else at an enemy fighter or horror in reach.
+   * Recorded as beam kind 6 (the viewer draws the stroke). False if nothing is in reach.
+   */
+  angelSword(i) {
+    const Fi = this.Fi, A = ANGEL, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i], r = A.range, k = this.kOf(Fi.own[i]);
+    this.dmgBy = team; this.dmgW = BT.ANGEL; this.dmgSrc = Fi.own[i];
+    const tg = this.byId[Fi.target[i]];
+    if (tg && !tg.dead && tg.kind === SHIP && !this.fr[(team << 4) | tg.team] && Math.hypot(tg.x - x, tg.y - y) - tg.radius <= r && this.aimInRange(tg, x, y, r * r)) {
+      const ax = this._ax, ay = this._ay;
+      if (this.canDamage(tg, team)) this.budgetBlast(tg, ax, ay, A.splash, A.damage * k);
+      this.recBeam(x, y, ax, ay, team, 6, 1, null, tg);
+      return true;
+    }
+    const j = this.nearestFighter(x, y, r, team);
+    if (j < 0) return false;
+    this.hurtFighter(j, A.damage * k);
+    this.recBeam(x, y, Fi.x[j], Fi.y[j], team, 6, 1);
+    return true;
+  }
+
+  /**
+   * An angel gives a white shield (owner, 11 Dec 2026: "she can give ships a shield that glows white instead of blue it has no
+   * recharge and the same hitpoints as a single shield generator, her ability to give a shield to a ship recharges though";
+   * answers: every 60 s, to "The ship taking most damage"): of the friendly ships within ANGEL.aura, the one hit hardest over
+   * about the last ANGEL.hurtWin s, ships with under half a white shield left first. It gets a full white shield (ANGEL.shield;
+   * one it still has is topped up, never more). Recorded as beam kind 7 (a ray of light from her) and the shield's level
+   * (wsT/wsEnt/wsV). False if nobody near her has been hit lately: she tries again a second later.
+   */
+  angelGrace(i) {
+    const Fi = this.Fi, A = ANGEL, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i], r = A.aura;
+    let best = null, bs = 0;
+    this.grid.queryBox(x - r, y - r, x + r, y + r, (o) => {
+      if (o.kind !== SHIP || o.dead || o.ang === null || !this.fr[(team << 4) | o.team]) return;
+      if ((o.x - x) ** 2 + (o.y - y) ** 2 > (r + o.radius) ** 2) return;
+      const h = this.hurtOf(o);
+      if (h <= 1 || o.ang[ANG_W] >= A.shield / 2) return; // still holding most of a white shield (another angel's, say): not yet
+      if (h > bs) { bs = h; best = o; }
+    });
+    if (!best) return false;
+    best.ang[ANG_W] = A.shield;
+    this.recWhite(best, true);
+    this.recBeam(x, y, best.x, best.y, team, 7, 1, null, best);
+    return true;
+  }
+
+  /** Damage ship e has taken lately (fades over ANGEL.hurtWin s): what an angel goes by. */
+  hurtOf(e) {
+    const a = e.ang;
+    if (a === null) return 0;
+    return a[ANG_H] * Math.exp(-((this.now - a[ANG_HT]) * DT) / ANGEL.hurtWin);
+  }
+
+  /** Record a ship's white shield level (0..255 of ANGEL.shield) when it has moved enough since the last record (or `force`). */
+  recWhite(e, force = false) {
+    const a = e.ang, q = Math.round((255 * Math.max(0, a[ANG_W])) / ANGEL.shield);
+    if (q === a[ANG_WQ]) return;
+    const edge = q === 0 || q === 255 || a[ANG_WQ] <= 0;
+    if (!force && !edge && (Math.abs(q - a[ANG_WQ]) < 4 || this.now - a[ANG_QT] < 3)) return;
+    const R = this.R;
+    R.wsT.push(this.now); R.wsEnt.push(e.id); R.wsV.push(q);
+    a[ANG_WQ] = q; a[ANG_QT] = this.now;
+  }
+
   /** A rift engine lost a block: once RIFT_POP.after are gone the whole engine detonates. */
   popRift(e, i) {
     let w = null;
@@ -2574,7 +2649,7 @@ export class Battle {
         if (!last) return false; // a friend is first in line: wait
         ex = hx; ey = hy; last = o; budget = 0; break; // a friendly hull stops the beam
       }
-      if (o.shield > 0) { const left = this.shieldAbsorb(o, budget); last = o; if (left <= 0) { budget = 0; ex = hx; ey = hy; break; } budget = left; }
+      if (o.shield > 0 || (o.ang !== null && o.ang[ANG_W] > 0)) { const left = this.shieldAbsorb(o, budget); last = o; if (left <= 0) { budget = 0; ex = hx; ey = hy; break; } budget = left; }
       const hp = o.hp[cell], dmg = Math.min(hp, budget);
       this.damageCell(o, cell, dmg);
       budget -= dmg; last = o;
@@ -2724,7 +2799,7 @@ export class Battle {
         }
       } else if (kind === K_PLASMA) {
         // A plasma bolt burns every fighter it passes, friend or foe, like everything else.
-        if (this.fobjs.length) this.fightersOnSegment(x0, y0, x1, y1, (j) => { if (this.Fi.hor[j]) { if (this.fighterFoe(j, P.team[i])) this.hurtFighter(j, HORROR.plasma * this.kOf(P.owner[i])); } else this.Fi.hp[j] = 0; });
+        if (this.fobjs.length) this.fightersOnSegment(x0, y0, x1, y1, (j) => { if (this.Fi.hor[j]) { if (this.fighterFoe(j, P.team[i])) this.hurtFighter(j, (this.Fi.hor[j] === 2 ? ANGEL : HORROR).plasma * this.kOf(P.owner[i])); } else this.Fi.hp[j] = 0; });
         if (this.plasmaStep(i, x0, y0, x1, y1)) {
           this.shotEnd(rec, this.now - 1 + this.hitT, 1);
           this.recExplosion(this._ax, this._ay, 5); // 5: the spent bolt's final blast
@@ -2887,7 +2962,8 @@ export class Battle {
       rt: new Int32Array(cap), rs: new Int32Array(cap), lx: new Float32Array(cap), ly: new Float32Array(cap),
       own: new Int32Array(cap), // the carrier that launched it (balance data)
       uid: new Int32Array(cap), ft: new Int32Array(cap), fi: new Int32Array(cap), // its id; the enemy fighter it hunts (id, last index)
-      hor: new Uint8Array(cap), // 1: an interdimensional horror (8 Dec 2026), not a fighter
+      hor: new Uint8Array(cap), // 1: an interdimensional horror (8 Dec 2026), 2: an angel (11 Dec 2026), 0: a fighter
+      gc: new Float32Array(cap), // an angel: seconds until she can give a white shield again
     };
   }
 
@@ -2904,7 +2980,7 @@ export class Battle {
     Fi.x[i] = x; Fi.y[i] = y; Fi.vx[i] = Math.cos(ang) * FIGHTER.speed; Fi.vy[i] = Math.sin(ang) * FIGHTER.speed;
     Fi.hp[i] = FIGHTER.hp * (own >= 0 ? this.byId[own].hpK : 1); Fi.team[i] = team; Fi.target[i] = target; Fi.t0[i] = this.now;
     Fi.cd[i] = 0.5 + this.rng() * 0.5; Fi.ln[i] = ln; Fi.rt[i] = -1; Fi.own[i] = own;
-    Fi.uid[i] = ++this.fUid; Fi.ft[i] = -1; Fi.fi[i] = -1; Fi.hor[i] = 0;
+    Fi.uid[i] = ++this.fUid; Fi.ft[i] = -1; Fi.fi[i] = -1; Fi.hor[i] = 0; Fi.gc[i] = 0;
     Fi.rec[i] = this.shotStart(K_FIGHTER, team, x, y, ang);
   }
 
@@ -2924,6 +3000,21 @@ export class Battle {
     this.hN++; this.hSpawned++;
     if (flash) this.recExplosion(x, y, 15);
     this.lastClosing = this.now; // something new is coming for everyone
+  }
+
+  /**
+   * An angel is summoned at (x, y) heading `ang` for side `team` by ship `own`'s summoning circle (owner, 11 Dec 2026). Like a
+   * horror she lives in the fighters' list (Fi.hor 2), with ANGEL's numbers (her hit points × her ship's admiral health bonus);
+   * recorded as shot kind 10 with a path like a fighter's, and a pillar of light where she comes through (explosion 17).
+   */
+  addAngel(x, y, ang, team, own) {
+    this.addFighter(x, y, ang, team, -1, 0, own);
+    const Fi = this.Fi, i = Fi.n - 1;
+    Fi.hor[i] = 2; Fi.hp[i] = ANGEL.hp * (own >= 0 ? this.byId[own].hpK : 1); Fi.cd[i] = 1 + this.rng(); Fi.gc[i] = ANGEL.graceFirst;
+    Fi.vx[i] = Math.cos(ang) * ANGEL.speed; Fi.vy[i] = Math.sin(ang) * ANGEL.speed;
+    this.R.shotKind.set(Fi.rec[i], 10);
+    this.aN++; this.aSpawned++;
+    this.recExplosion(x, y, 17);
   }
 
   removeFighter(i) {
@@ -2985,8 +3076,9 @@ export class Battle {
       if (Fi.hp[i] <= 0) { // shot down
         this.fighterPoint(i, this.now);
         this.shotEnd(Fi.rec[i], this.now, 2);
-        this.recExplosion(Fi.x[i], Fi.y[i], Fi.hor[i] ? 14 : 0); // 14: a horror dying
-        if (Fi.hor[i]) { this.hN--; this.hBursts.push(this.now + HORROR_POP_TICKS, Fi.x[i], Fi.y[i]); } // it bloats, then bursts (horrorBurst)
+        this.recExplosion(Fi.x[i], Fi.y[i], Fi.hor[i] === 1 ? 14 : Fi.hor[i] === 2 ? 18 : 0); // 14: a horror dying, 18: an angel
+        if (Fi.hor[i] === 1) { this.hN--; this.hBursts.push(this.now + HORROR_POP_TICKS, Fi.x[i], Fi.y[i]); } // it bloats, then bursts (horrorBurst)
+        else if (Fi.hor[i] === 2) this.aN--;
         this.removeFighter(i--);
         continue;
       }
@@ -3008,9 +3100,11 @@ export class Battle {
     if (this.friendlyFire) for (let t = 0; t < this.nT; t++) this.fFoe[t] = Fi.n;
     this.fgrid.build(objs, 0);
     for (let i = 0; i < Fi.n; i++) {
+      if (Fi.hor[i] === 2 && (Fi.gc[i] -= DT) <= 0) Fi.gc[i] = this.angelGrace(i) ? ANGEL.grace : 1; // her white shield, when it's ready and someone needs it
       Fi.cd[i] -= DT;
       if (Fi.cd[i] > 0 || Fi.rt[i] >= 0) continue; // no shooting while still inside its carrier
-      if (Fi.hor[i]) { Fi.cd[i] = this.horrorBolt(i) ? HORROR.cooldown * (0.85 + 0.3 * this.rng()) : 0.2; continue; }
+      if (Fi.hor[i] === 1) { Fi.cd[i] = this.horrorBolt(i) ? HORROR.cooldown * (0.85 + 0.3 * this.rng()) : 0.2; continue; }
+      if (Fi.hor[i] === 2) { Fi.cd[i] = this.angelSword(i) ? ANGEL.cooldown * (0.85 + 0.3 * this.rng()) : 0.2; continue; }
       Fi.cd[i] = this.fighterGun(i) ? FIGHTER.cooldown * (0.85 + 0.3 * this.rng()) : 0.2;
     }
   }
@@ -3048,7 +3142,7 @@ export class Battle {
    * points every 0.3 s and the viewer joins them), at most HORROR_SHOVE × its speed.
    */
   horrorBody(i) {
-    const Fi = this.Fi, H = HORROR, R = H.r + HORROR_SKIN, x = Fi.x[i], y = Fi.y[i];
+    const Fi = this.Fi, H = Fi.hor[i] === 2 ? ANGEL : HORROR, R = H.r + HORROR_SKIN, x = Fi.x[i], y = Fi.y[i]; // angels (11 Dec 2026) too: same body size
     let px = x + Fi.vx[i] * DT, py = y + Fi.vy[i] * DT;
     for (let pass = 0; pass < 2; pass++) {
       let moved = false;
@@ -3064,7 +3158,7 @@ export class Battle {
         if (g >= Rs) return;
         px += this._hnx * (Rs - g); py += this._hny * (Rs - g); moved = true;
       });
-      if (this.hN > 1) { // other horrors, where last tick's fighter grid has them (its own entry is exactly at x, y)
+      if (this.hN + this.aN > 1) { // other horrors and angels, where last tick's fighter grid has them (its own entry is exactly at x, y)
         const need = 2 * H.r;
         this.fgrid.queryBox(px - need, py - need, px + need, py + need, (o) => {
           if (o.radius !== H.r || (o.x === x && o.y === y)) return;
@@ -3126,8 +3220,8 @@ export class Battle {
    * way round). A dead or disarmed target: every 5 ticks look for the nearest armed enemy ship.
    */
   steerFighter(i) {
-    const Fi = this.Fi, hor = Fi.hor[i] === 1, F = hor ? HORROR : FIGHTER, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i];
-    const prey = !hor && this.fFoeLast[team] ? this.huntFighter(i) : -1; // horrors go for ships, swatting fighters only in reach
+    const Fi = this.Fi, hor = Fi.hor[i] !== 0, F = Fi.hor[i] === 2 ? ANGEL : hor ? HORROR : FIGHTER, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i]; // hor: a horror or an angel (a body, not a fighter)
+    const prey = !hor && this.fFoeLast[team] ? this.huntFighter(i) : -1; // horrors and angels go for ships, swatting fighters only in reach
     let tg = prey >= 0 ? null : this.byId[Fi.target[i]];
     // A horror turns on whatever armed ship is nearest, looking again every 2 s (it doesn't chase one ship across the map).
     if (hor && tg && (this.now + Fi.rec[i]) % 20 === 0) tg = null;
@@ -3160,7 +3254,7 @@ export class Battle {
       // circled Aegis fortresses out of gun range: the circle round a big square or hollow hull is up to
       // ~100+ blocks from its nearest block along most of the way round).
       const g = this.hullGap(tg, x, y);
-      if (hor) this.lastClosing = this.now; // a horror coming for a ship keeps the battle going
+      if (hor) this.lastClosing = this.now; // a horror or angel coming for a ship keeps the battle going
       if (g > F.orbit + 40) { // on the way in: lead the target a little
         const d = Math.hypot(tg.x - x, tg.y - y), t = Math.min(d / F.speed, 2);
         want = tg.tiles && g > 0 // a big hull: head for its nearest real block, not its (maybe hollow) middle
@@ -3425,7 +3519,7 @@ export class Battle {
 
   /** First enemy fighter the segment passes within FIGHTER_R of, before param tMax; sets _ft. */
   fighterOnSegment(x0, y0, x1, y1, team, tMax) {
-    const Fi = this.Fi, R = this.hN ? HORROR.r : FIGHTER_R, sdx = x1 - x0, sdy = y1 - y0, len2 = sdx * sdx + sdy * sdy || 1e-9;
+    const Fi = this.Fi, R = this.hN || this.aN ? Math.max(HORROR.r, ANGEL.r) : FIGHTER_R, sdx = x1 - x0, sdy = y1 - y0, len2 = sdx * sdx + sdy * sdy || 1e-9;
     let best = -1, bt = tMax;
     this.fgrid.queryBox(Math.min(x0, x1) - R, Math.min(y0, y1) - R, Math.max(x0, x1) + R, Math.max(y0, y1) + R, (o) => {
       const j = o.i;
@@ -3442,7 +3536,7 @@ export class Battle {
 
   /** Call fn(j) for every live fighter the segment passes within FIGHTER_R of. */
   fightersOnSegment(x0, y0, x1, y1, fn) {
-    const Fi = this.Fi, R = this.hN ? HORROR.r : FIGHTER_R, sdx = x1 - x0, sdy = y1 - y0, len2 = sdx * sdx + sdy * sdy || 1e-9;
+    const Fi = this.Fi, R = this.hN || this.aN ? Math.max(HORROR.r, ANGEL.r) : FIGHTER_R, sdx = x1 - x0, sdy = y1 - y0, len2 = sdx * sdx + sdy * sdy || 1e-9;
     this.fgrid.queryBox(Math.min(x0, x1) - R, Math.min(y0, y1) - R, Math.max(x0, x1) + R, Math.max(y0, y1) + R, (o) => {
       const j = o.i;
       if (Fi.hp[j] <= 0) return;
@@ -3590,8 +3684,14 @@ export class Battle {
    * more slowly). Returns the damage that gets through to the blocks.
    */
   shieldAbsorb(e, dmg, m = 1) {
-    const s = dmg * m;
     this.lastDamage = this.now;
+    if (e.ang !== null && e.ang[ANG_W] > 0) { // an angel's white shield goes first (11 Dec 2026); it never refills by itself
+      const a = e.ang, w = dmg * m;
+      if (w < a[ANG_W]) { a[ANG_W] -= w; this.recWhite(e); return 0; }
+      dmg -= a[ANG_W] / m; a[ANG_W] = 0; this.recWhite(e, true);
+      if (!(e.shield > 0)) return dmg;
+    }
+    const s = dmg * m;
     if (s < e.shield) { e.shield -= s; return 0; }
     const left = dmg - e.shield / m;
     e.shield = 0;
@@ -3603,7 +3703,7 @@ export class Battle {
     const before = e.hp[i];
     if (before <= 0) return;
     const by = this.dmgBy, tally = by >= 0 && e.id < this.shipCount && !this.fr[(by << 4) | e.team];
-    if (e.shield > 0) {
+    if (e.shield > 0 || (e.ang !== null && e.ang[ANG_W] > 0)) {
       const d0 = dmg;
       dmg = this.shieldAbsorb(e, dmg, m);
       if (tally) this.tally(e, by, d0 - Math.max(0, dmg));
@@ -3629,6 +3729,10 @@ export class Battle {
   /** Damage done to enemy ship e by side `by` (who destroyed what, and the balance data). */
   tally(e, by, d) {
     this.hitBy[e.id * MAX_TEAMS + by] += d;
+    if (this.hasAngel) { // how hard it's been hit lately, for angels (angelGrace)
+      const a = e.ang || (e.ang = new Float64Array(6).fill(0));
+      a[ANG_H] = this.hurtOf(e) + d; a[ANG_HT] = this.now;
+    }
     const w = this.dmgW, src = this.dmgSrc;
     this.hitW[e.id * W_TYPES + w] += d;
     this.wStat[(by * W_TYPES + w) * 3] += d;
@@ -3645,10 +3749,12 @@ export class Battle {
   /** Destroy the rest of a unit outright (it blew up): its own ship's shield doesn't stop that. */
   killCells(e, cells) {
     this.dmgBy = -1; // a unit blowing itself up
-    const s = e.shield;
+    const s = e.shield, w = e.ang !== null ? e.ang[ANG_W] : 0;
     e.shield = 0;
+    if (w) e.ang[ANG_W] = 0;
     for (const c of cells) if (e.hp[c] > 0) this.damageCell(e, c, 1e9);
     e.shield = Math.min(s, e.shieldMax);
+    if (w) e.ang[ANG_W] = w;
   }
 
   /** One of e's generators has just been marked popped: the pool and refill drop to the working ones' values. */
@@ -3754,7 +3860,7 @@ export class Battle {
       const Fi = this.Fi;
       this.fgrid.queryBox(x - R, y - R, x + R, y + R, (o) => {
         const j = o.i;
-        if (Fi.hp[j] <= 0 || (!anyone && !this.fighterFoe(j, team)) || (this.voidDmg && Fi.hor[j])) return; // horrors are immune to interdimensional blasts
+        if (Fi.hp[j] <= 0 || (!anyone && !this.fighterFoe(j, team)) || (this.voidDmg && Fi.hor[j] === 1)) return; // horrors are immune to interdimensional blasts
         const d = Math.hypot(Fi.x[j] - x, Fi.y[j] - y);
         if (d < R) { const f = 1 - d / R; this.hurtFighter(j, peak * f * f); }
       });
@@ -3899,7 +4005,7 @@ export class Battle {
         this.recExplosion(x0 + sdx * h.t, y0 + sdy * h.t, 4); // 4: plasma bursting into a hull
         P.target[i] = o.id; last = o;
       }
-      if (o.shield > 0) budget = this.shieldAbsorb(o, budget); // a shield soaks the bolt before it reaches the hull
+      if (o.shield > 0 || (o.ang !== null && o.ang[ANG_W] > 0)) budget = this.shieldAbsorb(o, budget); // a shield soaks the bolt before it reaches the hull
       const dmg = Math.min(hp, budget);
       if (dmg > 0) this.damageCell(o, h.cell, dmg);
       budget -= dmg;
@@ -4162,6 +4268,8 @@ export class Battle {
       gmRec: C(Uint32Array), gmT: C(Uint32Array), gmX: C(Int16Array), gmY: C(Int16Array),
       // Shields: from tick shT ship shEnt's shield pool is shV / 255 of its size then (shield generators).
       shT: C(Uint16Array), shEnt: C(Uint32Array), shV: C(Uint8Array),
+      // Angels' white shields (11 Dec 2026): from tick wsT ship wsEnt's white shield is wsV / 255 of ANGEL.shield.
+      wsT: C(Uint16Array), wsEnt: C(Uint32Array), wsV: C(Uint8Array),
       // Rifts (rift engine, 22 Nov 2026): opened at tick rfT0 at rfX/rfY by ship rfSrc's engine (centre rfLX/rfLY in
       // the ship's frame, 1/EV_Q block) for side rfTeam; rfN projectiles, swirl from src/shared/rift.js with rfSeed;
       // at rfT1 released (rfEnd 0, they become shots of kind 8), collapsed (1, the engine was lost) or the battle ended (2).
@@ -4250,11 +4358,12 @@ export class Battle {
     const meta = {
       version: 1, friendlyFire: this.friendlyFire, trackTotal: total, evQ: this.evQ, dt: DT, trackEvery: TRACK_EVERY, shoveEvery: SHOVE_EVERY, velQ: VEL_Q, missileEvery: MISSILE_EVERY, posQ: POS_Q, angQ: ANG_Q,
       ticks: this.tick, shipCount: S, chunkCount: this.byId.length - S,
-      autoFlightMs: 1, shotSpeed: [WEAPON[BT.CANNON].speed, WEAPON[BT.MISSILE].speed, WEAPON[BT.LANCE].speed, WEAPON[BT.GUIDED].speed, FIGHTER.speed, WEAPON[BT.FLAK].speed, WEAPON[BT.FLAK].fragSpeed, WEAPON[BT.AUTO].speed, RIFT_W.speed, HORROR.speed], fighterSpeed: FIGHTER.speed, rift: { radius: RIFT_W.radius, orbit: RIFT_W.orbit, swirl: RIFT_W.swirl },
+      autoFlightMs: 1, shotSpeed: [WEAPON[BT.CANNON].speed, WEAPON[BT.MISSILE].speed, WEAPON[BT.LANCE].speed, WEAPON[BT.GUIDED].speed, FIGHTER.speed, WEAPON[BT.FLAK].speed, WEAPON[BT.FLAK].fragSpeed, WEAPON[BT.AUTO].speed, RIFT_W.speed, HORROR.speed, ANGEL.speed], fighterSpeed: FIGHTER.speed, rift: { radius: RIFT_W.radius, orbit: RIFT_W.orbit, swirl: RIFT_W.swirl },
       designs: this.designs.map((d) => ({ name: d.name, cls: d.cls, stance: d.stance, w: d.w, h: d.h, hub: d.hub, cells: Array.from(d.cells) })),
       survivors: [...this.teamAlive], teams: this.nT,
       ...(this.teleports.length ? { teleports: this.teleports } : {}),
       // 8 Dec 2026: horrors (shot kind 9, paths like fighters'), their side and hit radius
+      ...(this.aSpawned ? { angel: { spawned: this.aSpawned, left: this.aN, r: ANGEL.r, shield: ANGEL.shield } } : {}),
       ...(this.hT >= 0 ? { horror: { team: this.hT, spawned: this.hSpawned, left: this.hN, r: HORROR.r } } : {}),
     };
     return { meta, cols };

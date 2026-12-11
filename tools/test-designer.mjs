@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { makeDesign, CLASSES } from '../src/shared/designs.js';
 import { NAV, DANCE, Battle } from '../src/sim/battle.js';
-import { BT, BLOCKS, MULTIBLOCK, SHIELD, WEAPON, RIFT_POP, HORROR, HORROR_POD, isWeapon, shieldRegen, shieldCap } from '../src/shared/blocks.js';
+import { BT, BLOCKS, MULTIBLOCK, SHIELD, WEAPON, RIFT_POP, HORROR, HORROR_POD, ANGEL, isWeapon, shieldRegen, shieldCap } from '../src/shared/blocks.js';
 import { riftParticle, riftSpeedStep } from '../src/shared/rift.js';
 import { analyzeDesign, cropDesign, encodeDesign, decodeDesign, weaponFacing } from '../src/shared/shipStats.js';
 import { binOf, binOpen, lineOfFire } from '../src/shared/arcs.js';
@@ -1451,6 +1451,91 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   const m = new ReplayModel(packReplay(...Object.values(b.toReplay())));
   assert.ok(m.fighter && [...m.fighter.hor].filter(Boolean).length === 1 && m.meta.horror.team === 2, 'the viewer knows the horror');
   console.log(`  horror pods: burst ${burst} projectiles, ${before - friend.alive} blocks of its own side's ship lost to it; horrors shoot both fleets (${hitT.map((x) => Math.round(x / 1000) + 'k').join(' / ')}); a rift lets ${rb.hSpawned} through`);
+}
+
+// ---- The Commonwealth's angel (owner, 11 Dec 2026: "an angel creature glowing white/gold with angel wings and a sword that she
+// attacks with she can give ships a shield that glows white instead of blue it has no recharge and the same hitpoints as a single
+// shield generator, her ability to give a shield to a ship recharges though"; answers: 20×20 for 5,000 cr, double a horror, every
+// 60 s, the ship taking most damage).
+{
+  const findSpot = (d) => { // a 20x20 square of armour and frame only, away from the hub and any unit, its border too
+    for (let y0 = 1; y0 + 21 <= d.h; y0++) for (let x0 = 1; x0 + 21 <= d.w; x0++) {
+      let ok = true;
+      for (let j = y0 - 1; j <= y0 + 20 && ok; j++) for (let i = x0 - 1; i <= x0 + 20; i++) {
+        const c = j * d.w + i, t = d.cells[c];
+        if (c === d.hub || (t && MULTIBLOCK[t]) || (j >= y0 && j < y0 + 20 && i >= x0 && i < x0 + 20 && !(t === BT.ARMOR || t === BT.HEAVY || t === BT.FRAME))) { ok = false; break; }
+      }
+      if (ok) return { x0, y0 };
+    }
+    return null;
+  };
+  let ang = null, spot = null;
+  for (let sd = 1; !ang && sd < 40; sd++) {
+    const base = makeDesign('titan', sd), sp = findSpot(base);
+    if (!sp) continue;
+    const cells = base.cells.slice();
+    for (let j = 0; j < 20; j++) for (let i = 0; i < 20; i++) cells[(sp.y0 + j) * base.w + sp.x0 + i] = BT.ANGEL;
+    if (analyzeDesign({ ...base, cells }).ok) { ang = { ...base, name: 'angel titan', cells }; spot = sp; }
+  }
+  assert.ok(ang, 'a generated titan with room for a summoning circle');
+  const a = analyzeDesign(ang);
+  assert.ok(a.ok && a.angels === 1 && !a.weapons.some((x) => x.type === BT.ANGEL), "an angel's summoning circle is a valid 20x20 unit and not a gun");
+  assert.ok(a.warnings.some((x) => x.startsWith('ANGEL')), 'the designer says what it does');
+  assert.equal(BLOCKS[BT.ANGEL].cost * 400, 5000, 'a summoning circle costs 5,000');
+  assert.equal(ANGEL.hp, 2 * HORROR.hp, 'an angel has twice a horror\'s hit points');
+  assert.equal(ANGEL.damage / ANGEL.cooldown, 2 * HORROR.damage / HORROR.cooldown, 'and her sword does twice its damage a second');
+  assert.equal(ANGEL.shield, shieldCap(1), "her white shield is one shield generator's pool");
+  const broken = ang.cells.slice(); broken[(spot.y0 + 19) * ang.w + spot.x0 + 19] = BT.ARMOR;
+  assert.ok(analyzeDesign({ ...ang, cells: broken }).errors.some((x) => x.startsWith("Angel's summoning")), 'a broken circle is refused');
+  // No circle: nothing of this in the battle (bench battles stay exactly as they were).
+  const fr = makeDesign('frigate', 21);
+  const plain = new Battle({ designs: [fr], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0 }, { design: 0, team: 1, x: 300, y: 0, a: Math.PI }], seed: 1, maxTime: 20 });
+  plain.run();
+  assert.ok(!plain.hasAngel && plain.byId.every((e) => e.ang === null) && plain.aSpawned === 0, 'no angels: no angel bookkeeping');
+  assert.ok(Object.keys(plain.byId[0]).length < 128, `ships keep one hidden class (${Object.keys(plain.byId[0]).length} fields; 128+ gives each its own)`);
+  // She is summoned once at the start where the circle is, on its ship's side.
+  const ships = [{ design: 0, team: 0, x: 0, y: 0, a: 0 }, { design: 1, team: 0, x: 0, y: ang.h + 20, a: 0 }, { design: 1, team: 1, x: 120, y: -80, a: Math.PI, fixed: true }];
+  const b = new Battle({ designs: [ang, fr], ships, seed: 2, maxTime: 120 });
+  const Fi = b.Fi, ai = [...Array(Fi.n).keys()].find((j) => Fi.hor[j] === 2);
+  assert.ok(b.aN === 1 && ai >= 0 && Fi.team[ai] === 0 && Fi.hp[ai] === ANGEL.hp && Fi.own[ai] === 0, 'one angel at the start, on her ship\'s side');
+  const cx = spot.x0 + 10 - ang.w / 2, cy = spot.y0 + 10 - ang.h / 2;
+  assert.ok(Math.hypot(Fi.x[ai] - cx, Fi.y[ai] - cy) < 1e-6, 'summoned at the circle');
+  assert.ok(b.hT === -1 && b.fr[(0 << 4) | 0], 'no horrors\' side for an angel');
+  // Her white shield: to the friendly ship hit hardest lately, a shield generator's worth; it takes hits before the blue shield
+  // and never refills; a ship still holding half of one isn't given another.
+  const friend = b.byId[1], foe = b.byId[2];
+  for (const e of [friend, foe]) for (let k = 0; k < e.hp.length; k++) e.hp[k] *= 1e3;
+  Fi.x[ai] = friend.x - 30; Fi.y[ai] = friend.y;
+  b.dmgBy = 1; b.dmgW = BT.CANNON; b.dmgSrc = 2;
+  for (let k = 0; k < 20; k++) b.damageCell(friend, friend.hub, 300);
+  assert.ok(b.hurtOf(friend) > 5000 && b.hurtOf(b.byId[0]) === 0, 'damage taken lately is tracked');
+  Fi.gc[ai] = 0.01;
+  b.step();
+  assert.equal(friend.ang[0], ANGEL.shield, 'the hard-hit friend gets a white shield');
+  assert.ok(Fi.gc[ai] > ANGEL.grace - 1, `then she waits ${ANGEL.grace} s`);
+  for (let k = 0; k < 5; k++) b.step(); // (the frigates can't reach each other: nothing else touches it)
+  friend.shield = 1000; friend.shieldMax = 1000;
+  assert.equal(b.shieldAbsorb(friend, ANGEL.shield + 300), 0, 'a hit bigger than the white shield');
+  assert.ok(friend.ang[0] === 0 && friend.shield === 700, `white goes first, the rest on the blue shield (${friend.shield})`);
+  for (let k = 0; k < 50; k++) b.step();
+  assert.equal(friend.ang[0], 0, 'a white shield never refills by itself');
+  const rep = b.toReplay();
+  const c = rep.cols;
+  assert.ok(c.shotKind.includes(10) && c.expS.includes(17) && c.lasKind.includes(7) && c.wsT.length >= 2, 'recorded: the angel (shot kind 10), her coming (17), her light (beam 7) and the white shield');
+  // Her sword hits the enemy, never her own side; the viewer reads her and the white shield back.
+  let ownHit = 0, foeHit = 0;
+  const b2 = new Battle({ designs: [ang, fr], ships: [{ design: 0, team: 0, x: -150, y: 0, a: 0 }, { design: 1, team: 1, x: 150, y: 0, a: Math.PI, fixed: true }], seed: 5, maxTime: 60 });
+  for (const e of b2.byId) for (let k = 0; k < e.hp.length; k++) e.hp[k] *= 1e3;
+  const dc = b2.damageCell.bind(b2);
+  b2.damageCell = (e, cc, d, m) => { if (b2.dmgW === BT.ANGEL && e.kind === 0) { if (e.team === 0) ownHit += d; else foeHit += d; } dc(e, cc, d, m); };
+  b2.run();
+  assert.ok(foeHit > 0 && ownHit === 0, `her sword strikes the enemy (${Math.round(foeHit)}), not her own side`);
+  assert.ok(b2.toReplay().cols.lasKind.includes(6), 'sword strokes recorded (beam 6)');
+  const m = new ReplayModel(packReplay(rep.meta, rep.cols));
+  assert.ok(m.fighter && [...m.fighter.hor].includes(2) && m.meta.angel.spawned === 1, 'the viewer knows the angel');
+  const W = m.whiteAt(m.ents[1], c.wsT[0] + 1, { v: 0, hit: 0, down: -1, given: -1 });
+  assert.ok(W.v > 0.99 && W.given >= 0, `the viewer shows the white shield as it's given (${W.v})`);
+  console.log(`  angels: summoned at the circle, white shield ${ANGEL.shield} to the hardest-hit friend, sword ${Math.round(foeHit / 1000)}k into the enemy in a minute`);
 }
 
 // ---- Horrors keep their bodies out of ships and wrecks (owner, 8 Dec 2026, third round: "sometimes parts of their body move into

@@ -2820,15 +2820,16 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   runWorld(w, w.clock + H, resolve);
   const ga = (popOf(CA) - pa) / emptyA, gb = (popOf(CB) - pb) / emptyB;
   ok(Math.abs(ga - 0.01) < 0.0005 && Math.abs(gb - 0.01) < 0.0005, `Commonwealth worlds grow ${(ga * 100).toFixed(2)}% an hour like others (${(gb * 100).toFixed(2)}%)`);
-  // Switching takes 24 h; the old one stays in force meanwhile; picking it again calls the switch off.
+  // Since 11 Dec 2026 the choice is permanent (owner: "I want a government choice to be permanent"): no second pick, not even
+  // the same one. A switch already under way in an older save still happens at its time, then stays.
   const t0 = w.clock;
-  ok(T.chooseGovernment(w, 0, 'purist').ok && T.govOf(w, 0) === 'commonwealth' && T.govSwitch(w, 0)?.to === 'purist', 'switching: still the Commonwealth');
-  ok(T.chooseGovernment(w, 0, 'commonwealth').ok && !T.govSwitch(w, 0), 'the switch can be called off');
-  ok(T.chooseGovernment(w, 0, 'purist').ok && T.govSwitch(w, 0).at === w.clock + 24 * H, 'and started again: 24 h from now');
+  ok(!T.chooseGovernment(w, 0, 'purist').ok && !T.chooseGovernment(w, 0, 'commonwealth').ok && T.govOf(w, 0) === 'commonwealth' && !T.govSwitch(w, 0), 'the government is permanent');
+  w.gov[0] = { cur: 'commonwealth', next: 'purist', at: w.clock + 24 * H }; // an older save, mid-switch
+  ok(!T.chooseGovernment(w, 0, 'commonwealth').ok && T.govSwitch(w, 0)?.to === 'purist', 'a switch under way (older save) can\'t be called off');
   runWorld(w, w.clock + 24 * H - 1000, resolve);
   ok(T.govOf(w, 0) === 'commonwealth' && T.purgeProblem(w, 0, ah, 'x') !== null, 'a second before: still the Commonwealth, no purging');
   runWorld(w, w.clock + 1000, resolve);
-  ok(T.govOf(w, 0) === 'purist', `the Purist Regime ${(w.clock - t0) / H} h later`);
+  ok(T.govOf(w, 0) === 'purist' && !T.chooseGovernment(w, 0, 'liberation').ok, `the Purist Regime ${(w.clock - t0) / H} h later, for good`);
 
   // Purge natives from Ann's home (she has no ships there): militia rebels take the world without a fight and stay.
   const nat = nativeSpecies(w.planets.find((P) => P.owner === null).id);
@@ -3403,6 +3404,36 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   runWorld(J2, J1.clock, () => { throw new Error('no battles'); });
   ok(JSON.stringify(J1.citizens) === JSON.stringify(J2.citizens) && Math.abs(J1.players[0].credits - J2.players[0].credits) < 1e-3 && Math.abs(J1.players[1].credits - J2.players[1].credits) < 1e-3, 'one 20-hour jump and 200 small steps give the same citizens and credits');
   console.log(`  governments v2: Commonwealth 3 species → +10%; Purist royalties ×${E.PURIST_ROYALTY_MULT}; Liberation growth ${(ga * 100).toFixed(2)}%, vats ×${(vNew / vOld).toFixed(2)}, merchant clones ×2`);
+}
+
+// ---- 3.0: government units (owner, 11 Dec 2026: "I want a government choice to be permanent and I'll give each of them an extra
+// unit… Let's start with Commonwealth they get an angel"): only Commonwealth players can build the angel's summoning circle.
+{
+  const T = await import('../src/world/world.js');
+  const RS = await import('../src/world/research.js');
+  const { analyzeDesign } = await import('../src/shared/shipStats.js');
+  let ang = null;
+  for (let sd = 1; !ang && sd < 40; sd++) {
+    const d = makeDesign('titan', sd);
+    for (let y0 = 1; !ang && y0 + 21 <= d.h; y0++) for (let x0 = 1; !ang && x0 + 21 <= d.w; x0++) {
+      const cells = d.cells.slice();
+      let fine = true;
+      for (let j = 0; j < 20 && fine; j++) for (let i = 0; i < 20; i++) { const c = (y0 + j) * d.w + x0 + i, t = cells[c]; if (!(t === BT.ARMOR || t === BT.HEAVY || t === BT.FRAME)) { fine = false; break; } cells[c] = BT.ANGEL; }
+      if (fine && analyzeDesign({ ...d, cells }).ok) ang = { ...d, name: 'Seraph', cells };
+    }
+  }
+  const w = createResearchWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 61 });
+  for (const pid of [0, 1]) { w.players[pid].credits = 1e8; for (const t of RS.TECHS) w.research.p[pid].done[t.key] = 0; }
+  const ah = w.players[0].home, bh = w.players[1].home;
+  ok(RS.lockedBlocks(w, 0).has(BT.ANGEL) && RS.lockName(BT.ANGEL) === 'gov:Commonwealth', 'no government yet: the summoning circle is greyed out');
+  ok(!T.buildShipyard(w, 0, ah, ang).ok && /Commonwealth only/.test(T.buildShipyard(w, 0, ah, ang).error), 'and a ship with one can\'t be built');
+  ok(T.chooseGovernment(w, 0, 'commonwealth').ok && T.chooseGovernment(w, 1, 'purist').ok, 'Ann the Commonwealth, Bo the Purist Regime');
+  ok(!RS.lockedBlocks(w, 0).has(BT.ANGEL) && RS.lockedBlocks(w, 1).has(BT.ANGEL), 'open to Ann, not to Bo');
+  ok(T.buildShipyard(w, 0, ah, ang).ok, 'Ann builds a shipyard of angel titans');
+  ok(!T.buildShipyard(w, 1, bh, { ...ang, name: 'Bo seraph' }).ok, 'Bo can\'t');
+  ok(!T.buildDefense(w, 1, bh, { ...ang, cells: ang.cells.map((c) => (c === BT.THRUSTER || c === BT.MEGA ? BT.ARMOR : c)), name: 'Bo shrine' }, 1).ok, 'nor as a defence');
+  const old = createWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 62 }); delete old.research;
+  ok(!RS.lockedBlocks(old, 0).has(BT.ANGEL), 'a galaxy with no research (older saves) leaves it open, like everything else');
 }
 
 console.log(`world: ${checks} checks passed`);

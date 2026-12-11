@@ -22,6 +22,7 @@ export const BT = {
   CARGO: 18, // cargo hold (owner, 7 Dec 2026, trade): a 10x10 unit only merchant ships can carry; more holds, more credits a trip
   CLONE: 19, // cloning vats (owner, 7 Dec 2026, trade): a 10x10 merchant unit; makes citizens of its owner's species at every world on the route
   HORROR: 20, // Interdimensional horror pod (owner, 8 Dec 2026): a 10x10 unit with no attack; when it's destroyed (or its ship is) it bursts in a spray of interdimensional projectiles that hurt everyone and lets out a horror (HORROR) that attacks every fleet. The viewer draws it as shader type 14 with var 8000+
+  ANGEL: 21, // Angel's summoning circle (owner, 11 Dec 2026): the Commonwealth's own unit, a 20x20 block that summons an angel (ANGEL) once at the start of a battle. The viewer draws it as shader type 14 with var 9000+
   RIFT: 16, // Doomsday Interdimensional Rift Engine (owner, 22 Nov 2026): a 100x100 superweapon that opens a rift among the enemy. The viewer's shape code holds 4 type bits, so it draws this one as shader type 0 (empty cells are never drawn)
 };
 
@@ -34,6 +35,7 @@ export const MULTIBLOCK = {
   [BT.AUTO]: { size: 2, minIntact: 0.5 }, // auto gun: keeps firing while 2 of its 4 blocks survive
   [BT.RIFT]: { size: 100, minIntact: 0.5 }, // rift engine: blows up long before half of it is gone (RIFT_POP)
   [BT.HORROR]: { size: 10, minIntact: 1 }, // horror pod: not a gun; it bursts once HORROR_POD.after of its blocks are gone
+  [BT.ANGEL]: { size: 20, minIntact: 1 }, // angel's summoning circle: not a gun; it summons her once when the battle starts
   [BT.CARGO]: { size: 10, minIntact: 1 }, // merchant only (trade): never in battle
   [BT.CLONE]: { size: 10, minIntact: 1 }, // merchant only (trade): never in battle
   [BT.FLAK]: { size: 10, minIntact: 0.5 }, // flak cannon: same footprint as the plasma cannon // fighter bay (owner: big, it takes up space inside ships): keeps launching while 18 of its 36 blocks survive
@@ -68,6 +70,7 @@ export const BLOCKS = {
   [BT.SHIELD]: { name: 'Shield generator', hp: 45, mass: 4, cost: 15 }, // owner, 15 Nov 2026: plasma's price, extremely weak blocks
   [BT.RIFT]: { name: 'Doomsday Interdimensional Rift Engine', hp: 20, mass: 1, cost: 30 }, // owner, 6 Dec 2026: 300,000 cr a unit (was 150,000); owner, 22 Nov 2026: 150,000 cr a 100x100 unit, fragile and explosive (RIFT_POP)
   [BT.HORROR]: { name: 'Interdimensional horror pod', hp: 200, mass: 4, cost: 15 }, // owner, 8 Dec 2026: "another 1500 cost weapon that has no attack"; flak's size, price and hit points
+  [BT.ANGEL]: { name: "Angel's summoning circle", hp: 200, mass: 4, cost: 12.5 }, // owner, 11 Dec 2026: "20×20, 5,000 cr" (Commonwealth only); the horror pod's hit points a block
   [BT.CARGO]: { name: 'Cargo hold', hp: 45, mass: 2, cost: 20 }, // trade (owner, 7 Dec 2026): 2,000 cr a 10x10 unit (9 Dec 2026: kept, so a one-hold hauler costs about a pirate destroyer)
   [BT.CLONE]: { name: 'Cloning vats', hp: 45, mass: 2, cost: 5 }, // trade (owner, 7 Dec 2026); 9 Dec 2026: 500 cr a 10x10 unit (was 5,000): 1 citizen a world a trip, so a vat ship's merchant shipyard pays back in ~30 h on a 5-world route, like a vat building
   [BT.FLAK]: { name: 'Flak cannon', hp: 200, mass: 4, cost: 15 }, // owner, 14 Nov 2026: plasma's size and price, 1,500 a 10x10 unit; it doesn't explode when destroyed, so 200 hp (owner, 15 Nov: plasma's 750 makes up for its chain explosion) // hp was 120 (owner, Nov 2026: plasma ships lost their guns at once); 1,500 a 10x10 unit (was 3,500): an anti-capital weapon, see CLAUDE.md
@@ -243,6 +246,22 @@ export const HORROR_POD = { after: 25, count: 120, damage: 150, splash: 8, life:
 // same interdimensional projectiles as a pod's burst (they hurt every side and wrecks, never horrors), fewer of them. My first guess.
 export const HORROR_DEATH = { count: 60, damage: 150, life: 5 };
 export const HORROR = { hp: 22000, speed: 20, turn: 1.5, r: 7, orbit: 60, range: 120, bolt: 50, damage: 1800, splash: 4, cooldown: 1, plasma: 2500, worth: 5000, rift: 5 };
+// The angel (owner, 11 Dec 2026: "I want a government choice to be permanent and I'll give each of them an extra unit. Each
+// one will be a weapon that summons a creature from another dimension once at the start of a battle. Let's start with
+// Commonwealth they get an angel creature glowing white/gold with angel wings and a sword that she attacks with she can give
+// ships a shield that glows white instead of blue it has no recharge and the same hitpoints as a single shield generator, her
+// ability to give a shield to a ship recharges though"). Owner's answers (AskUserQuestion): her block (BT.ANGEL) 20×20 for
+// 5,000 cr; "Double a horror" (hp, and her sword does twice a horror's bolts a second); a new shield "Every 60 seconds";
+// to "The ship taking most damage". Each summoning circle on a ship summons one angel where it is when the battle starts
+// (only then: a circle shot away later changes nothing, she stays until she's killed). Like a horror she lives in the
+// fighters' list (one pool of hit points, hit by everything that hits fighters, a plasma bolt takes `plasma`), but on her
+// ship's side. She hunts the nearest armed enemy ship and circles `orbit` blocks off its hull, swinging her sword every
+// `cooldown` s at a block within `range`: `damage` spent on the blocks nearest it (out to `splash`), or at an enemy fighter
+// or horror in reach. Every `grace` s (the first `graceFirst` s after she arrives) she gives the friendly ship within `aura`
+// that took the most damage over about the last `hurtWin` s (not one still holding half a white shield or more) a white shield of
+// `shield`, one shield generator's pool, that never refills; a new one tops it up again. A white shield takes hits before
+// the ship's own shield. Speed, turning, reach and orbit are my guesses; `worth` is her value (balance data).
+export const ANGEL = { hp: 44000, speed: 28, turn: 2.2, r: 7, orbit: 10, range: 24, damage: 3600, splash: 5, cooldown: 1, plasma: 2500, worth: 10000, grace: 60, graceFirst: 5, aura: 400, hurtWin: 5, shield: 0 }; // shield: set below (shieldCap(1))
 // Shield generator (owner, 15 Nov 2026). Each working 10x10 generator adds `capacity` to its ship's shield
 // pool and refills it at `regen` per second, all the time. While the pool holds, every hit on the ship
 // (any weapon, its own cook-offs included) drains the pool instead of the blocks; what a hit can't be
@@ -265,6 +284,7 @@ export const SHIELD = { capacity: 13125, capExp: 0.65, regen: 262.5, regenExp: 0
 // beaten by an equal-value fleet again instead of losing nothing. See CLAUDE.md.
 export function shieldCap(n) { return n > 0 ? Math.round(SHIELD.capacity * n ** SHIELD.capExp) : 0; }
 export function shieldRegen(n) { return n > 0 ? Math.round(SHIELD.regen * n ** SHIELD.regenExp) : 0; }
+ANGEL.shield = shieldCap(1); // an angel's white shield: the same as one shield generator's pool (owner, 11 Dec 2026)
 
 // Weapon behaviour. Ranges/speeds in world units (blocks) and seconds.
 export const WEAPON = {
