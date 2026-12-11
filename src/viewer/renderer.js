@@ -1940,14 +1940,15 @@ export class Renderer {
   }
 
   /**
-   * The witch horror (owner, 11 Dec 2026: "a purple woman with claws"; second round: "only inspired by the… witch so no witch hat…
-   * the witch looks creepy which is really cool… can her animations and look also be improved"), seen from above: a gaunt violet
-   * figure in a ragged black and violet gown that streams back into torn strips, long black hair writhing out behind her like living
-   * strands, a narrow head that twitches now and then with two burning eyes trailing light, and long jointed arms ending in four
-   * hooked claws each. Two faint after-images follow her when she moves fast, and dark wisps drift off her and shrink away. Her claws follow her
-   * strikes (ReplayModel.strikeAt), one arm after the other: each strike the arm lashes out to the block it hits and draws back over
-   * two ticks. When she stops to cast (her recorded path barely moving) both hands rise, blazing, over a turning ring of sigils.
-   * True size; bigger only when tiny on screen. Killed (st 2) she shrinks away while explosion 23 bursts.
+   * The witch horror (owner, 11 Dec 2026: "a purple woman with claws"; second round: "no witch hat… the witch looks creepy which is
+   * really cool"; third round: "i liked the sort of crawling animation she did have but make it even better make her body more like a
+   * woman but still horror like"), seen from above, crawling on all fours: a woman's shape (wide hips, a narrow waist, a ribcage and
+   * shoulders) gone wrong: grey-violet skin stretched over ribs and a ridge of vertebrae, long bony limbs bent out like a spider's,
+   * hands of four hooked claws, a torn shroud trailing from her hips, a narrow head that twitches, burning eyes, and long black hair
+   * spilling over her back in writhing strands. She crawls in a diagonal gait (left arm with right leg) and her spine sways with it;
+   * the gait fades out as she slows. When she stops to strike (her recorded path barely moving) she rears up, claws spread, and each
+   * strike (ReplayModel.strikeAt) lashes the arm on its side out to the block it hits and back. Two faint after-images follow her when
+   * she's fast and dark wisps drift off her. True size; bigger only when tiny on screen. Killed (st 2) she shrinks away (explosion 23).
    */
   drawWitch(P, fid, st, t, vis, minW, f = -1) {
     const g = this.glow, sol = this.solid, h = (j) => hash01(fid, j), m = this._m;
@@ -1956,95 +1957,113 @@ export class Renderer {
     const die = st === 2 ? Math.max(0.02, 1 - dt / 8) : 1;
     const k = Math.max(1, (12 * minW / 1.1) / (2 * HORROR_REACH)) * die;
     if (!vis(x, y, 16 * k)) return;
-    const sp = Math.hypot(P.vx, P.vy), cast = st !== 2 && sp < 1.2; // blocks a tick (she flies at 4): she's stopped to fire
-    const a = Math.atan2(P.vy, P.vx), c = Math.cos(a), s = Math.sin(a), ph = fid * 1.9, K = k * 1.35;
+    const sp = Math.hypot(P.vx, P.vy), still = st !== 2 && sp < 1.2; // blocks a tick (she crawls at 4): she has stopped to strike
+    const amp = st === 2 ? 0 : Math.max(0, Math.min(1, (sp - 0.6) / 1.8)); // how hard she's crawling
+    const ph = t * 0.6 + fid * 1.9, sway = Math.sin(ph) * 0.14 * amp, rear = still ? 0.35 : 0;
+    const a = Math.atan2(P.vy, P.vx) + sway, c = Math.cos(a), s = Math.sin(a), K = k * 1.35;
     const at = (fw, n, ox = 0, oy = 0) => [x + ox + (c * fw - s * n) * K, y + oy + (s * fw + c * n) * K]; // fw: ahead, n: to her left
-    g.push(x, y, 0, 10 * k, 10 * k, 1, alpha2(C.wcGlow, 0.1 + 0.3 * Math.min(1, k / die - 1) + (cast ? 0.15 : 0)));
-    // after-images: two dim violet ghosts of her shape a little behind along her path, when she's moving fast
-    if (st !== 2 && sp > 2) for (let j = 1; j <= 2; j++) {
-      const ox = -P.vx * j * 1.6, oy = -P.vy * j * 1.6, al = 0.16 / j;
-      const [gx2, gy2] = at(-0.4, 0, ox, oy);
-      g.push(gx2, gy2, a, 2.6 * K, 1.0 * K, 4, alpha2(C.wcGlow, al));
-      for (const side of [-1, 1]) { const [ax2, ay2] = at(1.4, side * 0.9, ox, oy); g.push(ax2, ay2, a + side * 0.3, 1.2 * K, 0.25 * K, 4, alpha2(C.wcPink, al)); }
+    const bone = (ax, ay, bx, by, w, col) => sol.push((ax + bx) / 2, (ay + by) / 2, Math.atan2(by - ay, bx - ax), Math.hypot(bx - ax, by - ay) / 2 + w * 0.6, w, 9.4, col);
+    g.push(x, y, 0, 10 * k, 10 * k, 1, alpha2(C.wcGlow, 0.1 + 0.3 * Math.min(1, k / die - 1) + (still ? 0.12 : 0)));
+    // after-images: dim violet ghosts of her body a little behind along her path when she's fast
+    if (amp > 0.5) for (let j = 1; j <= 2; j++) {
+      const ox = -P.vx * j * 1.7, oy = -P.vy * j * 1.7, al = 0.14 / j;
+      const [gx2, gy2] = at(-0.3, 0, ox, oy);
+      g.push(gx2, gy2, a, 1.9 * K, 0.8 * K, 4, alpha2(C.wcGlow, al));
+      for (const side of [-1, 1]) { const [ax2, ay2] = at(1.5, side * 1.1, ox, oy); g.push(ax2, ay2, a + side * 0.5, 1.0 * K, 0.18 * K, 4, alpha2(C.wcPink, al)); }
     }
-    // dark wisps drifting off behind her, each over its own 1.5 s
+    // dark wisps drifting off behind her and shrinking away
     for (let j = 0; j < 6; j++) {
-      const life = 15, u = ((t + h(j + 400) * life) % life) / life, [wx, wy] = at(-1.5 - 5 * u * Math.min(1, sp / 2 + 0.3), (h(j + 410) - 0.5) * 4 * (0.3 + u));
-      const sz = (0.75 + 0.5 * u) * (1 - u) * K * die; if (sz > 0.05) sol.push(wx, wy, a + h(j + 420) * 6, sz * 1.3, sz, 9.4, j % 2 ? C.wcDark : C.wcHair); // shrinking away as it drifts
+      const life = 15, u = ((t + h(j + 400) * life) % life) / life, [wx, wy] = at(-1.8 - 4.5 * u * (0.3 + amp), (h(j + 410) - 0.5) * 3.5 * (0.3 + u));
+      const sz = (0.75 + 0.5 * u) * (1 - u) * K * die;
+      if (sz > 0.05) sol.push(wx, wy, a + h(j + 420) * 6, sz * 1.3, sz, 9.4, j % 2 ? C.wcDark : C.wcHair);
     }
-    if (cast) { // a ring of sigils turning under her, an inner ring the other way
-      g.push(x, y, 0, 6 * K, 6 * K, 5, alpha2(C.wcGlow, 0.55));
-      g.push(x, y, 0, 4.2 * K, 4.2 * K, 5, alpha2(C.wcPink, 0.35));
-      for (let j = 0; j < 9; j++) { const b = t * 0.08 + j * 0.698; g.push(x + Math.cos(b) * 6 * K, y + Math.sin(b) * 6 * K, b, 0.4 * K, 0.14 * K, 4, alpha2(C.wcPink, 0.85)); }
-      for (let j = 0; j < 5; j++) { const b = -t * 0.12 + j * 1.2566; g.push(x + Math.cos(b) * 4.2 * K, y + Math.sin(b) * 4.2 * K, b + 0.7, 0.3 * K, 0.1 * K, 4, alpha2(C.wcCore, 0.8)); }
+    if (still) { // a ring of sigils turning under her as she strikes
+      g.push(x, y, 0, 5.5 * K, 5.5 * K, 5, alpha2(C.wcGlow, 0.4));
+      for (let j = 0; j < 9; j++) { const b = t * 0.08 + j * 0.698; g.push(x + Math.cos(b) * 5.5 * K, y + Math.sin(b) * 5.5 * K, b, 0.35 * K, 0.12 * K, 4, alpha2(C.wcPink, 0.7)); }
     }
-    const wave = (j, sp2 = 0.25) => Math.sin(t * sp2 + ph - j * 0.8) * j * 0.16;
-    // her gown: a narrow bodice, then torn strips streaming back, ragged at their ends
-    for (let j = 0; j < 9; j++) {
-      const n0 = (j - 4) * 0.34, len = 1.3 + 0.8 * h(j + 30), w = wave(2 + (j % 4), 0.32), [ax, ay] = at(-1.0 - len * 0.95, n0 * 1.35 + w);
-      sol.push(ax, ay, a + Math.PI + n0 * 0.25 + w * 0.15, len * K, (0.22 + 0.1 * h(j + 40)) * K, 9.2, j % 3 ? C.wcGown : C.wcDark);
-      const [tx, ty] = at(-1.0 - len * 1.9, n0 * 1.5 + w * 1.6);
-      sol.push(tx, ty, a + Math.PI + w, 0.4 * K, 0.12 * K, 9.2, C.wcDark); // a frayed end
+    // the torn shroud trailing from her hips
+    for (let j = 0; j < 7; j++) {
+      const n0 = (j - 3) * 0.26, len = 1.0 + 0.7 * h(j + 30), w = Math.sin(t * 0.32 + ph * 0.3 - j * 0.9) * (0.25 + 0.2 * amp), [sx, sy] = at(-1.45 - len * 0.9, n0 * 1.3 + w);
+      sol.push(sx, sy, a + Math.PI + n0 * 0.3 + w * 0.2, len * K, (0.16 + 0.08 * h(j + 40)) * K, 9.2, j % 3 ? C.wcGown : C.wcDark);
+      const [tx, ty] = at(-1.45 - len * 1.85, n0 * 1.45 + w * 1.7);
+      sol.push(tx, ty, a + Math.PI + w, 0.3 * K, 0.09 * K, 9.2, C.wcDark);
     }
-    const [gx, gy] = at(-0.55, 0);
-    sol.push(gx, gy, a + Math.PI, 1.6 * K, 0.78 * K, 9.2, C.wcGown);
-    sol.push(gx, gy, a + Math.PI, 1.2 * K, 0.42 * K, 9.4, C.wcDark);
-    // hair: long black strands writhing out behind her head, each a chain of thin pieces
-    for (let j = 0; j < 6; j++) {
-      let px = 0, py = 0, dir = a + Math.PI + (j - 2.5) * 0.18;
-      [px, py] = at(0.75, (j - 2.5) * 0.12);
-      for (let n = 0; n < 5; n++) {
-        dir += Math.sin(t * 0.33 + ph + j * 1.3 + n * 0.8) * 0.28;
-        const L = (0.75 - 0.06 * n) * K, qx = px + Math.cos(dir) * L, qy = py + Math.sin(dir) * L;
-        sol.push((px + qx) / 2, (py + qy) / 2, dir, L * 0.6, (0.22 - 0.035 * n) * K, 9.2, C.wcHair);
-        px = qx; py = qy;
-      }
+    // legs: hips to knees bent out to the side, shins back to clawed feet; the opposite leg to each arm steps with it
+    for (const side of [-1, 1]) {
+      const g2 = Math.sin(ph + (side > 0 ? Math.PI : 0)) * amp; // its step (+ forward)
+      const [hx, hy] = at(-1.15, side * 0.42), [fx, fy] = at(-2.5 + 0.55 * g2, side * (1.2 - 0.15 * g2)), [kx, ky] = at(-1.6 + 0.3 * g2, side * (1.55 + 0.1 * Math.abs(g2)));
+      bone(hx, hy, kx, ky, 0.17 * K, C.wcSkin); bone(kx, ky, fx, fy, 0.12 * K, C.wcSkin);
+      sol.push(kx, ky, a, 0.13 * K, 0.13 * K, 9.4, C.wcTrim); // a bony knee
+      const fa = Math.atan2(fy - ky, fx - kx);
+      for (let j = -1; j <= 1; j++) sol.push(fx + Math.cos(fa + j * 0.4) * 0.25 * K, fy + Math.sin(fa + j * 0.4) * 0.25 * K, fa + j * 0.4, 0.18 * K, 0.04 * K, 9.2, C.wcClaw);
     }
-    // bare, bony shoulders
-    for (const side of [-1, 1]) { const [ux, uy] = at(0.15, side * 0.6); sol.push(ux, uy, a, 0.38 * K, 0.3 * K, 9.4, C.wcSkin); }
-    // her arms: upper arm and forearm, four hooked claws. A strike: the arm on that strike's side lashes out to where it lands
+    // her body: wide hips, a narrow waist, a ribcage, shoulders; ribs and a ridge of vertebrae showing through the skin
+    const [px, py] = at(-1.05, 0), [wx, wy] = at(-0.5, sway * 0.5), [cx, cy] = at(0.1 + rear * 0.5, 0), [ux, uy] = at(0.5 + rear * 0.6, 0);
+    sol.push(px, py, a, 0.55 * K, 0.78 * K, 9.4, C.wcSkin);
+    sol.push(px - c * 0.15 * K, py - s * 0.15 * K, a, 0.4 * K, 0.62 * K, 9.2, C.wcGown); // the shroud over her hips
+    sol.push(wx, wy, a, 0.42 * K, 0.36 * K, 9.4, C.wcSkin);
+    sol.push(wx, wy, a + 1.5708, 0.4 * K, 0.07 * K, 9.4, C.wcDark); // a cord round her waist
+    sol.push(cx, cy, a, 0.5 * K, 0.6 * K, 9.4, C.wcSkin);
+    for (const side of [-1, 1]) for (let j = 0; j < 3; j++) { // ribs
+      const [rx, ry] = at(-0.15 + rear * 0.5 + j * 0.2, side * 0.42);
+      sol.push(rx, ry, a + side * (1.25 - j * 0.1), 0.2 * K, 0.035 * K, 9.4, C.wcDark);
+    }
+    sol.push(ux, uy, a, 0.22 * K, 0.78 * K, 9.4, C.wcSkin);
+    for (let j = 0; j < 8; j++) { const [vx, vy] = at(0.45 + rear * 0.5 - j * 0.24, sway * (j / 8)); sol.push(vx, vy, a, 0.1 * K, 0.08 * K, 9.4, j % 2 ? C.wcTrim : C.wcDark); } // the spine
+    // arms: long and bony, elbows high and out like a spider's legs; crawling, the hands reach forward in turn; striking, the arm on
+    // that strike's side lashes out to the block it hits
     const L = m && m.laser, sNow = f >= 0 && m ? m.strikeAt(f, t) : -1, sPrev = f >= 0 && m ? m.strikeAt(f, t, 1) : -1;
-    const reachOf = (fi) => { // [side, how far out 0..1, world point it lands on] for a strike, while it's still out
+    const reachOf = (fi) => {
       if (fi < 0 || st === 2) return null;
       const ds = t - L.t[fi];
-      if (ds > 2.5) return null;
+      if (ds > 2.2) return null;
       const B = m.beamAt(fi, t, this._beamW || (this._beamW = { x0: 0, y0: 0, x1: 0, y1: 0 }));
-      return [(fi & 1) ? 1 : -1, ds < 0.6 ? ds / 0.6 : Math.max(0, 1 - (ds - 0.6) / 1.9), B.x1, B.y1];
+      return [(fi & 1) ? 1 : -1, ds < 0.5 ? ds / 0.5 : Math.max(0, 1 - (ds - 0.5) / 1.7), B.x1, B.y1];
     };
     const out = [reachOf(sNow), reachOf(sPrev)];
     for (const side of [-1, 1]) {
-      const [sx, sy] = at(0.2, side * 0.72);
-      let ex, ey;
-      const rest = cast ? at(1.6, side * 0.55) : at(1.5 + Math.sin(t * 0.5 + ph + side) * 0.3, side * (1.15 + 0.2 * Math.sin(t * 0.37 + side * 2)));
-      [ex, ey] = rest;
-      const o = out[0] && out[0][0] === side ? out[0] : out[1] && out[1][0] === side ? out[1] : null;
-      if (o) { const e2 = Math.min(1, o[1]); ex = ex + (o[2] - ex) * e2 * 0.92; ey = ey + (o[3] - ey) * e2 * 0.92; }
-      // the elbow: bent outward from the line shoulder to hand
-      const dx = ex - sx, dy = ey - sy, dl = Math.hypot(dx, dy) || 1, bend = Math.max(0, 2.6 * K - dl) * 0.5 + 0.3 * K;
-      const lx = sx + dx * 0.45 - (dy / dl) * bend * side * -1, ly = sy + dy * 0.45 + (dx / dl) * bend * side * -1;
-      sol.push((sx + lx) / 2, (sy + ly) / 2, Math.atan2(ly - sy, lx - sx), Math.hypot(lx - sx, ly - sy) * 0.55, 0.14 * K, 9.4, C.wcSkin);
-      sol.push((lx + ex) / 2, (ly + ey) / 2, Math.atan2(ey - ly, ex - lx), Math.hypot(ex - lx, ey - ly) * 0.55, 0.11 * K, 9.4, C.wcSkin);
-      const ha = Math.atan2(ey - ly, ex - lx), lash = o ? o[1] : 0;
+      const g2 = Math.sin(ph + (side > 0 ? 0 : Math.PI)) * amp;
+      const [sx, sy] = at(0.5 + rear * 0.6, side * 0.72);
+      let [ex, ey] = still ? at(2.0, side * 1.6) : at(1.9 + 0.75 * g2, side * (1.25 - 0.1 * g2));
+      const o = out[0] && out[0][0] === side ? out[0] : out[1] && out[1][0] === side ? out[1] : null, lash = o ? Math.min(1, o[1]) : 0;
+      if (o) { ex += (o[2] - ex) * lash * 0.9; ey += (o[3] - ey) * lash * 0.9; }
+      const dx = ex - sx, dy = ey - sy, dl = Math.hypot(dx, dy) || 1, bend = Math.max(0.35 * K, 3.0 * K - dl) * 0.45;
+      const lx = sx + dx * 0.42 + (-dy / dl) * bend * side, ly = sy + dy * 0.42 + (dx / dl) * bend * side; // the elbow, out to her side
+      bone(sx, sy, lx, ly, 0.14 * K, C.wcSkin); bone(lx, ly, ex, ey, 0.11 * K, C.wcSkin);
+      sol.push(lx, ly, a, 0.12 * K, 0.12 * K, 9.4, C.wcTrim);
+      const ha = Math.atan2(ey - ly, ex - lx);
       for (let j = 0; j < 4; j++) { // four long hooked claws, spread wide as they strike
-        const ca = ha + (j - 1.5) * (0.22 + 0.25 * lash) + side * 0.08, cl = (0.95 + 0.25 * lash) * K;
-        const c1x = ex + Math.cos(ca) * cl * 0.5, c1y = ey + Math.sin(ca) * cl * 0.5, hk = ca - side * 0.55 * (j - 1.5) * 0.3 - side * 0.35;
-        sol.push(c1x, c1y, ca, cl * 0.5, 0.07 * K, 9.2, C.wcClaw);
-        const c2x = ex + Math.cos(ca) * cl + Math.cos(hk) * cl * 0.2, c2y = ey + Math.sin(ca) * cl + Math.sin(hk) * cl * 0.2;
-        sol.push(c2x, c2y, hk, cl * 0.25, 0.05 * K, 9.2, C.wcClaw); // the hook
-        g.push(c2x, c2y, 0, Math.max(0.18 * K, minW * 0.5), Math.max(0.18 * K, minW * 0.5), 1, alpha2(C.wcGlow, (0.6 + 0.4 * lash) * die));
+        const ca = ha + (j - 1.5) * (0.2 + 0.25 * lash + (still ? 0.1 : 0)), cl = (0.9 + 0.3 * lash) * K;
+        sol.push(ex + Math.cos(ca) * cl * 0.5, ey + Math.sin(ca) * cl * 0.5, ca, cl * 0.5, 0.06 * K, 9.2, C.wcClaw);
+        const hk = ca - side * 0.5, c2x = ex + Math.cos(ca) * cl + Math.cos(hk) * cl * 0.18, c2y = ey + Math.sin(ca) * cl + Math.sin(hk) * cl * 0.18;
+        sol.push(c2x, c2y, hk, cl * 0.22, 0.045 * K, 9.2, C.wcClaw);
+        g.push(c2x, c2y, 0, Math.max(0.16 * K, minW * 0.5), Math.max(0.16 * K, minW * 0.5), 1, alpha2(C.wcGlow, (0.5 + 0.5 * lash) * die));
       }
-      g.push(ex, ey, 0, (cast ? 1.4 : 0.5 + 0.7 * lash) * K, (cast ? 1.4 : 0.5 + 0.7 * lash) * K, 1, alpha2(cast ? C.wcPink : C.wcGlow, (cast ? 0.9 : 0.35 + 0.4 * lash) * die));
+      g.push(ex, ey, 0, (0.45 + 0.8 * lash + (still ? 0.3 : 0)) * K, (0.45 + 0.8 * lash + (still ? 0.3 : 0)) * K, 1, alpha2(lash > 0.3 ? C.wcPink : C.wcGlow, (0.3 + 0.5 * lash) * die));
       if (lash > 0.3) g.push((sx + ex) / 2, (sy + ey) / 2, Math.atan2(ey - sy, ex - sx), Math.hypot(ex - sx, ey - sy) * 0.5, Math.max(0.4 * K, minW), 4, alpha2(C.wcGlow, 0.25 * lash * die)); // a smear of motion
     }
-    // her head: narrow, twitching now and then, two burning eyes with light trailing back off them
-    const tw = (Math.floor(t / 4 + fid) % 7) === 0 ? (h(Math.floor(t / 4)) - 0.5) * 0.9 : 0;
-    const [qx, qy] = at(0.95, 0);
-    sol.push(qx, qy, a + tw, 0.5 * K, 0.36 * K, 9.4, C.wcSkin);
-    sol.push(qx - c * 0.15 * K, qy - s * 0.15 * K, a + tw, 0.42 * K, 0.38 * K, 9.4, C.wcHair); // hair over the back of her head
+    // neck and head: narrow, long, twitching now and then; two burning eyes trailing light, a dark gaping mouth
+    const tw = (Math.floor(t / 4 + fid) % 7) === 0 ? (h(Math.floor(t / 4)) - 0.5) * 0.9 : 0, ha = a + tw;
+    const [nx, ny] = at(0.85 + rear * 0.6, 0), [qx, qy] = at(1.25 + rear * 0.7, 0);
+    sol.push(nx, ny, a, 0.2 * K, 0.12 * K, 9.4, C.wcSkin);
+    sol.push(qx, qy, ha, 0.42 * K, 0.27 * K, 9.4, C.wcSkin);
+    sol.push(qx + Math.cos(ha) * 0.28 * K, qy + Math.sin(ha) * 0.28 * K, ha + 1.5708, 0.1 * K, 0.035 * K, 9.4, C.wcDark);
+    // hair: long black strands from her head spilling back over her shoulders and spine, writhing
+    for (let j = 0; j < 6; j++) { // falling to either side of her spine, so her back shows between them
+      const sd = j < 3 ? -1 : 1, q = j % 3;
+      let dir = a + Math.PI + sd * (0.25 + 0.17 * q), [hx, hy] = at(1.15 + rear * 0.7, sd * (0.08 + 0.06 * q));
+      for (let n = 0; n < 6; n++) {
+        dir += Math.sin(t * 0.3 + ph * 0.4 + j * 1.3 + n * 0.8) * 0.2 + sd * 0.04;
+        const len = (0.7 - 0.05 * n) * K, ex = hx + Math.cos(dir) * len, ey = hy + Math.sin(dir) * len;
+        sol.push((hx + ex) / 2, (hy + ey) / 2, dir, len * 0.6, (0.13 - 0.016 * n) * K, 9.2, C.wcHair);
+        hx = ex; hy = ey;
+      }
+    }
+    sol.push(qx - Math.cos(ha) * 0.1 * K, qy - Math.sin(ha) * 0.1 * K, ha, 0.32 * K, 0.27 * K, 9.4, C.wcHair); // over the back of her head
     for (const side of [-1, 1]) {
-      const ea = a + tw, ex = qx + (Math.cos(ea) * 0.22 - Math.sin(ea) * side * 0.14) * K, ey = qy + (Math.sin(ea) * 0.22 + Math.cos(ea) * side * 0.14) * K;
-      g.push(ex, ey, 0, Math.max(0.15 * K, minW * 0.6), Math.max(0.15 * K, minW * 0.6), 1, alpha2(C.wcCore, die));
-      g.push(ex - Math.cos(ea) * 0.9 * K, ey - Math.sin(ea) * 0.9 * K, ea, 0.9 * K, Math.max(0.08 * K, minW * 0.35), 4, alpha2(C.wcPink, 0.55 * die));
+      const ex = qx + (Math.cos(ha) * 0.16 - Math.sin(ha) * side * 0.12) * K, ey = qy + (Math.sin(ha) * 0.16 + Math.cos(ha) * side * 0.12) * K;
+      g.push(ex, ey, 0, Math.max(0.14 * K, minW * 0.6), Math.max(0.14 * K, minW * 0.6), 1, alpha2(C.wcCore, die));
+      g.push(ex - Math.cos(ha) * 0.9 * K, ey - Math.sin(ha) * 0.9 * K, ha, 0.9 * K, Math.max(0.07 * K, minW * 0.35), 4, alpha2(C.wcPink, 0.5 * die));
     }
     if (st !== 2 && P.first && t - P.t0 < 20) { const fl = 1 - (t - P.t0) / 20; g.push(P.x, P.y, 0, 10 + 16 * fl, 10 + 16 * fl, 1, alpha2(C.wcGlow, 0.8 * fl)); }
   }

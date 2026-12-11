@@ -294,10 +294,13 @@ export const DRAGON = { hp: 66000, speed: 26, turn: 2, r: 7, orbit: 35, range: 8
 // only enemies, and point defence can't shoot them. Numbers are mine: 30,000 hit points (the angel 44,000), speed 40 (28), about 3,125
 // a second from her claws + 11,000 every 8 s from her missiles ≈ 4,500 a second (the angel 3,600). `worth` is her value (balance data).
 // Second round (owner, 11 Dec 2026: "she should attack with her claws rapidly in melee range doing high damage to a single block with
-// each strike"): a strike every `cooldown` 0.2 s (±15%), all of `damage` 700 on the one block it reaches first (no splash: 3,500 a
-// second at most, an armour block a strike, heavy armour in two), from up close (`range` 16 from her middle, about 9 past her body, circling `orbit` 6 off
-// the hull; was 2,500 on the blocks round where it landed every 0.8 s from 22 out).
-export const WITCH = { hp: 30000, speed: 40, turn: 3, r: 6, orbit: 6, range: 16, damage: 700, splash: 0, cooldown: 0.2, salvo: 8, count: 5, gap: 0.25, reach: 260, hex: 110, hexDamage: 2200, hexSplash: 5, still: 0.08, plasma: 2500, worth: 10000 };
+// each strike"): all of `damage` on the one block a strike reaches first (no splash), from up close (`range` 16 from her middle, about
+// 9 past her body, circling `orbit` 6 off the hull). Third round (owner, same day: "i don't want her to a have a ranged attack anymore
+// just a quick 5 melee strike whilst standing still"): no hex missiles any more; when the hull of the ship she's after is within reach
+// she stops (`still` of her speed), winds up for `windup` s, strikes `burst` times `gap` s apart, then crawls on for `rest` s (±15%)
+// before the next burst. 1,800 a strike (an armour or heavy armour block each): 9,000 a burst, about 3,750 a second at most (the angel 3,600).
+// hex / hexDamage / hexSplash stay only for replays and projectiles from before (nothing fires them now).
+export const WITCH = { hp: 30000, speed: 40, turn: 3, r: 6, orbit: 6, range: 16, damage: 1800, splash: 0, burst: 5, gap: 0.2, windup: 0.3, rest: 1.2, still: 0.05, plasma: 2500, worth: 10000, hex: 110, hexDamage: 2200, hexSplash: 5 };
 // Shield generator (owner, 15 Nov 2026). Each working 10x10 generator adds `capacity` to its ship's shield
 // pool and refills it at `regen` per second, all the time. While the pool holds, every hit on the ship
 // (any weapon, its own cook-offs included) drains the pool instead of the blocks; what a hit can't be

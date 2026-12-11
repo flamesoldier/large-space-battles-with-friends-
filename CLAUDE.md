@@ -92,6 +92,31 @@ the units' hit points (frame's), the witch's numbers.
   each witch strike one block, ≥ 100 strikes a minute; `budgetBlast` never hits a block behind an intact one); the witch test allows a
   salvo cut off by the battle's end. `npm test` passes.
 
+**The witch horror, third round: no ranged attack, bursts of 5 claw strikes standing still, a crawling woman-horror (owner, 11 Dec
+2026, after watching the replays: "ok angel and dragon are good, witch needs more visual work, so i don't want her to a have a ranged
+attack anymore just a quick 5 melee strike whilst standing still. i liked the sort of crawling animation she did have but make it even
+better make her body more like a woman but still horror like")**, on `v3-dev`, **not live**. Replaces the 11 Dec "occasionally she will
+stop and fire 5 quick missiles" (his own new words). My defaults, told to him: 1,800 a strike so she keeps "higher dps than the angel" on
+paper (9,000 a burst, ~3,750 a second at most vs the angel's 3,600); a 0.3 s wind-up, strikes 0.2 s apart, then she crawls on for 1.2 s.
+- **Sim** (`blocks.js` `WITCH` { damage 1,800, splash 0, burst 5, gap 0.2, windup 0.3, rest 1.2, still 0.05, range 16, orbit 6 }; `hex`
+  fields kept for old projectiles only): `updateFighters` hor 4: `Fi.sv` = strikes left, `Fi.gc` = time to the next; `witchNear(i)`
+  (hull within range − 1, or an enemy fighter / horror) starts a burst; `steerFighter` stops her (`still`) facing her mark while `sv` > 0;
+  each strike is `witchClaw` (strikeLine, one block); a missed strike ends the burst. `witchSees` / `witchHex` removed (K_HEX projectile
+  code stays for old saves' battles, nothing fires it).
+- **Viewer** (`drawWitch` rewritten): crawling on all fours in a diagonal gait (left arm with right leg, `amp` fades with speed), spine
+  swaying; wide hips, narrow waist with a cord, ribcage with ribs and a ridge of vertebrae, shoulders; bony legs bent out to the side with
+  knees and clawed feet; long spider-like arms, elbows out, four hooked claws; torn shroud from the hips; narrow twitching head, burning
+  eyes trailing light, dark mouth; six hair strands falling to either side of the spine; striking: she rears, a sigil ring turns under her
+  and the arm on each strike's side lashes out to the block it hits (`strikeAt`); after-images and shrinking wisps kept.
+- **Measured** (`hz2/str.mjs` witch titans vs equal credits, seeds 1–4, enemy kept): second round .68 / .85 / .45 / .87 → now .87 / .74 /
+  .96 / 1.00 (she gets ~40–70 strikes a battle and dies or is torn back); with heavy armour round the unit .96 / .64 / .88 / .89. Told the
+  owner she's now the weakest of the three and offered levers (hit points, strike damage, rest). Replays sent (no spaces in the names, owner's
+  downloads had saved pages as .txt): `witch-before.html` (second round, heavy-armoured unit, seed 2), `witch-after.html` (same). No browser
+  here: drawing checked with a stub WebGL over every witch's life (no errors, no NaN, all strikes matched) and crude rasters.
+- Tests: `tools/test-designer.mjs` witches (more damage a second than the angel in bursts of 5; no hex missiles; every strike while she
+  stands still; bursts of ≤ 5; the viewer matches every strike); second-round test ≥ 40 strikes a minute. Patch notes witch line,
+  tutorial, government card, designer tooltip and the WITCH warning reworded.
+
 **Empty worlds stay empty; Mirror off; cloning vats rebalanced (owner, 11 Dec 2026: "if there is no species on a planet citizens
 shouldn't spawn(for example a purge should get rid of everything then the player builds a clone vat). mirror should be off by default
 in the ship planner.a name for housing dome that implies that is makes everything needed to survive.clone vats for trade 5 times more

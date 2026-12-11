@@ -66,6 +66,7 @@ let CUR_KEY = SHIP_CUR_KEY;
 // line, then one short line. Every number comes from blocks.js, so they stay right after rebalancing.
 const nf = (n) => n.toLocaleString('en');
 const every = (W) => `Range ${W.range}, every ${W.cooldown} s.`;
+const witchDps = () => (WITCH.burst * WITCH.damage) / (WITCH.windup + (WITCH.burst - 1) * WITCH.gap + WITCH.rest + 0.1); // a burst, then her rest
 const BLOCK_HINT = {
   [BT.FRAME]: () => 'Cheap filler for inside the ship; dies fast.',
   [BT.ARMOR]: () => 'Everyday hull plating, over twice as tough as frame.',
@@ -87,7 +88,7 @@ const BLOCK_HINT = {
   [BT.CLONE]: () => `Merchant ships only. Each unit makes ${CLONES_PER_VAT === 1 ? '1 citizen' : `${CLONES_PER_VAT} citizens`} of your species at every world on the trade route, each trip.`,
   [BT.HORROR]: () => `No attack. When it's destroyed (or the hub is) it bursts in ${HORROR_POD.count} interdimensional projectiles that hurt every ship nearby, yours too, and lets out a horror (about ${nf(HORROR.worth)} cr of fighting strength) that attacks every fleet. Good when outnumbered.`,
   [BT.ANGEL]: () => `Commonwealth only. VERY FRAGILE: protect it deep inside the ship; she dies once ${SUMMON_BREAK} of its blocks are gone. No attack: when the battle starts it summons an angel horror from another dimension (${nf(ANGEL.hp)} health, a sword of light doing ${nf(ANGEL.damage)} a second) who fights for you, and every ${ANGEL.grace} s gives the friendly ship near her that's being hit hardest a white shield of ${nf(ANGEL.shield)} (one shield generator's worth; it never refills).`,
-  [BT.WITCH]: () => `Purist Regime only. VERY FRAGILE: protect it deep inside the ship; she dies once ${SUMMON_BREAK} of its blocks are gone. No attack: when the battle starts it summons a witch horror from another dimension (${nf(WITCH.hp)} health, fast) who tears at enemies close by with ${nf(WITCH.damage)}-damage claw strikes, ${Math.round(1 / WITCH.cooldown)} a second, and every ~${WITCH.salvo} s stops to fire ${WITCH.count} hex missiles at a ship up to ${WITCH.reach} blocks away (about ${nf(WITCH.damage / WITCH.cooldown + (WITCH.count * WITCH.hexDamage) / WITCH.salvo)} damage a second).`,
+  [BT.WITCH]: () => `Purist Regime only. VERY FRAGILE: protect it deep inside the ship; she dies once ${SUMMON_BREAK} of its blocks are gone. No attack: when the battle starts it summons a witch horror from another dimension (${nf(WITCH.hp)} health, fast) who crawls up to an enemy ship, stops and tears at it with a quick burst of ${WITCH.burst} claw strikes, ${nf(WITCH.damage)} each on one block, then crawls on (about ${nf(witchDps())} damage a second).`,
   [BT.DRAGON]: () => `Liberation Front only. VERY FRAGILE: protect it deep inside the ship; it dies once ${SUMMON_BREAK} of its blocks are gone. No attack: when the battle starts it summons a dragon horror from another dimension (${nf(DRAGON.hp)} health) that fights for you, breathing a cone of ${DRAGON.count} fireballs every ${DRAGON.cooldown} s at enemies within ${DRAGON.range} blocks (about ${nf((DRAGON.count * DRAGON.damage) / DRAGON.cooldown)} damage a second).`,
   [BT.RIFT]: (W) => `Every minute it opens a rift of ${nf(W.count)} projectiles among the enemy, at any range. Detonates after ${RIFT_POP.after} lost blocks, so protect it.`,
 };

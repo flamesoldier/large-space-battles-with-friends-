@@ -2297,7 +2297,7 @@ export class Battle {
 
   /**
    * A witch horror rakes with her claws (owner, 11 Dec 2026: "she should attack with her claws rapidly in melee range doing high
-   * damage to a single block with each strike"): every WITCH.cooldown, at the first block in a straight line toward a block of the
+   * damage to a single block with each strike"; third round: bursts of WITCH.burst while standing still): each strike at the first block in a straight line toward a block of the
    * ship she's at within WITCH.range (strikeLine: never one behind another), all of WITCH.damage on that one block; else an enemy
    * fighter or horror in reach. Beam kind 8.
    */
@@ -2317,33 +2317,15 @@ export class Battle {
     return true;
   }
 
-  /** Is there something for a witch's salvo: a block of the ship she's after within WITCH.reach (then she stops to fire)? */
-  witchSees(i) {
-    const Fi = this.Fi, x = Fi.x[i], y = Fi.y[i], r = WITCH.reach, tg = this.byId[Fi.target[i]];
-    return !!(tg && !tg.dead && tg.kind === SHIP && !this.fr[(Fi.team[i] << 4) | tg.team] && Math.hypot(tg.x - x, tg.y - y) - tg.radius <= r && this.aimInRange(tg, x, y, r * r));
-  }
-
   /**
-   * One of a witch's hex missiles (owner: "fire 5 quick missiles in succession"): at a block of the ship she's after within
-   * WITCH.reach, led for its flight, else an enemy fighter or horror in reach. K_HEX, shot kind 14. False if nothing is in reach.
+   * Can a witch horror start a burst of claw strikes: the hull of the ship she's after within WITCH.range of her, or an enemy fighter
+   * or horror that close (owner, 11 Dec 2026, third round: "i don't want her to a have a ranged attack anymore just a quick 5 melee
+   * strike whilst standing still").
    */
-  witchHex(i) {
-    const Fi = this.Fi, W = WITCH, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i], r = W.reach;
-    let ax, ay, vx = 0, vy = 0;
-    const tg = this.byId[Fi.target[i]];
-    if (tg && !tg.dead && tg.kind === SHIP && !this.fr[(team << 4) | tg.team] && Math.hypot(tg.x - x, tg.y - y) - tg.radius <= r && this.aimInRange(tg, x, y, r * r)) {
-      ax = this._ax; ay = this._ay; vx = tg.vx; vy = tg.vy;
-    } else {
-      const j = this.nearestFighter(x, y, r, team);
-      if (j < 0) return false;
-      ax = Fi.x[j]; ay = Fi.y[j]; vx = Fi.vx[j]; vy = Fi.vy[j];
-    }
-    const t = Math.min(Math.hypot(ax - x, ay - y) / W.hex, 3);
-    const ang = Math.atan2(ay + vy * t - y, ax + vx * t - x) + (this.rng() - 0.5) * 0.06, life = Math.round((r * 1.4) / W.hex / DT);
-    this.dmgBy = team; this.dmgW = BT.WITCH; this.dmgSrc = Fi.own[i];
-    const rec = this.shotStart(K_HEX, team, x, y, ang, false, 200);
-    this.addProjectile(K_HEX, BT.WITCH, x, y, Math.cos(ang) * W.hex, Math.sin(ang) * W.hex, life, Fi.own[i], team, -1, W.hexDamage * this.kOf(Fi.own[i]), 0, rec);
-    return true;
+  witchNear(i) {
+    const Fi = this.Fi, x = Fi.x[i], y = Fi.y[i], r = WITCH.range, tg = this.byId[Fi.target[i]];
+    if (tg && !tg.dead && tg.kind === SHIP && !this.fr[(Fi.team[i] << 4) | tg.team] && this.hullGap(tg, x, y) <= r - 1) return true;
+    return this.nearestFighter(x, y, r, Fi.team[i]) >= 0;
   }
 
   /**
@@ -3183,7 +3165,7 @@ export class Battle {
   addWitch(x, y, ang, team, own) {
     this.addFighter(x, y, ang, team, -1, 0, own);
     const Fi = this.Fi, i = Fi.n - 1;
-    Fi.hor[i] = 4; Fi.hp[i] = WITCH.hp * (own >= 0 ? this.byId[own].hpK : 1); Fi.cd[i] = 1 + this.rng(); Fi.gc[i] = 3 + 3 * this.rng();
+    Fi.hor[i] = 4; Fi.hp[i] = WITCH.hp * (own >= 0 ? this.byId[own].hpK : 1); Fi.cd[i] = 1 + this.rng(); Fi.gc[i] = 0;
     Fi.vx[i] = Math.cos(ang) * WITCH.speed; Fi.vy[i] = Math.sin(ang) * WITCH.speed;
     this.R.shotKind.set(Fi.rec[i], 13);
     this.wN++; this.wSpawned++;
@@ -3300,20 +3282,22 @@ export class Battle {
     if (this.friendlyFire) for (let t = 0; t < this.nT; t++) this.fFoe[t] = Fi.n;
     this.fgrid.build(objs, 0);
     for (let i = 0; i < Fi.n; i++) {
-      if (Fi.hor[i] === 4) { // a witch's salvo (owner: "occasionally she will stop and fire 5 quick missiles in succession")
-        if ((Fi.gc[i] -= DT) <= 0) {
-          if (Fi.sv[i] > 0) { Fi.sv[i] = this.witchHex(i) ? Fi.sv[i] - 1 : 0; Fi.gc[i] = Fi.sv[i] ? WITCH.gap : WITCH.salvo * (0.85 + 0.3 * this.rng()); }
-          else if (this.witchSees(i)) { Fi.sv[i] = WITCH.count; Fi.gc[i] = WITCH.gap; } // she stops (steerFighter), then fires
-          else Fi.gc[i] = 0.5;
+      if (Fi.hor[i] === 4) { // a witch horror: up close she stops and strikes WITCH.burst times, WITCH.gap s apart, then crawls on for WITCH.rest s
+        if (Fi.sv[i] > 0) { // Fi.sv = strikes left in the burst, Fi.gc = time to the next one (she's stopped: steerFighter)
+          if ((Fi.gc[i] -= DT) <= 0) {
+            if (this.witchClaw(i)) { Fi.sv[i]--; Fi.gc[i] = WITCH.gap; } else Fi.sv[i] = 0;
+            if (!Fi.sv[i]) Fi.cd[i] = WITCH.rest * (0.85 + 0.3 * this.rng());
+          }
+        } else if ((Fi.cd[i] -= DT) <= 0) {
+          if (this.witchNear(i)) { Fi.sv[i] = WITCH.burst; Fi.gc[i] = WITCH.windup; } else Fi.cd[i] = 0.2;
         }
-        if (Fi.sv[i] > 0) { Fi.cd[i] -= DT; continue; } // no clawing while she casts
+        continue;
       }
       if (Fi.hor[i] === 2 && (Fi.gc[i] -= DT) <= 0) Fi.gc[i] = this.angelGrace(i) ? ANGEL.grace : 1; // her white shield, when it's ready and someone needs it
       Fi.cd[i] -= DT;
       if (Fi.cd[i] > 0 || Fi.rt[i] >= 0) continue; // no shooting while still inside its carrier
       if (Fi.hor[i] === 1) { Fi.cd[i] = this.horrorBolt(i) ? HORROR.cooldown * (0.85 + 0.3 * this.rng()) : 0.2; continue; }
       if (Fi.hor[i] === 2) { Fi.cd[i] = this.angelSword(i) ? ANGEL.cooldown * (0.85 + 0.3 * this.rng()) : 0.2; continue; }
-      if (Fi.hor[i] === 4) { Fi.cd[i] = this.witchClaw(i) ? WITCH.cooldown * (0.85 + 0.3 * this.rng()) : 0.2; continue; }
       if (Fi.hor[i] === 3) { Fi.cd[i] = this.dragonBreath(i) ? DRAGON.cooldown * (0.85 + 0.3 * this.rng()) : 0.2; continue; }
       Fi.cd[i] = this.fighterGun(i) ? FIGHTER.cooldown * (0.85 + 0.3 * this.rng()) : 0.2;
     }
@@ -3451,7 +3435,7 @@ export class Battle {
     }
     const dir = Fi.rec[i] & 1 ? 1 : -1, cur = Math.atan2(Fi.vy[i], Fi.vx[i]);
     let want, speed = F.speed;
-    const casting = Fi.hor[i] === 4 && Fi.sv[i] > 0; // a witch stopping to fire her salvo: she slows almost to a halt, facing her mark
+    const casting = Fi.hor[i] === 4 && Fi.sv[i] > 0; // a witch horror striking: she stops almost dead, facing her mark
     if (casting) speed *= WITCH.still;
     if (prey >= 0) { // dogfight: chase the enemy fighter, leading it a little; out of gun range, afterburner
       // Where the prey was at the start of this tick: fighters earlier in the list have already moved, later ones not,
