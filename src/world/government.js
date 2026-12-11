@@ -27,13 +27,13 @@ const pct = (x) => `${Math.round(x * 100)}%`;
 export const GOVS = [
   { key: 'commonwealth', name: 'Commonwealth', short: 'Many species, stronger admirals',
     what: `Each admiral gets +${pct(COMMONWEALTH_SPECIES_BONUS)} ship damage, ship health and income for every species past the first living on his home world (citizens of other players' species and natives alike).`,
-    unit: "Angel's summoning circle (20×20, 5,000 cr): summons an angel at the start of every battle who fights with her sword and gives your hardest-hit ships white shields." },
+    unit: "Angel horror's summoning circle (20×20, 5,000 cr): at the start of every battle it summons an angel horror from another dimension who strikes with a sword of light and gives your hardest-hit ships white shields. Fragile: she dies if the circle is shot up." },
   { key: 'purist', name: 'Purist Regime', short: 'Double royalties, purge a species',
     what: `Your own species pays you ${PURIST_ROYALTY_MULT}× the royalties, wherever it lives. And drive a species (not your own) off one of your worlds: they rise up against you as a rebel fleet worth 72 hours of their income. Natives rebel as militia, a player's species as that player's fleet.`,
-    unit: "Witch's summoning mirror (20×20, 5,000 cr): summons an interdimensional witch at the start of every battle, fast and deadly, who rakes ships with her claws and stops now and then to fire five hex missiles." },
+    unit: "Witch horror's summoning mirror (20×20, 5,000 cr): at the start of every battle it summons a witch horror from another dimension, fast and deadly, who tears at ships with rapid claw strikes and stops now and then to fire five hex missiles. Fragile: she dies if the mirror is shot up." },
   { key: 'liberation', name: 'Liberation Front', short: 'Twice the births, take up arms',
     what: `Your species is born ${LIBERATION_BIRTH_MULT === 2 ? 'twice' : `${LIBERATION_BIRTH_MULT}×`} as fast wherever it lives: growth, cloning vats and merchants' cloning vats. And your species can take up arms: on your worlds and your allies' they become ships guarding the world for good; on a world you're at war with they rise up and fight for it. A fleet worth 72 hours of their income. Never declares war.`,
-    unit: "Dragon's summoning gate (20×20, 7,500 cr): summons a red dragon at the start of every battle that breathes cones of fireballs at close range." },
+    unit: "Dragon horror's summoning gate (20×20, 7,500 cr): at the start of every battle it summons a dragon horror from another dimension that breathes cones of fireballs at close range. Fragile: it dies if the gate is shot up." },
 ];
 export const GOV = Object.fromEntries(GOVS.map((g) => [g.key, g]));
 export const GOV_SWITCH_MS = GOV_SWITCH_HOURS * HOUR_MS;

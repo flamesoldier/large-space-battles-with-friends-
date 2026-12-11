@@ -11,7 +11,7 @@
 //    their position at any time with a formula and nothing has to be recorded.
 //  * Everything is recorded as events + low-rate transform samples (see toReplay()).
 
-import { BT, BLOCKS, WEAPON, MULTIBLOCK, COOKOFF, FLAK_POP, RIFT_POP, HORROR, HORROR_POD, HORROR_DEATH, ANGEL, DRAGON, WITCH, SHIELD, shieldRegen, shieldCap, isWeapon, isThruster, thrustInfo, moveStats, MOVE, flakBurstValue } from '../shared/blocks.js';
+import { BT, BLOCKS, WEAPON, MULTIBLOCK, COOKOFF, FLAK_POP, RIFT_POP, HORROR, HORROR_POD, HORROR_DEATH, ANGEL, DRAGON, WITCH, SUMMON_BREAK, SHIELD, shieldRegen, shieldCap, isWeapon, isThruster, thrustInfo, moveStats, MOVE, flakBurstValue } from '../shared/blocks.js';
 import { riftParticle, riftSpeedStep } from '../shared/rift.js';
 import { lineOfFire, updateLineOfFire, binOf, binOpen, binAngle, ARC_BINS } from '../shared/arcs.js';
 import { bayRoute } from '../shared/bayRoute.js';
@@ -253,6 +253,7 @@ export class Battle {
     // Angels (owner, 11 Dec 2026: the Commonwealth's unit, ANGEL): summoned once at the start by each summoning circle, on
     // their ship's side. aN = angels alive now. Battles with no circle never look at any of this.
     this.aN = 0; this.aSpawned = 0; this.hasAngel = false; this._angelSpawn = [];
+    this.summons = []; // { uid, e, cells, t, alive }: each creature and the summoning unit that holds it here (owner, 11 Dec 2026: "killing the weapon blocks should also kill the creature")
     this.wN = 0; this.wSpawned = 0; // interdimensional witches (11 Dec 2026, the Purist Regime's unit)
     this.dN = 0; this.dSpawned = 0; // red dragons (11 Dec 2026, the Liberation Front's unit), summoned the same way
     for (const d of designs) if (d && d.cells && d.cells.includes(BT.ANGEL)) { this.hasAngel = true; break; }
@@ -305,7 +306,7 @@ export class Battle {
     this.fFoe = new Int32Array(nT); this.fFoeLast = new Int32Array(nT); // enemy fighters alive, per side: 0 means nobody needs to look for any
     this._fCount = new Int32Array(nT);
     this._ft = 0;
-    this._ax = 0; this._ay = 0; this._hnx = 0; this._hny = 0; this._tin = false; this._mx = 0; this._my = 0; this._sx = 0; this._sy = 0;
+    this._ax = 0; this._ay = 0; this._hx = 0; this._hy = 0; this._hnx = 0; this._hny = 0; this._tin = false; this._mx = 0; this._my = 0; this._sx = 0; this._sy = 0;
     this._near = []; // collision candidates, reused every call
     this._tbx = 0; this._tby = 0; // push direction from tileOverlap
     this._ntx = 0; this._nty = 0; // nearest block square from nearTile
@@ -340,7 +341,10 @@ export class Battle {
       this.addHorror(Math.cos(a) * d, Math.sin(a) * d, a, false);
     }
     // Every angel's summoning circle summons its angel where it is, facing the way its ship faces.
-    for (const [e, lx, ly, t] of this._angelSpawn) (t === BT.DRAGON ? this.addDragon : t === BT.WITCH ? this.addWitch : this.addAngel).call(this, e.x + lx * e.c - ly * e.s, e.y + lx * e.s + ly * e.c, e.a, e.team, e.id);
+    for (const [e, lx, ly, t, cells] of this._angelSpawn) {
+      (t === BT.DRAGON ? this.addDragon : t === BT.WITCH ? this.addWitch : this.addAngel).call(this, e.x + lx * e.c - ly * e.s, e.y + lx * e.s + ly * e.c, e.a, e.team, e.id);
+      this.summons.push({ uid: this.Fi.uid[this.Fi.n - 1], e, cells, t, alive: -1 });
+    }
     this._angelSpawn.length = 0;
   }
 
@@ -396,7 +400,7 @@ export class Battle {
       }
       let sx = 0, sy = 0;
       for (const c of group) { sx += (c % d.w) + 0.5 - d.w / 2; sy += ((c / d.w) | 0) + 0.5 - d.h / 2; }
-      if (t === BT.ANGEL || t === BT.DRAGON || t === BT.WITCH) { this._angelSpawn.push([e, sx / group.length, sy / group.length, t]); continue; } // summons an angel at the start (constructor), nothing else
+      if (t === BT.ANGEL || t === BT.DRAGON || t === BT.WITCH) { this._angelSpawn.push([e, sx / group.length, sy / group.length, t, group]); continue; } // summons its creature at the start (constructor); it lives while the unit does (checkSummons)
       if (t === BT.SHIELD) { // not a gun: it feeds the ship's shield pool
         (e.gens ||= []).push({ cells: group, lx: sx / group.length, ly: sy / group.length, popped: false });
         continue;
@@ -2220,18 +2224,40 @@ export class Battle {
   }
 
   /**
-   * An angel swings her sword (owner, 11 Dec 2026: "a sword that she attacks with"): at a block of the ship she circles within
-   * ANGEL.range, spending ANGEL.damage on the blocks nearest it like a cannon shell, else at an enemy fighter or horror in reach.
-   * Recorded as beam kind 6 (the viewer draws the stroke). False if nothing is in reach.
+   * Where a creature's strike lands (owner, 11 Dec 2026: "a straight attack like a laser not curved also it looked like it penetrated
+   * behind blocks sometimes"): aimed at a block of the ship it's after within `r` (aimInRange), but the strike goes in a straight
+   * line from the creature (toward the nearest stretch of the hull, ±0.45 rad, or a block in reach) and stops on the first live block
+   * of anything it meets (that ship's outer blocks, a wreck, a friend), so
+   * it never reaches a block behind another. Sets hitE / hitCell and _hx, _hy (where it lands). False if nothing is in reach.
+   */
+  strikeLine(i, r) {
+    const Fi = this.Fi, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i];
+    const tg = this.byId[Fi.target[i]];
+    if (!tg || tg.dead || tg.kind !== SHIP || this.fr[(team << 4) | tg.team] || Math.hypot(tg.x - x, tg.y - y) - tg.radius > r) return false;
+    // At the nearest stretch of its hull (a little either side, so strikes spread over the blocks there), else at a block in reach.
+    let dx, dy;
+    if (this.hullGap(tg, x, y) <= r) { const a = Math.atan2(-this._hny, -this._hnx) + (this.rng() - 0.5) * 0.9; dx = Math.cos(a); dy = Math.sin(a); }
+    else if (this.aimInRange(tg, x, y, r * r)) { dx = this._ax - x; dy = this._ay - y; }
+    else return false;
+    const dd = Math.hypot(dx, dy) || 1, x1 = x + (dx / dd) * r, y1 = y + (dy / dd) * r;
+    if (!this.sweep(x, y, x1, y1, -1)) return false;
+    this._hx = x + (x1 - x) * this.hitT; this._hy = y + (y1 - y) * this.hitT;
+    return true;
+  }
+
+  /**
+   * An angel horror strikes with her sword (owner, 11 Dec 2026: "a sword that she attacks with"; then "a straight attack like a
+   * laser"): a straight beam of light from her blade to the first block in its way (strikeLine), spending ANGEL.damage on the
+   * blocks nearest where it lands like a cannon shell (never past an intact block: budgetBlast), else an enemy fighter or horror in
+   * reach. Recorded as beam kind 6 (the viewer draws a straight lance of light). False if nothing is in reach.
    */
   angelSword(i) {
     const Fi = this.Fi, A = ANGEL, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i], r = A.range, k = this.kOf(Fi.own[i]);
     this.dmgBy = team; this.dmgW = BT.ANGEL; this.dmgSrc = Fi.own[i];
-    const tg = this.byId[Fi.target[i]];
-    if (tg && !tg.dead && tg.kind === SHIP && !this.fr[(team << 4) | tg.team] && Math.hypot(tg.x - x, tg.y - y) - tg.radius <= r && this.aimInRange(tg, x, y, r * r)) {
-      const ax = this._ax, ay = this._ay;
-      if (this.canDamage(tg, team)) this.budgetBlast(tg, ax, ay, A.splash, A.damage * k);
-      this.recBeam(x, y, ax, ay, team, 6, 1, null, tg);
+    if (this.strikeLine(i, r)) {
+      const o = this.hitE, hx = this._hx, hy = this._hy;
+      if (this.canDamage(o, team) && (o.kind !== SHIP || !this.fr[(team << 4) | o.team])) this.budgetBlast(o, hx, hy, A.splash, A.damage * k);
+      this.recBeam(x, y, hx, hy, team, 6, 1, null, o);
       return true;
     }
     const j = this.nearestFighter(x, y, r, team);
@@ -2270,17 +2296,18 @@ export class Battle {
   }
 
   /**
-   * A witch rakes with her claws (owner, 11 Dec 2026: "a purple woman with claws"): like the angel's sword, at a block of the ship she
-   * circles within WITCH.range, spending WITCH.damage on the blocks nearest it, else an enemy fighter or horror in reach. Beam kind 8.
+   * A witch horror rakes with her claws (owner, 11 Dec 2026: "she should attack with her claws rapidly in melee range doing high
+   * damage to a single block with each strike"): every WITCH.cooldown, at the first block in a straight line toward a block of the
+   * ship she's at within WITCH.range (strikeLine: never one behind another), all of WITCH.damage on that one block; else an enemy
+   * fighter or horror in reach. Beam kind 8.
    */
   witchClaw(i) {
     const Fi = this.Fi, W = WITCH, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i], r = W.range, k = this.kOf(Fi.own[i]);
     this.dmgBy = team; this.dmgW = BT.WITCH; this.dmgSrc = Fi.own[i];
-    const tg = this.byId[Fi.target[i]];
-    if (tg && !tg.dead && tg.kind === SHIP && !this.fr[(team << 4) | tg.team] && Math.hypot(tg.x - x, tg.y - y) - tg.radius <= r && this.aimInRange(tg, x, y, r * r)) {
-      const ax = this._ax, ay = this._ay;
-      if (this.canDamage(tg, team)) this.budgetBlast(tg, ax, ay, W.splash, W.damage * k);
-      this.recBeam(x, y, ax, ay, team, 8, 1, null, tg);
+    if (this.strikeLine(i, r)) {
+      const o = this.hitE, hx = this._hx, hy = this._hy;
+      if (this.canDamage(o, team) && (o.kind !== SHIP || !this.fr[(team << 4) | o.team])) this.damageCell(o, this.hitCell, W.damage * k);
+      this.recBeam(x, y, hx, hy, team, 8, 1, null, o);
       return true;
     }
     const j = this.nearestFighter(x, y, r, team);
@@ -3163,6 +3190,30 @@ export class Battle {
     this.recExplosion(x, y, 22);
   }
 
+  /**
+   * A creature lives only while the unit that summoned it holds (owner, 11 Dec 2026: "killing the weapon blocks should also kill
+   * the creature make their weapon blocks weak to inspire putting them in a strong ship"): once SUMMON_BREAK of its unit's blocks
+   * are destroyed or broken off, or its ship is destroyed or teleports out, the creature is torn back to where it came from (its
+   * hit points go to 0, so it dies like any other kill this tick). Counted only when its ship has lost blocks since last look.
+   */
+  checkSummons() {
+    const Fi = this.Fi;
+    let w = 0;
+    for (const S of this.summons) {
+      const e = S.e;
+      let gone = e.dead;
+      if (!gone && e.alive !== S.alive) {
+        S.alive = e.alive;
+        let lost = 0;
+        for (const c of S.cells) if (e.types[c] !== S.t || e.hp[c] <= 0) lost++;
+        gone = lost >= SUMMON_BREAK;
+      }
+      if (!gone) { this.summons[w++] = S; continue; }
+      for (let i = 0; i < Fi.n; i++) if (Fi.uid[i] === S.uid) { if (Fi.hp[i] > 0) { Fi.hp[i] = 0; this.recExplosion(Fi.x[i], Fi.y[i], 25); } break; } // 25: the tear it's pulled back through
+    }
+    this.summons.length = w;
+  }
+
   removeFighter(i) {
     const Fi = this.Fi, j = --Fi.n;
     if (i === j) return;
@@ -3215,6 +3266,7 @@ export class Battle {
     const Fi = this.Fi, objs = this.fobjs, pool = this._fpool;
     const HB = this.hBursts; // dead horrors bursting this tick (0.5 s after they died, when the viewer shows the body split open)
     if (HB.length) { let w = 0; for (let k = 0; k < HB.length; k += 3) { if (HB[k] <= this.now) this.horrorBurst(HB[k + 1], HB[k + 2]); else { HB[w++] = HB[k]; HB[w++] = HB[k + 1]; HB[w++] = HB[k + 2]; } } HB.length = w; }
+    if (this.summons.length) this.checkSummons();
     this.fFoeLast.set(this.fFoe); // steering (below) reads last tick's count: fFoe is rebuilt after it
     this.fFoe.fill(0);
     if (!Fi.n) { objs.length = 0; return; }
@@ -4226,11 +4278,25 @@ export class Battle {
         if (d2 <= radius * radius) cells.push(Math.floor(d2 * 1000) * 1e7 + c); // distance (0.001 steps), then cell, packed for a numeric sort
       }
     cells.sort((a, b) => a - b);
-    for (let k = 0; k < cells.length && budget > 0; k++) {
-      const c = cells[k] % 1e7, hit = Math.min(budget, e.hp[c]);
-      if (hit <= 0) continue;
-      this.damageCell(e, c, hit);
-      budget -= hit;
+    // Never past an intact block (owner, 11 Dec 2026: "no weapon in the game should do that as it could kill valuable blocks behind
+    // armour"): a block with a live block between it and the impact waits, and gets its turn only once that block is gone.
+    let list = cells, wait = this._bbw || (this._bbw = []);
+    for (let pass = 0; pass < 4 && budget > 0 && list.length; pass++) {
+      wait.length = 0;
+      let done = false;
+      for (let k = 0; k < list.length && budget > 0; k++) {
+        const c = list[k] % 1e7;
+        if (e.hp[c] <= 0) continue;
+        const d = Math.sqrt(Math.floor(list[k] / 1e7) / 1000);
+        if (d > 1 && this.flakHidden(e, gx, gy, c % e.w, (c / e.w) | 0, d)) { wait.push(list[k]); continue; }
+        const hit = Math.min(budget, e.hp[c]);
+        this.damageCell(e, c, hit);
+        budget -= hit; done = true;
+      }
+      if (!done) break;
+      const t = list === cells ? (this._bbx || (this._bbx = [])) : list;
+      t.length = 0; for (const v of wait) t.push(v);
+      list = t;
     }
   }
 

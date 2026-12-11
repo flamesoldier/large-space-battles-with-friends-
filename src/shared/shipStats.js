@@ -7,7 +7,7 @@
 // the two agree; if you change the formulas in battle.js, change them here too.
 
 import { bayRoute } from './bayRoute.js';
-import { BT, BLOCKS, WEAPON, MULTIBLOCK, isMerchantBlock, HULL_CLASSES, MAX_BLOCKS, MAX_W, MAX_H, COOKOFF, RIFT_POP, HORROR_POD, ANGEL, DRAGON, WITCH, SHIELD, shieldRegen as shieldRegenOf, shieldCap, isWeapon, isThruster, outerThrust, thrustInfo, moveStats, flakBurstValue, BATTLE_SPEED_MULT } from './blocks.js';
+import { BT, BLOCKS, WEAPON, MULTIBLOCK, isMerchantBlock, HULL_CLASSES, MAX_BLOCKS, MAX_W, MAX_H, COOKOFF, RIFT_POP, HORROR_POD, ANGEL, DRAGON, WITCH, SUMMON_BREAK, SHIELD, shieldRegen as shieldRegenOf, shieldCap, isWeapon, isThruster, outerThrust, thrustInfo, moveStats, flakBurstValue, BATTLE_SPEED_MULT } from './blocks.js';
 import { lineOfFire, openDegrees } from './arcs.js';
 
 // Escort and Brawler were taken out (owner, Nov 2026). A design saved with either loads as Front
@@ -180,9 +180,9 @@ export function analyzeDesign(d) {
   if (badGroups.some((g) => g.type === BT.AUTO)) errors.push('Auto guns must be whole 2×2 units, not touching each other.');
   if (badGroups.some((g) => g.type === BT.RIFT)) errors.push('Rift engines must be whole 100×100 units, not touching each other.');
   if (badGroups.some((g) => g.type === BT.HORROR)) errors.push('Horror pods must be whole 10×10 units, not touching each other.');
-  if (badGroups.some((g) => g.type === BT.ANGEL)) errors.push("Angel's summoning circles must be whole 20×20 units, not touching each other.");
-  if (badGroups.some((g) => g.type === BT.DRAGON)) errors.push("Dragon's summoning gates must be whole 20×20 units, not touching each other.");
-  if (badGroups.some((g) => g.type === BT.WITCH)) errors.push("Witch's summoning mirrors must be whole 20×20 units, not touching each other.");
+  if (badGroups.some((g) => g.type === BT.ANGEL)) errors.push("Angel horror's summoning circles must be whole 20×20 units, not touching each other.");
+  if (badGroups.some((g) => g.type === BT.DRAGON)) errors.push("Dragon horror's summoning gates must be whole 20×20 units, not touching each other.");
+  if (badGroups.some((g) => g.type === BT.WITCH)) errors.push("Witch horror's summoning mirrors must be whole 20×20 units, not touching each other.");
   if (badGroups.some((g) => g.type === BT.CARGO)) errors.push('Cargo holds must be whole 10×10 units, not touching each other.');
   if (badGroups.some((g) => g.type === BT.CLONE)) errors.push('Cloning vats must be whole 10×10 units, not touching each other.');
   if (badGroups.some((g) => g.type === BT.BAY)) errors.push(`Fighter bays must be whole ${MULTIBLOCK[BT.BAY].size}×${MULTIBLOCK[BT.BAY].size} units, not touching each other.`);
@@ -202,11 +202,11 @@ export function analyzeDesign(d) {
   const pods = groups.filter((g) => g.type === BT.HORROR && g.ok).length;
   if (pods) warnings.push(`HORROR POD${pods > 1 ? 'S' : ''}: no attack. When ${pods > 1 ? 'a pod is' : 'the pod is'} destroyed (or the hub is) it bursts in ${HORROR_POD.count} interdimensional projectiles that hurt every ship nearby, yours included, and lets out a horror that attacks every fleet.`);
   const angels = groups.filter((g) => g.type === BT.ANGEL && g.ok).length;
-  if (angels) warnings.push(`ANGEL${angels > 1 ? 'S' : ''}: ${angels > 1 ? `each circle summons an angel` : 'the circle summons an angel'} once, when the battle starts (no attack of its own). She fights with her sword and every ${ANGEL.grace} s gives the friendly ship near her that's being hit hardest a white shield.`);
+  if (angels) warnings.push(`ANGEL${angels > 1 ? 'S' : ''}: ${angels > 1 ? `each circle summons an angel horror` : 'the circle summons an angel horror'} once, when the battle starts (no attack of its own). She strikes with a sword of light and every ${ANGEL.grace} s gives the friendly ship near her that's being hit hardest a white shield. FRAGILE: she dies once ${SUMMON_BREAK} of its blocks are shot away, so protect it deep inside the hull.`);
   const dragons = groups.filter((g) => g.type === BT.DRAGON && g.ok).length;
-  if (dragons) warnings.push(`DRAGON${dragons > 1 ? 'S' : ''}: ${dragons > 1 ? 'each gate summons a red dragon' : 'the gate summons a red dragon'} once, when the battle starts (no attack of its own). It breathes a cone of fireballs at enemies within ${DRAGON.range} blocks.`);
+  if (dragons) warnings.push(`DRAGON${dragons > 1 ? 'S' : ''}: ${dragons > 1 ? 'each gate summons a dragon horror' : 'the gate summons a dragon horror'} once, when the battle starts (no attack of its own). It breathes a cone of fireballs at enemies within ${DRAGON.range} blocks. FRAGILE: it dies once ${SUMMON_BREAK} of its blocks are shot away, so protect it deep inside the hull.`);
   const witches = groups.filter((g) => g.type === BT.WITCH && g.ok).length;
-  if (witches) warnings.push(`WITCH${witches > 1 ? 'ES' : ''}: ${witches > 1 ? 'each mirror summons an interdimensional witch' : 'the mirror summons an interdimensional witch'} once, when the battle starts (no attack of its own). She claws at enemies close by and now and then stops to fire ${WITCH.count} hex missiles at one up to ${WITCH.reach} blocks away.`);
+  if (witches) warnings.push(`WITCH${witches > 1 ? 'ES' : ''}: ${witches > 1 ? 'each mirror summons a witch horror' : 'the mirror summons a witch horror'} once, when the battle starts (no attack of its own). She tears at enemies close by with rapid claw strikes and now and then stops to fire ${WITCH.count} hex missiles at one up to ${WITCH.reach} blocks away. FRAGILE: she dies once ${SUMMON_BREAK} of its blocks are shot away, so protect it deep inside the hull.`);
   if (groups.some((g) => g.type === BT.LANCE)) warnings.push(`FRIENDLY FIRE: plasma bolts carve through your own ships too. Plasma cannon blocks also explode when destroyed and chain-react, wrecking everything within about ${COOKOFF.radius} blocks of the gun, your own ship included. Armour it well.`);
 
   // Shield generators: each whole one adds to the shield pool. One that dies explodes, and that sets

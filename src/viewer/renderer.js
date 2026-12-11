@@ -862,6 +862,7 @@ const LANCE_CHARGE = 6, LANCE_LIFE = 16; // heavy laser: charge-up and beam life
 const RIFT_BOOM = 60; // ticks a rift engine's detonation is drawn for
 const HORROR_REACH = 8.5; // blocks from a horror's middle its drawing stays within: its body in the battle, HORROR.r 7 + 1.5 skin (8 Dec 2026, third round)
 const HORROR_POP = 5; // ticks a dying horror bloats before it bursts (8 Dec 2026, fourth round)
+const STRIKE_PRE = 3, STRIKE_POST = 5; // ticks an angel horror winds her sword up before a strike and follows through after it
 const GRACE_LIFE = 20; // ticks the light an angel shields a ship with is drawn for (beam kind 7)
 const ANGEL_BOOM = 60; // ticks an angel coming through (explosion 17) or dying (18) is drawn for
 const HORROR_BOOM = 80; // ticks a horror's death, its coming through, or a pod bursting is drawn for
@@ -1230,7 +1231,7 @@ export class Renderer {
     if (m.flak) this.drawFlak(m.flak, t, vis, minW);
     if (m.frag) this.drawShrapnel(m.frag, t, vis, minW);
     if (m.auto) this.drawTracers(m.auto, t, vis, minW);
-    if (m.fighter) this.drawFighters(m.fighter, t, vis, minW);
+    if (m.fighter) { this._m = m; this.drawFighters(m.fighter, t, vis, minW); }
     if (m.rift) this.drawRifts(m.rift, t, vis, minW);
     if (m.riftShot) this.drawRiftShots(m.riftShot, t, vis, minW);
     if (m.fire) this.drawFireballs(m.fire, t, vis, minW);
@@ -1244,7 +1245,8 @@ export class Renderer {
       if (E.s[i] === 13) continue; // an admiral's ship teleporting out: drawn by drawTeleports
       if (E.s[i] >= 14 && E.s[i] <= 16) { this.drawHorrorBoom(E, i, t, vis, minW); continue; }
       if (E.s[i] === 17 || E.s[i] === 18) { this.drawAngelBoom(E, i, t, vis, minW); continue; }
-      if (E.s[i] >= 22 && E.s[i] <= 24) { this.drawWitchBoom(E, i, t, vis, minW); continue; } // a witch coming through (22), dying (23), a hex missile bursting (24)
+      if (E.s[i] >= 22 && E.s[i] <= 24) { this.drawWitchBoom(E, i, t, vis, minW); continue; }
+      if (E.s[i] === 25) { this.drawTornBack(E, i, t, vis, minW); continue; } // a horror torn back through its tear: its summoning unit broke (11 Dec 2026) // a witch coming through (22), dying (23), a hex missile bursting (24)
       if (E.s[i] >= 19 && E.s[i] <= 21) { this.drawDragonBoom(E, i, t, vis, minW); continue; } // a fireball bursting (19), a dragon dying (20), coming through (21) // an angel coming through (17), dying (18) // horrors: 14 dying, 15 coming through, 16 a pod bursting
       if (E.s[i] === 6) { this._hasFrag = !!(m.frag && m.frag.n > 0); this.drawFlakBurst(E, i, t, vis, minW); continue; }
       if (E.s[i] === 9) { this.drawFlakHit(E, i, t, vis, minW); continue; }
@@ -1569,9 +1571,9 @@ export class Renderer {
     for (let q = la; q < lb; q++) {
       const f = F.liveIdx[q], st = fighterAt(F, f, t, FIGHTER_DEATH, P);
       if (!st) continue;
-      if (F.hor[f] === 4) { this.drawWitch(P, F.fid[f], st, t, vis, minW); continue; }
+      if (F.hor[f] === 4) { this.drawWitch(P, F.fid[f], st, t, vis, minW, f); continue; }
       if (F.hor[f] === 3) { this.drawDragon(P, F.fid[f], st, t, vis, minW); continue; }
-      if (F.hor[f] === 2) { this.drawAngel(P, F.fid[f], st, t, vis, minW); continue; }
+      if (F.hor[f] === 2) { this.drawAngel(P, F.fid[f], st, t, vis, minW, f); continue; }
       if (F.hor[f]) { this.drawHorror(P, F.fid[f], st, t, vis, minW); continue; }
       if (st === 2) { this.drawFighterDeath(P, f, F.fid[f], F.team[f], t, vis, minW); continue; }
       const age = t - P.t0, vx = P.vx, vy = P.vy, x = P.x + vx * age, y = P.y + vy * age;
@@ -1672,80 +1674,120 @@ export class Renderer {
   }
 
   /**
-   * An angel (owner, 11 Dec 2026: "an angel creature glowing white/gold with angel wings and a sword that she attacks with"),
-   * seen from above: a soft gold aura, two great white wings of overlapping gold-quilled feathers spread out to her sides and
-   * beating slowly, a white robe trailing behind, golden hair under a bright halo, and a glowing sword held out ahead that
-   * sweeps back and forth. Within about HORROR_REACH blocks of her middle (her body in the battle is the horrors' size); drawn
+   * The angel horror (owner, 11 Dec 2026: "an angel creature glowing white/gold with angel wings and a sword"; second round: "they
+   * should all be called horrors… only inspired by the angel… for the angel i want its animations improved"), seen from above: a gold
+   * aura and a trail of motes drifting off behind her; two great wings, each a row of long primaries under a row of shorter
+   * secondaries and small coverts along a glowing leading edge, beating with a quick downstroke and a slow lift; a robe trailing back
+   * in three waving folds, a gold sash, golden hair streaming behind under a turning halo; a long sword of light. The sword follows her
+   * strikes (ReplayModel.strikeAt): she winds it back STRIKE_PRE ticks before one, cuts it across to point where the strike lands as the
+   * beam leaves its tip, and swings through and back to a slow guard over STRIKE_POST ticks. Within about HORROR_REACH of her middle;
    * bigger only when tiny on screen. Killed (st 2) she fades and shrinks while explosion 18 scatters her feathers.
    */
-  drawAngel(P, fid, st, t, vis, minW) {
-    const g = this.glow, sol = this.solid, h = (j) => hash01(fid, j);
+  drawAngel(P, fid, st, t, vis, minW, f = -1) {
+    const g = this.glow, sol = this.solid, h = (j) => hash01(fid, j), m = this._m;
     const piece = P.t1 - P.t0, dt = st === 2 ? t - P.t1 : 0, age = st === 2 ? piece : t - P.t0;
     const x = P.x + P.vx * (age + dt * 0.3), y = P.y + P.vy * (age + dt * 0.3);
     const die = st === 2 ? Math.max(0.02, 1 - dt / 8) : 1;
     const k = Math.max(1, (12 * minW / 1.1) / (2 * HORROR_REACH)) * die;
-    if (!vis(x, y, 14 * k)) return;
-    const a = Math.atan2(P.vy, P.vx), c = Math.cos(a), s = Math.sin(a), ph = fid * 1.3;
-    const at = (f, n) => [x + (c * f - s * n) * k, y + (s * f + c * n) * k]; // f: blocks ahead, n: to her left
-    g.push(x, y, 0, 12 * k, 12 * k, 1, alpha2(C.anGlow, 0.16 + 0.3 * Math.min(1, k / die - 1))); // brighter when zoomed far out, to be found
-    g.push(x, y, 0, 6 * k, 6 * k, 1, alpha2(C.anWhite, 0.22 * die));
-    // the wings, spread out to her sides like a bird's seen from above: along each wing's leading edge (shoulder to tip) a row
-    // of small coverts, and behind it long flight feathers trailing back, longest at the tip, fanning out; the wings beat slowly
-    // (the tips sweep forward and back)
-    const beat = Math.sin(t * 0.22 + ph);
+    if (!vis(x, y, 16 * k)) return;
+    const a = Math.atan2(P.vy, P.vx), c = Math.cos(a), s = Math.sin(a), ph = fid * 1.3, sp = Math.hypot(P.vx, P.vy);
+    const at = (fw, n) => [x + (c * fw - s * n) * k, y + (s * fw + c * n) * k]; // fw: blocks ahead, n: to her left
+    g.push(x, y, 0, 12 * k, 12 * k, 1, alpha2(C.anGlow, 0.14 + 0.3 * Math.min(1, k / die - 1))); // brighter when zoomed far out, to be found
+    g.push(x, y, 0, 6 * k, 6 * k, 1, alpha2(C.anWhite, 0.2 * die));
+    // motes of light drifting off behind her as she flies, each rising and fading over its own 2 s
+    if (st !== 2) for (let j = 0; j < 10; j++) {
+      const life = 20, u = ((t + h(j + 300) * life) % life) / life, back = (1.5 + 9 * u) * Math.min(1, sp / 2);
+      const side = (h(j + 320) - 0.5) * 7 * (0.4 + u);
+      const [mx, my] = at(-back, side);
+      g.push(mx, my, 0, Math.max(0.35 * k, minW * 0.7) * (1 - u * 0.5), Math.max(0.35 * k, minW * 0.7) * (1 - u * 0.5), 1, alpha2(j % 3 ? C.anGlow : C.anWhite, 0.75 * (1 - u) * die));
+    }
+    // the wings: a quick downstroke (tips swing forward and in) and a slow lift (back and out); the span breathes with it
+    const cyc = ((t * 0.035 + h(5)) % 1), down = cyc < 0.35 ? cyc / 0.35 : 1 - (cyc - 0.35) / 0.65; // 0 = up and back, 1 = down and forward
+    const beat = down * 2 - 1, ease = beat * Math.abs(beat) ** 0.4;
     for (const side of [-1, 1]) {
-      const s0f = 0.4, s0n = side * 0.9, tf = 0.2 + 1.2 * beat, tn = side * (6.4 - 0.5 * Math.abs(beat));
-      for (let j = 6; j >= 0; j--) { // flight feathers, drawn tip first so the inner ones lie over them
-        const u = j / 6, ef = s0f + (tf - s0f) * u, en = s0n + (tn - s0n) * u;
-        const len = 2.6 + 2.4 * u ** 1.2 + 0.25 * h(j + side * 20), fa = a + Math.PI - side * (0.05 + 0.6 * u ** 1.5);
-        const [px, py] = at(ef, en), L = len * k;
-        sol.push(px + Math.cos(fa) * L * 0.5, py + Math.sin(fa) * L * 0.5, fa, L * 0.55, (0.8 + 0.1 * u) * k, 9, j >= 5 ? C.anTip : C.anFeather);
-        g.push(px + Math.cos(fa) * L * 0.6, py + Math.sin(fa) * L * 0.6, fa, L * 0.35, Math.max(0.35 * k, minW * 0.5), 4, alpha2(C.anGlow, 0.16 * die));
+      const s0f = 0.35, s0n = side * 0.85, tf = 0.1 + 1.6 * ease, tn = side * (6.6 - 0.9 * Math.abs(ease));
+      const edge = (u) => [s0f + (tf - s0f) * u + 0.6 * Math.sin(u * Math.PI) * (0.6 + 0.4 * ease), s0n + (tn - s0n) * u]; // the leading edge bows forward
+      for (let j = 8; j >= 0; j--) { // primaries (outer, longest) and secondaries, tip first so the inner ones lie over them
+        const u = j / 8, [ef, en] = edge(u), len = 2.2 + 3.2 * u ** 1.3 + 0.3 * h(j + side * 20);
+        const fa = a + Math.PI - side * (0.08 + 0.75 * u ** 1.6) + side * 0.15 * ease * u, [px, py] = at(ef, en), L = len * k;
+        sol.push(px + Math.cos(fa) * L * 0.5, py + Math.sin(fa) * L * 0.5, fa, L * 0.55, (0.62 + 0.18 * u) * k, 9, j >= 6 ? C.anTip : C.anFeather);
+        if (j >= 5) g.push(px + Math.cos(fa) * L * 0.85, py + Math.sin(fa) * L * 0.85, 0, Math.max(0.45 * k, minW * 0.6), Math.max(0.45 * k, minW * 0.6), 1, alpha2(C.anGlow, 0.35 * die));
       }
-      for (let j = 0; j <= 4; j++) { // coverts along the inner leading edge
-        const u = j / 6, ef = s0f + (tf - s0f) * u + 0.3, en = s0n + (tn - s0n) * u;
-        const [px, py] = at(ef, en), fa = a + Math.PI - side * 0.25;
-        sol.push(px + Math.cos(fa) * 0.4 * k, py + Math.sin(fa) * 0.4 * k, fa, 0.7 * k, 0.42 * k, 9, C.anFeather);
+      for (let j = 0; j <= 7; j++) { // coverts: a second, shorter row over the roots, then small ones along the edge
+        const u = j / 8, [ef, en] = edge(u), fa = a + Math.PI - side * (0.2 + 0.5 * u), [px, py] = at(ef - 0.2, en), L = (1.6 + 0.8 * u) * k;
+        sol.push(px + Math.cos(fa) * L * 0.45, py + Math.sin(fa) * L * 0.45, fa, L * 0.5, 0.55 * k, 9, C.anFeather);
+      }
+      for (let j = 0; j < 6; j++) { // the glowing leading edge
+        const u0 = j / 6, u1 = (j + 1) / 6, [f0, n0] = edge(u0), [f1, n1] = edge(u1), [p0x, p0y] = at(f0, n0), [p1x, p1y] = at(f1, n1);
+        g.push((p0x + p1x) / 2, (p0y + p1y) / 2, Math.atan2(p1y - p0y, p1x - p0x), Math.hypot(p1x - p0x, p1y - p0y) / 2 + 0.2 * k, Math.max(0.3 * k, minW * 0.5), 4, alpha2(C.anGlow, (0.45 + 0.2 * down) * die));
       }
     }
-    // the robe trailing behind her, a gold sash, her shoulders
-    const [rx, ry] = at(-1.4, 0);
-    sol.push(rx, ry, a + Math.PI, 3 * k, 1.3 * k, 9, C.anRobe);
+    // the robe trailing behind her in three waving folds, a gold hem glowing at its end
+    for (let j = 0; j < 3; j++) {
+      const n0 = (j - 1) * 0.55, wv = Math.sin(t * 0.22 + ph + j * 1.7) * 0.35, [rx, ry] = at(-1.6 - 0.25 * Math.abs(j - 1), n0 + wv);
+      sol.push(rx, ry, a + Math.PI + n0 * 0.15 + wv * 0.12, (2.6 - 0.3 * Math.abs(j - 1)) * k, 0.7 * k, 9, C.anRobe);
+      const [ex, ey] = at(-4.0 - 0.3 * Math.abs(j - 1), n0 + wv * 1.6);
+      g.push(ex, ey, 0, Math.max(0.5 * k, minW * 0.6), Math.max(0.5 * k, minW * 0.6), 1, alpha2(C.anGlow, 0.45 * die));
+    }
     const [bx, by] = at(0.3, 0);
-    sol.push(bx, by, a, 1.1 * k, 0.95 * k, 9, C.anRobe);
+    sol.push(bx, by, a, 1.15 * k, 0.95 * k, 9, C.anRobe);
     sol.push(bx, by, a + 1.5708, 0.95 * k, 0.16 * k, 3, C.anGold);
-    // the sword: held out ahead to her right, sweeping across in front of her
-    const sw = Math.sin(t * 0.6283 + ph), ba = a - 0.25 + 0.8 * sw, [hx, hy] = at(0.9, -0.9);
-    const bl = 4.2 * k, mx = hx + Math.cos(ba) * bl * 0.55, my = hy + Math.sin(ba) * bl * 0.55;
-    g.push(mx, my, ba, bl * 0.62, Math.max(0.9 * k, minW * 1.5), 4, alpha2(C.anGlow, 0.7 * die));
+    // golden hair streaming back from under the halo
+    for (let j = 0; j < 4; j++) { const wv = Math.sin(t * 0.3 + ph - j * 0.9) * 0.18 * j, [hx2, hy2] = at(0.95 - 0.55 * j, wv); sol.push(hx2, hy2, a + Math.PI + wv * 0.4, (0.75 - 0.05 * j) * k, (0.5 - 0.08 * j) * k, 9, C.anHair); }
+    // the sword: idle, a slow guard sweeping in front of her; around a strike it winds back, cuts across to where the strike lands, follows through
+    let ba = a - 0.25 + 0.5 * Math.sin(t * 0.25 + ph), hot = 0;
+    const L = m && m.laser, fi = f >= 0 && m ? m.strikeAt(f, t + STRIKE_PRE) : -1;
+    if (fi >= 0 && st !== 2) {
+      const ds = t - L.t[fi]; // ticks since that strike (negative: it's coming)
+      const B = m.beamAt(fi, Math.min(t, L.t[fi] + 1), this._beamA || (this._beamA = { x0: 0, y0: 0, x1: 0, y1: 0 }));
+      const aim = Math.atan2(B.y1 - B.y0, B.x1 - B.x0), sideS = (fi & 1) ? 1 : -1;
+      let tgt = 0, wgt = 0;
+      if (ds < 0) { const v = 1 + ds / STRIKE_PRE; wgt = v * v * (3 - 2 * v); tgt = aim + sideS * 1.6; hot = v; } // winding up to one side
+      else if (ds < STRIKE_POST) { const u = ds / STRIKE_POST; tgt = aim - sideS * 1.3 * Math.min(1, u * 2.5); wgt = u < 0.5 ? 1 : 1 - (u - 0.5) / 0.5; hot = 1 - u; } // the cut through the aim, then back to guard
+      let d = tgt - ba; d -= Math.round(d / 6.283) * 6.283; ba += d * wgt;
+    }
+    const [hx, hy] = at(0.8, -0.85), bl = (4.6 + 0.6 * hot) * k, mx = hx + Math.cos(ba) * bl * 0.55, my = hy + Math.sin(ba) * bl * 0.55;
+    g.push(mx, my, ba, bl * 0.65, Math.max((0.9 + 0.8 * hot) * k, minW * 1.5), 4, alpha2(C.anGlow, (0.6 + 0.35 * hot) * die));
     sol.push(mx, my, ba, bl * 0.5, 0.2 * k, 3, C.anBlade);
-    g.push(mx, my, ba, bl * 0.5, Math.max(0.12 * k, minW * 0.4), 4, alpha2(C.anCore, 0.9 * die));
-    sol.push(hx, hy, ba + 1.5708, 0.6 * k, 0.14 * k, 3, C.anGold); // crossguard
-    // her head: golden hair, a bright halo round it
+    g.push(mx, my, ba, bl * 0.5, Math.max(0.12 * k, minW * 0.4), 4, alpha2(C.anCore, die));
+    g.push(hx + Math.cos(ba) * bl * 1.05, hy + Math.sin(ba) * bl * 1.05, 0, (0.6 + 1.4 * hot) * k, (0.6 + 1.4 * hot) * k, 1, alpha2(C.anWhite, (0.4 + 0.5 * hot) * die)); // its tip
+    sol.push(hx, hy, ba + 1.5708, 0.65 * k, 0.15 * k, 3, C.anGold); // crossguard
+    // her head and the halo, turning slowly, brighter as she strikes
     const [qx, qy] = at(1.25, 0);
     sol.push(qx, qy, a, 0.8 * k, 0.72 * k, 9, C.anHair);
-    g.push(qx, qy, 0, 1.5 * k, 1.5 * k, 5, alpha2(C.anHalo, (0.75 + 0.25 * Math.sin(t * 0.3 + ph)) * die));
-    g.push(qx, qy, 0, 1.6 * k, 1.6 * k, 1, alpha2(C.anGlow, 0.35 * die));
+    g.push(qx, qy, t * 0.05, 1.5 * k, 1.42 * k, 5, alpha2(C.anHalo, (0.7 + 0.2 * Math.sin(t * 0.3 + ph) + 0.1 * hot) * die));
+    g.push(qx, qy, 0, 1.7 * k, 1.7 * k, 1, alpha2(C.anGlow, (0.3 + 0.3 * hot) * die));
     if (st !== 2 && P.first && t - P.t0 < 20) { const fl = 1 - (t - P.t0) / 20; g.push(P.x, P.y, 0, 10 + 16 * fl, 10 + 16 * fl, 1, alpha2(C.anWhite, 0.8 * fl)); }
   }
 
-  /** An angel's sword stroke (beam kind 6): a bright arc slashed across where it lands. Her shielding light (7): a ray from her to the ship. */
+  /**
+   * An angel horror's strike (beam kind 6; owner, 11 Dec 2026: "its attack projectile animation is good but can it be a straight
+   * attack like a laser not curved"): a gold bolt with a white core leaves her blade and flies straight to where it lands in about a
+   * tick, leaving a straight lance of light that thins and fades, then a flash and a four-pointed glint on the block it hit. Her
+   * shielding light (7): a ray from her to the ship.
+   */
   drawAngelBeam(m, L, i, t, vis, minW) {
-    const g = this.glow, kind = L.kind[i], life = kind === 6 ? 7 : GRACE_LIFE, age = t - L.t[i];
+    const g = this.glow, kind = L.kind[i], life = kind === 6 ? 8 : GRACE_LIFE, age = t - L.t[i];
     if (age < 0 || age > life) return;
     const B = m.beamAt(i, t, this._beam || (this._beam = { x0: 0, y0: 0, x1: 0, y1: 0 }));
-    const x0 = B.x0, y0 = B.y0, x1 = B.x1, y1 = B.y1, len = Math.hypot(x1 - x0, y1 - y0);
+    let x0 = B.x0, y0 = B.y0;
+    const x1 = B.x1, y1 = B.y1, len = Math.hypot(x1 - x0, y1 - y0);
     if (!vis((x0 + x1) / 2, (y0 + y1) / 2, len / 2 + 20)) return;
     const u = age / life, k = 1 - u;
     if (kind === 6) {
-      const d = Math.atan2(y1 - y0, x1 - x0), sweep = Math.min(1, age / 2.5), R = 4.5;
-      for (let n = 0; n < 6; n++) { // the arc, drawn as it's swept
-        const f = (n / 5) * sweep;
-        const ang = d + (f - 0.5) * 2.2 * ((i & 1) ? 1 : -1), px = x1 - Math.cos(d) * 1.5 + Math.cos(ang) * R, py = y1 - Math.sin(d) * 1.5 + Math.sin(ang) * R;
-        g.push(px, py, ang + 1.5708, 1.1, Math.max(0.5, minW) * (1 - Math.abs(f - 0.5)), 4, alpha2(C.anGlow, 0.9 * k));
-        g.push(px, py, ang + 1.5708, 0.9, Math.max(0.2, minW * 0.4), 4, alpha2(C.anCore, k));
+      const d = Math.atan2(y1 - y0, x1 - x0), cd = Math.cos(d), sd = Math.sin(d), tip = Math.min(len * 0.5, 3.5);
+      x0 += cd * tip; y0 += sd * tip; // from her blade's tip
+      const L2 = len - tip, reach = Math.min(1, age / 1.2), ex = x0 + cd * L2 * reach, ey = y0 + sd * L2 * reach, hl = (L2 * reach) / 2;
+      const fade = age < 1.2 ? 1 : Math.max(0, 1 - (age - 1.2) / (life - 1.2));
+      g.push((x0 + ex) / 2, (y0 + ey) / 2, d, hl, Math.max(1.6 * fade + 0.2, minW * 2), 4, alpha2(C.anGlow, 0.5 * fade));
+      g.push((x0 + ex) / 2, (y0 + ey) / 2, d, hl, Math.max(0.45 * fade + 0.05, minW * 0.6), 4, alpha2(C.anCore, 0.95 * fade));
+      if (reach < 1) { g.push(ex, ey, d, 1.8, Math.max(0.9, minW * 1.5), 4, alpha2(C.anGlow, 0.95)); g.push(ex, ey, 0, 1.1, 1.1, 1, alpha2(C.anCore, 1)); } // the bolt's head
+      else if (L.hit[i]) {
+        const v = age - 1.2;
+        g.push(x1, y1, 0, 2.5 + 3 * u, 2.5 + 3 * u, 1, alpha2(C.anGlow, 0.85 * k));
+        if (v < 3) { const gl = (1 - v / 3) * 3.2; g.push(x1, y1, d, gl, Math.max(0.2, minW * 0.5), 4, alpha2(C.anCore, 1 - v / 3)); g.push(x1, y1, d + 1.5708, gl, Math.max(0.2, minW * 0.5), 4, alpha2(C.anCore, 1 - v / 3)); }
+        g.push(x1, y1, 0, 1.5 + 5 * u, 1.5 + 5 * u, 5, alpha2(C.anHalo, 0.6 * k));
       }
-      if (L.hit[i]) g.push(x1, y1, 0, 2.5 + 3 * u, 2.5 + 3 * u, 1, alpha2(C.anGlow, 0.8 * k));
       return;
     }
     const a = Math.atan2(y1 - y0, x1 - x0), reach = Math.min(1, age / 3);
@@ -1898,78 +1940,132 @@ export class Renderer {
   }
 
   /**
-   * An interdimensional witch (owner, 11 Dec 2026: "a purple woman with claws sort of like a beautiful interdimensional witch"), seen
-   * from above: long black hair streaming behind her, a black and violet gown flowing back into tattered trails, violet skin, two arms
-   * reaching forward with long glowing claws, a pointed hat brim round her head, burning violet eyes, in a purple aura. When she stops
-   * to cast (her recorded path barely moving) a ring of purple sigils turns under her and her hands blaze. True size; bigger only when
-   * tiny on screen. Killed (st 2) she shrinks away while explosion 23 bursts.
+   * The witch horror (owner, 11 Dec 2026: "a purple woman with claws"; second round: "only inspired by the… witch so no witch hat…
+   * the witch looks creepy which is really cool… can her animations and look also be improved"), seen from above: a gaunt violet
+   * figure in a ragged black and violet gown that streams back into torn strips, long black hair writhing out behind her like living
+   * strands, a narrow head that twitches now and then with two burning eyes trailing light, and long jointed arms ending in four
+   * hooked claws each. Two faint after-images follow her when she moves fast, and dark wisps drift off her and shrink away. Her claws follow her
+   * strikes (ReplayModel.strikeAt), one arm after the other: each strike the arm lashes out to the block it hits and draws back over
+   * two ticks. When she stops to cast (her recorded path barely moving) both hands rise, blazing, over a turning ring of sigils.
+   * True size; bigger only when tiny on screen. Killed (st 2) she shrinks away while explosion 23 bursts.
    */
-  drawWitch(P, fid, st, t, vis, minW) {
-    const g = this.glow, sol = this.solid;
+  drawWitch(P, fid, st, t, vis, minW, f = -1) {
+    const g = this.glow, sol = this.solid, h = (j) => hash01(fid, j), m = this._m;
     const piece = P.t1 - P.t0, dt = st === 2 ? t - P.t1 : 0, age = st === 2 ? piece : t - P.t0;
     const x = P.x + P.vx * (age + dt * 0.3), y = P.y + P.vy * (age + dt * 0.3);
     const die = st === 2 ? Math.max(0.02, 1 - dt / 8) : 1;
     const k = Math.max(1, (12 * minW / 1.1) / (2 * HORROR_REACH)) * die;
-    if (!vis(x, y, 14 * k)) return;
+    if (!vis(x, y, 16 * k)) return;
     const sp = Math.hypot(P.vx, P.vy), cast = st !== 2 && sp < 1.2; // blocks a tick (she flies at 4): she's stopped to fire
     const a = Math.atan2(P.vy, P.vx), c = Math.cos(a), s = Math.sin(a), ph = fid * 1.9, K = k * 1.35;
-    const at = (f, n) => [x + (c * f - s * n) * K, y + (s * f + c * n) * K]; // f: ahead, n: to her left, in her own size
-    g.push(x, y, 0, 10 * k, 10 * k, 1, alpha2(C.wcGlow, 0.12 + 0.3 * Math.min(1, k / die - 1) + (cast ? 0.15 : 0)));
-    if (cast) { // a ring of sigils turning under her
+    const at = (fw, n, ox = 0, oy = 0) => [x + ox + (c * fw - s * n) * K, y + oy + (s * fw + c * n) * K]; // fw: ahead, n: to her left
+    g.push(x, y, 0, 10 * k, 10 * k, 1, alpha2(C.wcGlow, 0.1 + 0.3 * Math.min(1, k / die - 1) + (cast ? 0.15 : 0)));
+    // after-images: two dim violet ghosts of her shape a little behind along her path, when she's moving fast
+    if (st !== 2 && sp > 2) for (let j = 1; j <= 2; j++) {
+      const ox = -P.vx * j * 1.6, oy = -P.vy * j * 1.6, al = 0.16 / j;
+      const [gx2, gy2] = at(-0.4, 0, ox, oy);
+      g.push(gx2, gy2, a, 2.6 * K, 1.0 * K, 4, alpha2(C.wcGlow, al));
+      for (const side of [-1, 1]) { const [ax2, ay2] = at(1.4, side * 0.9, ox, oy); g.push(ax2, ay2, a + side * 0.3, 1.2 * K, 0.25 * K, 4, alpha2(C.wcPink, al)); }
+    }
+    // dark wisps drifting off behind her, each over its own 1.5 s
+    for (let j = 0; j < 6; j++) {
+      const life = 15, u = ((t + h(j + 400) * life) % life) / life, [wx, wy] = at(-1.5 - 5 * u * Math.min(1, sp / 2 + 0.3), (h(j + 410) - 0.5) * 4 * (0.3 + u));
+      const sz = (0.75 + 0.5 * u) * (1 - u) * K * die; if (sz > 0.05) sol.push(wx, wy, a + h(j + 420) * 6, sz * 1.3, sz, 9.4, j % 2 ? C.wcDark : C.wcHair); // shrinking away as it drifts
+    }
+    if (cast) { // a ring of sigils turning under her, an inner ring the other way
       g.push(x, y, 0, 6 * K, 6 * K, 5, alpha2(C.wcGlow, 0.55));
-      for (let j = 0; j < 8; j++) { const b = t * 0.08 + j * 0.785; g.push(x + Math.cos(b) * 6 * K, y + Math.sin(b) * 6 * K, b, 0.35 * K, 0.14 * K, 4, alpha2(C.wcPink, 0.8)); }
+      g.push(x, y, 0, 4.2 * K, 4.2 * K, 5, alpha2(C.wcPink, 0.35));
+      for (let j = 0; j < 9; j++) { const b = t * 0.08 + j * 0.698; g.push(x + Math.cos(b) * 6 * K, y + Math.sin(b) * 6 * K, b, 0.4 * K, 0.14 * K, 4, alpha2(C.wcPink, 0.85)); }
+      for (let j = 0; j < 5; j++) { const b = -t * 0.12 + j * 1.2566; g.push(x + Math.cos(b) * 4.2 * K, y + Math.sin(b) * 4.2 * K, b + 0.7, 0.3 * K, 0.1 * K, 4, alpha2(C.wcCore, 0.8)); }
     }
-    const wave = (j) => Math.sin(t * 0.25 + ph - j * 0.8) * j * 0.16;
-    // her gown spreading out behind her into long tattered trails, black over deep violet
-    for (let j = 0; j < 7; j++) {
-      const n0 = (j - 3) * 0.42, len = 1.6 + 0.5 * ((j * 7) % 3), [ax, ay] = at(-1.1 - len * 0.9, n0 * 1.25 + wave(2 + (j % 3)));
-      sol.push(ax, ay, a + Math.PI + n0 * 0.22, len * K, 0.34 * K, 9.2, j % 2 ? C.wcGown : C.wcDark);
+    const wave = (j, sp2 = 0.25) => Math.sin(t * sp2 + ph - j * 0.8) * j * 0.16;
+    // her gown: a narrow bodice, then torn strips streaming back, ragged at their ends
+    for (let j = 0; j < 9; j++) {
+      const n0 = (j - 4) * 0.34, len = 1.3 + 0.8 * h(j + 30), w = wave(2 + (j % 4), 0.32), [ax, ay] = at(-1.0 - len * 0.95, n0 * 1.35 + w);
+      sol.push(ax, ay, a + Math.PI + n0 * 0.25 + w * 0.15, len * K, (0.22 + 0.1 * h(j + 40)) * K, 9.2, j % 3 ? C.wcGown : C.wcDark);
+      const [tx, ty] = at(-1.0 - len * 1.9, n0 * 1.5 + w * 1.6);
+      sol.push(tx, ty, a + Math.PI + w, 0.4 * K, 0.12 * K, 9.2, C.wcDark); // a frayed end
     }
-    const [gx, gy] = at(-0.7, 0);
-    sol.push(gx, gy, a + Math.PI, 1.9 * K, 1.0 * K, 9.2, C.wcGown); // the bodice and skirt
-    // long black hair streaming back over the gown
-    for (let j = 0; j < 4; j++) { const [hx, hy] = at(0.1 - 0.95 * j, wave(j) * 1.3); sol.push(hx, hy, a + Math.PI, 1.0 * K, (0.5 - 0.08 * j) * K, 9.2, C.wcHair); }
-    // bare violet shoulders
-    for (const side of [-1, 1]) { const [ux, uy] = at(0.15, side * 0.62); sol.push(ux, uy, a, 0.42 * K, 0.36 * K, 9.4, C.wcSkin); }
-    // two slender arms reaching forward, claws spread (raking in turn); casting, both thrust out ahead with light in her hands
-    for (const side of [-1, 1]) {
-      const swing = cast ? 0.4 : Math.sin(t * 0.7 + ph + (side > 0 ? 0 : Math.PI)) * 0.7;
-      const [sx, sy] = at(0.2, side * 0.8), [ex, ey] = at(2.0 + swing, side * (cast ? 0.45 : 1.0));
-      const aa = Math.atan2(ey - sy, ex - sx), al = Math.hypot(ex - sx, ey - sy);
-      sol.push((sx + ex) / 2, (sy + ey) / 2, aa, al * 0.55, 0.15 * K, 9.4, C.wcSkin);
-      for (let j = -1; j <= 1; j++) { // three long curved claws
-        const ca = aa + j * 0.3 + side * 0.12, cl = 0.85 * K;
-        sol.push(ex + Math.cos(ca) * cl * 0.55, ey + Math.sin(ca) * cl * 0.55, ca, cl * 0.6, 0.09 * K, 9.2, C.wcClaw);
-        g.push(ex + Math.cos(ca) * cl * 1.1, ey + Math.sin(ca) * cl * 1.1, 0, Math.max(0.2 * K, minW * 0.5), Math.max(0.2 * K, minW * 0.5), 1, alpha2(C.wcGlow, 0.9 * die));
+    const [gx, gy] = at(-0.55, 0);
+    sol.push(gx, gy, a + Math.PI, 1.6 * K, 0.78 * K, 9.2, C.wcGown);
+    sol.push(gx, gy, a + Math.PI, 1.2 * K, 0.42 * K, 9.4, C.wcDark);
+    // hair: long black strands writhing out behind her head, each a chain of thin pieces
+    for (let j = 0; j < 6; j++) {
+      let px = 0, py = 0, dir = a + Math.PI + (j - 2.5) * 0.18;
+      [px, py] = at(0.75, (j - 2.5) * 0.12);
+      for (let n = 0; n < 5; n++) {
+        dir += Math.sin(t * 0.33 + ph + j * 1.3 + n * 0.8) * 0.28;
+        const L = (0.75 - 0.06 * n) * K, qx = px + Math.cos(dir) * L, qy = py + Math.sin(dir) * L;
+        sol.push((px + qx) / 2, (py + qy) / 2, dir, L * 0.6, (0.22 - 0.035 * n) * K, 9.2, C.wcHair);
+        px = qx; py = qy;
       }
-      g.push(ex, ey, 0, (cast ? 1.4 : 0.6) * K, (cast ? 1.4 : 0.6) * K, 1, alpha2(cast ? C.wcPink : C.wcGlow, (cast ? 0.9 : 0.4) * die));
     }
-    // her head under a witch's hat: the wide brim, its point bent back, a silver band; her face and burning eyes in front of it
-    const [qx, qy] = at(0.6, 0);
-    sol.push(qx, qy, a, 0.95 * K, 0.95 * K, 9.4, C.wcDark);
-    g.push(qx, qy, 0, 0.95 * K, 0.95 * K, 5, alpha2(C.wcTrim, 0.35 * die));
-    const [px2, py2] = at(-0.1, wave(1) * 0.5);
-    sol.push(px2, py2, a + Math.PI, 0.7 * K, 0.28 * K, 9.2, C.wcGown); // the hat's point, bent back
-    const [fx, fy] = at(1.25, 0);
-    sol.push(fx, fy, a, 0.36 * K, 0.3 * K, 9.4, C.wcSkin);
-    for (const side of [-1, 1]) { const [ex, ey] = at(1.32, side * 0.13); g.push(ex, ey, 0, Math.max(0.12 * K, minW * 0.5), Math.max(0.12 * K, minW * 0.5), 1, alpha2(C.wcCore, die)); }
+    // bare, bony shoulders
+    for (const side of [-1, 1]) { const [ux, uy] = at(0.15, side * 0.6); sol.push(ux, uy, a, 0.38 * K, 0.3 * K, 9.4, C.wcSkin); }
+    // her arms: upper arm and forearm, four hooked claws. A strike: the arm on that strike's side lashes out to where it lands
+    const L = m && m.laser, sNow = f >= 0 && m ? m.strikeAt(f, t) : -1, sPrev = f >= 0 && m ? m.strikeAt(f, t, 1) : -1;
+    const reachOf = (fi) => { // [side, how far out 0..1, world point it lands on] for a strike, while it's still out
+      if (fi < 0 || st === 2) return null;
+      const ds = t - L.t[fi];
+      if (ds > 2.5) return null;
+      const B = m.beamAt(fi, t, this._beamW || (this._beamW = { x0: 0, y0: 0, x1: 0, y1: 0 }));
+      return [(fi & 1) ? 1 : -1, ds < 0.6 ? ds / 0.6 : Math.max(0, 1 - (ds - 0.6) / 1.9), B.x1, B.y1];
+    };
+    const out = [reachOf(sNow), reachOf(sPrev)];
+    for (const side of [-1, 1]) {
+      const [sx, sy] = at(0.2, side * 0.72);
+      let ex, ey;
+      const rest = cast ? at(1.6, side * 0.55) : at(1.5 + Math.sin(t * 0.5 + ph + side) * 0.3, side * (1.15 + 0.2 * Math.sin(t * 0.37 + side * 2)));
+      [ex, ey] = rest;
+      const o = out[0] && out[0][0] === side ? out[0] : out[1] && out[1][0] === side ? out[1] : null;
+      if (o) { const e2 = Math.min(1, o[1]); ex = ex + (o[2] - ex) * e2 * 0.92; ey = ey + (o[3] - ey) * e2 * 0.92; }
+      // the elbow: bent outward from the line shoulder to hand
+      const dx = ex - sx, dy = ey - sy, dl = Math.hypot(dx, dy) || 1, bend = Math.max(0, 2.6 * K - dl) * 0.5 + 0.3 * K;
+      const lx = sx + dx * 0.45 - (dy / dl) * bend * side * -1, ly = sy + dy * 0.45 + (dx / dl) * bend * side * -1;
+      sol.push((sx + lx) / 2, (sy + ly) / 2, Math.atan2(ly - sy, lx - sx), Math.hypot(lx - sx, ly - sy) * 0.55, 0.14 * K, 9.4, C.wcSkin);
+      sol.push((lx + ex) / 2, (ly + ey) / 2, Math.atan2(ey - ly, ex - lx), Math.hypot(ex - lx, ey - ly) * 0.55, 0.11 * K, 9.4, C.wcSkin);
+      const ha = Math.atan2(ey - ly, ex - lx), lash = o ? o[1] : 0;
+      for (let j = 0; j < 4; j++) { // four long hooked claws, spread wide as they strike
+        const ca = ha + (j - 1.5) * (0.22 + 0.25 * lash) + side * 0.08, cl = (0.95 + 0.25 * lash) * K;
+        const c1x = ex + Math.cos(ca) * cl * 0.5, c1y = ey + Math.sin(ca) * cl * 0.5, hk = ca - side * 0.55 * (j - 1.5) * 0.3 - side * 0.35;
+        sol.push(c1x, c1y, ca, cl * 0.5, 0.07 * K, 9.2, C.wcClaw);
+        const c2x = ex + Math.cos(ca) * cl + Math.cos(hk) * cl * 0.2, c2y = ey + Math.sin(ca) * cl + Math.sin(hk) * cl * 0.2;
+        sol.push(c2x, c2y, hk, cl * 0.25, 0.05 * K, 9.2, C.wcClaw); // the hook
+        g.push(c2x, c2y, 0, Math.max(0.18 * K, minW * 0.5), Math.max(0.18 * K, minW * 0.5), 1, alpha2(C.wcGlow, (0.6 + 0.4 * lash) * die));
+      }
+      g.push(ex, ey, 0, (cast ? 1.4 : 0.5 + 0.7 * lash) * K, (cast ? 1.4 : 0.5 + 0.7 * lash) * K, 1, alpha2(cast ? C.wcPink : C.wcGlow, (cast ? 0.9 : 0.35 + 0.4 * lash) * die));
+      if (lash > 0.3) g.push((sx + ex) / 2, (sy + ey) / 2, Math.atan2(ey - sy, ex - sx), Math.hypot(ex - sx, ey - sy) * 0.5, Math.max(0.4 * K, minW), 4, alpha2(C.wcGlow, 0.25 * lash * die)); // a smear of motion
+    }
+    // her head: narrow, twitching now and then, two burning eyes with light trailing back off them
+    const tw = (Math.floor(t / 4 + fid) % 7) === 0 ? (h(Math.floor(t / 4)) - 0.5) * 0.9 : 0;
+    const [qx, qy] = at(0.95, 0);
+    sol.push(qx, qy, a + tw, 0.5 * K, 0.36 * K, 9.4, C.wcSkin);
+    sol.push(qx - c * 0.15 * K, qy - s * 0.15 * K, a + tw, 0.42 * K, 0.38 * K, 9.4, C.wcHair); // hair over the back of her head
+    for (const side of [-1, 1]) {
+      const ea = a + tw, ex = qx + (Math.cos(ea) * 0.22 - Math.sin(ea) * side * 0.14) * K, ey = qy + (Math.sin(ea) * 0.22 + Math.cos(ea) * side * 0.14) * K;
+      g.push(ex, ey, 0, Math.max(0.15 * K, minW * 0.6), Math.max(0.15 * K, minW * 0.6), 1, alpha2(C.wcCore, die));
+      g.push(ex - Math.cos(ea) * 0.9 * K, ey - Math.sin(ea) * 0.9 * K, ea, 0.9 * K, Math.max(0.08 * K, minW * 0.35), 4, alpha2(C.wcPink, 0.55 * die));
+    }
     if (st !== 2 && P.first && t - P.t0 < 20) { const fl = 1 - (t - P.t0) / 20; g.push(P.x, P.y, 0, 10 + 16 * fl, 10 + 16 * fl, 1, alpha2(C.wcGlow, 0.8 * fl)); }
   }
 
-  /** A witch's claws (beam kind 8): three glowing violet slashes raked across where they land. */
+  /** A witch horror's claw strike (beam kind 8): four thin violet slashes torn across the one block it hits, quick, with sparks. */
   drawClaw(m, L, i, t, vis, minW) {
-    const g = this.glow, life = 6, age = t - L.t[i];
+    const g = this.glow, life = 4, age = t - L.t[i];
     if (age < 0 || age > life) return;
     const B = m.beamAt(i, t, this._beam || (this._beam = { x0: 0, y0: 0, x1: 0, y1: 0 }));
     const x0 = B.x0, y0 = B.y0, x1 = B.x1, y1 = B.y1;
     if (!vis(x1, y1, 20)) return;
-    const u = age / life, k = 1 - u, d = Math.atan2(y1 - y0, x1 - x0), sw = Math.min(1, age / 2), sa = d + 1.5708 + ((i & 1) ? 0.5 : -0.5);
-    for (let j = -1; j <= 1; j++) {
-      const ox = x1 + Math.cos(d) * j * 0.9, oy = y1 + Math.sin(d) * j * 0.9, L2 = 2.4 * sw;
-      g.push(ox, oy, sa, L2, Math.max(0.5, minW * 1.2), 4, alpha2(C.wcGlow, 0.85 * k));
-      g.push(ox, oy, sa, L2 * 0.9, Math.max(0.2, minW * 0.4), 4, alpha2(C.wcCore, k));
+    const u = age / life, k = 1 - u, d = Math.atan2(y1 - y0, x1 - x0), sw = Math.min(1, age / 0.8), sa = d + 1.5708 + ((i & 1) ? 0.45 : -0.45);
+    for (let j = 0; j < 4; j++) {
+      const off = (j - 1.5) * 0.45, ox = x1 + Math.cos(d) * off, oy = y1 + Math.sin(d) * off, L2 = 1.3 * sw * (1 - Math.abs(j - 1.5) * 0.12);
+      g.push(ox, oy, sa, L2, Math.max(0.3, minW * 0.9), 4, alpha2(C.wcGlow, 0.85 * k));
+      g.push(ox, oy, sa, L2 * 0.9, Math.max(0.1, minW * 0.35), 4, alpha2(C.wcCore, k));
     }
-    if (L.hit[i]) g.push(x1, y1, 0, 2 + 3 * u, 2 + 3 * u, 1, alpha2(C.wcPink, 0.7 * k));
+    if (L.hit[i]) {
+      g.push(x1, y1, 0, 1.2 + 2 * u, 1.2 + 2 * u, 1, alpha2(C.wcPink, 0.7 * k));
+      for (let j = 0; j < 4; j++) { const b = d + Math.PI + (hash01(i, j) - 0.5) * 2.2, r = 0.5 + 3 * u * (0.6 + 0.4 * hash01(i, j + 9)); g.push(x1 + Math.cos(b) * r, y1 + Math.sin(b) * r, 0, Math.max(0.25, minW * 0.6), Math.max(0.25, minW * 0.6), 1, alpha2(C.wcCore, k)); }
+    }
   }
 
   /** Witches' hex missiles (shot kind 14): a slim dark missile wrapped in magenta light, a spiralling violet trail behind it. */
@@ -2024,6 +2120,23 @@ export class Renderer {
       if (j % 2) sol.push(fx, fy, spin, (0.9 + 0.6 * h(j + 90)) * (0.4 + 0.6 * k), 0.3 * (0.4 + 0.6 * k), 9, j % 4 === 1 ? C.wcGown : C.wcDark);
       else g.push(fx, fy, spin, 1.2 * (0.4 + 0.6 * k), 0.3, 4, alpha2(C.wcPink, 0.8 * k));
     }
+  }
+
+  /**
+   * Explosion 25 (11 Dec 2026, horrors second round): a summoned horror torn back where it came from because its ship's summoning unit
+   * broke. A white-violet tear opens where it was and snaps shut over 2 s, streaks of light drawn into it.
+   */
+  drawTornBack(E, i, t, vis, minW) {
+    const g = this.glow, age = t - E.t[i], x = E.x[i], y = E.y[i], life = 20;
+    if (age > life || !vis(x, y, 30)) return;
+    const u = age / life, k = 1 - u, open = u < 0.25 ? u / 0.25 : 1 - (u - 0.25) / 0.75, a = hash01(i, 1) * 6.283;
+    g.push(x, y, a, 9 * open + 0.5, Math.max(0.6, minW) * (0.5 + 1.5 * open), 4, alpha2(C.wcCore, 0.95 * k));
+    g.push(x, y, a, 11 * open + 1, Math.max(2.4, minW * 3) * open, 4, alpha2(C.wcGlow, 0.6 * k));
+    for (let j = 0; j < 10; j++) { // light pulled in from round it
+      const b = hash01(i, j + 3) * 6.283, r = (4 + 18 * hash01(i, j + 20)) * (1 - u) ** 1.5;
+      g.push(x + Math.cos(b) * r, y + Math.sin(b) * r, b, 1.4 * k, Math.max(0.25, minW * 0.6), 4, alpha2(C.anWhite, 0.8 * k));
+    }
+    if (age > 18) g.push(x, y, 0, 6, 6, 1, alpha2(C.wcCore, (20 - age) / 2));
   }
 
   /** A horror's claws (beam kind 5): a writhing green tentacle (old replays) lashing out to where it strikes, a burst there. */

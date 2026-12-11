@@ -40,7 +40,7 @@ export class ReplayModel {
       ['ships', () => m.decodeShips(meta, cols)],
       ['wrecks', () => { m.decodeChunks(meta, cols); m.applyBlockDeaths(cols); }],
       ['shots', () => m.decodeEffects(meta, cols)],
-      ['aims', () => m.matchAims()],
+      ['aims', () => { m.matchAims(); m.matchStrikes(); }],
       ['overview', () => { m.computeBounds(); m.computeStrength(); }],
     ];
   }
@@ -507,6 +507,47 @@ export class ReplayModel {
    * gets e.aims[g] = { t, a }: firing times and aims (ship-local radians) of its g-th turret, for
    * aimAt(). Ships are bucketed in a coarse grid per 2 s window so huge battles stay quick.
    */
+  matchStrikes() {
+    // Which creature made each strike (11 Dec 2026, horrors second round): an angel horror's sword beams (kind 6) and a witch horror's
+    // claws (kind 8) start where she is at that tick, so each is put down to the angel / witch there. F.atkS[f]..F.atkS[f + 1] index
+    // F.atkI, her strikes' beam indexes in time order, so her drawing can swing the sword or rake the claw as each one lands.
+    const F = this.fighter, L = this.laser;
+    if (!F) return;
+    const who = [];
+    for (let f = 0; f < F.n; f++) if (F.hor[f] === 2 || F.hor[f] === 4) who.push(f);
+    F.atkS = new Uint32Array(F.n + 1); F.atkI = new Uint32Array(0);
+    if (!who.length || !L.kind) return;
+    const P = {}, owner = new Int32Array(L.n).fill(-1);
+    for (let i = 0; i < L.n; i++) {
+      const k = L.kind[i];
+      if (k !== 6 && k !== 8) continue;
+      const hor = k === 6 ? 2 : 4, t = L.t[i];
+      let best = 16, bf = -1;
+      for (const f of who) {
+        if (F.hor[f] !== hor || F.team[f] !== L.team[i] || t < F.tA[f] || t > F.tB[f]) continue;
+        if (!fighterAt(F, f, t, 0, P)) continue;
+        const age = t - P.t0, d2 = (P.x + P.vx * age - L.x0[i]) ** 2 + (P.y + P.vy * age - L.y0[i]) ** 2;
+        if (d2 < best) { best = d2; bf = f; }
+      }
+      if (bf >= 0) { owner[i] = bf; F.atkS[bf + 1]++; }
+    }
+    for (let f = 0; f < F.n; f++) F.atkS[f + 1] += F.atkS[f];
+    F.atkI = new Uint32Array(F.atkS[F.n]);
+    const fill = F.atkS.slice(0, F.n);
+    for (let i = 0; i < L.n; i++) if (owner[i] >= 0) F.atkI[fill[owner[i]]++] = i;
+  }
+
+  /** The last strike by creature f at or before t (its beam index), or -1. Beams are recorded in time order. */
+  strikeAt(f, t, back = 0) {
+    const F = this.fighter;
+    if (!F || !F.atkS) return -1;
+    let lo = F.atkS[f], hi = F.atkS[f + 1] - 1;
+    if (hi < lo || this.laser.t[F.atkI[lo]] > t) return -1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (this.laser.t[F.atkI[mid]] <= t) lo = mid; else hi = mid - 1; }
+    lo -= back;
+    return lo >= F.atkS[f] ? F.atkI[lo] : -1;
+  }
+
   matchAims() {
     const cand = [];
     for (const e of this.ents) if (e.kind === 0 && this.designs[e.design]._guns && this.designs[e.design]._guns.length) cand.push(e);

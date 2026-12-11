@@ -37,8 +37,60 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is live, and so are permanent governments with a unit each: the Commonwealth's angel, the Liberation Front's dragon and the Purist Regime's witch (11 Dec 2026, below); horror pods (8 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; simpler trade (one resource made, three wanted) and one speed everywhere (galaxy map speed = battle speed, 11 Dec 2026, below) are live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is live, and so are permanent governments with a unit each: the Commonwealth's angel, the Liberation Front's dragon and the Purist Regime's witch (11 Dec 2026, below); horror pods (8 Dec 2026, below) are live; the horrors' second round (angel, dragon and witch as horrors, fragile units, no hits past intact blocks, 11 Dec 2026, below) is on `v3-dev`, not live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; simpler trade (one resource made, three wanted) and one speed everywhere (galaxy map speed = battle speed, 11 Dec 2026, below) are live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
+
+**Horrors, second round: angel, dragon and witch are horrors; their units are fragile and take the creature with them; strikes
+never reach past an intact block; the witch's rapid claws; new angel and witch looks (owner, 11 Dec 2026: "i made some
+interdimensional creatures angel, dragon and witch. they should all be called horrors and they are creatures from another
+dimension.to inspire good ship design killing the weapon blocks should also kill the creature make their weapon blocks weak to
+inspire putting them in a strong ship, they are only inspired by the angel,dragon,witch so no witch hat for the witch, for the angel i
+want its animations improved. its attack projectile animation is good but can it be a straight attack like a laser not curved also it
+looked like it penetrated behind blocks sometimes(no weapon in the game should do that as it could kill valuable blocks behind armour,
+the witch looks creepy which is really cool i feel she should attack with her claws rapidly in melee range doing high damage to a single
+block with each strike, can her animations and look also be improved")**, on `v3-dev`, **not live**. Replaces the 11 Dec rule "a circle
+shot away later changes nothing" (his own new words). Nothing asked; my defaults, told to him: when the creature dies (`SUMMON_BREAK`),
+the units' hit points (frame's), the witch's numbers.
+- **Names** (player text only; code names unchanged): blocks "Angel / Dragon / Witch horror's summoning circle / gate / mirror"
+  (`blocks.js`), creatures "angel / dragon / witch horror from another dimension" in the designer tooltips and checks (`shipStats.js`
+  errors and warnings, `designer/app.js` `BLOCK_HINT`, stamp toast), government cards (`government.js` `GOVS[].unit`), tutorial
+  governments page (+ a line on fragility) and the patch notes (one Horrors line, the three unit lines rewritten).
+- **Fragile units, creature torn back**: BT.ANGEL / DRAGON / WITCH hp 200 → **45** (frame's; 135 in battle). `SUMMON_BREAK` **40** of the
+  400 blocks destroyed or broken off, or the ship destroyed / teleported, kills the creature (`battle.js` `this.summons` { uid, e, cells,
+  t, alive } filled where the constructor summons; `checkSummons()` at the top of `updateFighters`, counting only when `e.alive` changed;
+  hp → 0 and explosion **25**, drawn by `drawTornBack`: a white-violet tear snapping shut with light drawn into it). Designer tooltips and
+  warnings start "VERY FRAGILE… protect it deep inside the ship".
+- **No hit past an intact block**: angel and witch strikes used `aimInRange` (a random live block of the target within reach, often deep
+  inside) and spent their damage there. New `strikeLine(i, r)`: toward the nearest stretch of the hull (`hullGap` normal ±0.45 rad, else a
+  block in reach), `sweep` from the creature, stops on the first live block of anything (friend, wreck, enemy); damage only if an enemy.
+  **`budgetBlast`** (cannon shells, angel, fireballs, hex missiles, horror bolts) now skips a block with a live block between it and the
+  impact (`flakHidden`) until that block is gone (up to 4 passes). Area blasts (missiles, rift, horror pods, cook-offs, generator / flak
+  pops) still hit every block in their radius: offered to the owner, not changed. Bench 1,000 vs 1,000 identical shot for shot (144:95,
+  208,124 block deaths, 4.31 MB): a surface impact already went nearest first, so no cannon shell ever reached past an intact block.
+- **Witch** (`WITCH`): claws `damage` 2,500 splash 4 every 0.8 s from `range` 22 → **700 on the one block hit** (`damageCell`, no splash)
+  every **0.2 s** (±15%), `range` **16** from her middle (~9 past her body; 12 missed too often: she circles ~10–12 off the hull), `orbit`
+  6. Salvo of hex missiles unchanged. Angel: same damage (3,600 budget, splash 5, every 1 s, range 24), now from the first block in line.
+- **Viewer**: `model.js` `matchStrikes()` (in the 'aims' step) puts each beam kind 6 / 8 down to the angel / witch at its start
+  (`F.atkS` / `F.atkI`), `strikeAt(f, t, back)`. `renderer.js`: `drawAngel` (motes drifting behind, wings of 9 primaries/secondaries +
+  coverts with a glowing bowed leading edge, quick downstroke / slow lift, robe in three waving folds with glowing hems, streaming hair,
+  turning halo; the sword winds up `STRIKE_PRE` 3 ticks before each strike, cuts through the aim as it lands, guard again over
+  `STRIKE_POST` 5), `drawAngelBeam` kind 6 (straight: a gold bolt with a white core from her blade tip to the hit in ~1 tick, a fading lance,
+  a flash and four-pointed glint), `drawWitch` (no hat: gaunt figure, ragged gown of 9 torn strips with frayed ends, six writhing hair
+  strands, bony shoulders, jointed arms with four hooked claws; each strike the arm on that side lashes out to the block it hits and draws
+  back over ~2 ticks, with a smear of motion; twitching narrow head with burning eyes trailing light; two after-images when fast; dark
+  wisps shrinking away; casting: hands blaze over two counter-turning sigil rings), `drawClaw` (4 quick slashes on the one block, sparks).
+- **Measured** (`/tmp`-style `hz2/str.mjs`: 4 generated titans with the unit in a 20×20 square of their armour vs equal credits of
+  destroyers / cruisers / battleships, seeds 1–4, value kept own / enemy; before → after): angel won 1 → 1, dragon 3 → 0, witch 0 → 0;
+  enemy kept (mean) angel .33 → .56, dragon .24 → .55, witch .61 → .71 (plain titans .73); creatures torn back 1–2 (angel), 3–4 (dragon), 0–2
+  (witch) of 4 per battle (titans are only 29 high, so a 20×20 unit is ≤ 4 blocks from the surface). With the 6 blocks round the unit made
+  heavy armour: before angel/dragon/witch won 1/0/0, after 0/0/0 (titans lose either way). Told the owner the horrors are much weaker
+  unless well protected, and the levers (`SUMMON_BREAK`, unit hp, witch damage). 0.4–0.8 s compute. Replays sent: "Horrors BEFORE / AFTER
+  - angel", "… - witch", "Horrors AFTER - dragon" (seed 3). No browser here: drawing checked with a stub WebGL over every creature's life
+  at 3 zooms (no errors, no NaN), and crude rasters of the pushed shapes.
+- Tests: `tools/test-designer.mjs` "Horrors, second round" (units as weak as frame; each creature alive with 39 blocks lost, torn back at
+  40 with explosion 25, gone with its ship; angel and witch against a fort with an unbreakable heavy skin never touch the frame inside,
+  each witch strike one block, ≥ 100 strikes a minute; `budgetBlast` never hits a block behind an intact one); the witch test allows a
+  salvo cut off by the battle's end. `npm test` passes.
 
 **Empty worlds stay empty; Mirror off; cloning vats rebalanced (owner, 11 Dec 2026: "if there is no species on a planet citizens
 shouldn't spawn(for example a purge should get rid of everything then the player builds a clone vat). mirror should be off by default

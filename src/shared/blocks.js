@@ -74,9 +74,12 @@ export const BLOCKS = {
   [BT.SHIELD]: { name: 'Shield generator', hp: 45, mass: 4, cost: 15 }, // owner, 15 Nov 2026: plasma's price, extremely weak blocks
   [BT.RIFT]: { name: 'Doomsday Interdimensional Rift Engine', hp: 20, mass: 1, cost: 30 }, // owner, 6 Dec 2026: 300,000 cr a unit (was 150,000); owner, 22 Nov 2026: 150,000 cr a 100x100 unit, fragile and explosive (RIFT_POP)
   [BT.HORROR]: { name: 'Interdimensional horror pod', hp: 200, mass: 4, cost: 15 }, // owner, 8 Dec 2026: "another 1500 cost weapon that has no attack"; flak's size, price and hit points
-  [BT.ANGEL]: { name: "Angel's summoning circle", hp: 200, mass: 4, cost: 12.5 }, // owner, 11 Dec 2026: "20×20, 5,000 cr" (Commonwealth only); the horror pod's hit points a block
-  [BT.DRAGON]: { name: "Dragon's summoning gate", hp: 200, mass: 4, cost: 18.75 }, // owner, 11 Dec 2026: "20×20, 7,500 cr" (Liberation Front only)
-  [BT.WITCH]: { name: "Witch's summoning mirror", hp: 200, mass: 4, cost: 12.5 }, // owner, 11 Dec 2026: "same price as the angel" (5,000 cr; Purist Regime only)
+  [BT.ANGEL]: { name: "Angel horror's summoning circle", hp: 45, mass: 4, cost: 12.5 }, // owner, 11 Dec 2026: "20×20, 5,000 cr" (Commonwealth only)
+  [BT.DRAGON]: { name: "Dragon horror's summoning gate", hp: 45, mass: 4, cost: 18.75 }, // owner, 11 Dec 2026: "20×20, 7,500 cr" (Liberation Front only)
+  [BT.WITCH]: { name: "Witch horror's summoning mirror", hp: 45, mass: 4, cost: 12.5 }, // owner, 11 Dec 2026: "same price as the angel" (5,000 cr; Purist Regime only)
+  // hp 200 → 45 for all three (owner, 11 Dec 2026, second round: "they should all be called horrors… to inspire good ship design
+  // killing the weapon blocks should also kill the creature make their weapon blocks weak to inspire putting them in a strong ship"):
+  // frame's 45 (135 a block in battle), and the creature dies once SUMMON_BREAK of its unit's 400 blocks are gone
   [BT.CARGO]: { name: 'Cargo hold', hp: 45, mass: 2, cost: 20 }, // trade (owner, 7 Dec 2026): 2,000 cr a 10x10 unit (9 Dec 2026: kept, so a one-hold hauler costs about a pirate destroyer)
   [BT.CLONE]: { name: 'Cloning vats', hp: 45, mass: 2, cost: 25 }, // 11 Dec 2026: 2,500 cr a unit (was 500), 5 citizens a world a trip (owner: "clone vats for trade 5 times more expensive 5 times more effective"); trade (owner, 7 Dec 2026); 9 Dec 2026: 500 cr a 10x10 unit (was 5,000): 1 citizen a world a trip, so a vat ship's merchant shipyard pays back in ~30 h on a 5-world route, like a vat building
   [BT.FLAK]: { name: 'Flak cannon', hp: 200, mass: 4, cost: 15 }, // owner, 14 Nov 2026: plasma's size and price, 1,500 a 10x10 unit; it doesn't explode when destroyed, so 200 hp (owner, 15 Nov: plasma's 750 makes up for its chain explosion) // hp was 120 (owner, Nov 2026: plasma ships lost their guns at once); 1,500 a 10x10 unit (was 3,500): an anti-capital weapon, see CLAUDE.md
@@ -261,7 +264,7 @@ export const HORROR = { hp: 22000, speed: 20, turn: 1.5, r: 7, orbit: 60, range:
 // ability to give a shield to a ship recharges though"). Owner's answers (AskUserQuestion): her block (BT.ANGEL) 20×20 for
 // 5,000 cr; "Double a horror" (hp, and her sword does twice a horror's bolts a second); a new shield "Every 60 seconds";
 // to "The ship taking most damage". Each summoning circle on a ship summons one angel where it is when the battle starts
-// (only then: a circle shot away later changes nothing, she stays until she's killed). Like a horror she lives in the
+// (only then; since the second round she is torn back when SUMMON_BREAK of its blocks are gone, see below). Like a horror she lives in the
 // fighters' list (one pool of hit points, hit by everything that hits fighters, a plasma bolt takes `plasma`), but on her
 // ship's side. She hunts the nearest armed enemy ship and circles `orbit` blocks off its hull, swinging her sword every
 // `cooldown` s at a block within `range`: `damage` spent on the blocks nearest it (out to `splash`), or at an enemy fighter
@@ -290,7 +293,11 @@ export const DRAGON = { hp: 66000, speed: 26, turn: 2, r: 7, orbit: 35, range: 8
 // nearest where it hits (out to `hexSplash`); like the dragon's fireballs they stop on the first ship, wreck or enemy fighter and burn
 // only enemies, and point defence can't shoot them. Numbers are mine: 30,000 hit points (the angel 44,000), speed 40 (28), about 3,125
 // a second from her claws + 11,000 every 8 s from her missiles ≈ 4,500 a second (the angel 3,600). `worth` is her value (balance data).
-export const WITCH = { hp: 30000, speed: 40, turn: 3, r: 6, orbit: 10, range: 22, damage: 2500, splash: 4, cooldown: 0.8, salvo: 8, count: 5, gap: 0.25, reach: 260, hex: 110, hexDamage: 2200, hexSplash: 5, still: 0.08, plasma: 2500, worth: 10000 };
+// Second round (owner, 11 Dec 2026: "she should attack with her claws rapidly in melee range doing high damage to a single block with
+// each strike"): a strike every `cooldown` 0.2 s (±15%), all of `damage` 700 on the one block it reaches first (no splash: 3,500 a
+// second at most, an armour block a strike, heavy armour in two), from up close (`range` 16 from her middle, about 9 past her body, circling `orbit` 6 off
+// the hull; was 2,500 on the blocks round where it landed every 0.8 s from 22 out).
+export const WITCH = { hp: 30000, speed: 40, turn: 3, r: 6, orbit: 6, range: 16, damage: 700, splash: 0, cooldown: 0.2, salvo: 8, count: 5, gap: 0.25, reach: 260, hex: 110, hexDamage: 2200, hexSplash: 5, still: 0.08, plasma: 2500, worth: 10000 };
 // Shield generator (owner, 15 Nov 2026). Each working 10x10 generator adds `capacity` to its ship's shield
 // pool and refills it at `regen` per second, all the time. While the pool holds, every hit on the ship
 // (any weapon, its own cook-offs included) drains the pool instead of the blocks; what a hit can't be
@@ -313,6 +320,10 @@ export const SHIELD = { capacity: 13125, capExp: 0.65, regen: 262.5, regenExp: 0
 // beaten by an equal-value fleet again instead of losing nothing. See CLAUDE.md.
 export function shieldCap(n) { return n > 0 ? Math.round(SHIELD.capacity * n ** SHIELD.capExp) : 0; }
 export function shieldRegen(n) { return n > 0 ? Math.round(SHIELD.regen * n ** SHIELD.regenExp) : 0; }
+// A summoned creature (angel, dragon, witch horror) is torn back where it came from once this many of its 20×20 unit's 400 blocks are
+// destroyed or broken off, or its ship is destroyed (owner, 11 Dec 2026: "killing the weapon blocks should also kill the creature").
+// At 135 hit points a block: about 10 cannon shells, a plasma bolt or two, or a dozen laser shots once the unit is reached.
+export const SUMMON_BREAK = 40;
 ANGEL.shield = shieldCap(1); // an angel's white shield: the same as one shield generator's pool (owner, 11 Dec 2026)
 
 // Weapon behaviour. Ranges/speeds in world units (blocks) and seconds.

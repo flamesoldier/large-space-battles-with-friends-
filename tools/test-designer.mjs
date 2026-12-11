@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { makeDesign, CLASSES } from '../src/shared/designs.js';
 import { NAV, DANCE, Battle } from '../src/sim/battle.js';
-import { BT, BLOCKS, MULTIBLOCK, SHIELD, WEAPON, RIFT_POP, HORROR, HORROR_POD, ANGEL, DRAGON, WITCH, isWeapon, shieldRegen, shieldCap } from '../src/shared/blocks.js';
+import { BT, BLOCKS, MULTIBLOCK, SHIELD, WEAPON, RIFT_POP, HORROR, HORROR_POD, ANGEL, DRAGON, WITCH, SUMMON_BREAK, isWeapon, shieldRegen, shieldCap } from '../src/shared/blocks.js';
 import { riftParticle, riftSpeedStep } from '../src/shared/rift.js';
 import { analyzeDesign, cropDesign, encodeDesign, decodeDesign, weaponFacing } from '../src/shared/shipStats.js';
 import { binOf, binOpen, lineOfFire } from '../src/shared/arcs.js';
@@ -1488,7 +1488,7 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   assert.equal(ANGEL.damage / ANGEL.cooldown, 2 * HORROR.damage / HORROR.cooldown, 'and her sword does twice its damage a second');
   assert.equal(ANGEL.shield, shieldCap(1), "her white shield is one shield generator's pool");
   const broken = ang.cells.slice(); broken[(spot.y0 + 19) * ang.w + spot.x0 + 19] = BT.ARMOR;
-  assert.ok(analyzeDesign({ ...ang, cells: broken }).errors.some((x) => x.startsWith("Angel's summoning")), 'a broken circle is refused');
+  assert.ok(analyzeDesign({ ...ang, cells: broken }).errors.some((x) => x.startsWith("Angel horror's summoning")), 'a broken circle is refused');
   // No circle: nothing of this in the battle (bench battles stay exactly as they were).
   const fr = makeDesign('frigate', 21);
   const plain = new Battle({ designs: [fr], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0 }, { design: 0, team: 1, x: 300, y: 0, a: Math.PI }], seed: 1, maxTime: 20 });
@@ -1616,12 +1616,87 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   const c = b.toReplay().cols;
   let hex = 0; for (const k of c.shotKind) if (k === 14) hex++;
   assert.ok(foe > 0 && own === 0, `claws and hex missiles hurt the enemy (${Math.round(foe)}), never her own side`);
-  assert.ok(hex >= 5 && hex % 5 === 0 && slow === hex, `${hex} hex missiles in salvos of 5, each fired while she's stopped`);
+  assert.ok(hex >= 5 && slow === hex, `${hex} hex missiles in salvos of 5 (the last one may be cut off by the battle's end), each fired while she's stopped`);
   for (let k = 0; k + 4 < salvoT.length; k += 5) assert.ok(salvoT[k + 4] - salvoT[k] <= 12, 'a salvo is quick (5 in about a second)');
   assert.ok(c.shotKind.includes(13) && c.expS.includes(22) && c.expS.includes(24) && c.lasKind.includes(8), 'recorded: the witch (13), her coming (22), hex bursts (24), claws (beam 8)');
   const m = new ReplayModel(packReplay(...Object.values(b.toReplay())));
   assert.ok(m.fighter && [...m.fighter.hor].includes(4) && m.hex && m.hex.n === hex && m.meta.witch.spawned === 1, 'the viewer knows the witch and her missiles');
   console.log(`  witches: summoned at the mirror, ${hex} hex missiles (${hex / 5} salvos), ${Math.round(foe / 1000)}k into the enemy in a minute`);
+}
+
+// ---- Horrors, second round (owner, 11 Dec 2026: "killing the weapon blocks should also kill the creature make their weapon blocks weak
+// to inspire putting them in a strong ship… a straight attack like a laser not curved also it looked like it penetrated behind blocks
+// sometimes(no weapon in the game should do that…)… attack with her claws rapidly in melee range doing high damage to a single block").
+{
+  // A small carrier for each unit: a 24x24 square of frame round a 20x20 unit, the hub beside it, thrusters at the back.
+  const W = 30, H = 24, carrier = (t) => {
+    const cells = new Uint8Array(W * H).fill(BT.FRAME);
+    for (let j = 2; j < 22; j++) for (let i = 2; i < 22; i++) cells[j * W + i] = t;
+    for (let j = 0; j < H; j++) cells[j * W] = BT.THRUSTER;
+    cells[12 * W + 26] = BT.HUB; cells[5 * W + 29] = BT.LASER; // a gun, so it counts as fighting
+    return { name: 'carrier', cls: 'cruiser', w: W, h: H, cells, hub: 12 * W + 26, stance: 'line' };
+  };
+  // A fortress whose 3-block heavy armour skin can't be broken, frame inside: nothing may ever reach the inside.
+  const F = 40, fc = new Uint8Array(F * F);
+  for (let j = 0; j < F; j++) for (let i = 0; i < F; i++) fc[j * F + i] = Math.min(i, j, F - 1 - i, F - 1 - j) < 3 ? BT.HEAVY : BT.FRAME;
+  fc[F * F - 1] = BT.LASER; fc[F - 1] = BT.LASER; // armed (a corner gun each side), or nothing would fight it
+  const fort = { name: 'fort', cls: 'battleship', w: F, h: F, cells: fc, hub: 20 * F + 20, stance: 'line' };
+  assert.equal(BLOCKS[BT.ANGEL].hp, BLOCKS[BT.FRAME].hp, 'summoning units are weak: frame\'s hit points a block');
+  assert.ok(BLOCKS[BT.DRAGON].hp === BLOCKS[BT.FRAME].hp && BLOCKS[BT.WITCH].hp === BLOCKS[BT.FRAME].hp, 'all three');
+  for (const [t, hor, name] of [[BT.ANGEL, 2, 'angel'], [BT.DRAGON, 3, 'dragon'], [BT.WITCH, 4, 'witch']]) {
+    // Torn back once SUMMON_BREAK of the unit's blocks are gone, not before.
+    const mk = () => new Battle({ designs: [carrier(t), fort], ships: [{ design: 0, team: 0, x: -200, y: 0, a: 0 }, { design: 1, team: 1, x: 200, y: 0, a: Math.PI, fixed: true }], seed: 3, maxTime: 30 });
+    const b = mk(), e = b.byId[0], unit = [];
+    for (let c = 0; c < e.types.length; c++) if (e.types[c] === t) unit.push(c);
+    const alive = () => { for (let i = 0; i < b.Fi.n; i++) if (b.Fi.hor[i] === hor) return true; return false; };
+    for (let k = 0; k < SUMMON_BREAK - 1; k++) b.damageCell(e, unit[k * 7], 1e9);
+    b.step(); b.step();
+    assert.ok(alive(), `${name}: still here with ${SUMMON_BREAK - 1} of its unit's blocks gone`);
+    b.damageCell(e, unit[(SUMMON_BREAK - 1) * 7], 1e9);
+    b.step(); b.step();
+    assert.ok(!alive() && b.toReplay().cols.expS.includes(25), `${name}: torn back (explosion 25) once ${SUMMON_BREAK} are gone`);
+    const b2 = mk();
+    b2.damageCell(b2.byId[0], b2.byId[0].hub, 1e9); // its ship destroyed
+    b2.step(); b2.step(); b2.step();
+    let any = false; for (let i = 0; i < b2.Fi.n; i++) if (b2.Fi.hor[i] === hor) any = true;
+    assert.ok(!any, `${name}: gone with its ship`);
+  }
+  // The angel's sword and the witch's claws stop on the first block in their way: against an unbreakable skin nothing inside is touched.
+  for (const [t, name] of [[BT.ANGEL, 'angel'], [BT.WITCH, 'witch']]) {
+    const b = new Battle({ designs: [carrier(t), fort], ships: [{ design: 0, team: 0, x: -150, y: 0, a: 0 }, { design: 1, team: 1, x: 150, y: 0, a: Math.PI, fixed: true }], seed: 5, maxTime: 60 });
+    for (const e of b.byId) for (let k = 0; k < e.hp.length; k++) if (e.team === 0 || e.types[k] !== BT.FRAME) e.hp[k] *= 1e6;
+    const fe = b.byId[1];
+    let skin = 0, inside = 0, strikes = 0, single = true;
+    const dc = b.damageCell.bind(b), want = t === BT.ANGEL ? BT.ANGEL : BT.WITCH;
+    let thisStrike = 0;
+    b.damageCell = (e, c, d, m) => { if (b.dmgW === want && e === fe) { if (fe.types[c] !== BT.FRAME) skin += d; else inside += d; thisStrike++; } dc(e, c, d, m); };
+    const fn = t === BT.ANGEL ? 'angelSword' : 'witchClaw', orig = b[fn].bind(b);
+    b[fn] = (i) => { thisStrike = 0; const r = orig(i); if (thisStrike) strikes++; if (thisStrike > 1) single = false; return r; };
+    b.run();
+    assert.ok(skin > 0 && strikes > 10, `${name}: strikes land on the skin (${strikes} strikes, ${Math.round(skin / 1000)}k)`);
+    assert.equal(inside, 0, `${name}: never on a block behind the unbreakable skin`);
+    if (t === BT.WITCH) assert.ok(single, 'the witch: each strike hits one block');
+    if (t === BT.WITCH) assert.ok(strikes >= 100, `the witch strikes rapidly (${strikes} in a minute)`);
+  }
+  // Every budget weapon (cannon shells, the angel, fireballs, hex missiles, horror bolts) waits behind an intact block.
+  {
+    const b = new Battle({ designs: [fort, fort], ships: [{ design: 0, team: 0, x: -300, y: 0, a: 0, fixed: true }, { design: 1, team: 1, x: 300, y: 0, a: Math.PI, fixed: true }], seed: 1, maxTime: 1 });
+    const e = b.byId[1];
+    for (let k = 0; k < e.hp.length; k++) if (e.types[k] === BT.HEAVY) e.hp[k] = 50; // a thin skin: 3 deep, 50 a block
+    const fx = 300 - F / 2, fy = 0; // the middle of its face toward x−
+    const hit = [];
+    const dc = b.damageCell.bind(b); b.damageCell = (en, c, d, m) => { hit.push(c); dc(en, c, d, m); };
+    b.dmgBy = 0;
+    b.budgetBlast(e, fx + 0.01, fy, 6, 400); // enough for the 3 skin blocks in line and a little more
+    const depth = (c) => Math.min(c % F, (c / F) | 0, F - 1 - (c % F), F - 1 - ((c / F) | 0));
+    for (const c of hit) if (e.types[c] === BT.FRAME) {
+      const j = (c / F) | 0, i = c % F; // something in front of it toward the face must already be gone
+      let open = false; for (let ii = 0; ii < i; ii++) if (e.hp[j * F + ii] <= 0) { open = true; break; }
+      assert.ok(open, 'a block behind the skin is only hit once the block in front of it is gone');
+    }
+    assert.ok(hit.some((c) => depth(c) === 0), 'the blast lands on the skin');
+  }
+  console.log(`  horrors (second round): units as weak as frame, creatures torn back after ${SUMMON_BREAK} blocks; sword and claws never reach past the first block`);
 }
 
 // ---- Horrors keep their bodies out of ships and wrecks (owner, 8 Dec 2026, third round: "sometimes parts of their body move into
