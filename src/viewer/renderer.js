@@ -1943,10 +1943,9 @@ export class Renderer {
    * The witch horror (owner, 11 Dec 2026: "a purple woman with claws"; second round: "no witch hat… the witch looks creepy which is
    * really cool"; third round: "make her body more like a woman but still horror like"; fourth: "no longer needs to glow purple when
    * attacking still doesn't look very womanly maybe a dress sort of like the first version i like the claws"), seen from above,
-   * crawling on all fours: a long dark gown whose skirt flares from a narrow sashed waist over her legs, its folds pushed out by her
-   * knees and its hem torn into strips that drag behind her, a laced bodice, bare bony shoulders and upper back above the neckline,
-   * sleeves torn at the elbow, long bony forearms bent out like a spider's legs with hands of four hooked claws, clawed feet poking
-   * out under the hem, a narrow head that twitches, burning eyes, and long black hair over her shoulders. She crawls in a diagonal gait
+   * dragging herself on her arms (fifth round: "remove the back legs"): a long dark gown whose skirt flares from a narrow sashed waist,
+   * its folds swaying with her gait and its hem torn into strips that drag behind her, a laced bodice, bare bony shoulders and upper back above the neckline,
+   * sleeves torn at the elbow, long bony forearms bent out like a spider's legs with hands of four hooked claws, a narrow head that twitches, burning eyes, and long black hair over her shoulders. She crawls in a diagonal gait
    * (left arm with right leg) and her body sways with it; the gait fades out as she slows. When she stops to strike (her recorded
    * path barely moving) she rears up and each strike (ReplayModel.strikeAt) lashes the arm on its side out to the block it hits and
    * back; no glow. Two faint after-images follow her when she's fast and dark wisps drift off her. True size; bigger only when tiny
@@ -1978,16 +1977,8 @@ export class Renderer {
       const sz = (0.75 + 0.5 * u) * (1 - u) * K * die;
       if (sz > 0.05) sol.push(wx, wy, a + h(j + 420) * 6, sz * 1.3, sz, 9.4, j % 2 ? C.wcDark : C.wcHair);
     }
-    // legs under her gown: hips to knees bent out to the side, shins back to clawed feet poking out under the hem; the opposite leg
-    // to each arm steps with it
-    const step = [0, 0];
-    for (const side of [-1, 1]) {
-      const g2 = Math.sin(ph + (side > 0 ? Math.PI : 0)) * amp; step[(side + 1) / 2] = g2;
-      const [hx, hy] = at(-1.15, side * 0.42), [fx, fy] = at(-2.55 + 0.55 * g2, side * (1.15 - 0.15 * g2)), [kx, ky] = at(-1.6 + 0.3 * g2, side * (1.3 + 0.1 * Math.abs(g2)));
-      bone(hx, hy, kx, ky, 0.17 * K, C.wcSkin); bone(kx, ky, fx, fy, 0.12 * K, C.wcSkin);
-      const fa = Math.atan2(fy - ky, fx - kx);
-      for (let j = -1; j <= 1; j++) sol.push(fx + Math.cos(fa + j * 0.4) * 0.25 * K, fy + Math.sin(fa + j * 0.4) * 0.25 * K, fa + j * 0.4, 0.18 * K, 0.04 * K, 9.2, C.wcClaw);
-    }
+    // no legs (owner, 11 Dec 2026: "remove the back legs"): she drags herself on her arms, the gown swaying with the same gait
+    const step = [Math.sin(ph + Math.PI) * amp, Math.sin(ph) * amp];
     // her gown (owner, 11 Dec 2026: "maybe a dress sort of like the first version"): a long skirt flaring from her waist over her
     // legs, its folds pushed out by her knees as she crawls, the hem torn into strips that trail and drag behind her
     const sw = (j) => Math.sin(t * 0.3 + ph * 0.35 - j * 0.8) * (0.12 + 0.12 * amp);

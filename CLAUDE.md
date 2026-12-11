@@ -37,7 +37,7 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is live, and so are permanent governments with a unit each: the Commonwealth's angel, the Liberation Front's dragon and the Purist Regime's witch (11 Dec 2026, below); horror pods (8 Dec 2026, below) are live; the horrors' second round (angel, dragon and witch as horrors, fragile units, no hits past intact blocks, 11 Dec 2026, below) and the witch's third and fourth rounds are on `v3-dev`, not live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; simpler trade (one resource made, three wanted) and one speed everywhere (galaxy map speed = battle speed, 11 Dec 2026, below) are live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is live, and so are permanent governments with a unit each: the Commonwealth's angel, the Liberation Front's dragon and the Purist Regime's witch (11 Dec 2026, below); horror pods (8 Dec 2026, below) are live; the horrors' second round (angel, dragon and witch as horrors, fragile units, no hits past intact blocks, 11 Dec 2026, below) and the witch's third, fourth and fifth rounds are live (11 Dec 2026); outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; simpler trade (one resource made, three wanted) and one speed everywhere (galaxy map speed = battle speed, 11 Dec 2026, below) are live; an immigration system comes later (owner). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
 **Horrors, second round: angel, dragon and witch are horrors; their units are fragile and take the creature with them; strikes
@@ -48,7 +48,7 @@ inspire putting them in a strong ship, they are only inspired by the angel,drago
 want its animations improved. its attack projectile animation is good but can it be a straight attack like a laser not curved also it
 looked like it penetrated behind blocks sometimes(no weapon in the game should do that as it could kill valuable blocks behind armour,
 the witch looks creepy which is really cool i feel she should attack with her claws rapidly in melee range doing high damage to a single
-block with each strike, can her animations and look also be improved")**, on `v3-dev`, **not live**. Replaces the 11 Dec rule "a circle
+block with each strike, can her animations and look also be improved")**, **live 11 Dec 2026** with the witch's third to fifth rounds (owner: "ok nearly there just remove the back legs and make it live"). Replaces the 11 Dec rule "a circle
 shot away later changes nothing" (his own new words). Nothing asked; my defaults, told to him: when the creature dies (`SUMMON_BREAK`),
 the units' hit points (frame's), the witch's numbers.
 - **Names** (player text only; code names unchanged): blocks "Angel / Dragon / Witch horror's summoning circle / gate / mirror"
@@ -92,11 +92,17 @@ the units' hit points (frame's), the witch's numbers.
   each witch strike one block, ≥ 100 strikes a minute; `budgetBlast` never hits a block behind an intact one); the witch test allows a
   salvo cut off by the battle's end. `npm test` passes.
 
+**The witch horror, fifth round: no back legs; all the horror rounds live (owner, 11 Dec 2026, after the fourth-round replays: "ok
+nearly there just remove the back legs and make it live")**, **live 11 Dec 2026**: `drawWitch` draws no legs or feet any more (she drags
+herself on her clawed arms; the gown's folds still sway with the gait via `step`); patch notes witch line says so. Viewer only (sim,
+bench and replays' data unchanged; old replays get it). `v3-dev` fast-forwarded onto `main`. Replay sent: `witch-final.html` (fourth-round
+battle, seed 2). `npm test` passes, bench identical (144:95, 208,124, 4.31 MB).
+
 **The witch horror, fourth round: five strikes at five blocks, no glow, a gown; cannons checked (owner, 11 Dec 2026, after the
 third-round replays: "she can attack 5 different blocks with her 5 attacks and no longer needs to glow purple when attacking still
 doesn't look very womanly maybe a dress sort of like the first version i like the claws though you said cannons couldn't hit through
 blocks, it never could though, it was supposed to do 500 damage to the first blocks it hits only going through if it killed a block and
-no missiles and rift are fine like that")**, on `v3-dev`, **not live**. Answers the open blast question: **missile, rift and horror-pod
+no missiles and rift are fine like that")**, **live 11 Dec 2026** (with the fifth round below). Answers the open blast question: **missile, rift and horror-pod
 blasts stay as they are.**
 - **Five blocks** (`witchClaw` in `battle.js`, `WITCH_SPREAD` [−2.4, 2.4, −1.2, 1.2, 0]): strike n of a burst aims that many blocks to the
   side of straight at the hull (`strikeLine(i, r, off)`, new `off` = a set turn), left and right in turn; a block already struck in this
@@ -123,7 +129,7 @@ blasts stay as they are.**
 **The witch horror, third round: no ranged attack, bursts of 5 claw strikes standing still, a crawling woman-horror (owner, 11 Dec
 2026, after watching the replays: "ok angel and dragon are good, witch needs more visual work, so i don't want her to a have a ranged
 attack anymore just a quick 5 melee strike whilst standing still. i liked the sort of crawling animation she did have but make it even
-better make her body more like a woman but still horror like")**, on `v3-dev`, **not live**. Replaces the 11 Dec "occasionally she will
+better make her body more like a woman but still horror like")**, **live 11 Dec 2026** (with the fourth and fifth rounds). Replaces the 11 Dec "occasionally she will
 stop and fire 5 quick missiles" (his own new words). My defaults, told to him: 1,800 a strike so she keeps "higher dps than the angel" on
 paper (9,000 a burst, ~3,750 a second at most vs the angel's 3,600); a 0.3 s wind-up, strikes 0.2 s apart, then she crawls on for 1.2 s.
 - **Sim** (`blocks.js` `WITCH` { damage 1,800, splash 0, burst 5, gap 0.2, windup 0.3, rest 1.2, still 0.05, range 16, orbit 6 }; `hex`
