@@ -2357,23 +2357,23 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
 
   // Resources.
   const tw = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }, { name: 'Cy' }, { name: 'Di' }], seed: 74 });
-  ok(T.tradeOn(tw) && tw.planets.every((P) => tw.goods[P.id].m.length >= 1 && tw.goods[P.id].m.length <= 4 && tw.goods[P.id].w.length >= 1), 'every world makes and wants something');
-  ok(tw.planets.every((P) => !tw.goods[P.id].w.some((k) => tw.goods[P.id].m.includes(k))), 'no world wants what it makes');
-  for (const R of T.RESOURCES.filter((x) => x.tier === 'rare')) {
-    const mk = tw.planets.filter((P) => tw.goods[P.id].m.includes(R.key)).length, wt = tw.planets.filter((P) => tw.goods[P.id].w.includes(R.key)).length;
-    ok(mk >= 1 && mk <= 2 && wt >= 1, `${R.name} is rare (${mk} make it) and wanted (${wt})`);
-  }
-  // 9 Dec 2026 (owner: "no planet wanted common resources"): every world wants one common and one uncommon resource (and
-  // most a rare one), so on the default 14 × 15 map every resource is wanted by many worlds and no world's goods go unwanted.
+  // 11 Dec 2026 (owner: "each planet makes one resource and wants 3, 1 common, 1 uncommon, 1 rare… 2 rare, 4 uncommon and 8
+  // common… for every 14 planets 2 make rare, 4 make uncommon and 8 make common"; and the bug: "Exotic crystals, 3 make, 1 want").
   const tier = (k) => T.RESOURCE[k].tier;
-  ok(tw.planets.every((P) => tw.goods[P.id].w.filter((k) => tier(k) === 'common').length === 1 && tw.goods[P.id].w.filter((k) => tier(k) === 'uncommon').length === 1 && tw.goods[P.id].w.filter((k) => tier(k) === 'rare').length <= 1), 'each world wants one common, one uncommon and at most one rare resource');
-  {
-    const bw = createWorld0({ players: Array.from({ length: 14 }, (_, i) => ({ name: `P${i}` })), seed: 3 }), N = bw.planets.length;
+  ok(T.RESOURCES.filter((R) => R.tier === 'rare').length === 2 && T.RESOURCES.filter((R) => R.tier === 'uncommon').length === 4 && T.RESOURCES.filter((R) => R.tier === 'common').length === 8, '2 rare, 4 uncommon and 8 common resources');
+  ok(T.tradeOn(tw) && tw.planets.every((P) => tw.goods[P.id].m.length === 1 && T.RESOURCES.some((R) => R.key === tw.goods[P.id].m[0])), 'every world makes exactly one resource');
+  ok(tw.planets.every((P) => tw.goods[P.id].w.length === 3 && ['common', 'uncommon', 'rare'].every((t) => tw.goods[P.id].w.filter((k) => tier(k) === t).length === 1)), 'every world wants one common, one uncommon and one rare resource');
+  ok(tw.planets.every((P) => !tw.goods[P.id].w.some((k) => tw.goods[P.id].m.includes(k))), 'no world wants what it makes');
+  ok(tw.planets.filter((P) => P.home >= 0).every((P) => tier(tw.goods[P.id].m[0]) === 'common'), 'home worlds make a common resource');
+  for (const [np, sd] of [[2, 1], [4, 74], [6, 5], [14, 3]]) {
+    const bw = np === 4 ? tw : createWorld0({ players: Array.from({ length: np }, (_, i) => ({ name: `P${i}` })), seed: sd }), N = bw.planets.length;
     const wt = (k) => bw.planets.filter((P) => bw.goods[P.id].w.includes(k)).length, mk = (k) => bw.planets.filter((P) => bw.goods[P.id].m.includes(k)).length;
     const counts = T.RESOURCES.map((R) => `${R.key} ${mk(R.key)}/${wt(R.key)}`).join(', ');
-    ok(T.RESOURCES.every((R) => wt(R.key) >= N / 20), `14 × 15 map (${N} worlds): every resource wanted by at least 1 world in 20 (made/wanted: ${counts})`);
-    ok(T.RESOURCES.filter((R) => R.tier === 'rare').every((R) => mk(R.key) >= 3 && mk(R.key) <= 8), 'rare resources: more makers on a bigger map, still few');
-    ok(bw.planets.every((P) => bw.goods[P.id].m.some((k) => wt(k) > 0)), 'no world makes only things nobody wants');
+    ok(T.RESOURCES.every((R) => Math.abs(mk(R.key) - N / 14) <= 1), `${np} players (${N} worlds): each resource made by about 1 world in 14 (made/wanted: ${counts})`);
+    for (const t of ['common', 'uncommon', 'rare']) {
+      const L = T.RESOURCES.filter((R) => R.tier === t), w = L.map((R) => wt(R.key));
+      ok(Math.max(...w) - Math.min(...w) <= 2 && Math.min(...w) >= Math.floor(N / L.length) - 1, `${np} players: every ${t} resource wanted by about as many worlds (${w.join(', ')})`);
+    }
   }
   const same = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }, { name: 'Cy' }, { name: 'Di' }], seed: 74 });
   ok(JSON.stringify(same.goods) === JSON.stringify(tw.goods), 'same seed, same resources');

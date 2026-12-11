@@ -31,7 +31,7 @@ import {
   isOpenSeat, freeColors, renameDesign, setDesignOrders, renamePlanet, setLayout, layoutAt, saveBlueprint, deleteBlueprint, buildDefense, defenseProblem, cancelSale, jobsAt,
   worldIncome, buyBuildings, renameSpecies, setSpeciesPortrait, homeChoices, mayChooseHome, chooseHome,
   relationOf, RELATIONS, RELATION_NAME, proposalOf, proposalLevel, dropRelation, atPeace,
-  tradeOn, goodsAt, RESOURCES, RESOURCE, resourceValue, mayTradeAt, routeProblem, setRoute, quoteTrip, buildMerchantYard, editMerchantYard, quoteMerchantEdit, merchantProblem, tripsOf, worldLanes, MERCHANT_MS,
+  tradeOn, goodsAt, resourcesIn, RESOURCE, resourceValue, mayTradeAt, routeProblem, setRoute, quoteTrip, buildMerchantYard, editMerchantYard, quoteMerchantEdit, merchantProblem, tripsOf, worldLanes, MERCHANT_MS,
   researchOn, researchView, chooseResearch, techOpen, lockedBlocks, lockName, govProblem, missingTechs, hasTech, TECH, TECHS, BLOCK_TECH, RESEARCH_HOURS,
   GOVS, GOV, govOn, govOf, govSwitch, growthOf, birthMult, royaltyMult, commonwealthBonus, chooseGovernment, purgeSpecies, inciteRebellion, purgeProblem, inciteProblem, rebellionQuote,
   PIRATE, PIRATE_COLOR, MAX_PIRATE_HIRE, piratesOn, pirateFleetsOf, hireableDesigns, pirateCost, hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates, merchantTargets, battleTargets, pirateSummary,
@@ -2321,13 +2321,29 @@ function renderTradeMap() {
     if (resWant?.has(P.id)) ring += `<circle cx="${P.x}" cy="${P.y}" r="${rr * 2.9}" fill="none" stroke="#ff9f43" stroke-width="${R * 0.004}" stroke-dasharray="2 2"/>`;
     const g = goodsAt(world, P.id), tip = `${P.name}${P.owner === null ? ' (militia)' : ` (${playerName(world, P.owner)})`}\nMakes: ${g.m.map((k) => RESOURCE[k].name).join(', ') || '—'}\nWants: ${g.w.map((k) => RESOURCE[k].name).join(', ') || '—'}`;
     const label = onRoute >= 0 ? `<text x="${P.x + rr * 1.6}" y="${P.y - rr * 1.6}">${onRoute === 0 ? '⌂' : onRoute}</text>` : '';
-    return `${ring}<circle cx="${P.x}" cy="${P.y}" r="${rr}" fill="${colorOf(P.owner)}" opacity="${ok || onRoute >= 0 ? 1 : 0.45}" stroke="${P.id === tradeFocus ? '#fff' : 'none'}" stroke-width="${R * 0.004}" data-w="${P.id}"><title>${esc(tip)}</title></circle>${label}`;
+    return `${ring}<circle cx="${P.x}" cy="${P.y}" r="${rr}" fill="${colorOf(P.owner)}" opacity="${(ok || onRoute >= 0 ? 1 : 0.45) * (tradeRes && !resMake.has(P.id) && !resWant.has(P.id) && onRoute < 0 && P.id !== tradeFocus ? 0.4 : 1)}" stroke="${P.id === tradeFocus ? '#fff' : 'none'}" stroke-width="${R * 0.004}" data-w="${P.id}"><title>${esc(tip)}</title></circle>${label}`;
   }).join('');
   $('trade-map').setAttribute('viewBox', `${-R} ${-R} ${2 * R} ${2 * R}`);
   $('trade-map').innerHTML = `<g class="lanes" stroke-width="${R * 0.004}">${lanes}</g>${routes}${dots}`;
-  $('trade-key').innerHTML = tradeHome === null ? `${CLICK} one of your worlds to plan its trade route. Faded worlds are ones your merchants can't call at (not yours, an ally's or a trading partner's).`
-    : `${CLICK} a world with a dashed gold ring to add it (it must be joined to the last stop by a hyperlane), or the last stop to take it off. Up to ${MAX_ROUTE_STOPS} worlds.`;
+  $('trade-key').innerHTML = (tradeHome === null ? `${CLICK} one of your worlds to plan its trade route. Faded worlds are ones your merchants can't call at (not yours, an ally's or a trading partner's).`
+    : `${CLICK} a world with a dashed gold ring to add it (it must be joined to the last stop by a hyperlane), or the last stop to take it off. Up to ${MAX_ROUTE_STOPS} worlds.`)
+    + ` ${CLICK} any world to see who wants what it makes: <span style="color:#5be39a">green rings</span> make it, <span style="color:#ff9f43">orange rings</span> want it.`;
   $('trade-side').innerHTML = tradeSide();
+}
+/**
+ * 11 Dec 2026 (owner: "it's hard to tell which planets make what… clicking on a planet that makes something should show all
+ * the planets that want that resource"): the worlds that want resource `key`, nearest first by hyperlane jumps from `from`
+ * (they're also ringed orange on the trade map).
+ */
+function wantersText(from, key) {
+  const want = world.planets.filter((Q) => Q.id !== from && goodsAt(world, Q.id).w.includes(key));
+  if (!want.length) return `<p class="hint">No world wants ${esc(RESOURCE[key].name)}.</p>`;
+  const hops = new Map([[from, 0]]), q = [from], adj = worldLanes(world);
+  while (q.length) { const a = q.shift(); for (const b of adj.get(a) || []) if (!hops.has(b)) { hops.set(b, hops.get(a) + 1); q.push(b); } }
+  const jumps = (id) => hops.get(id) ?? Infinity;
+  want.sort((a, b) => jumps(a.id) - jumps(b.id) || a.name.localeCompare(b.name));
+  const near = want.slice(0, 8).map((Q) => `<button class="small want-w" data-tfocus="${Q.id}" title="${esc(Q.owner === null ? 'Militia' : playerName(world, Q.owner))}"><b>${esc(Q.name)}</b> <span class="hint">${Number.isFinite(jumps(Q.id)) ? `${jumps(Q.id)} jump${jumps(Q.id) === 1 ? '' : 's'}` : 'no lane'}${Q.owner !== null && Q.owner !== ui.me && !mayTradeAt(world, ui.me, Q.id) ? ' · can\'t call' : ''}</span></button>`).join('');
+  return `<p><b>${want.length} world${want.length === 1 ? '' : 's'} want${want.length === 1 ? 's' : ''}</b> ${resChip(key)} (orange rings). Nearest:</p><div class="want-list">${near}</div>`;
 }
 function tradeSide() {
   let h = '';
@@ -2366,12 +2382,13 @@ function tradeSide() {
       ${saved ? `<button class="small danger" data-tact="clear" ${busy ? 'disabled' : ''}>Delete route</button>` : ''}
       <button class="small" data-tact="back">All your routes</button></div>`;
   }
-  if (tradeFocus !== null && tradeFocus !== tradeHome) {
+  if (tradeFocus !== null) {
     const Q = world.planets[tradeFocus], g = goodsAt(world, Q.id);
-    h += `<h4>${esc(Q.name)}</h4><p class="hint">${Q.owner === null ? 'Militia' : `${esc(playerName(world, Q.owner))} · ${RELATION_NAME[relationOf(world, ui.me, Q.owner)]}`}${mayTradeAt(world, ui.me, Q.id) ? '' : ' · your merchants can\'t call here'}</p><p>Makes ${g.m.map((x) => resChip(x)).join('') || '—'}<br>Wants ${g.w.map((x) => resChip(x)).join('') || '—'}</p>`;
+    h += `<h4>${esc(Q.name)}</h4><p class="hint">${Q.owner === null ? 'Militia' : Q.owner === ui.me ? 'Yours' : `${esc(playerName(world, Q.owner))} · ${RELATION_NAME[relationOf(world, ui.me, Q.owner)]}`}${Q.owner === ui.me || mayTradeAt(world, ui.me, Q.id) ? '' : ' · your merchants can\'t call here'}</p><p>Makes ${g.m.map((x) => resChip(x)).join('') || '—'}<br>Wants ${g.w.map((x) => resChip(x)).join('') || '—'}</p>`;
+    for (const k of g.m) h += wantersText(Q.id, k);
   }
   // The resources: value and how many worlds make and want each (click to light them up on the map).
-  h += `<h4>Resources</h4><table>${RESOURCES.map((x) => {
+  h += `<h4>Resources</h4><table>${resourcesIn(world).map((x) => {
     const mk = world.planets.filter((Q) => goodsAt(world, Q.id).m.includes(x.key)).length, wt = world.planets.filter((Q) => goodsAt(world, Q.id).w.includes(x.key)).length;
     return `<tr class="res-row${tradeRes === x.key ? ' on' : ''}" data-tres="${x.key}"><td>${resChip(x.key)}</td><td>+${fmt(RESOURCE_VALUE[x.tier])} cr</td><td>${mk} make</td><td>${wt} want</td></tr>`;
   }).join('')}</table><p class="hint">${tradeRes ? `<b>${esc(RESOURCE[tradeRes].name)}</b>: green rings make it, orange dashed rings want it. ` : ''}A world on a route that wants a resource another world on it makes adds that resource's value to every cargo hold, each trip. Every world held by another player takes a ${Math.round(TOLL_SHARE * 100)}% toll. Placeholder numbers, to be balanced.</p>`;
@@ -2384,6 +2401,7 @@ $('trade-map').addEventListener('click', (e) => {
   if (!t) return;
   const id = Number(t.dataset.w), P = world.planets[id];
   tradeFocus = id;
+  tradeRes = goodsAt(world, id).m[0] ?? tradeRes; // ring every world that wants what this one makes
   if (tradeHome !== null && id === tradeDraft[tradeDraft.length - 1] && tradeDraft.length > 1) tradeDraft.pop();
   else if (tradeHome !== null && tradeNext().has(id)) tradeDraft.push(id);
   else if (P.owner === ui.me && (tradeHome === null || tradeDraft.length <= 1)) editRoute(id); // another of your worlds: plan its route instead
@@ -2392,6 +2410,8 @@ $('trade-map').addEventListener('click', (e) => {
 $('trade-side').addEventListener('click', async (e) => {
   const rw = e.target.closest('[data-tw]');
   if (rw) { editRoute(Number(rw.dataset.tw)); renderTradeMap(); return; }
+  const wf = e.target.closest('[data-tfocus]');
+  if (wf) { tradeFocus = Number(wf.dataset.tfocus); renderTradeMap(); return; }
   const rs = e.target.closest('[data-tres]');
   if (rs) { tradeRes = tradeRes === rs.dataset.tres ? null : rs.dataset.tres; renderTradeMap(); return; }
   const b = e.target.closest('[data-tact]');

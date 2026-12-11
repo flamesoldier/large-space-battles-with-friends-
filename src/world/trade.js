@@ -33,26 +33,38 @@ import { birthMult } from './government.js';
 
 export const MERCHANT_MS = MERCHANT_INTERVAL_MIN * 60 * 1000;
 
-/** The resources (placeholders: names, tiers and values are the owner's to change). */
+/**
+ * The resources. 11 Dec 2026 (owner: "each planet makes one resource and wants 3, 1 common, 1 uncommon, 1 rare… 2 rare, 4
+ * uncommon and 8 common… for every 14 planets 2 make rare, 4 make uncommon and 8 make common"; he chose these names):
+ * Exotic crystals went (kept in RESOURCE only so older galaxies that have it still read), Nitrogen, Salt and Aluminium came.
+ */
 export const RESOURCES = [
   { key: 'ice', name: 'Water ice', tier: 'common' },
   { key: 'ore', name: 'Iron ore', tier: 'common' },
   { key: 'sil', name: 'Silicates', tier: 'common' },
   { key: 'grain', name: 'Grain', tier: 'common' },
   { key: 'fuel', name: 'Hydrocarbons', tier: 'common' },
+  { key: 'nitro', name: 'Nitrogen', tier: 'common' },
+  { key: 'salt', name: 'Salt', tier: 'common' },
+  { key: 'alu', name: 'Aluminium', tier: 'common' },
   { key: 'copper', name: 'Copper', tier: 'uncommon' },
   { key: 'rare', name: 'Rare earths', tier: 'uncommon' },
   { key: 'spice', name: 'Spices', tier: 'uncommon' },
   { key: 'gel', name: 'Medical gel', tier: 'uncommon' },
   { key: 'he3', name: 'Helium-3', tier: 'rare' },
-  { key: 'crystal', name: 'Exotic crystals', tier: 'rare' },
   { key: 'anti', name: 'Antimatter', tier: 'rare' },
 ];
-export const RESOURCE = Object.fromEntries(RESOURCES.map((r) => [r.key, r]));
+/** Resources only older galaxies have (made before 11 Dec 2026). */
+const RETIRED = [{ key: 'crystal', name: 'Exotic crystals', tier: 'rare' }];
+export const RESOURCE = Object.fromEntries([...RESOURCES, ...RETIRED].map((r) => [r.key, r]));
 export const resourceValue = (key) => RESOURCE_VALUE[RESOURCE[key]?.tier] ?? 0;
-const TIER_WEIGHT = { common: 10, uncommon: 4, rare: 0 }; // rare ones are handed out separately, to a few worlds each
-/** Share of worlds that want a rare resource (each world wants one common and one uncommon, and maybe one rare). */
-const RARE_WANT_SHARE = 0.6;
+export const TIERS = ['common', 'uncommon', 'rare'];
+/** The resources a galaxy uses: today's list, plus any retired one its worlds still make or want. */
+export function resourcesIn(world) {
+  const used = new Set();
+  for (const g of Object.values(world.goods || {})) for (const k of [...g.m, ...g.w]) used.add(k);
+  return [...RESOURCES, ...RETIRED.filter((r) => used.has(r.key))];
+}
 
 /** Does this galaxy have trade? (Made since trade went in.) */
 export const tradeOn = (world) => !!world.goods;
@@ -60,57 +72,85 @@ export const tradeOn = (world) => !!world.goods;
 // ---------------------------------------------------------------- resources, made with the map
 
 /**
- * Give every world 1–2 resources it makes (common ones likely, uncommon less so; each rare one goes to a few worlds that
- * aren't anyone's home, about 1 per 40 worlds) and the resources it wants. 9 Dec 2026 (owner: "no planet wanted common
- * resources making planets that made common resources useless"): every world wants one common and one uncommon resource
- * it doesn't make, and most (RARE_WANT_SHARE) one rare: in each tier the one whose nearest maker is furthest away (plus
- * a little noise), so worlds want what isn't found nearby. Before, wants were scored across tiers with a threshold, and
- * commons (made everywhere) were almost never wanted: on a 213-world map 0–9 worlds wanted each common resource.
+ * Every world makes exactly one resource and wants three: one common, one uncommon and one rare, never its own (owner, 11 Dec
+ * 2026). Makers: each of the 14 resources is made by about the same number of worlds (N ÷ 14, so 2 in 14 worlds make a rare
+ * one, 4 in 14 an uncommon one, 8 in 14 a common one), spread out over the map; home worlds make a common one. Wants: a world
+ * would rather want what isn't made near it, but every resource of a tier is wanted by about the same number of worlds (each
+ * rare one by about half the galaxy). Before (9 Dec 2026), each world wanted the resource of each tier whose nearest maker was
+ * furthest away, so a rare made in the middle of the map could end up wanted by a single world (owner's screenshot: Exotic
+ * crystals, 3 make, 1 want), and some worlds made two resources.
  */
 export function setupTrade(world) {
   const r = mulberry32(world.seed * 31 + 7), P = world.planets, N = P.length;
-  const pick = (list) => {
-    let tot = 0; for (const x of list) tot += TIER_WEIGHT[x.tier];
-    let v = r() * tot;
-    for (const x of list) { if (!TIER_WEIGHT[x.tier]) continue; v -= TIER_WEIGHT[x.tier]; if (v <= 0) return x; }
-    return list.filter((x) => TIER_WEIGHT[x.tier]).pop();
-  };
-  const goods = {};
-  for (const p of P) {
-    const m = [pick(RESOURCES).key];
-    if (r() < 0.45) { const k = pick(RESOURCES.filter((x) => x.key !== m[0])).key; m.push(k); }
-    goods[p.id] = { m, w: [] };
-  }
-  const notHome = P.filter((p) => !(p.home >= 0));
-  const rareMakers = Math.max(1, Math.round(N / 40));
-  for (const res of RESOURCES.filter((x) => x.tier === 'rare')) {
-    const n = rareMakers + (r() < 0.5 ? 0 : 1);
-    for (let k = 0; k < n && notHome.length; k++) {
-      const p = notHome[(r() * notHome.length) | 0];
-      if (!goods[p.id].m.includes(res.key)) goods[p.id].m.push(res.key);
+  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = (r() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  // How many worlds make each resource: N ÷ 14 each, the leftover handed out round a shuffled list.
+  const count = new Map(RESOURCES.map((x) => [x.key, Math.floor(N / RESOURCES.length)]));
+  const extra = shuffle(RESOURCES.map((x) => x.key));
+  for (let k = 0; k < N % RESOURCES.length; k++) count.set(extra[k], count.get(extra[k]) + 1);
+  // Who makes what: rare first (never a home world), then uncommon, then common; each new maker as far as it can be from
+  // the others making the same thing (a little noise), so makers are spread over the map.
+  const made = new Map(), goods = {};
+  const order = [...shuffle(RESOURCES.filter((x) => x.tier === 'rare')), ...shuffle(RESOURCES.filter((x) => x.tier === 'uncommon')), ...shuffle(RESOURCES.filter((x) => x.tier === 'common'))];
+  for (const res of order) {
+    const mk = [];
+    for (let k = 0; k < count.get(res.key); k++) {
+      let free = P.filter((p) => !made.has(p.id) && (res.tier === 'common' || !(p.home >= 0)));
+      if (!free.length) free = P.filter((p) => !made.has(p.id));
+      if (!free.length) break;
+      // Home worlds must end up with a common resource: while commons are being handed out, homes go first.
+      const homes = res.tier === 'common' ? free.filter((p) => p.home >= 0) : [];
+      const pool = homes.length ? homes : free;
+      let best = null, bs = -Infinity;
+      for (const p of pool) {
+        let near = Infinity;
+        for (const q of mk) near = Math.min(near, dist(p, q));
+        const sc = (near === Infinity ? 0 : near) + r() * 60;
+        if (sc > bs) { bs = sc; best = p; }
+      }
+      made.set(best.id, res.key); mk.push(best);
     }
   }
-  // Floors so the tiers really are common / uncommon / rare (they grow with the map).
-  for (const [tier, least] of [['common', Math.max(4, Math.round(N / 12))], ['uncommon', Math.max(3, Math.round(N / 20))]]) for (const res of RESOURCES.filter((x) => x.tier === tier)) {
-    for (let guard = 0; guard < 200 && P.filter((p) => goods[p.id].m.includes(res.key)).length < least; guard++) {
-      const p = P[(r() * N) | 0];
-      if (goods[p.id].m.length < 3 && !goods[p.id].m.includes(res.key)) goods[p.id].m.push(res.key);
-    }
+  // Any world left over (only if the counts fell short) makes the least made common resource.
+  for (const p of P) if (!made.has(p.id)) {
+    const c = RESOURCES.filter((x) => x.tier === 'common').map((x) => [x.key, [...made.values()].filter((v) => v === x.key).length]).sort((a, b) => a[1] - b[1])[0][0];
+    made.set(p.id, c);
   }
-  const makers = new Map(RESOURCES.map((x) => [x.key, P.filter((p) => goods[p.id].m.includes(x.key))]));
+  for (const p of P) goods[p.id] = { m: [made.get(p.id)], w: [] };
+  const makers = new Map(RESOURCES.map((x) => [x.key, P.filter((p) => goods[p.id].m[0] === x.key)]));
   const SPAN = 120; // galaxy units: "far away" (neighbouring worlds are ~70–100 apart)
-  for (const p of P) {
-    const best = {};
-    for (const res of RESOURCES) {
-      if (goods[p.id].m.includes(res.key)) continue;
-      const mk = makers.get(res.key);
-      if (!mk.length) continue;
+  for (const tier of TIERS) {
+    const list = RESOURCES.filter((x) => x.tier === tier), cap = Math.floor(N / list.length), wanted = new Map(list.map((x) => [x.key, 0]));
+    const pairs = [];
+    for (const p of P) for (const res of list) {
+      if (goods[p.id].m[0] === res.key) continue;
       let near = Infinity;
-      for (const q of mk) near = Math.min(near, Math.hypot(p.x - q.x, p.y - q.y));
-      const score = near / SPAN + r() * 0.8;
-      if (!best[res.tier] || score > best[res.tier][1]) best[res.tier] = [res.key, score];
+      for (const q of makers.get(res.key)) near = Math.min(near, dist(p, q));
+      pairs.push([p.id, res.key, (near === Infinity ? 0 : near) / SPAN + r() * 0.8]);
     }
-    goods[p.id].w = ['common', 'uncommon', 'rare'].filter((t) => best[t] && (t !== 'rare' || r() < RARE_WANT_SHARE)).map((t) => best[t][0]);
+    pairs.sort((a, b) => b[2] - a[2]);
+    const has = new Set();
+    for (const p of P) { // a world making one of only two rare resources can only want the other: settle those first
+      const can = list.filter((x) => x.key !== goods[p.id].m[0]);
+      if (can.length === 1) { goods[p.id].w.push(can[0].key); has.add(p.id); wanted.set(can[0].key, wanted.get(can[0].key) + 1); }
+    }
+    for (const [id, key] of pairs) {
+      if (has.has(id) || wanted.get(key) >= cap) continue;
+      goods[id].w.push(key); has.add(id); wanted.set(key, wanted.get(key) + 1);
+    }
+    for (const p of P) if (!has.has(p.id)) { // the caps filled up first: take the least wanted one it doesn't make
+      const key = list.filter((x) => x.key !== goods[p.id].m[0]).sort((a, b) => wanted.get(a.key) - wanted.get(b.key))[0].key;
+      goods[p.id].w.push(key); wanted.set(key, wanted.get(key) + 1);
+    }
+    // Even them out: while one is wanted by 2+ more worlds than another, move a world that may (doesn't make it) across.
+    const idx = (p) => goods[p.id].w.length - 1; // this tier's want is the last one added
+    for (let guard = 0; guard < N; guard++) {
+      const byN = list.map((x) => x.key).sort((a, b) => wanted.get(a) - wanted.get(b)), lo = byN[0], hi = byN[byN.length - 1];
+      if (wanted.get(hi) - wanted.get(lo) < 2) break;
+      const p = P.find((q) => goods[q.id].w[idx(q)] === hi && goods[q.id].m[0] !== lo);
+      if (!p) break;
+      goods[p.id].w[idx(p)] = lo; wanted.set(hi, wanted.get(hi) - 1); wanted.set(lo, wanted.get(lo) + 1);
+    }
   }
   world.goods = goods;
   world.routes = {};

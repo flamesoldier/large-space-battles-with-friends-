@@ -408,6 +408,43 @@ tutorial admiral line add "(a world with shipyards under attack comes before cap
     home behind a world Bo took (heads home through it 4 of 4; live takes elsewhere), an admiral three jumps from a shipyard world Bo
     sits next to (defends ≥ 5 of 6; live 0 of 6). No battle code changed (bench and replays not needed).
 
+**Simpler trade: one resource made, three wanted; who wants it on the trade map (owner, 11 Dec 2026: compare "a bare-bones
+merchant ship… reinvesting all money into merchant ships" with "a player who builds only housing domes"; bug "one rare resource
+is wanted by only 1 planet" (screenshot: Exotic crystals 3 make / 1 want); "each planet makes ONE resource and wants 3: 1 common, 1
+uncommon, 1 rare… 2 rare, 4 uncommon and 8 common… for every 14 planets 2 make rare, 4 make uncommon and 8 make common"; "clicking
+on a planet that makes something should show all the planets that want that resource")**, on `v3-dev`, **not live**. Replaces the
+9 Dec rules "one common + one uncommon want, 60% a rare" and "rare makers max(1, round(N/40)) + 0–1" for new games (owner's yes to
+the plan below: "Yes, set them up"). Running games keep their resources.
+- **Comparison first** (`/tmp`-style `trsim/run.mjs`: real world code, 3 players, research removed, each holding home + its 5
+  nearest worlds, trader's route = chain of his worlds closest to 900 cr a hold like the owner's screenshot; ship = hub + one cargo
+  unit + 1 thruster (2,060 cr, map speed 2.5, his ship) or 10 thrusters (2,240 cr, 13.7); domes bought at home): 100,000 cr once,
+  earned back by day 3 / 5 / 10: domes 0.5M / 1.2M / 3.6M, 1-thruster merchants 0.01M / 0.5M / 1.6M (trips 62–69 h), 10-thruster
+  0.3M / 0.7M / 1.75M (27–30 h). Everything reinvested, income at day 7: domes ~8M cr/h (200,000+ domes), 1-thruster trade
+  0.08–0.11M/h, 10-thruster 0.7–0.9M/h. Told the owner: trade is underpowered (nothing until the first trip is home; a merchant
+  shipyard's 600 cr/h for 6,180 vs a full dome's 200 cr/h for 820; merchants unlock 16 h after domes) and **domes compound with no
+  limit** (5M domes by day 10); trade levers offered later, nothing changed there yet.
+- **Resources** (`trade.js` `RESOURCES`, owner chose the names): common Water ice, Iron ore, Silicates, Grain, Hydrocarbons,
+  **Nitrogen, Salt, Aluminium**; uncommon Copper, Rare earths, Spices, Medical gel; rare **Helium-3, Antimatter**. Exotic crystals
+  retired (`RETIRED`, still in `RESOURCE` so older galaxies read; `resourcesIn(world)` lists today's plus retired ones a galaxy
+  uses, for the Trade screen's table). Values unchanged (100 / 200 / 400).
+- **`setupTrade`**: makers: each resource made by N ÷ 14 worlds (leftover round a shuffled list), handed out rare → uncommon →
+  common, each new maker as far from the others making it as it can be (+ noise 0–60), rares never on home worlds, home worlds
+  take commons first; every world makes exactly one. Wants: per tier every world wants one it doesn't make; worlds making one of
+  the two rares want the other; the rest greedy by distance to the nearest maker ÷ 120 + noise 0–0.8 with a cap of
+  floor(N ÷ resources in the tier); left-overs take the least wanted; then evened out (move a world from the most to the least
+  wanted while they differ by 2+). Measured (2 / 4 / 6 / 14 players): every resource made by N/14 ± 1, wanted within ±2 of the
+  others of its tier (14 × 15: commons 26–27, uncommons 53–54, rares 106–107). Best route pay (`trsim/pay.mjs`, 14 × 15, every 5th
+  world, 3 seeds, per hold p10 / median / p90): 3 worlds 100 / 300 / 500 → 100 / 500 / 1,300; **5 worlds 600 / 1,000 / 1,500 →
+  1,500 / 2,300 / 2,700** (every world now wants a rare, and rares are made 3× as often): trade pays about twice as much on good
+  routes. Late players' worlds (`addLatePlayer`) already make one and want three.
+- **Trade map** (`galaxy/app.js`): clicking any world sets the highlighted resource to what it makes (green rings makers, orange
+  dashed rings wanters, other worlds faded to 40%); its side panel (now for your own worlds too) adds "N worlds want X" and the 8
+  nearest by hyperlane jumps (`wantersText`, buttons focus that world, "can't call" where your merchants can't go). Key line under
+  the map says so. Tutorial Trade page and the patch notes Trade line reworded.
+- Tests: `tools/test-world.mjs` resources (2 / 4 / 8 resources by tier; one make, one want per tier, never its own; homes make a
+  common; 2 / 4 / 6 / 14 players: makers N/14 ± 1, wants within 2). `npm test` passes. No battle code changed (bench not needed).
+  Not checked in a browser here (no headless browser in this environment).
+
 **Trade balance: every resource wanted; merchant shipyards 1 ship at 3×; cloning vats 1 citizen; robbed vats 1 free per 10
 (owner, 9 Dec 2026: "i think its time to balance trade, firstly the last game i played no planet wanted common resources making
 planets that made common resources useless. also we should balance how much merchant shipyard cargo holds and cloning vats cloning
