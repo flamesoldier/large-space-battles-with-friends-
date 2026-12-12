@@ -2056,6 +2056,7 @@ function designerInfo(withDesigns = false) {
   const info = P ? { type: 'lsb-designer-embed', mode: designerMode === 'medit' ? 'merchant' : designerMode, planet: P.name, existing: yardListValue(P), credits: Math.floor(me().credits), yards: P.yards.length }
     : { type: 'lsb-designer-embed', mode: 'sim', credits: Math.floor(me().credits) };
   if (P && designerMode === 'yard' && guideOn && guideStage !== 'finale') info.guide = 'basic'; // the guided tutorial's designer part (11 Dec 2026)
+  if (P && tour && ((tour.kind === 'defences' && designerMode === 'defense') || (tour.kind === 'trade' && designerMode === 'merchant'))) info.tour = tour.kind; // a feature tour's designer part (12 Dec 2026)
   if (P) { // 3.0 research: blocks this player can't use yet, greyed out in the palette ({ block: research name })
     const locked = {};
     for (const b of lockedBlocks(world, ui.me)) locked[b] = lockName(b); // a research's name, or gov:<government> for a government's unit (11 Dec 2026)
@@ -2734,6 +2735,21 @@ $('tut-btn').addEventListener('click', () => $('tut-choose').showModal());
 $('tutc-close').addEventListener('click', () => $('tut-choose').close());
 $('tutc-basic').addEventListener('click', () => { $('tut-choose').close(); startGuide(); });
 $('tutc-adv').addEventListener('click', () => { $('tut-choose').close(); showTutorial(tutAt); $('tutorial').showModal(); $('tut-next').focus(); });
+// The feature tours (12 Dec 2026): only the ones this galaxy has, ✓ once finished in this browser.
+$('tut-btn').addEventListener('click', () => {
+  if (!world) return;
+  const here = toursHere();
+  for (const b of document.querySelectorAll('#tut-choose [data-tour]')) {
+    const k = b.dataset.tour;
+    b.hidden = !here[k];
+    b.querySelector('.tdone').hidden = store.get(tourKey(k), null) !== 'done';
+  }
+});
+$('tut-choose').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tour]');
+  if (!b) return;
+  $('tut-choose').close(); startTour(b.dataset.tour);
+});
 $('tut-close').addEventListener('click', () => $('tutorial').close());
 $('tut-back').addEventListener('click', () => showTutorial(tutAt - 1));
 $('tut-next').addEventListener('click', () => { if (tutAt === TUT.length - 1) { $('tutorial').close(); tutAt = 0; } else showTutorial(tutAt + 1); });
@@ -2753,6 +2769,7 @@ const guideKey = () => `lsb.guide.basic.v1.${ONLINE ? 'online' : 'local'}.${worl
 const myYardCount = () => world.planets.reduce((a, p) => a + (p.owner === ui.me ? p.yards.length : 0), 0);
 function startGuide() {
   if (!world || me().eliminated) return;
+  tour = null; // one tour at a time
   guideOn = true; guideStage = 'welcome'; guideYards = myYardCount();
 }
 function endGuide(how) {
@@ -2762,7 +2779,7 @@ function endGuide(how) {
 }
 /** The first time a player with no shipyards is here (after choosing a name and home world), start by itself. */
 function maybeAutoGuide() {
-  if (guideTried || guideOn || !world) return;
+  if (guideTried || guideOn || tour || !world) return;
   if (me().eliminated || me().bot) { guideTried = true; return; }
   if ($('claim').open || $('homepick').open || $('traitpick').open || !$('endcard').hidden || $('login') && !$('login').hidden) return;
   guideTried = true;
@@ -2777,6 +2794,7 @@ function planetRect(P) {
   return { left: cr.left + x - r, top: cr.top + y - r, right: cr.left + x + r, bottom: cr.top + y + r, width: 2 * r, height: 2 * r };
 }
 function guideTick() {
+  if (tour) { tourTick(); return; } // a feature tour (defences, research, trade, pirates; 12 Dec 2026)
   if (!guideOn) return;
   if (!world || me().eliminated) { guideOn = false; guide.hide(); return; }
   const skip = () => endGuide('skipped');
@@ -2815,7 +2833,183 @@ function guideTick() {
 addEventListener('message', (e) => {
   if (e.source !== $('designer-frame').contentWindow || e.data?.type !== 'lsb-guide-skip') return;
   if (guideOn) endGuide('skipped');
+  if (tour) endTour('skipped');
 });
+
+// ------------------------------------------------------------ feature tours: defences, research, trade, pirates
+// Owner, 12 Dec 2026: "can you do an glowing button tutorial for defences, trade, research and pirates". Four short
+// tours in the same glowing-yellow style as the Basic tutorial, each started from Tutorial → its own button and each
+// worked out every frame from what's on screen (like the Basic one), so closing a window or doing a step another way
+// just moves the tour to where you are. Explanation-only steps have a Next button; steps that need a click move on
+// when the click has happened. The defence and merchant designers show their own short part (designerInfo: tour).
+let tour = null; // { kind, stage, base: { counts when it started } }
+const tourKey = (kind) => `lsb.guide.${kind}.v1.${ONLINE ? 'online' : 'local'}.${world.seed}.${ui.me}`;
+const TOUR_NAME = { defences: 'Defences tour', research: 'Research tour', trade: 'Trade tour', pirates: 'Pirates tour' };
+const myDefences = () => world.planets.reduce((a, P) => a + defenseCount(P, ui.me), 0)
+  + (world.jobs || []).reduce((a, j) => a + (j.kind === 'defence' && j.owner === ui.me ? j.count || 0 : 0), 0);
+const myMerchantYards = () => world.planets.reduce((a, P) => a + (P.owner === ui.me ? (P.myards || []).length : 0), 0);
+const myRoutes = () => JSON.stringify(Object.entries(world.routes || {}).filter(([, R]) => R.owner === ui.me)); // changes when one is saved or changed
+/** Which tours this galaxy has (trade and pirates only in galaxies made since they went in, research likewise). */
+function toursHere() {
+  return { defences: true, research: !!(researchOn(world) && world.research.p[ui.me]), trade: tradeOn(world), pirates: piratesOn(world) };
+}
+function startTour(kind) {
+  if (!world || me().eliminated || !toursHere()[kind]) return;
+  guideOn = false; // one tour at a time
+  const v = researchOn(world) ? researchView(world, ui.me) : null;
+  tour = { kind, stage: 0, base: { def: myDefences(), myards: myMerchantYards(), routes: myRoutes(), pir: pirateFleetsOf(world, ui.me).length, rcur: v?.cur ?? null, rnext: v?.next ?? null }, home: null };
+  guide.hide();
+}
+function endTour(how) {
+  if (!tour) return;
+  store.set(tourKey(tour.kind), how);
+  if (how === 'skipped') toast(`${TOUR_NAME[tour.kind]} stopped. Tutorial starts it again any time.`);
+  tour = null; guide.hide();
+}
+/** The step that asks you to open one of your worlds (the given one if it's yours, else your home world). */
+function tourPickWorld(count, P, why) {
+  const row = () => document.querySelector(`#panel [data-act="goto"][data-planet="${P.id}"]`);
+  const inList = !!rectOf(row());
+  return { key: `${tour.kind}-select-${inList ? 'list' : 'map'}-${P.id}`, rect: () => (inList ? rectOf(row()) : planetRect(P)), el: inList ? row : null, round: !inList, pad: inList ? 6 : 2, count, title: `Open ${P.name}`,
+    html: `<p>${why}</p><p>${CLICK} <b>${esc(P.name)}</b> ${inList ? 'in Your worlds' : 'on the map'} to open it.</p>` };
+}
+function tourTick() {
+  if (!world || me().eliminated || !toursHere()[tour.kind]) { tour = null; guide.hide(); return; }
+  const T = tour, skip = () => endTour('skipped'), finish = () => endTour('done');
+  const next = (k) => () => { if (tour) tour.stage = k; };
+  const home = world.planets[me().home]?.owner === ui.me ? world.planets[me().home] : world.planets.find((p) => p.owner === ui.me);
+  const selMine = sel?.kind === 'planet' && world.planets[sel.id]?.owner === ui.me ? world.planets[sel.id] : null;
+  // Windows a tour doesn't use, a replay, the end card or the arranger: wait until they're closed.
+  const mine = { defences: ['yard-dlg'], research: ['research'], trade: ['trade', 'yard-dlg'], pirates: ['pirates'] }[T.kind];
+  const others = ['tutorial', 'tut-choose', 'diplomacy', 'orders', 'lb', 'notes', 'combat', 'trade', 'research', 'pirates', 'species', 'claim', 'homepick', 'traitpick', 'econ', 'yard-dlg'].filter((id) => !mine.includes(id));
+  const dmode = { defences: 'defense', trade: 'merchant' }[T.kind];
+  if (others.some(isOpen) || !$('replay-overlay').hidden || !$('endcard').hidden || arrangeOpen()
+    || (isOpen('yard-dlg') && yardMode !== dmode) || designerFor !== null) { guide.hide(); return; } // the designer shows its own part
+  const n = (k, of) => `${TOUR_NAME[T.kind]} · step ${k} of ${of}`;
+  let s = null;
+
+  if (T.kind === 'defences') {
+    const ordered = myDefences() > T.base.def;
+    if (ordered) {
+      const P = world.planets.find((p) => p.owner === ui.me && jobsAt(world, p.id, 'defence').length) || selMine || home;
+      const shown = selMine && selMine.id === P.id, arr = () => document.querySelector('#panel [data-act="arrange"]');
+      s = { key: 'def-done', rect: shown ? () => rectOf(arr()) || rectOf(document.querySelector('#panel .ps-defences')) : null, el: shown ? () => arr() || document.querySelector('#panel .ps-defences') : null, count: `${TOUR_NAME.defences} · done`, title: 'Your defences are on their way',
+        html: `<p><span class="g-done">Ordered.</span> They're ready in <b>${fmtHours(DEFENSE_BUILD_HOURS)}</b>${P ? ` at ${esc(P.name)}` : ''}, quick enough to build when you see an attack coming. Until then they're listed as under construction in the world's Defences section.</p><p>Once they're built, <b>Arrange defences…</b> lets you place and turn each one to build your own fortress, and save the layout as a <b>blueprint</b> to rebuild at your other worlds in one go.</p><p>Remember: defences fight only for their own world, and they're all lost if it falls.</p>`,
+        buttons: [{ label: 'Finish', primary: true, go: finish }] };
+    } else if (isOpen('yard-dlg')) {
+      s = { key: 'def-pick', rect: () => rectOf($('yard-design')), el: () => $('yard-design'), count: n(3, 4), title: 'Pick or design a defence',
+        html: `<p>A defence is any design <b>with no thrusters</b>. It costs only <b>${Math.round(DEFENSE_PRICE_SHARE * 100)}%</b> of its blocks' price, so it's far cheaper than ships of the same strength, but it never moves or leaves this world.</p><p>Your defences are listed here (type <b>How many</b> first). To make one, or to start from a ready-made <b>Aegis fortress</b>, ${CLICK.toLowerCase()} <b>Design a new defence…</b></p>` };
+    } else if (selMine) {
+      const b = () => document.querySelector('#panel [data-act="defend"]');
+      s = { key: 'def-build', rect: () => rectOf(b()), el: b, count: n(2, 4), title: 'Defences guard a world',
+        html: `<p><b>Defences</b> are fixed guns and fortresses that stand at one world and fight every battle there, whether you're online or not. They're how you make a world hard to take.</p><p>${CLICK} <b>Build</b> next to Defences on ${esc(selMine.name)}.</p>` };
+    } else if (home) s = tourPickWorld(n(1, 4), home, 'Defences are built at one of your worlds. Start with your home world, where your shipyards are.');
+  } else if (T.kind === 'research') {
+    const v = researchView(world, ui.me);
+    const moved = v && (v.cur !== T.base.rcur || v.next !== T.base.rnext);
+    if (moved && T.stage < 2) T.stage = 2;
+    if (!isOpen('research')) {
+      s = { key: 'rs-open', rect: () => rectOf($('research-btn')), el: () => $('research-btn'), count: n(1, 4), title: 'Research',
+        html: `<p><b>Research</b> unlocks new weapons and blocks for your designs, and new things for your economy: biosphere domes, cloning vats, merchant shipyards, pirates and your government.</p><p>It runs by itself all the time, even while you're away. The button shows what you're researching and how long is left.</p><p>${CLICK} <b>Research</b> at the top.</p>` };
+    } else if (T.stage === 0) {
+      const c = () => document.querySelector('#research-body .rs-root .rs-card.cur, #research-body .rs-lane .rs-card.cur') || document.querySelector('#research-body .rs-sum');
+      s = { key: 'rs-cur', rect: () => rectOf(c()), el: c, count: n(2, 4), title: 'What you\'re researching',
+        html: `<p>This is what you're researching now, with the time left. When it's done the next one starts by itself.</p><p>Left alone, research picks for you: <b>weapons first</b>, then the economy. Anything not researched yet is greyed out in the designers and can't be built.</p>`,
+        buttons: [{ label: 'Next', primary: true, go: next(1) }] };
+    } else if (T.stage === 1) {
+      const lanes = () => document.querySelectorAll('#research-body .rs-lane');
+      const b = () => lanes()[1]?.querySelector('[data-rs="now"]') || document.querySelector('#research-body [data-rs="now"]');
+      s = { key: 'rs-pick', rect: () => rectOf(b()?.closest('.rs-card')), el: () => b()?.closest('.rs-card'), count: n(3, 4), title: 'Pick what\'s next yourself',
+        html: `<p>You can pick <b>any</b> card, even one that needs others first: research then does what it needs first, by itself, and then it.</p><p><b>Research now</b> switches to it straight away (what you leave keeps its progress). <b>Next</b> queues it after the current one.</p><p>Try it on a card, or press Next to carry on.</p>`,
+        buttons: [{ label: 'Next', primary: true, go: next(2) }] };
+    } else {
+      const eco = () => document.querySelectorAll('#research-body .rs-lane')[1] || document.querySelector('#research-body .rs-lane');
+      s = { key: 'rs-lanes', rect: () => rectOf(eco()), el: eco, count: n(4, 4), title: 'Two branches',
+        html: `${moved ? '<p><span class="g-done">Picked.</span></p>' : ''}<p>After point defence the tree splits. <b>Weapons</b>: cannons, auto guns, guided missiles and fighter bays, then plasma, flak, shields and horror pods, then the Doomsday rift engine.</p><p><b>Economy</b> (here): biosphere domes, cloning vats, merchant shipyards, pirates, then <b>Government</b>. Choose your government carefully: it's for good.</p>`,
+        buttons: [{ label: 'Finish', primary: true, go: finish }] };
+    }
+  } else if (T.kind === 'trade') {
+    const planning = isOpen('trade') && tradeHome !== null, routed = myRoutes() !== T.base.routes, built = myMerchantYards() > T.base.myards;
+    if (routed && T.stage < 3) { T.stage = 3; T.home = tradeHome; } // the world whose route was just saved
+    if (built) {
+      s = { key: 'tr-done', rect: selMine ? () => rectOf(document.querySelector('#panel .ps-trade')) : null, el: selMine ? () => document.querySelector('#panel .ps-trade') : null, count: `${TOUR_NAME.trade} · done`, title: 'Your merchants are trading',
+        html: `<p><span class="g-done">Merchant shipyard built.</span> Every ${MERCHANT_INTERVAL_MIN} minutes it sends ${MERCHANT_SHIPS === 1 ? 'a merchant ship' : `${MERCHANT_SHIPS} merchant ships`} along ${world.planets.some((p) => p.owner === ui.me && world.routes?.[p.id] && p.myards?.length) ? 'the route' : 'the world\'s trade route (until it has one, they stay in port)'}. You're paid when they come home: the longer the route, the longer the wait.</p><p>Other players can hire <b>pirates</b> to rob them as they set off. Merchant ships with guns can fight pirates off. More merchant shipyards on the same world make the fleet bigger.</p>`,
+        buttons: [{ label: 'Finish', primary: true, go: finish }] };
+    } else if (isOpen('trade') && T.stage >= 3) { // the route is saved: on to its merchant shipyard
+      s = { key: `tr-close-${!!T.noRoute}`, rect: () => rectOf($('trade-close')), el: () => $('trade-close'), count: n(5, 6), title: T.noRoute ? 'Merchant ships' : 'Route saved',
+        html: `<p>${T.noRoute ? 'Once a world has a route, it needs' : '<span class="g-done">Route saved.</span> Now it needs'} merchant ships to sail it. They come from a <b>merchant shipyard</b> on the world the route starts from.</p><p>${CLICK} <b>Close</b>.</p>` };
+    } else if (planning) {
+      const saveB = () => document.querySelector('#trade-side [data-tact="save"]');
+      const ready = tradeDraft.length >= 2 && saveB() && !saveB().disabled;
+      const stuck = tradeDraft.length < 2 && !tradeNext().size; // nowhere it may call yet (only your home world, militia all round)
+      s = stuck
+        ? { key: 'tr-stuck', rect: () => rectOf($('trade-map')), light: true, count: n(4, 6), title: 'No world to trade with yet',
+          html: `<p>Merchants can only call at <b>your own worlds</b>, your <b>allies'</b> and your <b>trading partners'</b> (agree trade in <b>Diplomacy</b>), joined by hyperlanes. Right now no world next to ${esc(world.planets[tradeHome].name)} is one of those.</p><p>Come back once you've taken a neighbouring world or agreed trade with a neighbour, and a green <b>Add</b> ring will show. Press Next to see the rest.</p>`,
+          buttons: [{ label: 'Next', primary: true, go: () => { if (tour) { tour.stage = 3; tour.home = tradeHome; tour.noRoute = true; } } }] }
+        : ready
+        ? { key: 'tr-save', rect: () => rectOf(saveB()), el: saveB, count: n(4, 6), title: 'Save the route',
+          html: `<p>Your route: ${tradeDraft.map((id) => esc(world.planets[id].name)).join(' → ')} and back. Resources made on it that another stop wants are <b style="color:#5ee08a">ticked green</b>; each match adds to what every cargo hold earns.</p><p>Add more worlds if you like, then ${CLICK.toLowerCase()} <b>Save route</b>.</p>` }
+        : { key: 'tr-add', rect: () => rectOf($('trade-map')), light: true, count: n(4, 6), title: 'Plan a route',
+          html: `<p>A route starts at your world and goes along hyperlanes, world to world, then comes back the same way. ${CLICK} a world with a <b style="color:#5ee08a">green ring and Add</b> to add it; ${CLICK.toLowerCase()} the last stop again (<b style="color:#ff5a5a">Remove</b>) to take it off.</p><p>Look for worlds that <b style="color:#ff9f43">glow orange</b>: they want what a world on your route makes. You can stop at your own, your allies' and your trading partners' worlds (they take a ${Math.round(TOLL_SHARE * 100)}% toll).</p>` };
+    } else if (isOpen('trade') && T.stage === 0) {
+      s = { key: 'tr-map', rect: () => rectOf($('trade-map')), light: true, count: n(2, 6), title: 'Every world makes something',
+        html: `<p>Each world <b>makes one resource</b> and <b>wants three</b>. The mark beside a world shows how rare what it makes is: a grey ring is common, a blue triangle uncommon, a gold star rare (worth the most).</p><p>Merchant ships sail a route you choose and come back with credits. A route through a world that makes something and one that wants it earns far more. ${CLICK} any world to see who wants what it makes.</p>`,
+        buttons: [{ label: 'Next', primary: true, go: next(1) }] };
+    } else if (isOpen('trade') && T.stage === 1) {
+      s = { key: 'tr-side', rect: () => rectOf($('trade-side')), el: () => $('trade-side'), count: n(3, 6), title: 'Your trade at a glance',
+        html: `<p>Here are your worlds that trade, their routes and what a trip earns, the merchant trips that are out and when they're back, and every resource with how many worlds make and want it.</p>`,
+        buttons: [{ label: 'Next', primary: true, go: next(2) }] };
+    } else if (isOpen('trade') && T.stage === 2) {
+      const P = home;
+      const own = tradeFocus !== null && world.planets[tradeFocus]?.owner === ui.me;
+      const cb = () => document.querySelector('#trade-side [data-tw]');
+      s = own && rectOf(cb())
+        ? { key: 'tr-create', rect: () => rectOf(cb()), el: cb, count: n(4, 6), title: 'Create a route',
+          html: `<p>Every one of your worlds can have <b>one trade route</b>, starting and ending there.</p><p>${CLICK} <b>Create its route</b>.</p>` }
+        : { key: `tr-pickhome-${P?.id}`, rect: () => rectOf(document.querySelector(`#trade-map circle[data-w="${P?.id}"]`)), round: true, pad: 8, count: n(4, 6), title: 'Pick a world to trade from',
+          html: `<p>Let's give one of your worlds a trade route. ${CLICK} <b>${esc(P?.name ?? 'your world')}</b> on this map${P?.home >= 0 ? ' (your home world)' : ''}.</p>` };
+    } else if (T.stage < 3) {
+      s = { key: 'tr-open', rect: () => rectOf($('trade-btn')), el: () => $('trade-btn'), count: n(1, 6), title: 'Trade',
+        html: `<p><b>Trade</b> earns credits with merchant ships that sail between worlds, without fighting anyone.</p><p>${CLICK} <b>Trade</b> at the top to see the trade map.</p>` };
+    } else {
+      const routeHome = Object.entries(world.routes || {}).find(([, R]) => R.owner === ui.me)?.[0];
+      const P = world.planets[T.home ?? routeHome] || home;
+      const researched = hasTech(world, ui.me, 'merchant');
+      if (isOpen('yard-dlg')) {
+        s = { key: 'tr-design', rect: () => rectOf($('yard-design')), el: () => $('yard-design'), count: n(6, 6), title: 'Its merchant ship',
+          html: `<p>A merchant shipyard costs <b>${MERCHANT_YARD_MULT}× its ship's price</b> and makes ${MERCHANT_SHIPS === 1 ? 'one merchant ship' : `${MERCHANT_SHIPS} merchant ships`} every ${MERCHANT_INTERVAL_MIN} minutes. Merchant ships carry <b>cargo holds</b> (credits) and/or <b>cloning vats</b> (your citizens at every stop), and need thrusters.</p><p>Pick one of your merchant ships, or ${CLICK.toLowerCase()} <b>Design a new merchant ship…</b></p>` };
+      } else if (selMine?.id === P.id) {
+        const b = () => document.querySelector('#panel [data-act="mbuild"]');
+        s = { key: `tr-mbuild-${researched}`, rect: () => rectOf(b()), el: b, count: n(6, 6), title: 'Build a merchant shipyard',
+          html: researched ? `<p>Here in ${esc(P.name)}'s Trade section you see what it makes and wants, its route and what each trip brings home.</p><p>${CLICK} <b>Build merchant shipyard</b>.</p>`
+            : `<p>Here in ${esc(P.name)}'s Trade section you see what it makes and wants, its route and what each trip brings home.</p><p><b>Build merchant shipyard</b> opens once you've researched <b>Merchant shipyards</b> (Research button, economy side). Then come back here and build one, and its ships set off on the route.</p>`,
+          buttons: researched ? [] : [{ label: 'Finish', primary: true, go: finish }] };
+      } else s = tourPickWorld(n(5, 6), P, `Merchant ships sail ${P.name}'s route from a merchant shipyard on ${P.name}.`);
+    }
+  } else if (T.kind === 'pirates') {
+    const hired = pirateFleetsOf(world, ui.me).length > T.base.pir;
+    if (hired && T.stage < 1) T.stage = 1;
+    const researched = hasTech(world, ui.me, 'pirates');
+    if (!isOpen('pirates')) {
+      s = { key: 'pi-open', rect: () => rectOf($('pirates-btn')), el: () => $('pirates-btn'), count: n(1, 3), title: 'Pirates',
+        html: `<p><b>Pirates</b> are ships you hire to rob other players' merchants or to join a battle on anyone's side. They don't fly anywhere: they appear in the battle and vanish after it. <b>Nobody is shown who sent them.</b></p><p>${CLICK} <b>Pirates</b> at the top.</p>` };
+    } else if (T.stage === 0) {
+      const list = () => $('pir-list');
+      s = { key: 'pi-hire', rect: () => rectOf(list()), el: list, count: n(2, 3), title: 'Hire pirates',
+        html: `<p>Any ship design in play, <b>anyone's</b>, can be hired at exactly the ship's price. They join a pirate fleet at once (a new one, or one you have: pick it next to the search box).</p>${researched ? `<p>Type how many, then ${CLICK.toLowerCase()} <b>Hire</b> on a design, or press Next to carry on.</p>` : `<p>Hiring opens once you've researched <b>Pirates</b> (Research button, economy side).</p>`}`,
+        buttons: [{ label: 'Next', primary: true, go: next(1) }] };
+    } else {
+      const card = () => document.querySelector('#pir-fleets .pir-card') || $('pir-fleets');
+      s = { key: `pi-orders-${!!document.querySelector('#pir-fleets .pir-card')}`, rect: () => rectOf(card()), el: card, count: n(3, 3), title: 'Give them orders',
+        html: `${hired ? '<p><span class="g-done">Hired.</span></p>' : ''}<p><b>Intercept</b>: pick a world with merchant shipyards. Every time its merchants set off, your pirates ambush them; win and you take everything that trip would have earned, plus free cloning vats for any vats they carried. They keep at it until recalled or beaten.</p><p><b>Join battle</b>: pick an upcoming battle and the side to fight for, even your own. <b>Recall</b> calls them off. Beaten pirates come back here with whoever survives.</p><p>You can also send pirates from another player's world: its Trade section has <b>Send pirates after them…</b></p>`,
+        buttons: [{ label: 'Finish', primary: true, go: finish }] };
+    }
+  }
+  if (!s) { guide.hide(); return; }
+  s.skip = s.buttons?.some((b) => b.go === finish) ? null : skip;
+  guide.set(s);
+  guide.tick();
+}
 
 $('tutorial').addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight') { e.preventDefault(); if (tutAt < TUT.length - 1) showTutorial(tutAt + 1); }

@@ -1807,6 +1807,7 @@ if (window.parent !== window) {
     if (e.data.mode !== 'sim') applyResearch(e.data.locked); // 3.0 research
     if (e.data.guide === 'basic' && e.data.mode === 'yard' && !guideStarted) startGuide(); // the guided tutorial (11 Dec 2026)
     else if (!e.data.guide && dGuide) stopGuide();
+    if (e.data.tour && !tGuide) tTour = e.data.tour; // a feature tour's part here (12 Dec 2026), started once its mode is set up below
     // 3.0: redesigning an admiral's ship starts from the ship he has now (sent with the first message).
     if (e.data.start && !startShown) {
       startShown = true;
@@ -1818,6 +1819,8 @@ if (window.parent !== window) {
     syncEmbed();
     if (simMode() && !simShown) { simShown = true; enterSimMode(); }
     if (merchantMode() && !merchantShown) { merchantShown = true; enterMerchantMode(); seenVersion = -1; refresh(true); }
+    if (tTour && !tGuide) { tGuide = makeGuide(); tStage = 0; }
+    else if (!e.data.tour && tGuide) stopTour();
   });
   $('use-design').addEventListener('click', () => {
     refresh(true);
@@ -1912,11 +1915,41 @@ function guideTick() {
   dGuide.tick();
 }
 
+// ------------------------------------------------------------ the feature tours' part here (12 Dec 2026)
+// The galaxy page's Defences and Trade tours (src/galaxy/app.js, "feature tours") send tour: 'defences' or 'trade' when
+// they open the Defence Designer or the Merchant Designer; this shows two glowing steps: what to put on it, then build.
+let tGuide = null, tTour = null, tStage = 0;
+function stopTour() { tGuide?.hide(); tGuide?.el.remove(); tGuide = null; tTour = null; }
+function tourTick() {
+  if (!tGuide) return;
+  const skip = () => { window.parent.postMessage({ type: 'lsb-guide-skip' }, '*'); stopTour(); };
+  const CL = matchMedia('(hover: none) and (pointer: coarse)').matches ? 'Tap' : 'Click';
+  const def = tTour === 'defences', name = def ? 'Defences tour' : 'Trade tour';
+  const b = $('use-design'), label = $('use-label').textContent;
+  if (tStage === 0 && def) {
+    tGuide.set({ key: 't-def', rect: () => rectOf($('template')), el: () => $('template'), count: `${name} · the Defence Designer`, title: 'Design a defence',
+      html: `<p>A defence is built block by block like a ship, but it <b>never moves</b>, so thrusters are greyed out. Its <b>front, the right-hand side here, always faces the enemy</b>: armour there, guns on the edges where they can fire.</p><p>For a quick start, open this <b>Start from</b> list: it has four ready-made <b>Aegis fortresses</b>, and your own defences.</p>`,
+      buttons: [{ label: 'Next', primary: true, go: () => { tStage = 1; } }], skip });
+  } else if (tStage === 0) {
+    const cargo = () => document.querySelector(`.blk[data-block="${BT.CARGO}"]`);
+    tGuide.set({ key: 't-mer', rect: () => rectOf(cargo()), el: cargo, count: `${name} · the Merchant Designer`, title: 'Design a merchant ship',
+      html: `<p>Merchant ships carry <b>Cargo holds</b>: each one earns credits on every trip. <b>Cloning vats</b> (next to it) bring your citizens to every world on the route instead. Both are whole 10×10 units.</p><p>It needs <b>thrusters</b> on the outside, and faster ships come home sooner. Guns help it fight off pirates, but cost more.</p><p>The sample here already works.</p>`,
+      buttons: [{ label: 'Next', primary: true, go: () => { tStage = 1; } }], skip });
+  } else {
+    const ok = !b.disabled && !b.hidden;
+    tGuide.set({ key: `t-build-${ok}`, rect: () => rectOf(b), el: () => b, count: name, title: ok ? 'Build it' : 'Almost there',
+      html: ok ? `<p>The price is on the button, and your credits are next to it.${def ? ' This builds one; once it\'s yours, order as many more as you like from the world\'s defence list.' : ''}</p><p>${CL} <b>${escapeHtml(label)}</b>.</p>`
+        : `<p>Something isn't right yet: check the red issues on the right${def ? '' : ' (a merchant ship needs a whole cargo hold or cloning vats unit and thrusters)'}, then ${CL.toLowerCase()} <b>${escapeHtml(label)}</b>.</p>`, skip });
+  }
+  tGuide.tick();
+}
+
 // ------------------------------------------------------------ start
 function loop(now) {
   keyPan(now);
   refresh();
   guideTick();
+  tourTick();
   if (dirty) { dirty = false; draw(); drawMinimap(); }
   requestAnimationFrame(loop);
 }

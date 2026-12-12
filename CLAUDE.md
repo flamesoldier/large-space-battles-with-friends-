@@ -337,6 +337,32 @@ paper (9,000 a burst, ~3,750 a second at most vs the angel's 3,600); a 0.3 s win
   stands still; bursts of ≤ 5; the viewer matches every strike); second-round test ≥ 40 strikes a minute. Patch notes witch line,
   tutorial, government card, designer tooltip and the WITCH warning reworded.
 
+**Glowing tours of defences, research, trade and pirates (owner, 12 Dec 2026: "can you do an glowing button tutorial for
+defences,trade,research and pirates")**, on branch `claude/project-thread-kqm8gc`, **not live** (waits for "make it live").
+Nothing asked; my defaults, told to him: four separate short tours (not one long one), started from Tutorial → "Glowing tours of
+one feature" (buttons hidden where the galaxy hasn't the feature; ✓ once finished in this browser); none starts by itself; the
+Advanced tutorial (old pages) is left for the owner to build. Same spotlight as the Basic tutorial (`guide.js`, one tour at a
+time: starting one stops the other).
+- **Galaxy** (`app.js`, "feature tours" after the Basic tutorial): `tour` { kind, stage, base, home, noRoute }, `startTour`,
+  `endTour` (stores `lsb.guide.<kind>.v1.<online|local>.<seed>.<player>` 'done' / 'skipped'), `tourTick` (from `guideTick`),
+  `toursHere`, `tourPickWorld`. Worked out from the screen every frame like the Basic one; explanation steps have Next, click
+  steps move on when the click happened. **Defences** (4): open a world → Build by Defences → yard dialog (Design a new
+  defence…) → designer part → once ordered (`myDefences` grows) a done step pointing at Arrange defences / blueprints.
+  **Research** (4): Research button → current card → pick a card (Research now / Next; moves on by itself on a pick) →
+  the Economy lane (two branches, government is for good). **Trade** (6): Trade button → map (rarity marks) → side panel →
+  pick your world on the trade map → Create its route → Add (or, with nowhere to call yet, a step saying routes need your own,
+  allies' or trading partners' worlds, then Next) → Save route → Close → your world's Build merchant shipyard (or the research
+  it needs) → yard dialog → designer part → done once a merchant shipyard is built. **Pirates** (3): Pirates button → Hire
+  list → orders (Intercept, Join battle, Recall, Send pirates after them…). Each waits while any window it doesn't use, a
+  replay, the end card, the arranger or the designer is open.
+- **Designer** (`designer/app.js`, "the feature tours' part here"): `tour: 'defences'` (defence mode) / `'trade'` (merchant
+  mode) in the embed message (`designerInfo`) → two steps: Start from (Aegis fortresses, front faces right, no thrusters) or
+  the Cargo hold block (holds, vats, thrusters, guns vs pirates), then the build button. Skip posts `lsb-guide-skip`.
+- Patch notes Version 3.0 Starting out line; tutorial welcome page line; Tutorial button tooltip.
+- Checked in jsdom (no browser here; installing Chromium was refused): a fresh hot-seat galaxy, each tour step by step to its
+  end (research pick moves it on; trade both with nowhere to call and with a neighbour made yours, route saved, merchant
+  shipyard), the designer part in both modes, ✓ marks, no page errors. `npm test` passes. No rules changed.
+
 **Empty worlds stay empty; Mirror off; cloning vats rebalanced (owner, 11 Dec 2026: "if there is no species on a planet citizens
 shouldn't spawn(for example a purge should get rid of everything then the player builds a clone vat). mirror should be off by default
 in the ship planner.a name for housing dome that implies that is makes everything needed to survive.clone vats for trade 5 times more

@@ -74,7 +74,7 @@ export function tutorialPages(click = 'Click') {
     { title: 'Welcome to the galaxy', art: ART.welcome, html: `
       <p>Large Space Battles with Friends is a space strategy game that <b>plays itself while you're away</b>. You never steer fleets or fight battles by hand. Your part is the big decisions:</p>
       <ul><li><b>Designing ships</b>, block by block.</li><li><b>Where you build shipyards</b>, the factories that make those ships.</li><li><b>Which way you push</b>, by giving your <b>admirals</b> orders.</li><li><b>Diplomacy</b>: who you ally with, and who you turn on.</li></ul>
-      <p>Your ships fly off and fight by themselves, day and night, and every battle is saved as a replay you can watch. Use <b>Next</b> to step through this guide; the <b>Tutorial</b> button at the top brings it back any time.</p>` },
+      <p>Your ships fly off and fight by themselves, day and night, and every battle is saved as a replay you can watch. Use <b>Next</b> to step through this guide; the <b>Tutorial</b> button at the top brings it back any time. It also has four short glowing tours, for defences, research, trade and pirates, that light up what to press on your own screen.</p>` },
 
     { title: 'Worlds and credits', art: ART.income, html: `
       <p>The map is a galaxy of worlds joined by <b>hyperlanes</b> (the bright lines). Each world you hold pays credits every hour into one shared pot. Your <b>Credits</b> and <b>Income</b> are at the top of the screen.</p>
