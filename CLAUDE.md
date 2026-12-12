@@ -82,6 +82,14 @@ a second later (like the angel). First gift 5 s in, then every 60 s (`ANGEL.grac
   dragon at ×1; recorded fx and beams 9/10; the viewer reads them; real 90 s battles give furies / curses). `npm test` passes (the
   server's "its replay is listed" failed once, passed twice on rerun: known timing).
 
+**Support units, second round: abilities every 30 s with twice the reach, creatures hit half as hard (owner, 12 Dec 2026: "I want
+their abilties to be more important make each ability a 30 second cooldown and with greater range. Also make the angel ability a 30
+second cooldown. Reduce the damage of all 3 creatures but keep the health thats important for them to live so they can cast their
+ability")**, on `v3-dev`, **not live**. My defaults, told to him: range and damage. `blocks.js`: `ANGEL.grace` and `SUPPORT.dragon/witch.grace`
+60 → **30**, their `aura` 400 → **800**; damage halved, health kept: `ANGEL.damage` 3,600 → **1,800**, `DRAGON.damage` 1,350 → **675** a
+fireball, `WITCH.damage` 1,800 → **900** a strike. Patch notes angel/dragon/witch lines say 30 seconds, 800 blocks and the new strike damage.
+Owner asked to keep testing light (tokens): `npm test` only, no measuring battles, benchmark or screenshots.
+
 **The guided Basic tutorial; the Tutorial button offers Basic or Advanced; a buildable starter ship (owner, 11 Dec 2026: "i
 need a proper tutorial one that guides the player through each click like glows yellows on what they need to press. The game
 is very simple to start with build shipyard,design a ship(it should explain weapon and thruster positioning) and build it. That

@@ -272,7 +272,7 @@ export const HORROR = { hp: 22000, speed: 20, turn: 1.5, r: 7, orbit: 60, range:
 // that took the most damage over about the last `hurtWin` s (not one still holding half a white shield or more) a white shield of
 // `shield`, one shield generator's pool, that never refills; a new one tops it up again. A white shield takes hits before
 // the ship's own shield. Speed, turning, reach and orbit are my guesses; `worth` is her value (balance data).
-export const ANGEL = { hp: 44000, speed: 28, turn: 2.2, r: 7, orbit: 10, range: 24, damage: 3600, splash: 5, cooldown: 1, plasma: 2500, worth: 10000, grace: 60, graceFirst: 5, aura: 400, hurtWin: 5, shield: 0 }; // shield: set below (shieldCap(1))
+export const ANGEL = { hp: 44000, speed: 28, turn: 2.2, r: 7, orbit: 10, range: 24, damage: 1800, splash: 5, cooldown: 1, plasma: 2500, worth: 10000, grace: 30, graceFirst: 5, aura: 800, hurtWin: 5, shield: 0 }; // shield: set below (shieldCap(1))
 // The red dragon (owner, 11 Dec 2026: "Next would be the liberation front. They get a red dragon from another dimension. It would
 // shoot a cone of fireballs at close range and has more health and damage than the angel"). Owner's answers (AskUserQuestion): its
 // gate (BT.DRAGON) 20×20 for 7,500 cr; "1.5× the angel" (66,000 hit points, ~5,400 damage a second); fireballs burn "Enemies only"
@@ -282,7 +282,7 @@ export const ANGEL = { hp: 44000, speed: 28, turn: 2.2, r: 7, orbit: 10, range: 
 // flying at `fire` blocks/s; each stops on the first ship, wreck or enemy fighter it meets and, if that's an enemy, spends `damage`
 // on the blocks nearest where it hits (out to `splash`, like a cannon shell). With no ship in reach it breathes at an enemy fighter
 // or horror in reach. Speed, turning, orbit and the cone are my guesses; `worth` is its value (balance data).
-export const DRAGON = { hp: 66000, speed: 26, turn: 2, r: 7, orbit: 35, range: 80, cooldown: 1.5, count: 6, cone: 0.35, fire: 90, damage: 1350, splash: 4, plasma: 2500, worth: 15000 };
+export const DRAGON = { hp: 66000, speed: 26, turn: 2, r: 7, orbit: 35, range: 80, cooldown: 1.5, count: 6, cone: 0.35, fire: 90, damage: 675, splash: 4, plasma: 2500, worth: 15000 };
 // The interdimensional witch (owner, 11 Dec 2026: "the purist unit will be a purple woman with claws sort of like a beautiful
 // interdimensional witch she has less hitpoints but is fast occasionally she will stop and fire 5 quick missiles in succession same
 // price as the angel but higher dps and speed"). Her mirror (BT.WITCH) is 20×20 for 5,000 cr like the angel's circle; summoned the same
@@ -300,7 +300,7 @@ export const DRAGON = { hp: 66000, speed: 26, turn: 2, r: 7, orbit: 35, range: 8
 // she stops (`still` of her speed), winds up for `windup` s, strikes `burst` times `gap` s apart, then crawls on for `rest` s (±15%)
 // before the next burst. 1,800 a strike (an armour or heavy armour block each): 9,000 a burst, about 3,750 a second at most (the angel 3,600).
 // hex / hexDamage / hexSplash stay only for replays and projectiles from before (nothing fires them now).
-export const WITCH = { hp: 30000, speed: 40, turn: 3, r: 6, orbit: 6, range: 16, damage: 1800, splash: 0, burst: 5, gap: 0.2, windup: 0.3, rest: 1.2, still: 0.05, plasma: 2500, worth: 10000, hex: 110, hexDamage: 2200, hexSplash: 5 };
+export const WITCH = { hp: 30000, speed: 40, turn: 3, r: 6, orbit: 6, range: 16, damage: 900, splash: 0, burst: 5, gap: 0.2, windup: 0.3, rest: 1.2, still: 0.05, plasma: 2500, worth: 10000, hex: 110, hexDamage: 2200, hexSplash: 5 };
 // Support units (owner, 12 Dec 2026: "the angel is perfect and a support unit… make the dragon one give an effect to a allied ship
 // increasing its damage by 30% for the rest of the battle with the same cooldown as the angel ability and the witch ability would be
 // to decrease the damage of an enemy ship by 30% same cooldown no ship can have more than one creature buff it's just not targeted if
@@ -310,8 +310,8 @@ export const WITCH = { hp: 30000, speed: 40, turn: 3, r: 6, orbit: 6, range: 16,
 // used up frees it again). `mult` × that ship's damage for the rest of the battle (its guns and its fighters; not the creature its
 // own summoning unit brings). Every `grace` s, the first `graceFirst` s in, like the angel's white shield.
 export const SUPPORT = {
-  dragon: { mult: 1.3, grace: 60, graceFirst: 5, aura: 400 },
-  witch: { mult: 0.7, grace: 60, graceFirst: 5, aura: 400 },
+  dragon: { mult: 1.3, grace: 30, graceFirst: 5, aura: 800 },
+  witch: { mult: 0.7, grace: 30, graceFirst: 5, aura: 800 },
   dealWin: 10,
 };
 // Shield generator (owner, 15 Nov 2026). Each working 10x10 generator adds `capacity` to its ship's shield

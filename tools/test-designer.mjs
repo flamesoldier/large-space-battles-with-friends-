@@ -1485,7 +1485,7 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   assert.ok(a.warnings.some((x) => x.startsWith('ANGEL')), 'the designer says what it does');
   assert.equal(BLOCKS[BT.ANGEL].cost * 400, 5000, 'a summoning circle costs 5,000');
   assert.equal(ANGEL.hp, 2 * HORROR.hp, 'an angel has twice a horror\'s hit points');
-  assert.equal(ANGEL.damage / ANGEL.cooldown, 2 * HORROR.damage / HORROR.cooldown, 'and her sword does twice its damage a second');
+  assert.equal(ANGEL.damage / ANGEL.cooldown, HORROR.damage / HORROR.cooldown, 'and her sword does a horror\'s damage a second (halved 12 Dec 2026: support first)');
   assert.equal(ANGEL.shield, shieldCap(1), "her white shield is one shield generator's pool");
   const broken = ang.cells.slice(); broken[(spot.y0 + 19) * ang.w + spot.x0 + 19] = BT.ARMOR;
   assert.ok(analyzeDesign({ ...ang, cells: broken }).errors.some((x) => x.startsWith("Angel horror's summoning")), 'a broken circle is refused');
