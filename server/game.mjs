@@ -21,7 +21,7 @@ import { createHash } from 'node:crypto';
 import { availableParallelism, totalmem } from 'node:os';
 import {
   advanceTo, dueEvent, planEvent, applyEvent, upgradeWorld, worthOf, sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, dispatchAll, buildShipyard, editShipyard, cancelSale, setAdmiralOrder, renameAdmiral, setFlagship, renameDesign, setDesignOrders, renamePlanet, setLayout, saveBlueprint, deleteBlueprint, buildDefense, giveCredits,
-  proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, dropRelation, buildMerchantYard, editMerchantYard, setRoute, playerName, claimPlayer, buyBuildings, chooseHome, renameSpecies, chooseResearch, chooseGovernment, purgeSpecies, inciteRebellion,
+  proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, dropRelation, buildMerchantYard, editMerchantYard, setRoute, playerName, claimPlayer, buyBuildings, chooseHome, renameSpecies, chooseTrait, chooseResearch, chooseGovernment, purgeSpecies, inciteRebellion,
   hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates,
 } from '../src/world/world.js';
 import { decodeDesign } from '../src/shared/shipStats.js';
@@ -714,6 +714,7 @@ export class Game {
         return chooseHome(W, pid, planet);
       }
       case 'speciesName': return renameSpecies(W, pid, typeof a.name === 'string' ? a.name.slice(0, 100) : '');
+      case 'trait': return typeof a.trait === 'string' ? chooseTrait(W, pid, a.trait.slice(0, 20)) : { ok: false, error: 'No such species trait.' }; // 3.0 species trait (12 Dec 2026), once
       case 'research': // 3.0: pick what to research { tech: key | null (clear "next"), now: true (switch now) | false (after the current one) }
         return a.tech === null || typeof a.tech === 'string' ? chooseResearch(W, pid, a.tech === null ? null : a.tech.slice(0, 20), a.now !== false) : { ok: false, error: 'Unknown research.' };
       // 3.0 governments (owner, 7 Dec 2026)

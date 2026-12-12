@@ -40,6 +40,41 @@ to it.
 **Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is live, and so are permanent governments with a unit each: the Commonwealth's angel, the Liberation Front's dragon and the Purist Regime's witch (11 Dec 2026, below); horror pods (8 Dec 2026, below) are live; the horrors' second round (angel, dragon and witch as horrors, fragile units, no hits past intact blocks, 11 Dec 2026, below) and the witch's third, fourth and fifth rounds are live (11 Dec 2026); their detailed deaths (12 Dec 2026, below) are live; support units (the dragon's fury, the witch's curse, one creature's gift a ship, abilities every 30 s, 12 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; simpler trade (one resource made, three wanted) and one speed everywhere (galaxy map speed = battle speed, 11 Dec 2026, below) are live; shipyards first in the world panel, trade routes with no length limit and the clearer trade map (wanting worlds glow, rarity marks, 11 Dec 2026, below) are live; the trade screen overview behind the Trade button, ring / triangle / star rarity marks and matches shown on a planned route (12 Dec 2026, below) are live; an immigration system comes later (owner); the guided Basic tutorial (11 Dec 2026, below) is live, and the Advanced tutorial comes later (owner will build it). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
+**World panel in coloured sections; the Doomsday rift hurts its own side; species traits at the start (owner, 12 Dec 2026:
+"there is a lot of information on planets now, can each part be better separated so i can tell shipyards from defences and from
+citizens and trade etc the doomsday engine should damage the players own ships like the doomsday horrors do. when the game starts
+after choosing their name and planet a player should choose their species name and bonus, so far i think the choices warlords(+10%
+bounty income, so they make 100,000 from bounty they get 10,000 extra) or peaceful 10% tax and royalty income(if a player makes
+1000cr/h with +100% royalties from the purist government included they now make 1100)")**, on `claude/project-thread-hhb4r0`
+(from main aeb166a), **not live**. Nothing asked; my defaults, told to him below.
+- **World panel** (`planetPanel` in `galaxy/app.js`, helper `psec(kind, html)`; CSS `.psec`/`.ps-*` in `index.html`, for computers
+  and phones alike): each part is its own box with a coloured left edge, tint and heading: shipyards gold (still first), battle here
+  red (the siege block got a "Battle here" heading), ships here azure, admirals violet, defences steel blue, citizens green, trade
+  orange, destinations / rally grey. Facts stay plain under the name.
+- **Rift** (`battle.js`): swirling (`stepRifts`) and released (`K_RIFT`) projectiles' blasts now `blast(..., team, true, false,
+  team)`: they hurt every side like a horror pod's burst, horrors still immune (`voidDmg`). New `blast` args `cook` (plasma
+  cook-off scale, default `anyone`; off for rifts so they don't do 6.25× to enemy plasma) and `by` (whose damage it counts as:
+  the rift's side, so its kills and bounty still count; damage to its own side isn't tallied, as before). Projectiles still stop
+  on friendly hulls. Measured (`/tmp`-style `rm/run.mjs`: 2 of the test's 132×124 rift ships on Artillery/Back + 84 generated
+  escorts vs equal value of generated frigates/destroyers/cruisers/battleships, seeds 1–3): rift damage to the enemy 7.7–9.5M →
+  8.1–9.8M, to its own side 0 → 0.05–1.3M (1–14%). Bench 1,000 v 1,000 identical (144:95, 208,124, 4.31 MB). Replays sent:
+  `rift-before.html` / `rift-after.html` (seed 3).
+- **Species traits** (`src/world/traits.js`, re-exported from `world.js`): `TRAITS` { warlords: bounty 0.1, peaceful: income 0.1 }
+  (add more there), stored on the species `world.species['p<id>'].trait`, chosen once (`chooseTrait`, server action `trait {
+  trait }`), `mayChooseTrait` (citizen galaxies, people still in, not bots, none chosen). Warlords: `payKillBounties` and
+  `payBounties` × `traitBountyMult`. Peaceful: `citizenRateParts` × `traitIncomeMult` after every other multiplier (Purist,
+  admirals, bots), so tax, royalties, `incomeOf`, the Economy screen and standings all include it. Page: `#traitpick` dialog
+  (species name box + one card per trait, can't be dismissed) after the name/colour and home-world dialogs (`maybeOfferStart`,
+  `maybeOfferTrait`; the Basic tutorial waits for it); Species window shows each player's trait and a "Choose your species'
+  trait…" button. **My defaults: players already in a running game get the dialog the next time they open the page; no trait
+  = no bonus until then; bots get none; the trait is for good, like governments.** Patch notes Version 3.0: Species, Worlds
+  and Weapons lines; tutorial Citizens and species page.
+- Tests: `tools/test-world.mjs` "species traits" (the owner's two examples exactly: 100,000 → 110,000 bounty, 1,000 cr/h with
+  Purist royalties → 1,100; once only; older saves and bots; no species), `tools/test-server.mjs` (refusals, once, everyone sees
+  them), `tools/test-designer.mjs` rift test now expects friendly damage. `npm test` passes. Checked in jsdom on
+  `dist/galaxy.html` (new game → home world → trait dialog → Peaceful and a new name → panel sections → Species window; no
+  page errors).
+
 **Support units: the dragon's fury and the witch's curse; one creature's gift a ship (owner, 12 Dec 2026: "I just introduced 3 new
 creatures to the game inspired by angel,dragon and witch, but they don't fit a role I was thinking the angel is perfect and a support
 unit which the game doesn't have yet so let's make the other 2 support units aswell, make the dragon one give an effect to a allied ship

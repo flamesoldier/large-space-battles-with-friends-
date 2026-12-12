@@ -16,6 +16,7 @@ import { BATTLE_HOLD_MIN, BATTLE_MAX_TIME, LOCK_HOURS } from '../world/rules.js'
 import { ADMIRAL_SHIP_VALUE, ADMIRAL_FIRST_LEVEL, ADMIRAL_LEVEL_BONUS, BOONS } from '../shared/flagship.js';
 const pc = (x) => `${Math.round(x * 100)}%`;
 import { TECH, RESEARCH_HOURS } from '../world/research.js';
+import { TRAITS } from '../world/traits.js';
 import { BT, BLOCKS, ANGEL, DRAGON, WITCH, SUPPORT, SUMMON_BREAK } from '../shared/blocks.js';
 
 const n = (v) => Math.round(v).toLocaleString('en-AU');
@@ -85,6 +86,7 @@ export function tutorialPages(click = 'Click') {
 
     { title: 'Citizens and species', art: ART.income, html: `
       <p>Every player is their own <b>species</b>. You get a random species name and a blank portrait: press <b>Species</b> at the top to rename them and upload a picture of what they look like. Everyone can see it.</p>
+      <p>When you start you also choose what your species is good at, for good: <b>Warlords</b> get ${Math.round(TRAITS.warlords.bounty * 100)}% more bounty, <b>Peaceful</b> species ${Math.round(TRAITS.peaceful.income * 100)}% more tax and royalty income, on top of every other bonus.</p>
       <ul><li>Every citizen pays <b>${n(CITIZEN_TAX)} cr/h tax</b> to whoever holds its world, and <b>${n(CITIZEN_ROYALTY)} cr/h royalties</b> to the player whose species it is, <b>wherever it lives</b>. So your own citizens on your own worlds pay you double, and if someone takes a world full of your citizens, they get the tax but you keep the royalties.</li>
       <li>Only your home world starts with your species. Every militia world has its own native species, who pay no royalties to anyone.</li>
       <li>Citizens live in <b>biosphere domes</b>, each making the air, water and food for ${n(DOME_CAPACITY)} of them. Every world gets a new dome by itself every ${AUTO_DOME_HOURS} hours, and ${pct(POP_GROWTH)} of the empty housing fills each hour, in the same mix of species already there.</li>

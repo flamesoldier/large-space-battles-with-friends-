@@ -532,6 +532,11 @@ try {
     const W1 = (await ben.state()).body.world;
     ok(W1.species.p0.name === 'Glorbs' && W1.species.p1.name !== 'Glorbs', 'everyone sees it; Ben\'s is untouched');
     ok(!(await ben.act({ type: 'speciesName', name: 'glorbs' })).body.ok, 'no two species with one name');
+    // Species traits (12 Dec 2026): once each, only your own.
+    ok(!(await ann.act({ type: 'trait', trait: 'sneaky' })).body.ok && !(await ann.act({ type: 'trait', trait: 7 })).body.ok, 'no such trait refused');
+    ok((await ann.act({ type: 'trait', trait: 'warlords' })).body.ok && (await ben.act({ type: 'trait', trait: 'peaceful' })).body.ok, 'Ann chooses Warlords, Ben Peaceful');
+    ok(!(await ann.act({ type: 'trait', trait: 'peaceful' })).body.ok, 'a trait is for good');
+    { const Wt = (await ben.state()).body.world; ok(Wt.species.p0.trait === 'warlords' && Wt.species.p1.trait === 'peaceful', 'everyone sees both'); }
     ok(!(await ann.act({ type: 'home', planet: W1.planets.find((P) => P.owner === null).id })).body.ok, 'a militia world is no starting world');
     // A picture: a real 1×1 PNG goes through; it's served back as an image, inert, to players and the admin only.
     const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';

@@ -3519,4 +3519,39 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(old.money.since === 5 * HOUR_MS && S.moneyOf(old, 0).start === 777, 'an older save counts from when it\'s loaded, from the credits it has then');
 }
 
+// ---- 3.0: species traits (owner, 12 Dec 2026: "when the game starts after choosing their name and planet a player should choose
+// their species name and bonus, so far i think the choices warlords(+10% bounty income, so they make 100,000 from bounty they get
+// 10,000 extra) or peaceful 10% tax and royalty income(if a player makes 1000cr/h with +100% royalties from the purist government
+// included they now make 1100)").
+{
+  const T = await import('../src/world/world.js');
+  const w = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }, { name: 'Cy' }], seed: 61 });
+  ok(T.mayChooseTrait(w, 0) && T.traitOf(w, 0) === null, 'a new player has a trait to choose, and no bonus until then');
+  ok(!T.chooseTrait(w, 0, 'nonsense').ok, 'no such trait refused');
+  ok(T.chooseTrait(w, 0, 'warlords').ok && T.traitOf(w, 0) === 'warlords' && !T.mayChooseTrait(w, 0), 'Ann chooses Warlords');
+  ok(!T.chooseTrait(w, 0, 'peaceful').ok && T.traitOf(w, 0) === 'warlords', 'once chosen it is for good');
+  ok(T.chooseTrait(w, 1, 'peaceful').ok, 'Bo chooses Peaceful');
+  // Warlords: the owner's example, 100,000 of bounty → 110,000. (Ann at war with Bo and Cy, all holding one world: 15%.)
+  const K = (rows) => new Map(rows.map(([k, vs]) => [k, new Map(vs)]));
+  const kb = T.payKillBounties(w, [{ id: 0 }, { id: 1 }, { id: 2 }], K([[0, [[1, 100000 / 0.15]]], [2, [[1, 100000 / 0.15]]]]));
+  ok(kb[0] === 110000 && kb[2] === 100000, `Warlords get 10% more bounty (${kb[0]} vs ${kb[2]})`);
+  // Peaceful: Bo makes 1,000 cr/h with Purist royalties included → 1,100. Cy (no trait) for comparison.
+  w.gov ??= {}; w.gov[1] = { cur: 'purist', next: null, at: 0 };
+  const C = w.citizens, rate = () => citizenRates(w);
+  for (const P of w.planets) if (C[P.id]) C[P.id].p = {};
+  const bh = w.players[1].home, ch = w.players[2].home;
+  C[bh].p[playerSpecies(1)] = 1000 / 3; // tax 1 + Purist royalty 2 = 3 cr/h each: 1,000 cr/h before the trait
+  C[ch].p[playerSpecies(2)] = 1000 / 2;
+  ok(Math.abs(rate().get(1) - 1100) < 1e-6 && Math.abs(rate().get(2) - 1000) < 1e-6, `Peaceful: 1,000 cr/h (Purist royalties included) becomes 1,100 (${rate().get(1).toFixed(3)}; Cy ${rate().get(2).toFixed(3)})`);
+  // A save from before traits: everyone gets the choice, nobody a bonus; bots never choose.
+  const old = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 62 });
+  old.players[1].bot = true;
+  T.upgradeWorld(old);
+  ok(T.mayChooseTrait(old, 0) && !T.mayChooseTrait(old, 1) && T.traitIncomeMult(old, 0) === 1 && T.traitBountyMult(old, 0) === 1, 'older games: people choose when they next play, bots never, no bonus meanwhile');
+  const pre = noCitizens(createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 63 }));
+  ok(!T.mayChooseTrait(pre, 0) && !T.chooseTrait(pre, 0, 'warlords').ok, 'no species (a 2.0 save): nothing to choose');
+  const saved = JSON.parse(JSON.stringify(w));
+  ok(T.traitOf(saved, 0) === 'warlords' && T.traitOf(saved, 1) === 'peaceful', 'traits survive save/load');
+}
+
 console.log(`world: ${checks} checks passed`);

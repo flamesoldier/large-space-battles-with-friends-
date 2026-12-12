@@ -2118,9 +2118,11 @@ export class Battle {
         if (!r.alive[k]) continue;
         const x = r.x + p.x, y = r.y + p.y, x0 = r.px[k], y0 = r.py[k];
         r.px[k] = x; r.py[k] = y;
-        if (x0 !== x0 || !this.sweep(x0, y0, x, y, -1)) continue; // x0 NaN: it has only just appeared. Hits any ship or wreck; friendly ones take no damage (owner, 22 Nov 2026)
+        if (x0 !== x0 || !this.sweep(x0, y0, x, y, -1)) continue; // x0 NaN: it has only just appeared. Hits any ship or wreck
         const t = this.hitT, hx = x0 + (x - x0) * t, hy = y0 + (y - y0) * t;
-        this.voidDmg = true; this.blast(hx, hy, RIFT_W.splash, RIFT_W.damage * r.e.dmgK, team); this.voidDmg = false;
+        // Hurts every side, its own included, like a horror pod's burst (owner, 12 Dec 2026: "the doomsday engine should damage
+        // the players own ships like the doomsday horrors do"); horrors are immune. Counted as its side's damage.
+        this.voidDmg = true; this.blast(hx, hy, RIFT_W.splash, RIFT_W.damage * r.e.dmgK, team, true, false, team); this.voidDmg = false;
         this.recExplosion(hx, hy, 11);
         r.alive[k] = 0;
         R.rkRift.push(r.rec); R.rkK.push(k); R.rkT.push(this.now);
@@ -2904,11 +2906,12 @@ export class Battle {
           continue;
         }
       } else if (kind === K_RIFT) {
-        // Rift projectile: explodes on the first ship (friend or foe) or wreck it meets; the blast only hurts enemies
-        // (owner, 22 Nov 2026: "hit friendly ships but do no damage").
+        // Rift projectile: explodes on the first ship (friend or foe) or wreck it meets; since 12 Dec 2026 the blast hurts
+        // every side like a horror pod's (owner: "the doomsday engine should damage the players own ships like the doomsday
+        // horrors do"; before: "hit friendly ships but do no damage", 22 Nov 2026). Horrors are immune.
         if (this.sweep(x0, y0, x1, y1, -1)) {
           const t = this.hitT, hx = x0 + (x1 - x0) * t, hy = y0 + (y1 - y0) * t;
-          this.voidDmg = true; this.blast(hx, hy, RIFT_W.splash, P.dmg[i], P.team[i]); this.voidDmg = false;
+          this.voidDmg = true; this.blast(hx, hy, RIFT_W.splash, P.dmg[i], P.team[i], true, false, P.team[i]); this.voidDmg = false;
           this.shotEnd(rec, this.now - 1 + t, 1);
           this.recExplosion(hx, hy, 11); // 11: green rift blast
           this.removeProjectile(i--);
@@ -4101,8 +4104,9 @@ export class Battle {
    * falling off as peak * (1 - d / radius)^2. Lethal at the centre, a wide ring of weakened
    * blocks around it, so overlapping blasts are what really tear ships apart.
    */
-  blast(x, y, radius, peak, team, anyone = false) {
-    this.dmgBy = anyone ? -1 : team;
+  blast(x, y, radius, peak, team, anyone = false, cook = anyone, by = anyone ? -1 : team) {
+    // cook: plasma blocks take the cook-off scale; by: whose damage it counts as (rift blasts hurt everyone but count as their side's)
+    this.dmgBy = by;
     const R = radius, hit = [];
     this.grid.queryBox(x - R, y - R, x + R, y + R, (e) => { if (!e.dead && !e.retired) hit.push(e); });
     for (const e of hit) {
@@ -4119,7 +4123,7 @@ export class Battle {
           if (d >= R) continue;
           const f = 1 - d / R;
           let dmg = peak * f * f;
-          if (anyone && e.types[c] === BT.LANCE) dmg *= LANCE_COOK_SCALE; // cook-offs chain through plasma blocks however tough
+          if (cook && e.types[c] === BT.LANCE) dmg *= LANCE_COOK_SCALE; // cook-offs chain through plasma blocks however tough
           // At most the block's hit points: the same for the block, but a shield only soaks what the
           // blast would really have done (15 Nov 2026: a missile drained ~6,000, more than a generator
           // holds, and a generator going off emptied every other generator on its ship).

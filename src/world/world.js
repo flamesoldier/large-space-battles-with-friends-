@@ -43,6 +43,8 @@ import { govOf, GOV } from './government.js';
 export * from './government.js'; // governments (7 Dec 2026)
 import { setupResearch, addLateResearch, researchDue, finishResearch, researchProblem, needTech } from './research.js';
 export * from './research.js'; // research tree (7 Dec 2026)
+import { traitBountyMult } from './traits.js';
+export * from './traits.js'; // species traits (12 Dec 2026)
 import { backfillStats, finalize, noteIncome, noteBuilt, noteCapture, noteBattle, playerStats, setupMoney, moneyOf, noteEarn, noteSpend } from './stats.js';
 import { HOUR_MS, MIN_FLEET_SPEED, NEUTRAL_COLOR, PLAYER_COLORS, CHOOSABLE_COLORS, RECOLOR, COLOR_SWAP, COLOR_SWAP2, MIN_PLAYERS, MAX_PLAYERS, BATTLE_MAX_TIME, BATTLE_HOLD_MIN, LOCK_HOURS, PLAN_FAIR, SPACE_VS_LANE, PLANET_SPACING, ARRIVE_TOGETHER_MIN } from './rules.js';
 
@@ -2788,7 +2790,7 @@ export function payBounties(world, per, extra = new Map()) {
     const pot = enemyLoss * BOUNTY_SHARE;
     const total = g.reduce((a, o) => a + (sent.get(o) || 0), 0);
     for (const o of g) {
-      const c = Math.floor(total > 0 ? (pot * (sent.get(o) || 0)) / total : pot / g.length);
+      const c = Math.floor((total > 0 ? (pot * (sent.get(o) || 0)) / total : pot / g.length) * traitBountyMult(world, o));
       out[o] = c; if (c > 0) { world.players[o].credits += c; noteEarn(world, o, 'bounty', c); }
     }
   }
@@ -2825,7 +2827,7 @@ export function payKillBounties(world, per, kills, razed = new Map(), unclaimed 
   for (const [v, cr] of unclaimed) shareOut(v, cr, null);
   for (const [v, cr] of razed) shareOut(v, cr, winner === null ? null : (o) => allied(world, o, winner));
   for (const o of fought) {
-    const c = Math.floor(owed.get(o));
+    const c = Math.floor(owed.get(o) * traitBountyMult(world, o)); // 3.0 Warlords: +10% (12 Dec 2026)
     out[o] = c; if (c > 0) { world.players[o].credits += c; noteEarn(world, o, 'bounty', c); }
   }
   return out;

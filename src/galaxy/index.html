@@ -132,6 +132,19 @@ aside { grid-area: side; background: var(--panel); border-left: 1px solid var(--
 .badge { display: inline-block; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--ember); color: var(--void); font: 600 10.5px/16px var(--mono); text-align: center; margin-left: 6px; letter-spacing: 0; }
 h2 { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); font-weight: 600; margin: 16px 0 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 h2:first-child { margin-top: 0; }
+/* World panel sections (12 Dec 2026): each part a box of its own colour so shipyards, defences, citizens, trade… stand apart */
+.psec { --sec: var(--dim); margin: 12px -4px 0; padding: 9px 10px 10px; border: 1px solid var(--line); border-left: 3px solid var(--sec); background: color-mix(in srgb, var(--sec) 7%, transparent); }
+.psec > h2:first-child { color: var(--sec); margin: 0 0 8px; padding-bottom: 6px; border-bottom: 1px solid color-mix(in srgb, var(--sec) 30%, transparent); }
+.psec > h2:not(:first-child) { color: var(--sec); }
+.psec > :last-child { margin-bottom: 0; }
+.ps-yards { --sec: #ffcf5c; }
+.ps-battle { --sec: #ff7a5c; }
+.ps-ships { --sec: #86e8ff; }
+.ps-admirals { --sec: #c59bff; }
+.ps-defences { --sec: #9fb7d6; }
+.ps-citizens { --sec: #7ee08a; }
+.ps-trade { --sec: #ffa24a; }
+.ps-orders { --sec: #7d8ba1; }
 h2 .fold { all: unset; cursor: pointer; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; padding: 2px 0; }
 h2 .fold:hover, h2 .fold:focus-visible { color: var(--ink); }
 h2 .fold:focus-visible { outline: 1px solid currentColor; outline-offset: 2px; }
@@ -271,6 +284,18 @@ dialog {
 .sp-card.big { align-items: flex-start; border: 1px solid var(--line); padding: 12px; }
 #species .sp-card.big h2 { font-size: 18px; letter-spacing: 0; text-transform: none; color: var(--ink); margin: 0 0 6px; }
 .sp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+/* species trait at the start (12 Dec 2026) */
+#traitpick { width: min(560px, 96vw); }
+#traitpick .head { display: flex; align-items: center; margin-bottom: 8px; }
+#traitpick .head h3 { margin: 0; }
+.tp-name { display: grid; gap: 4px; font-size: 13px; color: var(--dim); margin: 10px 0 12px; }
+.tp-name input { font-size: 16px; }
+#tp-traits { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#tp-traits button { text-align: left; display: grid; gap: 6px; align-content: start; padding: 12px; }
+#tp-traits button b { font-size: 16px; }
+#tp-traits button.on { border-color: var(--azure); background: rgba(134,232,255,0.10); box-shadow: 0 0 0 1px var(--azure) inset; }
+.trait-tag { display: inline-block; font-size: 11px; padding: 0 6px; border: 1px solid var(--line); color: var(--warn); margin-left: 6px; }
+@media (max-width: 640px) { #tp-traits { grid-template-columns: 1fr; } }
 #homepick { width: min(720px, 96vw); }
 .homepick { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 12px; align-items: start; }
 #homepick-map { width: 100%; aspect-ratio: 1; background: #070b12; border: 1px solid var(--line); }
@@ -828,6 +853,15 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
   <div class="head"><h3 id="species-title">Species</h3><button class="small" id="species-close">Close</button></div>
   <div id="species-body"></div>
   <input type="file" id="sp-file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+</dialog>
+
+<dialog id="traitpick" aria-labelledby="traitpick-title">
+  <div class="head"><h3 id="traitpick-title">Your species</h3></div>
+  <p class="hint" style="font-size:13px">Name your species and choose what they're good at. Everyone sees the name; the trait is for good.</p>
+  <label class="tp-name">Species name <input id="tp-name" maxlength="30" autocomplete="off" spellcheck="false"></label>
+  <div id="tp-traits" role="radiogroup" aria-label="Species trait"></div>
+  <p id="tp-err" class="hint" role="alert" style="color:var(--bad)"></p>
+  <div class="actions"><button class="go" id="tp-go" disabled>Choose a trait</button></div>
 </dialog>
 
 <dialog id="homepick" aria-labelledby="homepick-title">

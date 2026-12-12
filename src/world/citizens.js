@@ -16,6 +16,7 @@ import { mulberry32 } from '../shared/rng.js';
 import { HOUR_MS } from './rules.js';
 import { growthOf, birthMult, royaltyMult } from './government.js';
 import { taxMults, taxMultAt } from './admiralBonus.js';
+import { traitIncomeMult } from './traits.js';
 
 export const POP_STEP_MS = Math.round(POP_STEP_HOURS * HOUR_MS);
 const AUTO_DOME_STEPS = Math.round(AUTO_DOME_HOURS / POP_STEP_HOURS);
@@ -127,7 +128,8 @@ export function citizenRateParts(world, mult = () => 1) {
     for (const [k, n] of Object.entries(C.p)) { tot += n; const o = speciesOwner(world, k); add(o, n * CITIZEN_ROYALTY * rmOf(o), 'royalty'); }
     add(P.owner, tot * CITIZEN_TAX * (tm.get(P.id) ?? 1), 'tax');
   }
-  for (const [pid, r] of out) { const k = mult(pid); r.tax *= k; r.royalty *= k; }
+  // mult: bots' multiplier; traitIncomeMult: a Peaceful species' +10% (12 Dec 2026), on top of everything else.
+  for (const [pid, r] of out) { const k = mult(pid) * traitIncomeMult(world, pid); r.tax *= k; r.royalty *= k; }
   return out;
 }
 
