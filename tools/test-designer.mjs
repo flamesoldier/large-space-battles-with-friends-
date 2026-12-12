@@ -1748,6 +1748,18 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
     b2.step(); b2.step(); b2.step();
     let any = false; for (let i = 0; i < b2.Fi.n; i++) if (b2.Fi.hor[i] === hor) any = true;
     assert.ok(!any, `${name}: gone with its ship`);
+    // Their deaths (12 Dec 2026, owner: "better more detailed death animations"): the viewer puts each death explosion down to the
+    // creature, with her heading, so her own wings and claws can be drawn torn off on the right sides; torn back is told apart.
+    const dz = { 2: 18, 3: 20, 4: 23 }[hor], b3 = mk();
+    for (let k = 0; k < 20; k++) b3.step();
+    let fi = -1; for (let i = 0; i < b3.Fi.n; i++) if (b3.Fi.hor[i] === hor) fi = i;
+    const hd = Math.atan2(b3.Fi.vy[fi], b3.Fi.vx[fi]);
+    b3.Fi.hp[fi] = 0; b3.step(); b3.step();
+    const m3 = new ReplayModel(packReplay(...Object.values(b3.toReplay()))), E3 = m3.expl, d3 = [...E3.s].indexOf(dz);
+    assert.ok(d3 >= 0 && E3.dF[d3] >= 0 && m3.fighter.hor[E3.dF[d3]] === hor && !E3.torn[d3], `${name}: her death is put down to her, not torn back`);
+    assert.ok(Math.abs(Math.atan2(Math.sin(E3.dA[d3] - hd), Math.cos(E3.dA[d3] - hd))) < 0.6, `${name}: drawn the way she was heading`);
+    const mt = new ReplayModel(packReplay(...Object.values(b.toReplay()))), dt = [...mt.expl.s].indexOf(dz);
+    assert.ok(dt >= 0 && mt.expl.torn[dt] === 1 && mt.fighter.torn[mt.expl.dF[dt]] === 1, `${name}: torn back through the tear is told apart`);
   }
   // The angel's sword and the witch's claws stop on the first block in their way: against an unbreakable skin nothing inside is touched.
   for (const [t, name] of [[BT.ANGEL, 'angel'], [BT.WITCH, 'witch']]) {

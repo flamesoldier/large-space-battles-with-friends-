@@ -220,6 +220,29 @@ the units' hit points (frame's), the witch's numbers.
   each witch strike one block, ≥ 100 strikes a minute; `budgetBlast` never hits a block behind an intact one); the witch test allows a
   salvo cut off by the battle's end. `npm test` passes.
 
+**Deaths of the government horrors (owner, 12 Dec 2026: "can you make better more detailed death animations for the 3 unique
+government horror units")**, on `v3-dev`, **not live**. Viewer only (sim, bench and replays' data unchanged; old replays get it). Nothing
+asked; my design, told to him. `src/viewer/model.js` `matchDeaths()` (in the 'aims' step) puts each death explosion (18 angel, 20 dragon,
+23 witch) down to the creature whose last point is there at that tick: `E.dF` (fighter), `E.dA` (heading), `E.dVx/dVy`; `E.torn` /
+`F.torn` when explosion 25 is there too (torn back by a broken unit). `renderer.js`: `DEATH_POP` 8 ticks of death throes in the body
+drawings (angel: wings flung up and back, trembling, light breaking out in rays, the halo flickering; dragon: writhing, wings thrashing,
+head whipping, fire through cracks in its scales, flame sputtering from its jaws; witch: convulsing, rearing, arms flailing, head snapping,
+eyes flaring, violet haze), then `drawAngelDeath` (`ANGEL_DEATH` 100 ticks: flash, four-pointed glint, a pillar of light from above, two
+gold rings, the halo in five spinning golden arcs, both wings sheared off and drifting apart, feathers loosening outer first, fluttering,
+burning tip to root into grey ash `anAsh` with a glowing edge, the sword flung spinning and going out, the robe drifting away, 36 motes),
+`drawDragonDeath` (`DRAGON_DEATH` 110: layered fireball white / gold / orange / red, shock ring, tongues of fire, 7 more blasts along
+its body, wings torn off with the membrane burning from the edges (char `dgChar`) down to the finger bones, the skull tumbling ahead with
+its eyes going out, tail pieces writhing, 30 red-hot scales cooling to black, 40 embers, 12 smoke plumes), `drawWitchDeath`
+(`WITCH_DEATH` 100: the dark pulled in, a violet thump and cracks like broken glass, a pale ghost lifting away, spiralling violet smoke,
+16 gown strips fluttering away, the clawed hands flung off with the claws curling in, hair drifting, 12 mirror shards glinting, her two
+eyes left hanging, blinking once, flickering out last), `deathFrame` (remains drift on and slow, `at()` in her frame), torn back:
+`drawSuckedIn` (pieces spiral into the tear) and the body shrinks as before. Explosion-loop lookback covers the new lives; old death
+branches removed from `drawAngelBoom` / `drawDragonBoom` / `drawWitchBoom`; `mixCol` helper. Measured (stub WebGL, every death at 4 zooms,
+120 ticks): all deaths matched (12/12 in 3 battles, torn ones told apart), no NaN, ≤ 19k quads, worst frame ~13 ms on this CPU. Test:
+`tools/test-designer.mjs` horrors' second round (each death put down to her, her heading, torn back told apart). Replays sent:
+`angel-death-before/after.html`, `dragon-death-before/after.html`, `witch-death-before/after.html` (str.mjs PROTECT, seeds 1 / 3 / 2).
+Patch notes horrors line adds the deaths.
+
 **The witch horror, fifth round: no back legs; all the horror rounds live (owner, 11 Dec 2026, after the fourth-round replays: "ok
 nearly there just remove the back legs and make it live")**, **live 11 Dec 2026**: `drawWitch` draws no legs or feet any more (she drags
 herself on her clawed arms; the gown's folds still sway with the gait via `step`); patch notes witch line says so. Viewer only (sim,

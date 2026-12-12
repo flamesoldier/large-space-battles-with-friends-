@@ -40,7 +40,7 @@ export class ReplayModel {
       ['ships', () => m.decodeShips(meta, cols)],
       ['wrecks', () => { m.decodeChunks(meta, cols); m.applyBlockDeaths(cols); }],
       ['shots', () => m.decodeEffects(meta, cols)],
-      ['aims', () => { m.matchAims(); m.matchStrikes(); }],
+      ['aims', () => { m.matchAims(); m.matchStrikes(); m.matchDeaths(); }],
       ['overview', () => { m.computeBounds(); m.computeStrength(); }],
     ];
   }
@@ -545,6 +545,37 @@ export class ReplayModel {
     F.atkI = new Uint32Array(F.atkS[F.n]);
     const fill = F.atkS.slice(0, F.n);
     for (let i = 0; i < L.n; i++) if (owner[i] >= 0) F.atkI[fill[owner[i]]++] = i;
+  }
+
+  matchDeaths() {
+    // Which creature each death explosion is (12 Dec 2026, owner: "better more detailed death animations for the 3 unique government
+    // horror units"). An angel (explosion 18), dragon (20) or witch (23) dies where her last recorded point is, at its time, so each one
+    // is put down to her: E.dF[i] = her fighter index (-1 none), E.dA = her heading then, E.dVx/dVy = her speed (blocks a tick), so the
+    // drawing can tear her own wings off on the right sides and let the remains drift on. E.torn[i] = 1 when explosion 25 is there at
+    // the same tick (her summoning unit broke and she's pulled back through the tear): F.torn[f] too, so her body is drawn sucked in.
+    const E = this.expl, F = this.fighter;
+    E.dF = new Int32Array(E.n).fill(-1); E.dA = new Float32Array(E.n); E.dVx = new Float32Array(E.n); E.dVy = new Float32Array(E.n); E.torn = new Uint8Array(E.n);
+    if (!F) return;
+    F.torn = new Uint8Array(F.n);
+    const who = [];
+    for (let f = 0; f < F.n; f++) if (F.dead[f] && F.hor[f] >= 2) who.push(f);
+    if (!who.length) return;
+    const P = {}, tears = [];
+    for (let i = 0; i < E.n; i++) if (E.s[i] === 25) tears.push(i);
+    for (let i = 0; i < E.n; i++) {
+      const s = E.s[i];
+      if (s !== 18 && s !== 20 && s !== 23) continue;
+      const hor = s === 18 ? 2 : s === 20 ? 3 : 4, t = E.t[i];
+      let best = 9, bf = -1, bx = 0, by = 0, bvx = 0, bvy = 0;
+      for (const f of who) {
+        if (F.hor[f] !== hor || Math.abs(F.tB[f] - t) > 0.11 || !fighterAt(F, f, F.tB[f], 0, P)) continue;
+        const age = F.tB[f] - P.t0, px = P.x + P.vx * age, py = P.y + P.vy * age, d2 = (px - E.x[i]) ** 2 + (py - E.y[i]) ** 2;
+        if (d2 < best) { best = d2; bf = f; bx = px; by = py; bvx = P.vx; bvy = P.vy; }
+      }
+      if (bf < 0) continue;
+      E.dF[i] = bf; E.dA[i] = Math.atan2(bvy, bvx); E.dVx[i] = bvx; E.dVy[i] = bvy;
+      for (const j of tears) if (Math.abs(E.t[j] - t) < 0.11 && (E.x[j] - bx) ** 2 + (E.y[j] - by) ** 2 < 9) { E.torn[i] = 1; F.torn[bf] = 1; break; }
+    }
   }
 
   /** The last strike by creature f at or before t (its beam index), or -1. Beams are recorded in time order. */
