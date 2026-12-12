@@ -102,7 +102,19 @@ export function addLateCitizens(world, pid, planetId) {
  */
 export function citizenRates(world, mult = () => 1) {
   const out = new Map();
-  const add = (pid, v) => { if (pid === null || pid === undefined || !(v > 0)) return; const pl = world.players[pid]; if (!pl || pl.eliminated) return; out.set(pid, (out.get(pid) || 0) + v); };
+  for (const [pid, r] of citizenRateParts(world, mult)) out.set(pid, r.tax + r.royalty);
+  return out;
+}
+
+/** citizenRates split into what each player gets as tax and as royalties: Map(player → { tax, royalty }) (the Economy screen). */
+export function citizenRateParts(world, mult = () => 1) {
+  const out = new Map();
+  const add = (pid, v, kind) => {
+    if (pid === null || pid === undefined || !(v > 0)) return;
+    const pl = world.players[pid]; if (!pl || pl.eliminated) return;
+    let r = out.get(pid); if (!r) out.set(pid, (r = { tax: 0, royalty: 0 }));
+    r[kind] += v;
+  };
   // Governments are read at the last count's time, so income stays constant between counts (a switch counts from the next one).
   const t = countTime(world);
   const tm = taxMults(world, t); // 3.0 admiral bonuses: a levelled admiral's home world pays its holder more tax
@@ -112,10 +124,10 @@ export function citizenRates(world, mult = () => 1) {
     const C = world.citizens[P.id];
     if (!C) continue;
     let tot = 0;
-    for (const [k, n] of Object.entries(C.p)) { tot += n; const o = speciesOwner(world, k); add(o, n * CITIZEN_ROYALTY * rmOf(o)); }
-    add(P.owner, tot * CITIZEN_TAX * (tm.get(P.id) ?? 1));
+    for (const [k, n] of Object.entries(C.p)) { tot += n; const o = speciesOwner(world, k); add(o, n * CITIZEN_ROYALTY * rmOf(o), 'royalty'); }
+    add(P.owner, tot * CITIZEN_TAX * (tm.get(P.id) ?? 1), 'tax');
   }
-  for (const [pid, v] of out) out.set(pid, v * mult(pid));
+  for (const [pid, r] of out) { const k = mult(pid); r.tax *= k; r.royalty *= k; }
   return out;
 }
 

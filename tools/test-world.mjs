@@ -3464,4 +3464,59 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(!RS.lockedBlocks(old, 0).has(BT.ANGEL), 'a galaxy with no research (older saves) leaves it open, like everything else');
 }
 
+// ---- 12 Dec 2026: the Economy screen. Every credit in and out by kind (owner: "how much a player has made from every form of
+// income and how much they have spent of different types of things"): start + money in − money out = credits now.
+{
+  const W = await import('../src/world/world.js');
+  const S = await import('../src/world/stats.js');
+  const RS = await import('../src/world/research.js');
+  const w = createResearchWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }, { name: 'Bot', bot: true }], seed: 81 });
+  ok(w.money && w.money.since === 0 && w.players.every((pl) => S.moneyOf(w, pl.id).start === STARTING_CREDITS), 'a new galaxy counts money from the start, from the starting credits');
+  for (const pl of w.players) for (const t of RS.TECHS) w.research.p[pl.id].done[t.key] = 0;
+  w.players[0].credits = 1e6; S.moneyOf(w, 0).start = 1e6; // a richer Ann, as if she'd started so
+  const off = (pid) => { const r = S.moneyReport(w, pid); return Math.abs(r.start + r.earned - r.spent - r.credits); };
+  const ah = w.players[0].home, bh = w.players[1].home;
+  const fr = { ...makeDesign('frigate', 7), name: 'Ann frigate' }, de = { ...makeDesign('destroyer', 7), name: 'Ann destroyer' };
+  const fort = { ...fr, name: 'Ann fort', cells: fr.cells.map((c) => (c === BT.THRUSTER || c === BT.MEGA ? BT.ARMOR : c)) };
+  const yd = W.buildShipyard(w, 0, ah, fr, 2);
+  ok(yd.ok && W.editShipyard(w, 0, ah, w.planets[ah].yards[0].id, de).ok, 'Ann builds two shipyards and changes one');
+  ok(W.buildDefense(w, 0, ah, fort, 3).ok && W.buyBuildings(w, 0, ah, 'dome', 4).ok && W.buyBuildings(w, 0, ah, 'vat', 1).ok, 'defences, biosphere domes and a cloning vat');
+  ok(W.giveCredits(w, 0, 1, 1234).ok, 'a gift to Bo');
+  ok(W.hirePirates(w, 0, w.planets[ah].yards[1].design, 2).ok, 'and two pirates');
+  const Wd = 13, Hd = 12, cells = new Uint8Array(Wd * Hd);
+  for (let y = 0; y < 10; y++) for (let x = 1; x < 11; x++) cells[y * Wd + x] = BT.CARGO;
+  for (let x = 0; x < Wd; x++) { cells[10 * Wd + x] = BT.FRAME; cells[11 * Wd + x] = BT.FRAME; }
+  for (let y = 0; y < 10; y++) { cells[y * Wd] = BT.THRUSTER; cells[y * Wd + 11] = BT.FRAME; cells[y * Wd + 12] = BT.FRAME; }
+  cells[10 * Wd + 12] = BT.HUB;
+  const hauler = { name: 'Hauler', cls: 'cruiser', w: Wd, h: Hd, cells, hub: 10 * Wd + 12, stance: 'line' };
+  const n1 = [...W.worldLanes(w).get(ah)][0];
+  w.planets[n1].owner = 0;
+  ok(W.buildMerchantYard(w, 0, ah, hauler).ok && W.setRoute(w, 0, ah, [ah, n1]).ok, 'a merchant shipyard on a route');
+  const R0 = S.moneyReport(w, 0), o0 = Object.fromEntries(R0.out);
+  ok(['yards', 'yardEdits', 'defences', 'domes', 'vats', 'pirates', 'giftsOut', 'merchant'].every((k) => o0[k] > 0), `every kind of spending counted (${R0.out.map(([k, v]) => `${k} ${Math.round(v)}`).join(', ')})`);
+  ok(Math.abs(o0.domes - 4 * DOME_PRICE) < 1e-6 && Math.abs(o0.vats - VAT_PRICE) < 1e-6 && o0.giftsOut === 1234 && Object.fromEntries(S.moneyReport(w, 1).in).giftsIn === 1234, 'at their real prices; Bo counts the gift as money in');
+  ok(w.players.every((pl) => off(pl.id) < 1e-6), 'start + in − out = credits now');
+  // Two days: tax, royalties, trade, and the bot's battles (stand-in: the bigger side wins).
+  W.runWorld(w, 48 * HOUR_MS, (B) => {
+    const val = {};
+    for (const gr of B.groups) val[gr.team] = (val[gr.team] || 0) + gr.n * W.worthOf(w, gr.design);
+    const ts = Object.keys(val).map(Number).sort((a, b) => val[b] - val[a]), top = ts[0];
+    return { attackerWon: false, routed: [], seconds: 60, groups: B.groups.map((gr) => ({ ...gr, survived: gr.team === top ? gr.n : 0 })) };
+  });
+  const R = S.moneyReport(w, 0), i0 = Object.fromEntries(R.in);
+  ok(i0.tax > 0 && i0.royalty > 0 && i0.trade > 0, `two days later Ann has tax, royalties and trade (${R.in.filter(([, v]) => v).map(([k, v]) => `${k} ${Math.round(v)}`).join(', ')})`);
+  const worst = Math.max(...w.players.map((pl) => off(pl.id) / Math.max(1, S.moneyReport(w, pl.id).earned)));
+  ok(worst < 1e-9, `and still start + in − out = credits now, for everyone (bot included: ${S.moneyReport(w, 2).in.filter(([, v]) => v).map(([k, v]) => `${k} ${Math.round(v)}`).join(', ')})`);
+  const steady = (pid) => ['tax', 'royalty', 'trade', 'tolls'].reduce((a, k) => a + (S.moneyOf(w, pid).in[k] || 0), 0);
+  ok(w.players.every((pl) => Math.abs(steady(pl.id) - w.stats.p[pl.id].earned) <= 1e-9 * w.stats.p[pl.id].earned + 1e-6), 'tax, royalties, trade and tolls add up to the end screen\'s income earned');
+  console.log(`  economy: Ann in ${R.in.filter(([, v]) => v).map(([k, v]) => `${k} ${Math.round(v)}`).join(', ')}; bot in ${S.moneyReport(w, 2).in.filter(([, v]) => v).map(([k, v]) => `${k} ${Math.round(v)}`).join(', ')}, out ${S.moneyReport(w, 2).out.filter(([, v]) => v).map(([k, v]) => `${k} ${Math.round(v)}`).join(', ')}`);
+  const { economyHTML } = await import('../src/galaxy/economy.js');
+  const html = economyHTML(w, 0, { rate: { tax: 10, royalty: 5 }, gameStart: 0, show: ['loot'] });
+  ok(/Money in/.test(html) && /Tax from your worlds/.test(html) && /Biosphere domes/.test(html) && /Gifts to other players/.test(html) && /Nothing yet from pirate loot/.test(html) && /You started with 1,000,000 cr/.test(html), 'the Economy screen lists every kind with money in it, and what has none yet');
+  const old = createWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 82 });
+  delete old.money; old.clock = 5 * HOUR_MS; old.players[0].credits = 777;
+  W.upgradeWorld(old);
+  ok(old.money.since === 5 * HOUR_MS && S.moneyOf(old, 0).start === 777, 'an older save counts from when it\'s loaded, from the credits it has then');
+}
+
 console.log(`world: ${checks} checks passed`);

@@ -31,6 +31,7 @@ import { log, hostile, playerName, worthOf, siegeParties, countShips, designOf, 
 import { makeBattleScenario } from './battleSetup.js';
 import { BATTLE_MAX_TIME } from './rules.js';
 import { needTech } from './research.js';
+import { noteEarn, noteSpend } from './stats.js';
 
 export const PIRATE = -1; // the owner battle records show for pirate ships
 // Pirate sides' colours in replays (bone white and greys: none of them is a player colour).
@@ -81,6 +82,7 @@ export function hirePirates(world, pid, designId, count = 1, fleetId = null) {
   const price = Math.round(n * pirateCost(world, designId));
   if (pl.credits + 1e-6 < price) return { ok: false, error: `That costs ${price.toLocaleString()} cr; you have ${Math.floor(pl.credits).toLocaleString()} cr.` };
   pl.credits -= price;
+  noteSpend(world, pid, 'pirates', price);
   if (!F) {
     const P = ensure(world);
     const k = P.fleets.filter((x) => x.owner === pid).reduce((m, x) => Math.max(m, x.num || 0), 0) + 1;
@@ -318,7 +320,7 @@ export function ambushEnds(world, planetId, plan, result) {
   const paid = new Map();
   piratesBounty(world, result, (t) => (t === 0 ? owner : PIRATE), paid);
   const bounty = {};
-  for (const [o, cr] of paid) { const c = Math.floor(cr); bounty[o] = c; if (c > 0) world.players[o].credits += c; }
+  for (const [o, cr] of paid) { const c = Math.floor(cr); bounty[o] = c; if (c > 0) { world.players[o].credits += c; noteEarn(world, o, 'bounty', c); } }
   // The trip.
   let story;
   if (winner) {
@@ -327,6 +329,7 @@ export function ambushEnds(world, planetId, plan, result) {
     let gotVats = 0;
     if (pl) {
       pl.credits += Q.profit;
+      noteEarn(world, W.owner, 'loot', Q.profit);
       const got = lootVats(pl, Q.vats);
       gotVats = got;
     }
@@ -412,7 +415,7 @@ export function siegePiratesEnd(world, s, plan, result, ownerOfTeam) {
   if (result && plan?.battle?.pirates) {
     const paid = new Map();
     piratesBounty(world, result, ownerOfTeam, paid);
-    for (const [o, cr] of paid) { const c = Math.floor(cr); bounty[o] = c; if (c > 0) world.players[o].credits += c; }
+    for (const [o, cr] of paid) { const c = Math.floor(cr); bounty[o] = c; if (c > 0) { world.players[o].credits += c; noteEarn(world, o, 'bounty', c); } }
   }
   return bounty;
 }

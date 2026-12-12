@@ -92,6 +92,51 @@ export function noteBattle(world, B, planetName, t) {
   }
 }
 
+// ---------------------------------------------------------------- money in and out (the Economy screen)
+// Owner, 12 Dec 2026: "an economy button… how much a player has made from every form of income and how much they have
+// spent of different types of things". world.money = { since, p: { [playerId]: { start, in: { kind: cr }, out: { kind: cr } } } }:
+// `since` = game time counting started (0 for games made since; older saves count from their first load with it),
+// `start` = the player's credits then (starting credits, or a late player's), so start + Σ in − Σ out = credits now.
+// Kinds in MONEY_IN / MONEY_OUT; trade is what came home after tolls (tolls are counted as the other worlds' income).
+
+export const MONEY_IN = ['tax', 'royalty', 'trade', 'tolls', 'bounty', 'loot', 'giftsIn', 'sales'];
+export const MONEY_OUT = ['yards', 'yardEdits', 'merchant', 'defences', 'domes', 'vats', 'pirates', 'giftsOut'];
+
+export function setupMoney(world) {
+  world.money = { since: world.clock, p: {} };
+  for (const pl of world.players) moneyOf(world, pl.id);
+  return world.money;
+}
+
+/** A player's money record (made, with today's credits as the start, the first time it's asked for). */
+export function moneyOf(world, pid) {
+  const M = world.money, pl = world.players[pid];
+  if (!M || !pl) return null;
+  return (M.p[pid] ??= { start: Math.round(pl.credits), in: {}, out: {} });
+}
+
+export function noteEarn(world, pid, kind, cr) {
+  if (!(cr > 0)) return;
+  const m = moneyOf(world, pid);
+  if (m) m.in[kind] = (m.in[kind] || 0) + cr;
+}
+
+export function noteSpend(world, pid, kind, cr) {
+  if (!(cr > 0)) return;
+  const m = moneyOf(world, pid);
+  if (m) m.out[kind] = (m.out[kind] || 0) + cr;
+}
+
+/** Totals for the Economy screen: { since, start, in: [[kind, cr]], out: [[kind, cr]], earned, spent, credits }. */
+export function moneyReport(world, pid) {
+  const m = moneyOf(world, pid), pl = world.players[pid];
+  if (!m) return null;
+  const list = (o, kinds) => kinds.map((k) => [k, o[k] || 0]);
+  const inn = list(m.in, MONEY_IN), out = list(m.out, MONEY_OUT);
+  const earned = inn.reduce((a, [, v]) => a + v, 0), spent = out.reduce((a, [, v]) => a + v, 0);
+  return { since: world.money.since, start: m.start, in: inn, out, earned, spent, credits: pl.credits };
+}
+
 // ---------------------------------------------------------------- history (games from before stats)
 
 /**

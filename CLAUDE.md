@@ -90,6 +90,27 @@ ability")**, **live 12 Dec 2026** (owner: "Make it live"; `v3-dev` fast-forwarde
 fireball, `WITCH.damage` 1,800 → **900** a strike. Patch notes angel/dragon/witch lines say 30 seconds, 800 blocks and the new strike damage.
 Owner asked to keep testing light (tokens): `npm test` only, no measuring battles, benchmark or screenshots.
 
+**Economy screen: money in and out by kind (owner, 12 Dec 2026: "can you add an economy button this should have how much a
+player has made from every form on income and how much they have spent of different types of things")**, on branch
+`claude/project-thread-g7xrcv`, **not live**. Nothing asked (his words were exact). My defaults, told to him: only your own
+money (the Leaderboards already compare players); trade counts what came home after tolls (tolls are the other worlds'
+holders' income, not your spending); the free dome every 6 hours isn't spending; games started before this count from the
+deploy (the screen says so). Another thread was changing the Trade button and trade screens at the same time: this touches
+only the top bar's end (after Leaderboards), not the trade code paths beyond one line each.
+- **Data** (`stats.js` "money in and out"): `world.money = { since, p: { [pid]: { start, in: { kind: cr }, out: { kind: cr } } } }`
+  (top level), `MONEY_IN` tax, royalty, trade, tolls, bounty, loot, giftsIn, sales (2.0 refunds); `MONEY_OUT` yards, yardEdits,
+  merchant (build + edit), defences, domes, vats, pirates, giftsOut. `setupMoney` (createWorld; `upgradeWorld` for older saves:
+  since = clock, start = credits then), `moneyOf` (late players: `addLatePlayer`), `noteEarn` / `noteSpend` next to every
+  `credits +=` / `-=` in world.js, trade.js, pirates.js; `moneyReport`. `citizenRateParts` (citizens.js) splits `citizenRates`
+  into tax and royalties; `accrueCitizens` uses it. start + Σ in − Σ out = credits now (test).
+- **Page**: **Economy** button after Leaderboards, `<dialog id="econ">`, `src/galaxy/economy.js` `economyHTML` (tiles: credits
+  now, income now an hour (tax · royalties), earned, spent; two columns Money in / Money out, each kind with a bar and its share,
+  biggest first, kinds with nothing listed as "Nothing yet from …"; a line "You started with X. X + earned − spent = now").
+  Refreshed every second while open and after events. Phones: one column. Tutorial watching-battles page line, patch notes line.
+- Tests: `tools/test-world.mjs` "the Economy screen" (every spending kind at its real price, a gift counted both ways, 48 h with a
+  bot and stand-in battles: tax, royalties, trade, bounty; start + in − out = credits for everyone; tax + royalty + trade + tolls =
+  stats `earned`; an older save counts from its load; the screen renders). No battle code changed (bench and replays not needed).
+
 **The guided Basic tutorial; the Tutorial button offers Basic or Advanced; a buildable starter ship (owner, 11 Dec 2026: "i
 need a proper tutorial one that guides the player through each click like glows yellows on what they need to press. The game
 is very simple to start with build shipyard,design a ship(it should explain weapon and thruster positioning) and build it. That

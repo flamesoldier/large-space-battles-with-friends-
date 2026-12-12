@@ -191,6 +191,7 @@ export function tutorialPages(click = 'Click') {
       <p>Every battle is recorded so you can watch it like a film.</p>
       <ul><li>The <b>Combat log</b> at the top lists your battles. Each is coloured by how much was destroyed compared with every other battle so far, from Small up to Legendary. <b>Mine</b> shows only your battles, <b>Allies</b> yours and your allies', <b>Everyone</b> all of them.</li>
       <li><b>Leaderboards</b> at the top ranks every player: worlds, income, ships, kills, deaths, credits destroyed and lost, battles won, bounty and more. ${click} a column to rank by it.</li>
+      <li><b>Economy</b> at the top shows where your own credits came from and what you spent them on.</li>
       <li><b>Watch</b> plays the replay. <b>Share</b> gives you a link to send to friends: it opens in any browser, phones too, with no login. <b>Download</b> saves it as a web page to keep on a computer.</li>
       <li>The small <b>Battles</b> window on the map shows the latest fights. ${click} one to jump to its world.</li>
       <li><b>Patch notes</b> at the top lists what's changed in each update.</li></ul>

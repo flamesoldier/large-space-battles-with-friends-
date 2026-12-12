@@ -16,7 +16,7 @@ import { BT, HORROR } from '../shared/blocks.js';
 import { decodeDesign, encodeDesign, analyzeDesign, designCost, STANCE_INFO, PLACE_INFO } from '../shared/shipStats.js';
 import { SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, SHIPYARD_CROWDING_VALUE, SHIPYARD_SELL_REFUND, crowdingMult, defensePrice, DEFENSE_PRICE_SHARE, MAX_DEFENSE_ORDER, MAX_SHIPYARD_ORDER, crowdingSurcharge, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS, EDIT_HOURS,
   DOME_PRICE, VAT_PRICE, VAT_RATE, DOME_CAPACITY, AUTO_DOME_HOURS, POP_GROWTH, CITIZEN_TAX, CITIZEN_ROYALTY, BUILDING_PAYBACK_HOURS, REBEL_HOURS as GOV_REBEL_HOURS, COMMONWEALTH_SPECIES_BONUS } from '../shared/economy.js';
-import { speciesAt, popOf, housingOf, playerSpecies } from '../world/citizens.js';
+import { speciesAt, popOf, housingOf, playerSpecies, citizenRateParts } from '../world/citizens.js';
 import { portraitHTML, shrinkPicture } from './species.js';
 import { flagshipBudget, levelFor, BOONS, ADMIRAL_LEVEL_BONUS } from '../shared/flagship.js';
 import { Battle, DT } from '../sim/battle.js';
@@ -36,7 +36,7 @@ import {
   GOVS, GOV, govOn, govOf, govSwitch, growthOf, birthMult, royaltyMult, commonwealthBonus, chooseGovernment, purgeSpecies, inciteRebellion, purgeProblem, inciteProblem, rebellionQuote,
   PIRATE, PIRATE_COLOR, MAX_PIRATE_HIRE, piratesOn, pirateFleetsOf, hireableDesigns, pirateCost, hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates, merchantTargets, battleTargets, pirateSummary,
 } from '../world/world.js';
-import { MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TRADE_BASE, RESOURCE_VALUE, TOLL_SHARE, CLONES_PER_VAT, shipyardPrice, MERCHANT_YARD_MULT, merchantYardPrice, VATS_PER_FREE_VAT } from '../shared/economy.js';
+import { MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TRADE_BASE, RESOURCE_VALUE, TOLL_SHARE, CLONES_PER_VAT, shipyardPrice, MERCHANT_YARD_MULT, merchantYardPrice, VATS_PER_FREE_VAT, BOT_INCOME_MULT } from '../shared/economy.js';
 import { readBattle, shipColors, battleOptions } from '../world/battleSetup.js';
 import { fleetPosition } from '../world/routes.js';
 import { PlanetSprites, planetLook } from './planetArt.js';
@@ -49,6 +49,7 @@ import { makeGuide, rectOf } from './guide.js';
 import { endReport } from '../world/stats.js';
 import { endCardHTML, reportArt, savePicture, END_CARD_CSS } from './endCard.js';
 import { leaderboardHTML } from './leaderboard.js';
+import { economyHTML } from './economy.js';
 import { HOUR_MS, PLAYER_COLORS, CHOOSABLE_COLORS, NEUTRAL_COLOR, MIN_PLAYERS, MAX_PLAYERS, HYPERLANE_SPEEDUP, MIN_FLEET_SPEED, LOCK_HOURS } from '../world/rules.js';
 
 /* global __ONLINE__ */
@@ -2813,6 +2814,26 @@ $('lb-body').addEventListener('click', (e) => {
   const sc = document.querySelector('#lb .lb-scroll'), th = sc?.querySelector('thead th.on');
   if (sc && th && key !== 'rank') sc.scrollLeft = Math.max(0, th.offsetLeft - sc.clientWidth / 2 + th.offsetWidth / 2);
 });
+// ------------------------------------------------------------ economy
+// Owner, 12 Dec 2026: where your credits came from and what you spent them on (src/galaxy/economy.js, world.money).
+function renderEconomy() {
+  const pid = ui.me;
+  if (pid === undefined || pid === null || !world.players[pid]) { $('econ-body').innerHTML = '<p class="hint">Pick a player first.</p>'; return; }
+  let rate = null;
+  if (world.citizens) {
+    const r = citizenRateParts(world, (o) => (world.players[o]?.bot ? BOT_INCOME_MULT : 1)).get(pid);
+    rate = r ? { tax: r.tax, royalty: r.royalty } : { tax: 0, royalty: 0 };
+  } else rate = { tax: incomeOf(world, pid), royalty: 0 };
+  const show = ['tax', 'bounty', 'yards', 'defences'];
+  if (world.citizens) show.push('royalty', 'domes', 'vats');
+  if (world.goods) show.push('trade', 'tolls', 'loot', 'merchant', 'pirates');
+  const gameStart = (world.log || []).find((e) => e.kind === 'start')?.t ?? 0;
+  $('econ-body').innerHTML = economyHTML(world, pid, { rate, clockText, gameStart, show });
+  $('econ-when').textContent = `${clockText(world.clock)} · ${playerName(world, pid)}`;
+}
+$('econ-btn').addEventListener('click', () => { renderEconomy(); $('econ').showModal(); });
+$('econ-close').addEventListener('click', () => $('econ').close());
+setInterval(() => { if ($('econ').open) renderEconomy(); }, 1000);
 syncNotesBadge();
 $('dip-btn').addEventListener('click', () => { armedBreak = null; giftTo = null; renderDiplomacy(); $('diplomacy').showModal(); });
 $('dip-close').addEventListener('click', () => $('diplomacy').close());
@@ -3209,6 +3230,7 @@ function afterEvent() {
   renderEvents(); renderPanel(); updateTop(); syncCombatBadge(); syncDipBadge();
   if ($('combat').open) renderCombat();
   if ($('lb').open) renderLeaderboard();
+  if ($('econ').open) renderEconomy();
   if ($('pirates').open && !$('pir-fleets').contains(document.activeElement)) renderPirates();
   save();
 }

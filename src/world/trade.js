@@ -27,7 +27,7 @@ import { HOUR_MS } from './rules.js';
 import { travelSpeed, laneSpeed } from './routes.js';
 import { playerSpecies } from './citizens.js';
 import { log, allied, relationOf, registerDesign, worldLanes, designOf } from './world.js';
-import { noteIncome } from './stats.js';
+import { noteIncome, noteEarn, noteSpend } from './stats.js';
 import { needTech, researchProblem } from './research.js';
 import { birthMult } from './government.js';
 
@@ -187,6 +187,7 @@ export function buildMerchantYard(world, pid, planetId, design, count = 1) {
   const each = merchantYardPrice(design), price = each * n;
   if (pl.credits + 1e-6 < price) return { ok: false, error: `${n > 1 ? `${n} merchant shipyards need` : 'Needs'} ${Math.round(price).toLocaleString()} credits; you have ${Math.floor(pl.credits).toLocaleString()}.` };
   pl.credits -= price;
+  noteSpend(world, pid, 'merchant', price);
   P.myards ||= [];
   const yards = [];
   for (let k = 0; k < n; k++) yards.push({ id: `m${world.nextId++}`, design: id, list: each, paid: each, since: world.clock, built: 0 });
@@ -227,6 +228,7 @@ export function editMerchantYard(world, pid, planetId, yardId, design) {
   const a = analyzeDesign(design), D = world.designs[id];
   D.merchant = true; D.cargo = a.cargo; D.clones = a.clones;
   pl.credits -= q.price;
+  noteSpend(world, pid, 'merchant', q.price);
   const old = world.designs[y.design]?.name ?? '?';
   y.design = id; y.list = q.to; y.paid += q.price;
   log(world, 'yard', `${pl.name}'s merchant shipyard at ${P.name} now makes ${D.name} (was ${old})${q.price ? ` (${q.price.toLocaleString()} cr)` : ''}.`, { planet: P.id, players: [pid] });
@@ -388,6 +390,7 @@ export function tripReturns(world, tripId) {
     noteIncome(world, pid, cr);
     pl.trade ||= { trips: 0, earned: 0, tolls: 0, clones: 0 };
     pl.trade[field] += cr;
+    noteEarn(world, pid, field === 'earned' ? 'trade' : 'tolls', cr);
   };
   pay(T.owner, T.net, 'earned');
   for (const [o, cr] of T.tolls) pay(o, cr, 'tolls');

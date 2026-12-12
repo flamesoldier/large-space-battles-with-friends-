@@ -323,6 +323,38 @@ dialog {
   .lb-scroll { max-height: 55vh; }
   .lb-table { font-size: 12px; }
 }
+/* economy (owner, 12 Dec 2026) */
+#econ { width: min(860px, 96vw); }
+#econ .head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+#econ .head h3 { margin: 0; }
+#econ .head .hint { flex: 1; margin: 0; }
+.ec-tiles { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.ec-tile { flex: 1 1 150px; border: 1px solid var(--line); padding: 6px 10px; display: flex; flex-direction: column; min-width: 0; }
+.ec-tile small { color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+.ec-tile b { font-family: var(--mono); font-size: 17px; color: var(--signal); }
+.ec-tile i { font-style: normal; font-size: 11px; color: var(--dim); }
+.ec-tile.in b, .ec-col.in h4 span, .ec-col.in .ec-cr { color: #7dffa8; }
+.ec-tile.out b, .ec-col.out h4 span, .ec-col.out .ec-cr { color: var(--ember); }
+.ec-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.ec-col { border: 1px solid var(--line); padding: 8px 10px; min-width: 0; }
+.ec-col h4 { margin: 0 0 8px; display: flex; justify-content: space-between; gap: 8px; font-family: var(--display); text-transform: uppercase; letter-spacing: 0.08em; font-size: 13px; }
+.ec-col h4 span { font-family: var(--mono); text-transform: none; letter-spacing: normal; }
+.ec-col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+.ec-col li { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name cr" "bar pct"; column-gap: 8px; row-gap: 3px; align-items: center; }
+.ec-name { grid-area: name; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ec-cr { grid-area: cr; font-family: var(--mono); font-size: 13px; text-align: right; }
+.ec-bar { grid-area: bar; height: 6px; background: rgba(255,255,255,0.06); }
+.ec-bar i { display: block; height: 100%; }
+.ec-col.in .ec-bar i { background: #7dffa8; }
+.ec-col.out .ec-bar i { background: var(--ember); }
+.ec-pct { grid-area: pct; font-family: var(--mono); font-size: 11px; color: var(--dim); text-align: right; min-width: 3em; }
+.ec-col .hint { margin: 8px 0 0; }
+.ec-sum { margin-top: 12px; }
+@media (max-width: 640px), (pointer: coarse) and (max-height: 500px) {
+  #econ { padding: 12px; }
+  .ec-cols { grid-template-columns: 1fr; }
+  .ec-tile { flex-basis: 40%; }
+}
 #orders { width: min(720px, 94vw); }
 #orders .head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 #orders .head h3 { margin: 0; flex: 1; }
@@ -585,6 +617,7 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
     <button id="dip-btn" title="Allies, trading partners, neutrals and enemies">Diplomacy<span class="badge" id="dip-badge" hidden>0</span></button>
     <button id="combat-btn" title="Every battle and captured world, with replays">Combat log<span class="badge" id="combat-badge" hidden>0</span></button>
     <button id="lb-btn" title="Every player's worlds, ships, kills, deaths, credits and more, ranked">Leaderboards</button>
+    <button id="econ-btn" title="Where your credits came from and what you spent them on">Economy</button>
     <span id="net" hidden role="status">Reconnecting…</span>
     <button id="new-btn">New game</button>
     <button id="logout-btn" hidden title="Log out of this browser">Log out</button>
@@ -699,6 +732,15 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
     </div>
     <div id="lb-body"></div>
     <p class="hint">Click a column, or a leader's card, to rank by it; click again to reverse. Hover a column's name for what it counts. Kills and Destroyed count what each player's own guns destroyed (a ship several players hit is shared by damage), since 29 Nov 2026; Destroyed before that counted everything their enemies lost in their battles.</p>
+  </dialog>
+
+  <dialog id="econ" aria-labelledby="econ-title">
+    <div class="head">
+      <h3 id="econ-title">Economy</h3>
+      <span class="hint" id="econ-when"></span>
+      <button class="small" id="econ-close">Close</button>
+    </div>
+    <div id="econ-body"></div>
   </dialog>
 
   <dialog id="notes">

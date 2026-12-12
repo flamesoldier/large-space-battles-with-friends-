@@ -26,7 +26,7 @@ import {
   CITIZEN_TAX, CITIZEN_ROYALTY, REBEL_HOURS,
 } from '../shared/economy.js';
 import {
-  setupCitizens, addLateCitizens, citizenRates, census, nextCensusAt, worldTax, playerSpecies, popOf, POP_STEP_MS,
+  setupCitizens, addLateCitizens, citizenRates, citizenRateParts, census, nextCensusAt, worldTax, playerSpecies, popOf, POP_STEP_MS,
 } from './citizens.js';
 import { makeFlagship, flagshipBudget, levelFor, BOONS, BOON_KEYS } from '../shared/flagship.js';
 import { admiralBonus, speciesCount, commonwealthBonus } from './admiralBonus.js';
@@ -43,7 +43,7 @@ import { govOf, GOV } from './government.js';
 export * from './government.js'; // governments (7 Dec 2026)
 import { setupResearch, addLateResearch, researchDue, finishResearch, researchProblem, needTech } from './research.js';
 export * from './research.js'; // research tree (7 Dec 2026)
-import { backfillStats, finalize, noteIncome, noteBuilt, noteCapture, noteBattle, playerStats } from './stats.js';
+import { backfillStats, finalize, noteIncome, noteBuilt, noteCapture, noteBattle, playerStats, setupMoney, moneyOf, noteEarn, noteSpend } from './stats.js';
 import { HOUR_MS, MIN_FLEET_SPEED, NEUTRAL_COLOR, PLAYER_COLORS, CHOOSABLE_COLORS, RECOLOR, COLOR_SWAP, COLOR_SWAP2, MIN_PLAYERS, MAX_PLAYERS, BATTLE_MAX_TIME, BATTLE_HOLD_MIN, LOCK_HOURS, PLAN_FAIR, SPACE_VS_LANE, PLANET_SPACING, ARRIVE_TOGETHER_MIN } from './rules.js';
 
 export const YARD_MS = SHIPYARD_INTERVAL_MIN * 60 * 1000;
@@ -107,6 +107,7 @@ export function createWorld({ players, seed = 1, planetsPerPlayer, clock = 0 }) 
   setupBoons(world); // 3.0: strategic worlds whose admirals get a bonus (P.boon); older saves have none
   setupCitizens(world); // 3.0: income from citizens (citizens.js); 2.0 saves have no world.citizens and keep fixed incomes
   setupResearch(world); // 3.0: the research tree (research.js); older saves have no world.research and everything is open
+  setupMoney(world); // 12 Dec 2026: every credit in and out by kind, for the Economy screen (stats.js)
   log(world, 'start', `A new galaxy: ${world.planets.length} worlds, ${world.lanes.length} hyperlanes, ${players.length} players.`);
   return world;
 }
@@ -270,6 +271,7 @@ export function buildShipyard(world, pid, planetId, design, count = 1) {
   }
   if (pl.credits + 1e-6 < price) return { ok: false, error: `${n > 1 ? `${n} shipyards need` : 'Needs'} ${Math.round(price).toLocaleString()} credits; you have ${Math.floor(pl.credits).toLocaleString()}.` };
   pl.credits -= price;
+  noteSpend(world, pid, 'yards', price);
   const next = nextBuildAt(world, p), yards = quotes.map((q) => ({ id: `y${newId(world)}`, design: id, list: q.list, paid: q.price, built: 0, since: world.clock, next }));
   p.yards.push(...yards);
   settleHome(world, pid); // 3.0: building anything settles a player on their starting world
@@ -333,6 +335,7 @@ export function editShipyard(world, pid, planetId, yardId, design) {
   const q = quoteEdit(world, y, design);
   if (pl.credits + 1e-6 < q.price) return { ok: false, error: `Needs ${Math.round(q.price).toLocaleString()} credits; you have ${Math.floor(pl.credits).toLocaleString()}.` };
   pl.credits -= q.price;
+  noteSpend(world, pid, 'yardEdits', q.price);
   y.editAt = world.clock + EDIT_MS;
   world.jobs.push({ id: newId(world), kind: 'edit', planet: p.id, owner: pid, yard: y.id, design: id, list: q.to, price: q.price, done: y.editAt });
   log(world, 'yard', `${pl.name} is changing the ${world.designs[y.design].name} shipyard at ${p.name} to ${world.designs[id].name}${q.price ? ` (${q.price.toLocaleString()} cr)` : ''}: ready in ${fmtHours(EDIT_HOURS)}.`, { planet: p.id, players: [pid] });
@@ -371,6 +374,7 @@ function finishJob(world, job) {
     if (k < 0) return null;
     const [y] = p.yards.splice(k, 1);
     pl.credits += job.refund;
+    noteEarn(world, job.owner, 'sales', job.refund);
     log(world, 'yard', `${pl.name} sold the ${world.designs[y.design].name} shipyard at ${p.name} for ${job.refund.toLocaleString()} cr.`, { planet: p.id, players: [job.owner] });
   } else {
     addShips(p, job.owner, job.design, job.count);
@@ -411,6 +415,7 @@ export function buildDefense(world, pid, planetId, design, count = 1) {
   let id;
   try { id = registerDesign(world, pid, design, true); } catch (e) { return { ok: false, error: e.message }; }
   pl.credits -= price;
+  noteSpend(world, pid, 'defences', price);
   const done = world.clock + DEFENSE_BUILD_MS;
   world.jobs.push({ id: newId(world), kind: 'defence', planet: p.id, owner: pid, design: id, count, price, done });
   settleHome(world, pid);
@@ -562,6 +567,7 @@ export function advanceTo(world, t, { rally = true } = {}) {
       const earned = (p.income * incomeMult(world, p.owner) * dt) / HOUR_MS;
       world.players[p.owner].credits += earned;
       noteIncome(world, p.owner, earned);
+      noteEarn(world, p.owner, 'tax', earned);
     }
     const adm = world.admirals ? admiralOf(world, p)?.id : undefined; // 3.0: new ships fly with the world's admiral
     for (const y of p.yards) {
@@ -593,10 +599,11 @@ function accrueCitizens(world, t) {
     const tc = nextCensusAt(world), until = Math.min(t, tc);
     if (until > from) {
       const h = (until - from) / HOUR_MS;
-      for (const [pid, rate] of citizenRates(world, (o) => incomeMult(world, o))) {
-        const earned = rate * h;
+      for (const [pid, r] of citizenRateParts(world, (o) => incomeMult(world, o))) {
+        const tax = r.tax * h, royalty = r.royalty * h, earned = tax + royalty;
         world.players[pid].credits += earned;
         noteIncome(world, pid, earned);
+        noteEarn(world, pid, 'tax', tax); noteEarn(world, pid, 'royalty', royalty);
       }
       from = until;
     }
@@ -944,6 +951,8 @@ export function upgradeWorld(world) {
   // Nov 2026: stats for the end-of-game screens. Games from before rebuild theirs from the log.
   if (!world.stats) backfillStats(world);
   for (const pl of world.players) playerStats(world, pl.id);
+  // 12 Dec 2026: the Economy screen's money in and out; games from before count from now.
+  if (!world.money) setupMoney(world);
   // 16 Nov 2026: victory became "one alliance holds every world"; a game already there ends on load.
   if (world.winner === null) checkPlayers(world);
   if (world.winner && !world.final) finalize(world);
@@ -2780,7 +2789,7 @@ export function payBounties(world, per, extra = new Map()) {
     const total = g.reduce((a, o) => a + (sent.get(o) || 0), 0);
     for (const o of g) {
       const c = Math.floor(total > 0 ? (pot * (sent.get(o) || 0)) / total : pot / g.length);
-      out[o] = c; if (c > 0) world.players[o].credits += c;
+      out[o] = c; if (c > 0) { world.players[o].credits += c; noteEarn(world, o, 'bounty', c); }
     }
   }
   return out;
@@ -2817,7 +2826,7 @@ export function payKillBounties(world, per, kills, razed = new Map(), unclaimed 
   for (const [v, cr] of razed) shareOut(v, cr, winner === null ? null : (o) => allied(world, o, winner));
   for (const o of fought) {
     const c = Math.floor(owed.get(o));
-    out[o] = c; if (c > 0) world.players[o].credits += c;
+    out[o] = c; if (c > 0) { world.players[o].credits += c; noteEarn(world, o, 'bounty', c); }
   }
   return out;
 }
@@ -3085,6 +3094,7 @@ export function buyBuildings(world, pid, planetId, kind, count = 1) {
   const price = (n - free) * (kind === 'dome' ? DOME_PRICE : VAT_PRICE);
   if (pl.credits < price) return { ok: false, error: `That costs ${price.toLocaleString()} cr; you have ${Math.floor(pl.credits).toLocaleString()} cr.` };
   pl.credits -= price;
+  noteSpend(world, pid, kind === 'dome' ? 'domes' : 'vats', price);
   if (free) pl.freeVats -= free;
   if (kind === 'dome') C.d += n; else C.v += n;
   settleHome(world, pid);
@@ -3215,6 +3225,7 @@ export function addLatePlayer(world, { x, y, credits } = {}) {
   world.players.push({ id: pid, name: `Player ${n}`, color, team: '', credits: c, home: planetId, eliminated: false, claimed: false });
   addLateCitizens(world, pid, planetId); // 3.0: their own species on their new world
   addLateResearch(world, pid); // 3.0: research caught up to the game's age (owner)
+  moneyOf(world, pid); // the Economy screen counts from their starting credits
   if (world.goods) world.goods[planetId] = { m: ['grain'], w: ['ore', 'copper', 'he3'] }; // 3.0 trade: something to make and want
   // Keep the whole galaxy on the map.
   world.radius = Math.max(world.radius, Math.round((Math.hypot(x, y) + PLANET_SPACING * 0.6) * 10) / 10);
@@ -3236,6 +3247,7 @@ export function giveCredits(world, from, to, amount) {
   if (!Number.isFinite(n) || n < 1) return { ok: false, error: 'Type how many credits to send.' };
   if (n > Math.floor(A.credits)) return { ok: false, error: `You only have ${Math.floor(A.credits).toLocaleString()} credits.` };
   A.credits -= n; B.credits += n;
+  noteSpend(world, from, 'giftsOut', n); noteEarn(world, to, 'giftsIn', n);
   log(world, 'gift', `${A.name} sent ${n.toLocaleString()} cr to ${B.name}.`, { players: [from, to], gift: { from, to, amount: n } });
   return { ok: true, amount: n };
 }
