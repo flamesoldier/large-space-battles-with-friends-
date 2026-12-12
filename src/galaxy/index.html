@@ -543,8 +543,15 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
 #trade-map .nextok { stroke: #ffd166; }
 #trade-map .wants { fill: rgba(255, 159, 67, 0.32); stroke: #ff9f43; stroke-width: 1.2; pointer-events: none; }
 #trade-map text.nextplus { fill: #ffd166; font: 800 15px system-ui, sans-serif; }
-.rar { pointer-events: none; } .rar.common { fill: #c9d3e0; } .rar.uncommon { fill: #8fd3ff; } .rar.rare { fill: #ffd166; stroke: #6b4a00; stroke-width: 0.6; }
-#trade-key .rarkey { white-space: nowrap; } #trade-key .rarkey svg { width: 12px; height: 12px; vertical-align: -2px; }
+.rar { pointer-events: none; } .rar.common { fill: none; stroke: #aeb8c6; } .rar.uncommon { fill: #4fb8ff; stroke: #0b2f4d; stroke-width: 0.6; } .rar.rare { fill: #ffd166; stroke: #6b4a00; stroke-width: 0.6; }
+#trade-map .match { fill: none; stroke: #5ee08a; opacity: 0.9; pointer-events: none; }
+.res-chip.match { color: #b8f5cc; border-color: #5ee08a; background: color-mix(in srgb, #5ee08a 18%, transparent); font-weight: 600; }
+.res-chip.dim { opacity: 0.45; }
+#trade-side .matches div { padding: 2px 0; }
+#trade-side .route-tab th { text-align: left; font-weight: 600; color: var(--muted, #9aa6b8); padding: 2px 4px; border-bottom: 1px solid var(--line); }
+#trade-side .route-tab .route-btn { display: inline-block; width: auto; margin: 0; white-space: nowrap; }
+#trade-side .route-btn-inline { margin-left: 6px; }
+#trade-key .rarkey { white-space: nowrap; } #trade-key .rarkey svg { width: 15px; height: 15px; vertical-align: -3px; }
 #trade-map text { fill: #e8eef8; font: 600 11px system-ui, sans-serif; pointer-events: none; paint-order: stroke; stroke: #070b12; stroke-width: 3px; }
 #trade-side { max-height: 78vh; overflow: auto; font-size: 13px; }
 #trade-side h4 { margin: 10px 0 4px; }

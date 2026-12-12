@@ -2306,13 +2306,34 @@ function tradeQuote() {
   if (P.myards?.length) return { q: quoteTrip(world, ui.me, tradeHome, tradeDraft), sample: false };
   return { q: quoteTrip(world, ui.me, tradeHome, tradeDraft, { ships: MERCHANT_SHIPS, holds: MERCHANT_SHIPS, vats: 0, speed: 16.5 }), sample: true }; // a sample merchant's speed (11 Dec 2026: map speed = battle speed)
 }
+/**
+ * 12 Dec 2026 (owner: "can you show matching resources on a trade route"): the matches on the route being planned, worked out
+ * by the same rule as a real trip (quoteTrip): each world on it that wants a resource another world on it makes.
+ */
+function draftMatches() {
+  const q = tradeQuote()?.q;
+  if (q?.ok) return q.matches;
+  const out = [];
+  for (const j of tradeDraft) for (const res of goodsAt(world, j).w) {
+    const from = tradeDraft.find((i) => i !== j && goodsAt(world, i).m.includes(res));
+    if (from !== undefined) out.push({ res, from, to: j });
+  }
+  return out;
+}
+/** A curved arrow from world a to world b on the trade map (a matching resource on the route being planned). */
+function matchArrow(a, b, k, R) {
+  const A = world.planets[a], B = world.planets[b], mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2, dx = B.x - A.x, dy = B.y - A.y, L = Math.hypot(dx, dy) || 1;
+  const bend = L * (0.18 + 0.07 * (k % 3)), cx = mx - (dy / L) * bend, cy = my + (dx / L) * bend;
+  return `<path class="match" d="M${A.x} ${A.y}Q${cx} ${cy} ${B.x} ${B.y}" stroke-width="${R * 0.0045}" marker-end="url(#tm-arrow)"/>`;
+}
 function renderTradeMap() {
   const R = world.radius * 1.08, next = tradeNext(), r0 = R * 0.017;
   const lanes = world.lanes.map(([a, b]) => { const A = world.planets[a], B = world.planets[b]; return `<line x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}"/>`; }).join('');
   const path = (stops, cls, w) => stops.length > 1 ? `<polyline points="${stops.map((id) => `${world.planets[id].x},${world.planets[id].y}`).join(' ')}" fill="none" stroke="${cls}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round" opacity="0.9"/>` : '';
   let routes = '';
-  for (const [id, Rt] of Object.entries(world.routes || {})) if (Rt.owner === ui.me && Number(id) !== tradeHome) routes += path(Rt.stops, 'rgba(255,209,102,0.45)', R * 0.006);
+  for (const [id, Rt] of Object.entries(world.routes || {})) if (Rt.owner === ui.me && Number(id) !== tradeHome) routes += path(Rt.stops, tradeHome === null ? 'rgba(255,209,102,0.85)' : 'rgba(255,209,102,0.45)', R * (tradeHome === null ? 0.009 : 0.006));
   routes += path(tradeDraft, '#ffd166', R * 0.011);
+  if (tradeHome !== null) routes += draftMatches().map((m, k) => matchArrow(m.from, m.to, k, R)).join('');
   // 11 Dec 2026 (owner: "only highlight other planets that need that resource not make that resource… its hard to tell the
   // next available planet for the trade route and the need that resource symbol apart"): worlds that want the resource get a
   // filled orange glow; worlds you can add to the route next a solid gold ring with a +; nothing marks other makers.
@@ -2326,20 +2347,22 @@ function renderTradeMap() {
     if (next.has(P.id)) ring += `<circle cx="${P.x}" cy="${P.y}" r="${rr * 1.9}" fill="none" class="nextok" stroke-width="${R * 0.005}"/><text class="nextplus" x="${P.x + rr * 1.5}" y="${P.y + rr * 2.6}">+</text>`;
     const g = goodsAt(world, P.id), tip = `${P.name}${P.owner === null ? ' (militia)' : ` (${playerName(world, P.owner)})`}\nMakes: ${g.m.map((k) => RESOURCE[k].name).join(', ') || '—'}\nWants: ${g.w.map((k) => RESOURCE[k].name).join(', ') || '—'}`;
     // Rarity of what it makes (owner, 11 Dec 2026: "each planet should have a little symbol next to it… the rarity of the good
-    // it produces"): a grey dot for common, a blue diamond for uncommon, a gold star for rare, up and left of the world.
+    // it produces"): up and left of the world. 12 Dec 2026 (owner: the common dot and uncommon diamond were too alike): a hollow
+    // grey ring for common, a blue triangle for uncommon, a gold star for rare.
     const mk = RESOURCE[g.m[0]], sx = P.x - rr * 1.75, sy = P.y - rr * 1.75, s = rr * 0.75;
     const rarity = !mk ? '' : mk.tier === 'rare' ? `<path class="rar rare" d="${starPath(sx, sy, s * 1.3)}"/>`
-      : mk.tier === 'uncommon' ? `<path class="rar uncommon" d="M${sx} ${sy - s}L${sx + s * 0.8} ${sy}L${sx} ${sy + s}L${sx - s * 0.8} ${sy}Z"/>`
-      : `<circle class="rar common" cx="${sx}" cy="${sy}" r="${s * 0.55}"/>`;
+      : mk.tier === 'uncommon' ? `<path class="rar uncommon" d="${triPath(sx, sy, s * 1.15)}"/>`
+      : `<circle class="rar common" cx="${sx}" cy="${sy}" r="${s * 0.5}" stroke-width="${s * 0.32}"/>`;
     const label = onRoute >= 0 ? `<text x="${P.x + rr * 1.6}" y="${P.y - rr * 1.6}">${onRoute === 0 ? '⌂' : onRoute}</text>` : '';
     return `${ring}<circle cx="${P.x}" cy="${P.y}" r="${rr}" fill="${colorOf(P.owner)}" opacity="${(ok || onRoute >= 0 ? 1 : 0.45) * (tradeRes && !resWant.has(P.id) && onRoute < 0 && !next.has(P.id) && P.id !== tradeFocus ? 0.4 : 1)}" stroke="${P.id === tradeFocus ? '#fff' : 'none'}" stroke-width="${R * 0.004}" data-w="${P.id}"><title>${esc(tip)}</title></circle>${rarity}${label}`;
   }).join('');
   $('trade-map').setAttribute('viewBox', `${-R} ${-R} ${2 * R} ${2 * R}`);
-  $('trade-map').innerHTML = `<g class="lanes" stroke-width="${R * 0.004}">${lanes}</g>${glows}${routes}${dots}`;
-  $('trade-key').innerHTML = (tradeHome === null ? `${CLICK} one of your worlds to plan its trade route. Faded worlds are ones your merchants can't call at (not yours, an ally's or a trading partner's).`
-    : `${CLICK} a world with a <b style="color:#ffd166">gold ring and +</b> to add it next (it must be joined to the last stop by a hyperlane), or the last stop to take it off. A route can be as long as you like; a longer one takes longer to come home.`)
+  $('trade-map').innerHTML = `<defs><marker id="tm-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#5ee08a"/></marker></defs><g class="lanes" stroke-width="${R * 0.004}">${lanes}</g>${glows}${routes}${dots}`;
+  $('trade-title').textContent = tradeHome === null ? 'Trade' : `Plan the trade route from ${world.planets[tradeHome].name}`;
+  $('trade-key').innerHTML = (tradeHome === null ? `Your trade routes are drawn in gold. ${CLICK} a world to see what it makes and wants; on one of your worlds you can then plan its route. Faded worlds are ones your merchants can't call at (not yours, an ally's or a trading partner's).`
+    : `${CLICK} a world with a <b style="color:#ffd166">gold ring and +</b> to add it next (it must be joined to the last stop by a hyperlane), or the last stop to take it off. A route can be as long as you like; a longer one takes longer to come home. <b style="color:#5ee08a">Green arrows</b> run from a world on the route to one that wants what it makes.`)
     + ` ${CLICK} any world to see the worlds that want what it makes: they <b style="color:#ff9f43">glow orange</b>.`
-    + ` <span class="rarkey">What each world makes: <svg viewBox="-6 -6 12 12"><circle class="rar common" r="3"/></svg> common <svg viewBox="-6 -6 12 12"><path class="rar uncommon" d="M0 -5L4 0L0 5L-4 0Z"/></svg> uncommon <svg viewBox="-6 -6 12 12"><path class="rar rare" d="${starPath(0, 0, 5.5)}"/></svg> rare.</span>`;
+    + ` <span class="rarkey">What each world makes: <svg viewBox="-6 -6 12 12"><circle class="rar common" r="3.2" stroke-width="1.6"/></svg> common <svg viewBox="-6 -6 12 12"><path class="rar uncommon" d="${triPath(0, 0, 5.5)}"/></svg> uncommon <svg viewBox="-6 -6 12 12"><path class="rar rare" d="${starPath(0, 0, 5.5)}"/></svg> rare.</span>`;
   $('trade-side').innerHTML = tradeSide();
 }
 /**
@@ -2348,6 +2371,10 @@ function renderTradeMap() {
  * (they're also ringed orange on the trade map).
  */
 /** A five-pointed star centred on (x, y), outer radius r (the trade map's mark for a world making a rare resource). */
+/** An upward triangle centred on (x, y), outer radius r (the trade map's mark for a world making an uncommon resource). */
+function triPath(x, y, r) {
+  return `M${x} ${(y - r).toFixed(2)}L${(x + r * 0.87).toFixed(2)} ${(y + r * 0.5).toFixed(2)}L${(x - r * 0.87).toFixed(2)} ${(y + r * 0.5).toFixed(2)}Z`;
+}
 function starPath(x, y, r) {
   let d = '';
   for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, q = k % 2 ? r * 0.45 : r; d += `${k ? 'L' : 'M'}${(x + q * Math.cos(a)).toFixed(2)} ${(y + q * Math.sin(a)).toFixed(2)}`; }
@@ -2370,13 +2397,29 @@ function tradeSide() {
     const mine = world.planets.filter((Q) => Q.owner === ui.me);
     const trading = mine.filter((Q) => Q.myards?.length || world.routes?.[Q.id]);
     h += `<h4>Your trade</h4>`;
-    const tr = me().trade;
-    h += `<p class="hint">${tr ? `${fmt(tr.trips)} trips home so far: ${fmt(tr.earned)} cr earned, ${fmt(tr.tolls)} cr of tolls from other players' merchants${tr.clones ? `, ${fmt(tr.clones)} citizens cloned` : ''}.` : 'No trips home yet.'} ${tripsOf(world, ui.me).length} trip${tripsOf(world, ui.me).length === 1 ? '' : 's'} out now.</p>`;
-    h += trading.length ? trading.map((Q) => { const Rt = world.routes?.[Q.id]; return `<button class="small route-btn" data-tw="${Q.id}"><b>${esc(Q.name)}</b> · ${fmt(Q.myards?.length || 0)} merchant shipyard${Q.myards?.length === 1 ? '' : 's'} · ${Rt ? `${Rt.stops.length - 1} stop${Rt.stops.length === 2 ? '' : 's'}` : 'no route'}</button>`; }).join('')
-      : `<p class="hint">None of your worlds trade yet. Select one of your worlds on the galaxy map and press <b>Build merchant shipyard</b> in its Trade section, then plan its route here (you can plan routes first too).</p>`;
+    const tr = me().trade, out = tripsOf(world, ui.me);
+    h += `<p class="hint">${tr ? `${fmt(tr.trips)} trips home so far: ${fmt(tr.earned)} cr earned, ${fmt(tr.tolls)} cr of tolls from other players' merchants${tr.clones ? `, ${fmt(tr.clones)} citizens cloned` : ''}.` : 'No trips home yet.'} ${out.length} trip${out.length === 1 ? '' : 's'} out now.</p>`;
+    if (trading.length) {
+      // 12 Dec 2026: the overview lists every route with what a trip brings, so it isn't the route planner again.
+      h += `<table class="route-tab"><tr><th>World</th><th>Stops</th><th>Matches</th><th>A trip</th><th></th></tr>${trading.map((Q) => {
+        const Rt = world.routes?.[Q.id], q = Rt ? quoteTrip(world, ui.me, Q.id) : null, ny = Q.myards?.length || 0;
+        const trip = !Rt ? '<span class="hint">no route</span>' : !q?.ok ? `<span class="hint">${esc(q?.error || '?')}</span>` : !ny ? '<span class="hint">no merchant shipyard</span>' : `<b>${fmt(q.net)} cr</b> <span class="hint">· ${fmtHours(q.hours)}</span>`;
+        return `<tr><td><b>${esc(Q.name)}</b><br><span class="hint">${fmt(ny)} merchant shipyard${ny === 1 ? '' : 's'}</span></td><td>${Rt ? Rt.stops.length - 1 : '—'}</td><td>${q?.ok ? `${q.matches.length} <span class="hint">(+${fmt(q.perHold - TRADE_BASE)} cr a hold)</span>` : '—'}</td><td>${trip}</td><td><button class="small route-btn" data-tw="${Q.id}">${Rt ? 'Change route' : 'Plan route'}</button></td></tr>`;
+      }).join('')}</table>`;
+    } else h += `<p class="hint">None of your worlds trade yet. ${CLICK} one of your worlds on this map and press <b>Plan its route</b>, then build a merchant shipyard there (its Trade section on the galaxy map) to send ships along it.</p>`;
+    if (out.length) {
+      const soon = [...out].sort((a, b) => a.back - b.back);
+      h += `<h4>Trips out</h4><table>${soon.slice(0, 10).map((T) => `<tr><td>${esc(world.planets[T.from]?.name ?? '?')}</td><td>${fmt(T.holds)} hold${T.holds === 1 ? '' : 's'}${T.vats ? `, ${fmt(T.vats)} vat${T.vats === 1 ? '' : 's'}` : ''}</td><td><b>${fmt(T.net)} cr</b></td><td>back in <span data-arrive="${T.back}"></span></td></tr>`).join('')}</table>${soon.length > 10 ? `<p class="hint">and ${soon.length - 10} more.</p>` : ''}`;
+    }
   } else {
     h += `<h4>Route from ${esc(P.name)}</h4>`;
-    h += tradeDraft.map((id, k) => { const Q = world.planets[id], g = goodsAt(world, id); return `<div class="stop"><b>${k === 0 ? '⌂' : k}</b><span>${esc(Q.name)} <span class="hint">${Q.owner === ui.me ? 'yours' : `${esc(playerName(world, Q.owner))} · toll ${Math.round(TOLL_SHARE * 100)}%`}</span></span><span>${g.m.map((x) => resChip(x)).join('')}<span class="hint"> → wants </span>${g.w.map((x) => resChip(x)).join('')}</span></div>`; }).join('');
+    // 12 Dec 2026 (owner: "can you show matching resources on a trade route"): a resource that matches on this route is
+    // ticked and lit green, one that doesn't is dimmed; the matches are listed below and drawn as green arrows on the map.
+    const M = draftMatches(), made = (j, r) => M.some((m) => m.from === j && m.res === r), got = (j, r) => M.some((m) => m.to === j && m.res === r);
+    const chip = (r, on) => resChip(r, on ? ' match' : ' dim').replace('">', `">${on ? '✓ ' : ''}`);
+    h += tradeDraft.map((id, k) => { const Q = world.planets[id], g = goodsAt(world, id); return `<div class="stop"><b>${k === 0 ? '⌂' : k}</b><span>${esc(Q.name)} <span class="hint">${Q.owner === ui.me ? 'yours' : `${esc(playerName(world, Q.owner))} · toll ${Math.round(TOLL_SHARE * 100)}%`}</span></span><span>${g.m.map((x) => chip(x, made(id, x))).join('')}<span class="hint"> → wants </span>${g.w.map((x) => chip(x, got(id, x))).join('')}</span></div>`; }).join('');
+    if (tradeDraft.length >= 2) h += M.length ? `<h4>Matching resources <span class="hint">(${M.length}, +${fmt(M.reduce((a, m) => a + resourceValue(m.res), 0))} cr a cargo hold)</span></h4><div class="matches">${M.map((m) => `<div>${resChip(m.res, ' match')} <span>${esc(world.planets[m.from].name)} → ${esc(world.planets[m.to].name)}</span> <span class="hint">+${fmt(resourceValue(m.res))} cr</span></div>`).join('')}</div>`
+      : `<p class="hint"><b>No matching resources yet:</b> no world on this route wants what another one on it makes, so each hold earns only the basic ${TRADE_BASE} cr. ${CLICK} a world to see who wants what it makes.</p>`;
     const T = tradeQuote(), q = T?.q;
     if (!q) h += `<p class="hint">Add at least one more world.</p>`;
     else if (!q.ok) h += `<p class="hint"><b>${esc(q.error)}</b></p>`;
@@ -2390,8 +2433,6 @@ function tradeSide() {
       h += `<tr><td><b>You get</b></td><td><b>${fmt(q.net)} cr</b> a trip${Number.isFinite(q.hours) ? ` · about ${fmt((q.net * 60) / MERCHANT_INTERVAL_MIN)} cr/h once trips come back` : ''}</td></tr>`;
       if (q.clones) h += `<tr><td>Cloning vats</td><td>${fmt(q.clones)} of your citizens at each of the ${q.stops.length} worlds</td></tr>`;
       h += `</table>`;
-      h += q.matches.length ? `<p class="hint"><b>Trade goods:</b> ${q.matches.map((m) => `${resChip(m.res, ' hit')} ${esc(world.planets[m.from].name)} → ${esc(world.planets[m.to].name)}`).join('; ')}.</p>`
-        : `<p class="hint">No world on this route wants a resource another one on it makes: each hold earns only the basic ${TRADE_BASE} cr. Look for a world making something a nearby world wants (click a resource below).</p>`;
     }
     const saved = world.routes?.[P.id]?.stops, same = saved && saved.length === tradeDraft.length && saved.every((x, k) => x === tradeDraft[k]);
     const why = tradeDraft.length >= 2 ? routeProblem(world, ui.me, tradeDraft) : 'Add at least one more world.';
@@ -2402,7 +2443,7 @@ function tradeSide() {
   }
   if (tradeFocus !== null) {
     const Q = world.planets[tradeFocus], g = goodsAt(world, Q.id);
-    h += `<h4>${esc(Q.name)}</h4><p class="hint">${Q.owner === null ? 'Militia' : Q.owner === ui.me ? 'Yours' : `${esc(playerName(world, Q.owner))} · ${RELATION_NAME[relationOf(world, ui.me, Q.owner)]}`}${Q.owner === ui.me || mayTradeAt(world, ui.me, Q.id) ? '' : ' · your merchants can\'t call here'}</p><p>Makes ${g.m.map((x) => resChip(x)).join('') || '—'}<br>Wants ${g.w.map((x) => resChip(x)).join('') || '—'}</p>`;
+    h += `<h4>${esc(Q.name)}${tradeHome === null && Q.owner === ui.me ? ` <button class="small go route-btn-inline" data-tw="${Q.id}">${world.routes?.[Q.id] ? 'Change its route' : 'Plan its route'}</button>` : ''}</h4><p class="hint">${Q.owner === null ? 'Militia' : Q.owner === ui.me ? 'Yours' : `${esc(playerName(world, Q.owner))} · ${RELATION_NAME[relationOf(world, ui.me, Q.owner)]}`}${Q.owner === ui.me || mayTradeAt(world, ui.me, Q.id) ? '' : ' · your merchants can\'t call here'}</p><p>Makes ${g.m.map((x) => resChip(x)).join('') || '—'}<br>Wants ${g.w.map((x) => resChip(x)).join('') || '—'}</p>`;
     for (const k of g.m) h += wantersText(Q.id, k);
   }
   // The resources: value and how many worlds make and want each (click to light them up on the map).
@@ -2412,7 +2453,9 @@ function tradeSide() {
   }).join('')}</table><p class="hint">${tradeRes ? `<b>${esc(RESOURCE[tradeRes].name)}</b>: the worlds that want it glow orange. ` : ''}A world on a route that wants a resource another world on it makes adds that resource's value to every cargo hold, each trip. Every world held by another player takes a ${Math.round(TOLL_SHARE * 100)}% toll. Placeholder numbers, to be balanced.</p>`;
   return h;
 }
-$('trade-btn').addEventListener('click', () => openTradeMap(sel?.kind === 'planet' && world.planets[sel.id]?.owner === ui.me ? sel.id : null));
+// 12 Dec 2026 (owner: "the trade button at the top just takes the player to the same screen as the plan a trade route button
+// they should be different"): the top button always opens the overview of all your trade; a world's own button plans its route.
+$('trade-btn').addEventListener('click', () => openTradeMap(null));
 $('trade-close').addEventListener('click', () => $('trade').close());
 $('trade-map').addEventListener('click', (e) => {
   const t = e.target.closest('[data-w]');
@@ -2422,7 +2465,7 @@ $('trade-map').addEventListener('click', (e) => {
   tradeRes = goodsAt(world, id).m[0] ?? tradeRes; // ring every world that wants what this one makes
   if (tradeHome !== null && id === tradeDraft[tradeDraft.length - 1] && tradeDraft.length > 1) tradeDraft.pop();
   else if (tradeHome !== null && tradeNext().has(id)) tradeDraft.push(id);
-  else if (P.owner === ui.me && (tradeHome === null || tradeDraft.length <= 1)) editRoute(id); // another of your worlds: plan its route instead
+  else if (P.owner === ui.me && tradeHome !== null && tradeDraft.length <= 1) editRoute(id); // another of your worlds: plan its route instead
   renderTradeMap();
 });
 $('trade-side').addEventListener('click', async (e) => {

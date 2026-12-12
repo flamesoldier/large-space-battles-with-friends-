@@ -663,8 +663,26 @@ not his decision). Page only, apart from the cap; no save format change.
 - **Trade map** (`renderTradeMap`): worlds that **want** the selected resource glow orange (filled translucent disc, class `wants`,
   drawn under every world); makers are no longer marked; worlds you can add next have a **solid gold ring and a +** (`nextok`,
   `nextplus`); a **rarity mark** up-left of each world for what it makes: grey dot common, blue diamond uncommon, gold star rare
-  (`.rar`, `starPath`); key line explains all three. Side panel texts say "glow orange". Patch notes Trade lines and a Shipyards line;
+  (`.rar`, `starPath`; since 12 Dec 2026 ring / triangle / star, below); key line explains all three. Side panel texts say "glow orange". Patch notes Trade lines and a Shipyards line;
   tutorial Trade page. Not checked in a browser (no headless browser can be installed here).
+
+**Trade screen: an overview behind the Trade button, clearer rarity marks, matches shown on a route (owner, 12 Dec 2026, with
+screenshots: "the trade button at the top just takes the player to the same screen as the plan a trade route button they should
+be different also the common resource symbol and uncommon resource symbol are too similar. can you show matching resources on a
+trade route")**, on `v3-dev`, **not live**. Page only (`galaxy/app.js`, `index.html`); nothing asked. (His fourth point, an Economy
+button, went to another thread.)
+- **Trade button = overview**: the top button always opens `openTradeMap(null)` (before: straight into planning the selected world's
+  route, the same screen as its panel's Plan button). Title "Trade" vs "Plan the trade route from X" (`trade-title`). Overview side
+  panel: your totals, a table of every world with a route or merchant shipyard (stops, matches with + cr a hold, what a trip nets and
+  how long it takes, Change / Plan route), Trips out (soonest 10, net, back in a countdown), the resources table; your routes drawn
+  bright gold. Clicking a world there only focuses it; your own world's card has **Plan its route** (it used to jump into planning).
+- **Rarity marks**: common a hollow grey ring, uncommon a blue triangle (`triPath`), rare the gold star (was grey dot / blue diamond,
+  which looked alike at map size); key icons 15 px.
+- **Matches on a route** (`draftMatches`, same rule as `quoteTrip`): in the stop list each resource that matches is ticked and lit
+  green (`.res-chip.match`), the rest dimmed; a "Matching resources" list (maker → wanter, + cr each, total a hold) above the trip
+  quote (replaces the old "Trade goods" line); green curved arrows on the map from maker to wanter (`matchArrow`, marker `tm-arrow`).
+- Tutorial Trade page and the Version 3.0 Trade line reworded. Checked in jsdom (no browser here: Chrome can't be installed) with
+  a 6-world route: overview, focus, Plan its route, 2 matches, 2 arrows, 6 ticked chips, no page errors. `npm test` passes.
 
 **One speed everywhere: galaxy map speed = battle speed (owner, 11 Dec 2026, after asking why his one-thruster merchant took 2.2
 days: "currently 22 is max speed for ships but they go 33 in battle can we make them that much faster on the galaxy map too making
