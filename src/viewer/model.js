@@ -86,7 +86,7 @@ export class ReplayModel {
   }
 
   makeEnt(kind, team, w, h) {
-    const e = { kind, team, w, h, parent: null, look: null, radius: Math.hypot(w, h) / 2, map: new Int32Array(w * h).fill(-1), tmp: [], sv0: 0, svN: 0, sh0: 0, shN: 0, ws0: 0, wsN: 0, thr: null, thrBehind: null, thrBits: null, nb: null, unit: null, gun: null, aims: null, rfEng: null };
+    const e = { kind, team, w, h, parent: null, look: null, radius: Math.hypot(w, h) / 2, map: new Int32Array(w * h).fill(-1), tmp: [], sv0: 0, svN: 0, sh0: 0, shN: 0, ws0: 0, wsN: 0, fxT: -1, fxK: 0, thr: null, thrBehind: null, thrBits: null, nb: null, unit: null, gun: null, aims: null, rfEng: null };
     this.ents.push(e);
     return e;
   }
@@ -132,6 +132,7 @@ export class ReplayModel {
     this.decodeShoves(meta, c);
     this.decodeShields(c);
     this.decodeWhite(c);
+    this.decodeFx(c);
   }
 
   /**
@@ -165,6 +166,15 @@ export class ReplayModel {
       if (!e.wsN) e.ws0 = k;
       e.wsN++;
     }
+  }
+
+  /**
+   * Dragons' fury and witches' curses (12 Dec 2026): records fxT / fxEnt / fxK. A ship gets at most one, for the rest of the battle,
+   * so each ship just keeps the tick it came (e.fxT) and which (e.fxK 1 fury, 2 curse). Older replays have none.
+   */
+  decodeFx(c) {
+    const n = c.fxT ? c.fxT.length : 0;
+    for (let i = 0; i < n; i++) { const e = this.ents[c.fxEnt[i]]; if (e && e.fxK === 0) { e.fxT = c.fxT[i]; e.fxK = c.fxK[i]; } }
   }
 
   /**

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { makeDesign, CLASSES } from '../src/shared/designs.js';
 import { NAV, DANCE, Battle } from '../src/sim/battle.js';
-import { BT, BLOCKS, MULTIBLOCK, SHIELD, WEAPON, RIFT_POP, HORROR, HORROR_POD, ANGEL, DRAGON, WITCH, SUMMON_BREAK, isWeapon, shieldRegen, shieldCap } from '../src/shared/blocks.js';
+import { BT, BLOCKS, MULTIBLOCK, SHIELD, WEAPON, RIFT_POP, HORROR, HORROR_POD, ANGEL, DRAGON, WITCH, SUPPORT, SUMMON_BREAK, isWeapon, shieldRegen, shieldCap } from '../src/shared/blocks.js';
 import { riftParticle, riftSpeedStep } from '../src/shared/rift.js';
 import { analyzeDesign, cropDesign, encodeDesign, decodeDesign, weaponFacing } from '../src/shared/shipStats.js';
 import { binOf, binOpen, lineOfFire } from '../src/shared/arcs.js';
@@ -1493,7 +1493,7 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   const fr = makeDesign('frigate', 21);
   const plain = new Battle({ designs: [fr], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0 }, { design: 0, team: 1, x: 300, y: 0, a: Math.PI }], seed: 1, maxTime: 20 });
   plain.run();
-  assert.ok(!plain.hasAngel && plain.byId.every((e) => e.ang === null) && plain.aSpawned === 0, 'no angels: no angel bookkeeping');
+  assert.ok(!plain.hasSummon && plain.byId.every((e) => e.ang === null) && plain.aSpawned === 0, 'no angels: no angel bookkeeping');
   assert.ok(Object.keys(plain.byId[0]).length < 128, `ships keep one hidden class (${Object.keys(plain.byId[0]).length} fields; 128+ gives each its own)`);
   // She is summoned once at the start where the circle is, on its ship's side.
   const ships = [{ design: 0, team: 0, x: 0, y: 0, a: 0 }, { design: 1, team: 0, x: 0, y: ang.h + 20, a: 0 }, { design: 1, team: 1, x: 120, y: -80, a: Math.PI, fixed: true }];
@@ -1632,6 +1632,84 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   const m = new ReplayModel(packReplay(...Object.values(b.toReplay())));
   assert.ok(m.fighter && [...m.fighter.hor].includes(4) && m.meta.witch.spawned === 1 && m.fighter.atkS[m.fighter.n] === strikeT.length, 'the viewer knows the witch and puts every strike down to her');
   console.log(`  witches: summoned at the mirror, ${strikeT.length} claw strikes in ${bursts} bursts while standing still, ${Math.round(foe / 1000)}k into the enemy in a minute`);
+}
+
+// ---- Support units (owner, 12 Dec 2026: "make the dragon one give an effect to a allied ship increasing its damage by 30% for the rest
+// of the battle with the same cooldown as the angel ability and the witch ability would be to decrease the damage of an enemy ship by 30%
+// same cooldown no ship can have more than one creature buff it's just not targeted if it already has one"; answers: they keep their
+// attacks, the hardest hitters, "All three count but the angel doesn't top up a ship it will pick a new one").
+{
+  const unitTitan = (T) => { // a generated titan with a 20x20 unit in its armour, away from the hub
+    for (let sd = 1; sd < 40; sd++) {
+      const d = makeDesign('titan', sd);
+      for (let y0 = 1; y0 + 21 <= d.h; y0++) for (let x0 = 1; x0 + 21 <= d.w; x0++) {
+        if (d.hub % d.w >= x0 - 1 && d.hub % d.w <= x0 + 20 && ((d.hub / d.w) | 0) >= y0 - 1 && ((d.hub / d.w) | 0) <= y0 + 20) continue;
+        const cells = d.cells.slice();
+        let fine = true;
+        for (let j = 0; j < 20 && fine; j++) for (let i = 0; i < 20; i++) { const c = (y0 + j) * d.w + x0 + i, t = cells[c]; if (!(t === BT.ARMOR || t === BT.HEAVY || t === BT.FRAME)) { fine = false; break; } cells[c] = T; }
+        if (fine && analyzeDesign({ ...d, cells }).ok) return { ...d, cells };
+      }
+    }
+    return null;
+  };
+  const drg = unitTitan(BT.DRAGON), wit = unitTitan(BT.WITCH), ang = unitTitan(BT.ANGEL), fr = makeDesign('frigate', 21);
+  assert.ok(drg && wit && ang, 'titans with a gate, a mirror and a circle');
+  assert.ok(SUPPORT.dragon.mult === 1.3 && SUPPORT.witch.mult === 0.7, '+30% and -30%');
+  assert.ok(SUPPORT.dragon.grace === ANGEL.grace && SUPPORT.witch.grace === ANGEL.grace && SUPPORT.dragon.graceFirst === ANGEL.graceFirst, "the same cooldown as the angel's shield");
+  // Side 0: the dragon's and the angel's titans and frigates A, B, C; side 1: the witch's titan and frigate E. Nobody in reach of anyone.
+  const ships = [
+    { design: 0, team: 0, x: 0, y: 0, a: 0, fixed: true }, { design: 2, team: 0, x: 0, y: 400, a: 0, fixed: true },
+    { design: 3, team: 0, x: 120, y: 0, a: 0, fixed: true }, { design: 3, team: 0, x: 120, y: 60, a: 0, fixed: true }, { design: 3, team: 0, x: 120, y: 120, a: 0, fixed: true },
+    { design: 1, team: 1, x: 5000, y: 0, a: Math.PI, fixed: true }, { design: 3, team: 1, x: 5000, y: 400, a: Math.PI, fixed: true },
+  ];
+  const b = new Battle({ designs: [drg, wit, ang, fr], ships, seed: 3, maxTime: 300 });
+  assert.ok(b.hasSummon, 'a battle with a gate keeps track of who hits hardest');
+  for (const e of b.byId) for (let k = 0; k < e.hp.length; k++) e.hp[k] *= 1e3;
+  const Fi = b.Fi, of = (h) => [...Array(Fi.n).keys()].find((j) => Fi.hor[j] === h);
+  const di = of(3), wi = of(4), ai = of(2), [A, B, C, E] = [b.byId[2], b.byId[3], b.byId[4], b.byId[6]];
+  assert.ok(Fi.ab[di] === SUPPORT.dragon.graceFirst && Fi.ab[wi] === SUPPORT.witch.graceFirst, 'first gift 5 s in');
+  const hit = (src, foe, n) => { b.dmgBy = src.team; b.dmgW = BT.CANNON; b.dmgSrc = src.id; for (let k = 0; k < n; k++) b.damageCell(foe, foe.hub, 300); };
+  hit(A, E, 20); hit(B, E, 10); hit(C, E, 5); // A hits hardest, then B, then C
+  b.dmgW = BT.DRAGON; b.dmgSrc = 0; for (let k = 0; k < 50; k++) b.damageCell(E, E.hub, 300); // a creature's blows count for nobody
+  assert.ok(b.dealtOf(A) > b.dealtOf(B) && b.dealtOf(B) > b.dealtOf(C) && b.dealtOf(b.byId[0]) === 0, 'damage dealt lately is tracked, not a creature\'s');
+  const at = (i, o) => { Fi.x[i] = o.x - 40; Fi.y[i] = o.y; Fi.vx[i] = 0; Fi.vy[i] = 0; };
+  // The witch is at side 0's ships: she curses the hardest hitter there (A).
+  at(wi, A); at(di, b.byId[0]); Fi.ab[wi] = 0.01; Fi.ab[di] = 99; Fi.gc[ai] = 99;
+  b.step();
+  assert.ok(Math.abs(A.dmgK - 0.7) < 1e-9 && A.ang[8] === 2, `the witch curses the enemy that hits hardest (A: × ${A.dmgK})`);
+  assert.ok(Fi.ab[wi] > SUPPORT.witch.grace - 1, 'then she waits 60 s');
+  // The dragon: A already has a creature's gift, so the next hardest friend (B) gets the fury.
+  at(di, B); Fi.ab[di] = 0.01;
+  b.step();
+  assert.ok(Math.abs(B.dmgK - 1.3) < 1e-9 && B.ang[8] === 1 && Math.abs(A.dmgK - 0.7) < 1e-9, `fury to the hardest-hitting friend with no gift yet (B: × ${B.dmgK}; A keeps its curse)`);
+  hit(B, E, 40); // B now hits hardest of all, but it has its fury: the next one goes to C
+  Fi.ab[di] = 0.01; b.step();
+  assert.ok(Math.abs(C.dmgK - 1.3) < 1e-9 && Math.abs(B.dmgK - 1.3) < 1e-9, 'never a second gift on one ship (no stacking)');
+  Fi.ab[di] = 0.01; b.step();
+  assert.ok(Fi.ab[di] <= 1 && Fi.ab[di] > 0.5, 'with nobody left to give it to, the dragon tries again a second later');
+  // The angel never shields a ship with a gift, and never tops up a white shield: she picks a new one.
+  const D = b.byId[1];
+  b.dmgBy = 1; b.dmgW = BT.CANNON; b.dmgSrc = 6;
+  for (const o of [A, B, C, D]) for (let k = 0; k < 10; k++) b.damageCell(o, o.hub, 300);
+  at(ai, B); Fi.gc[ai] = 0.01; b.step();
+  assert.ok(D.ang[0] === ANGEL.shield && A.ang[0] === 0 && B.ang[0] === 0 && C.ang[0] === 0, 'white shield to the only hurt friend with no gift');
+  for (let k = 0; k < 50; k++) b.damageCell(D, D.hub, 300); // (this uses up its white shield: then it may get another)
+  assert.equal(D.ang[0], 0, 'a used-up white shield is gone');
+  D.ang[0] = 100; // a little left
+  Fi.gc[ai] = 0.01; b.step();
+  assert.ok(D.ang[0] <= 100 && Fi.gc[ai] <= 1, 'no top-up of a white shield that\'s nearly gone (and nobody else fits)');
+  // The fury and curse multiply the ship's damage, not the creature its own unit brings: the dragon's ship given fury keeps its dragon at 1.
+  hit(b.byId[0], E, 1); b.byId[0].ang[1] = 1.3; b.byId[0].dmgK = 1.3;
+  assert.ok(Math.abs(b.kSummon(0) - 1) < 1e-9 && Math.abs(b.kOf(0) - 1.3) < 1e-9, "the ship's guns × 1.3, its dragon × 1");
+  const rep = b.toReplay(), c = rep.cols;
+  assert.ok([...c.fxK].join() === '2,1,1' && c.lasKind.includes(9) && c.lasKind.includes(10), 'recorded: curse, fury, fury (fx) and their rays (beams 9, 10)');
+  const m = new ReplayModel(packReplay(rep.meta, rep.cols));
+  assert.ok(m.ents[2].fxK === 2 && m.ents[3].fxK === 1 && m.ents[3].fxT === c.fxT[1] && m.ents[5].fxK === 0, 'the viewer knows who has which');
+  // Real battles: the gifts go out by themselves.
+  const real = (d) => { const s = new Battle({ designs: [d, fr], ships: [{ design: 0, team: 0, x: -200, y: 0, a: 0 }, { design: 1, team: 0, x: -200, y: 90, a: 0 }, { design: 1, team: 0, x: -200, y: -90, a: 0 }, { design: 1, team: 1, x: 250, y: 0, a: Math.PI }, { design: 1, team: 1, x: 250, y: 80, a: Math.PI }, { design: 1, team: 1, x: 250, y: -80, a: Math.PI }], seed: 4, maxTime: 90 }); for (const e of s.byId) for (let k = 0; k < e.hp.length; k++) e.hp[k] *= 1e3; s.run(); return [...s.toReplay().cols.fxK]; };
+  const fd = real(drg), fw = real(wit);
+  assert.ok(fd.length >= 2 && fd.every((k) => k === 1) && fw.length >= 2 && fw.every((k) => k === 2), `in a battle the dragon gives fury (${fd.length}) and the witch curses (${fw.length})`);
+  console.log(`  support units: witch curses the hardest hitter (×0.7), dragon's fury (×1.3) to the next with no gift, one gift a ship, the angel never tops up; ${fd.length} furies / ${fw.length} curses in 90 s battles`);
 }
 
 // ---- Horrors, second round (owner, 11 Dec 2026: "killing the weapon blocks should also kill the creature make their weapon blocks weak

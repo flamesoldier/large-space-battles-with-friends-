@@ -897,6 +897,7 @@ const C = {
   wcSkin: rgba('#9a62c4'), wcDark: rgba('#1e1028'), wcGown: rgba('#3b1856'), wcTrim: rgba('#c9a8ff'), wcHair: rgba('#120818'), wcClaw: rgba('#f2d0ff'), wcGlow: rgba('#b84cff', 255), wcCore: rgba('#ffe6ff', 255), wcPink: rgba('#ff5ae6', 255), wcGown2: rgba('#28103a'), wcDress: rgba('#4c2070'), wcHem: rgba('#8c5cb8'), wcSash: rgba('#5e1d4a'), wcScratch: rgba('#fff3e6', 255), wcSpark: rgba('#ffd2a0', 255),
   fbCore: rgba('#fff4c0', 255), fbBody: rgba('#ffb028', 255), fbGlow: rgba('#ff4410', 255), fbSmoke: rgba('#5a4a44', 255),
   anGlow: rgba('#ffd46a', 255), anWhite: rgba('#fff8e6', 255), anCore: rgba('#ffffff', 255), anFeather: rgba('#f6f1e4'), anTip: rgba('#efd38a'), anRobe: rgba('#fbf7ee'), anGold: rgba('#e2b24a'), anHair: rgba('#f0cf7e'), anBlade: rgba('#e8f0ff'), anHalo: rgba('#ffe28a', 255), whiteShield: rgba('#fffdf4', 255),
+  fxFury: rgba('#ff5a1e', 255), fxFire: rgba('#ff9a3a', 255), fxEmber: rgba('#ffe0a0', 255), fxCurse: rgba('#9a3cf0', 255), fxHex: rgba('#c77dff', 255), fxHexCore: rgba('#f3dcff', 255), // a dragon's fury, a witch's curse (12 Dec 2026)
   autoHalo: rgba('#ff8a1e', 255), autoFlash: rgba('#ffd27a', 255), autoSpark: rgba('#ffb347', 255), flShrap: rgba('#ffc070', 255), tracer: rgba('#ffe58a', 255), tracerHot: rgba('#fffbe8', 255), flSmoke: rgba('#8c8278', 255),
 };
 
@@ -1005,7 +1006,7 @@ export class Renderer {
           solid.push(tr.x + L.x[i] * c - L.y[i] * s, tr.y + L.x[i] * s + L.y[i] * c, tr.a, hs, hs, 3, L.col[i]);
           blocks++;
         }
-        if (!dead && (e.shN || e.wsN)) this.drawShield(model, e, t, tr, px);
+        if (!dead && (e.shN || e.wsN || e.fxK)) this.drawShield(model, e, t, tr, px);
         if (!dead && e.rfEng) this.drawRiftEngine(model, e, t, tr, px);
         continue;
       }
@@ -1095,7 +1096,7 @@ export class Renderer {
             }
           }
         }
-        if (e.shN || e.wsN) this.drawShield(model, e, t, tr, px);
+        if (e.shN || e.wsN || e.fxK) this.drawShield(model, e, t, tr, px);
         if (e.rfEng) this.drawRiftEngine(model, e, t, tr, px);
       } else if (t - e.t0 < 14) {
         const k = 1 - (t - e.t0) / 14;
@@ -1158,7 +1159,7 @@ export class Renderer {
       gl.uniform1f(u.uMaxD, M.maxD);
       gl.uniform1f(u.uEdge, Math.min(M.maxD - 0.5, M.m * grow));
       gl.uniform1f(u.uRim, 1.2 + 0.3 * M.m);
-      const col = L[k + 6] ? C.whiteShield : C.shield; // an angel's shield glows white (owner, 11 Dec 2026)
+      const f = L[k + 6], col = f === 1 ? C.whiteShield : f === 2 ? C.fxFury : f === 3 ? C.fxCurse : C.shield; // an angel's shield glows white (owner, 11 Dec 2026); a dragon's fury red, a witch's curse violet (12 Dec 2026)
       gl.uniform4f(u.uCol, (col & 255) / 255, ((col >> 8) & 255) / 255, ((col >> 16) & 255) / 255, L[k + 4]);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
     }
@@ -1173,6 +1174,7 @@ export class Renderer {
         else { const k = S.down / 10; this.shields.push(e, tr.x, tr.y, tr.a, 1 - k, 1 + k * 0.6, 0); }
       }
     }
+    if (e.fxK && t >= e.fxT) this.drawBoon(model, e, t, tr, px);
     if (e.wsN) { // an angel's white shield (11 Dec 2026): a white bubble just outside any blue one, flaring as it's given
       const W = model.whiteAt(e, t, this._ws || (this._ws = { v: 0, hit: 0, down: -1, given: -1 }));
       if (!(W.v > 0.004) && !(W.down >= 0 && W.down < 10)) return;
@@ -1181,6 +1183,68 @@ export class Renderer {
       if (W.v > 0.004) this.shields.push(e, tr.x, tr.y, tr.a, Math.min(1, 0.3 + 0.4 * W.v + Math.min(0.9, W.hit * 6) + g), grow * (1 + 0.4 * g), 1);
       else { const k = W.down / 10; this.shields.push(e, tr.x, tr.y, tr.a, 1 - k, grow * (1 + k * 0.6), 1); }
     }
+  }
+
+  /**
+   * A dragon's fury or a witch's curse on a ship (12 Dec 2026), for the rest of the battle: a glow hugging its hull (red-orange /
+   * violet, breathing slowly, flaring as it's given) and, from close enough, embers rising off its blocks (fury) or dark violet wisps
+   * curling off them (curse). Pure function of time.
+   */
+  drawBoon(model, e, t, tr, px) {
+    const fury = e.fxK === 1, age = t - e.fxT, flare = age < 20 ? 1 - age / 20 : 0;
+    const pulse = 0.5 + 0.5 * Math.sin(t * (fury ? 0.21 : 0.13) + e.radius);
+    if (model.shieldMap(e, t, px)) this.shields.push(e, tr.x, tr.y, tr.a, Math.min(1, 0.45 + 0.2 * pulse + 0.6 * flare), 0.7 * (1 + 0.5 * flare), fury ? 2 : 3);
+    const n = e.lx ? e.lx.length : 0;
+    if (!n || e.radius / px < 12) return; // too small on screen for the sparks to show
+    const g = this.glow, c = Math.cos(tr.a), s = Math.sin(tr.a), de = e.death, P = fury ? 14 : 26, many = Math.min(fury ? 14 : 9, 3 + (n >> 3));
+    for (let j = 0; j < many; j++) {
+      const ph = hash01(j * 13 + 5, e.fxT) * P, cyc = Math.floor((t + ph) / P), u = (t + ph) / P - cyc;
+      const b = Math.floor(hash01(j * 7 + 1, cyc) * n);
+      if (de[b] <= t) continue;
+      const lx = e.lx[b], ly = e.ly[b], r = Math.hypot(lx, ly) || 1, ox = lx / r, oy = ly / r, drift = (fury ? 3.5 : 2.2) * u;
+      const wob = Math.sin((u + j) * 6.283) * (fury ? 0.4 : 1.1);
+      const qx = lx + ox * drift - oy * wob, qy = ly + oy * drift + ox * wob, k = Math.sin(u * Math.PI);
+      const x = tr.x + qx * c - qy * s, y = tr.y + qx * s + qy * c, w = Math.max(fury ? 0.55 : 0.8, px * 1.4);
+      if (fury) { g.push(x, y, 0, w * 1.8, w * 1.8, 1, alpha2(C.fxFire, 0.55 * k)); g.push(x, y, 0, w * 0.7, w * 0.7, 1, alpha2(C.fxEmber, 0.9 * k)); }
+      else g.push(x, y, tr.a + j, w * 2.2, w * 1.1, 1, alpha2(C.fxCurse, 0.5 * k));
+    }
+  }
+
+  /**
+   * The moment a dragon gives fury (beam 9: a stream of fire from it to the ship, embers along it) or a witch lays a curse (beam 10: a
+   * thin violet thread that writhes as it reaches the ship, then a ring of hex light closing on it).
+   */
+  drawBoonBeam(m, L, i, t, vis, minW) {
+    const g = this.glow, fury = L.kind[i] === 9, life = GRACE_LIFE, age = t - L.t[i];
+    if (age < 0 || age > life) return;
+    const B = m.beamAt(i, t, this._beam || (this._beam = { x0: 0, y0: 0, x1: 0, y1: 0 }));
+    const x0 = B.x0, y0 = B.y0, x1 = B.x1, y1 = B.y1, len = Math.hypot(x1 - x0, y1 - y0);
+    if (!vis((x0 + x1) / 2, (y0 + y1) / 2, len / 2 + 30)) return;
+    const u = age / life, k = 1 - u, a = Math.atan2(y1 - y0, x1 - x0), reach = Math.min(1, age / 4);
+    const ex = x0 + (x1 - x0) * reach, ey = y0 + (y1 - y0) * reach, l2 = (len * reach) / 2, nx = -Math.sin(a), ny = Math.cos(a);
+    if (fury) {
+      g.push((x0 + ex) / 2, (y0 + ey) / 2, a, l2, Math.max(2, minW * 2.5), 4, alpha2(C.fxFury, 0.45 * k));
+      g.push((x0 + ex) / 2, (y0 + ey) / 2, a, l2, Math.max(0.6, minW), 4, alpha2(C.fxEmber, 0.8 * k));
+      for (let j = 0; j < 10; j++) { // embers tumbling along the stream
+        const f = (hash01(i * 17 + 3, j) + age * 0.08) % 1;
+        if (f > reach) continue;
+        const sw = (hash01(i * 5 + 9, j) - 0.5) * 3 * (1 + u * 2);
+        g.push(x0 + (x1 - x0) * f + nx * sw, y0 + (y1 - y0) * f + ny * sw, 0, Math.max(0.7, minW * 1.4), Math.max(0.7, minW * 1.4), 1, alpha2(C.fxFire, 0.9 * k));
+      }
+      if (reach >= 1) { g.push(x1, y1, 0, 6 + 16 * u, 6 + 16 * u, 5, alpha2(C.fxFire, 0.8 * k)); g.push(x1, y1, 0, 9 * k + 3, 9 * k + 3, 1, alpha2(C.fxFury, 0.55 * k)); }
+      return;
+    }
+    const segs = 12; // the thread writhes: a chain of short pieces on a moving sine
+    let px0 = x0, py0 = y0;
+    for (let j = 1; j <= segs; j++) {
+      const f = (j / segs) * reach, w = Math.sin(f * 18 - age * 0.9) * 1.6 * Math.sin(f * Math.PI);
+      const qx = x0 + (x1 - x0) * f + nx * w, qy = y0 + (y1 - y0) * f + ny * w;
+      const mx = (px0 + qx) / 2, my = (py0 + qy) / 2, hl = Math.hypot(qx - px0, qy - py0) / 2, aa = Math.atan2(qy - py0, qx - px0);
+      g.push(mx, my, aa, hl, Math.max(1.2, minW * 2), 4, alpha2(C.fxCurse, 0.5 * k));
+      g.push(mx, my, aa, hl, Math.max(0.3, minW * 0.6), 4, alpha2(C.fxHexCore, 0.8 * k));
+      px0 = qx; py0 = qy;
+    }
+    if (reach >= 1) { const r = 4 + 18 * k; g.push(x1, y1, t * 0.05, r, r, 5, alpha2(C.fxHex, 0.85 * k)); g.push(x1, y1, 0, 4 + 6 * u, 4 + 6 * u, 1, alpha2(C.fxCurse, 0.6 * k)); } // the hex closing in on it
   }
 
   drawEffects(m, t, vis, px) {
@@ -1197,6 +1261,7 @@ export class Renderer {
     for (let i = lowerBound(L.t, t - Math.max(LANCE_LIFE, GRACE_LIFE)); i < L.n && L.t[i] <= t; i++) {
       if (L.kind[i] === 2) { this.drawLance(m, L, i, t, vis, minW); continue; }
       if (L.kind[i] === 8) { this.drawClaw(m, L, i, t, vis, minW); continue; } // a witch's claws
+      if (L.kind[i] === 9 || L.kind[i] === 10) { this.drawBoonBeam(m, L, i, t, vis, minW); continue; } // a dragon's fury (9), a witch's curse (10)
       if (L.kind[i] === 6 || L.kind[i] === 7) { this.drawAngelBeam(m, L, i, t, vis, minW); continue; } // an angel's sword stroke (6) and the light she shields a ship with (7)
       if (L.kind[i] === 5) { this.drawLash(m, L, i, t, vis, minW); continue; } // a horror's claws (replays from before 8 Dec 2026's green bolts)
       const fg = L.kind[i] === 3; // fighter gun: a short quick flicker in the side's colour

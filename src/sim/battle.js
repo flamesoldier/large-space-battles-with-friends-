@@ -11,7 +11,7 @@
 //    their position at any time with a formula and nothing has to be recorded.
 //  * Everything is recorded as events + low-rate transform samples (see toReplay()).
 
-import { BT, BLOCKS, WEAPON, MULTIBLOCK, COOKOFF, FLAK_POP, RIFT_POP, HORROR, HORROR_POD, HORROR_DEATH, ANGEL, DRAGON, WITCH, SUMMON_BREAK, SHIELD, shieldRegen, shieldCap, isWeapon, isThruster, thrustInfo, moveStats, MOVE, flakBurstValue } from '../shared/blocks.js';
+import { BT, BLOCKS, WEAPON, MULTIBLOCK, COOKOFF, FLAK_POP, RIFT_POP, HORROR, HORROR_POD, HORROR_DEATH, ANGEL, DRAGON, WITCH, SUPPORT, SUMMON_BREAK, SHIELD, shieldRegen, shieldCap, isWeapon, isThruster, thrustInfo, moveStats, MOVE, flakBurstValue } from '../shared/blocks.js';
 import { riftParticle, riftSpeedStep } from '../shared/rift.js';
 import { lineOfFire, updateLineOfFire, binOf, binOpen, binAngle, ARC_BINS } from '../shared/arcs.js';
 import { bayRoute } from '../shared/bayRoute.js';
@@ -87,6 +87,9 @@ const RIFT_FAR = 1500; // furthest from the crowd's middle a rift looks for open
 const FIGHTER = WEAPON[BT.BAY].fighter;
 const FIGHTER_R = 2; // how close a shot must pass to hit one (blocks)
 const ANG_W = 0, ANG_WQ = 2, ANG_QT = 3, ANG_H = 4, ANG_HT = 5; // slots of a ship's `ang` (angels, 11 Dec 2026)
+// Support units (12 Dec 2026): ANG_FK = the damage factor a dragon's fury or a witch's curse put on it (0: none), ANG_FX = which (1 fury,
+// 2 curse; a white shield is ANG_W > 0), ANG_D / ANG_DT = damage it dealt to enemy ships lately and when (see dealtOf).
+const ANG_FK = 1, ANG_D = 6, ANG_DT = 7, ANG_FX = 8, ANG_N = 9;
 const HORROR_POP_TICKS = 5; // a dead horror bursts this many ticks after it dies (the viewer's HORROR_POP)
 const HORROR_SKIN = 1.5; // a horror keeps its body (HORROR.r) this much further off hulls and wrecks (8 Dec 2026, third round)
 const HORROR_SHOVE = 3; // a ship ramming a horror can shove it aside at up to this × its own speed
@@ -253,11 +256,14 @@ export class Battle {
     if (hSrc && this.nT < MAX_TEAMS) { this.hT = this.nT; this.nT++; }
     // Angels (owner, 11 Dec 2026: the Commonwealth's unit, ANGEL): summoned once at the start by each summoning circle, on
     // their ship's side. aN = angels alive now. Battles with no circle never look at any of this.
-    this.aN = 0; this.aSpawned = 0; this.hasAngel = false; this._angelSpawn = [];
+    this.aN = 0; this.aSpawned = 0; this._angelSpawn = [];
     this.summons = []; // { uid, e, cells, t, alive }: each creature and the summoning unit that holds it here (owner, 11 Dec 2026: "killing the weapon blocks should also kill the creature")
     this.wN = 0; this.wSpawned = 0; // interdimensional witches (11 Dec 2026, the Purist Regime's unit)
     this.dN = 0; this.dSpawned = 0; // red dragons (11 Dec 2026, the Liberation Front's unit), summoned the same way
-    for (const d of designs) if (d && d.cells && d.cells.includes(BT.ANGEL)) { this.hasAngel = true; break; }
+    // hasSummon: a design with an angel's circle, a dragon's gate or a witch's mirror. Only then do ships keep `ang` (how hard they've
+    // been hit and hit lately, and any white shield, fury or curse on them); every other battle never looks at it.
+    this.hasSummon = false;
+    for (const d of designs) if (d && d.cells && (d.cells.includes(BT.ANGEL) || d.cells.includes(BT.DRAGON) || d.cells.includes(BT.WITCH))) { this.hasSummon = true; break; }
     this.voidDmg = false; // an interdimensional blast is going off: horrors don't feel it (blast)
     this.sweepOrg = -1; // sweep skips wrecks of this ship too (a pod's burst flies out through its own ship's wreckage)
     const nT = this.nT;
@@ -464,7 +470,7 @@ export class Battle {
       partner: null, dance: 0, dancers: 0, dRow: 1, dux: 1, duy: 0, dT: 0, // the dance (see DANCE): enemy partner, phase (0 opening pass, 1 casting off, 2 waltz), how many enemies have it as partner, row, the way its line advances, when it began casting off
       pods: null, // horror pods (8 Dec 2026): { cells, lx, ly, popped }
       gens: null, shield: 0, shieldMax: 0, shieldRegen: 0, shDown: false, shCharge: 0, shQ: -1, shT: -1000, // shield generators and the ship's shield pool (see SHIELD)
-      ang: null, // angels (11 Dec 2026), only in battles with one: Float64Array [white shield, -, its last recorded level, tick of that record, damage taken lately, tick of that] (see ANG_*). One field: the literal is at 127 properties (see mv)
+      ang: null, // angels, dragons and witches (11–12 Dec 2026), only in battles with one: Float64Array [white shield, fury/curse factor, its last recorded level, tick of that record, damage taken lately, tick of that, damage dealt lately, tick of that, fury/curse] (see ANG_*). One field: the literal is at 127 properties (see mv)
     };
     this.byId.push(e);
     this.ents.push(e);
@@ -2254,7 +2260,7 @@ export class Battle {
    * reach. Recorded as beam kind 6 (the viewer draws a straight lance of light). False if nothing is in reach.
    */
   angelSword(i) {
-    const Fi = this.Fi, A = ANGEL, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i], r = A.range, k = this.kOf(Fi.own[i]);
+    const Fi = this.Fi, A = ANGEL, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i], r = A.range, k = this.kSummon(Fi.own[i]);
     this.dmgBy = team; this.dmgW = BT.ANGEL; this.dmgSrc = Fi.own[i];
     if (this.strikeLine(i, r)) {
       const o = this.hitE, hx = this._hx, hy = this._hy;
@@ -2286,7 +2292,7 @@ export class Battle {
       ax = Fi.x[j]; ay = Fi.y[j]; vx = Fi.vx[j]; vy = Fi.vy[j];
     }
     const t = Math.min(Math.hypot(ax - x, ay - y) / D.fire, 2), a0 = Math.atan2(ay + vy * t - y, ax + vx * t - x);
-    const life = Math.round((r * 1.3) / D.fire / DT), k = this.kOf(Fi.own[i]);
+    const life = Math.round((r * 1.3) / D.fire / DT), k = this.kSummon(Fi.own[i]);
     this.dmgBy = team; this.dmgW = BT.DRAGON; this.dmgSrc = Fi.own[i];
     for (let n = 0; n < D.count; n++) {
       const ang = a0 + D.cone * ((n + 0.5) / D.count * 2 - 1) + (this.rng() - 0.5) * 0.08;
@@ -2304,7 +2310,7 @@ export class Battle {
    * fighter or horror in reach. Beam kind 8.
    */
   witchClaw(i) {
-    const Fi = this.Fi, W = WITCH, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i], r = W.range, k = this.kOf(Fi.own[i]);
+    const Fi = this.Fi, W = WITCH, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i], r = W.range, k = this.kSummon(Fi.own[i]);
     this.dmgBy = team; this.dmgW = BT.WITCH; this.dmgSrc = Fi.own[i];
     // Each strike of a burst at a different block (owner, 11 Dec 2026: "she can attack 5 different blocks with her 5 attacks"): the
     // strikes sweep across the stretch of hull in front of her, left and right in turn, and a block already struck in this burst is
@@ -2350,8 +2356,8 @@ export class Battle {
    * An angel gives a white shield (owner, 11 Dec 2026: "she can give ships a shield that glows white instead of blue it has no
    * recharge and the same hitpoints as a single shield generator, her ability to give a shield to a ship recharges though";
    * answers: every 60 s, to "The ship taking most damage"): of the friendly ships within ANGEL.aura, the one hit hardest over
-   * about the last ANGEL.hurtWin s, ships with under half a white shield left first. It gets a full white shield (ANGEL.shield;
-   * one it still has is topped up, never more). Recorded as beam kind 7 (a ray of light from her) and the shield's level
+   * about the last ANGEL.hurtWin s that has no creature's gift on it (owner, 12 Dec 2026: "the angel doesn't top up a ship it will pick
+   * a new one": no white shield left, no dragon's fury, no witch's curse). It gets a full white shield (ANGEL.shield). Recorded as beam kind 7 (a ray of light from her) and the shield's level
    * (wsT/wsEnt/wsV). False if nobody near her has been hit lately: she tries again a second later.
    */
   angelGrace(i) {
@@ -2361,7 +2367,7 @@ export class Battle {
       if (o.kind !== SHIP || o.dead || o.ang === null || !this.fr[(team << 4) | o.team]) return;
       if ((o.x - x) ** 2 + (o.y - y) ** 2 > (r + o.radius) ** 2) return;
       const h = this.hurtOf(o);
-      if (h <= 1 || o.ang[ANG_W] >= A.shield / 2) return; // still holding most of a white shield (another angel's, say): not yet
+      if (h <= 1 || o.ang[ANG_W] > 0 || o.ang[ANG_FX] !== 0) return; // one creature's gift a ship (owner, 12 Dec 2026): never one with a white shield left, a dragon's fury or a witch's curse
       if (h > bs) { bs = h; best = o; }
     });
     if (!best) return false;
@@ -2369,6 +2375,43 @@ export class Battle {
     this.recWhite(best, true);
     this.recBeam(x, y, best.x, best.y, team, 7, 1, null, best);
     return true;
+  }
+
+  /**
+   * A dragon gives fury, a witch a curse (owner, 12 Dec 2026: "make the dragon one give an effect to a allied ship increasing its
+   * damage by 30% for the rest of the battle with the same cooldown as the angel ability and the witch ability would be to decrease
+   * the damage of an enemy ship by 30% same cooldown no ship can have more than one creature buff it's just not targeted if it already
+   * has one"; answer: the hardest hitters). Of the ships within SUPPORT.*.aura of it (a dragon: its own side and allies; a witch: the
+   * enemy) with no creature's gift on them, the one that dealt the most damage to enemy ships lately (dealtOf). Its dmgK × mult for
+   * the rest of the battle. Recorded as beam kind 9 (fury) / 10 (curse) to it and an effect record (fxT / fxEnt / fxK 1 or 2).
+   * False if nobody fits: it tries again a second later.
+   */
+  creatureBoon(i) {
+    const Fi = this.Fi, dragon = Fi.hor[i] === 3, S = dragon ? SUPPORT.dragon : SUPPORT.witch, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i], r = S.aura;
+    let best = null, bs = 1;
+    this.grid.queryBox(x - r, y - r, x + r, y + r, (o) => {
+      if (o.kind !== SHIP || o.dead || o.ang === null || !o.weapons.length || this.routedTeams[o.team]) return;
+      if (dragon !== !!this.fr[(team << 4) | o.team]) return; // fury for friends, a curse for enemies
+      if (o.ang[ANG_W] > 0 || o.ang[ANG_FX] !== 0) return; // one creature's gift a ship
+      if ((o.x - x) ** 2 + (o.y - y) ** 2 > (r + o.radius) ** 2) return;
+      const d = this.dealtOf(o);
+      if (d > bs) { bs = d; best = o; }
+    });
+    if (!best) return false;
+    const a = best.ang;
+    a[ANG_FX] = dragon ? 1 : 2; a[ANG_FK] = S.mult;
+    best.dmgK *= S.mult;
+    const R = this.R;
+    R.fxT.push(this.now); R.fxEnt.push(best.id); R.fxK.push(a[ANG_FX]);
+    this.recBeam(x, y, best.x, best.y, team, dragon ? 9 : 10, 1, null, best);
+    return true;
+  }
+
+  /** Damage ship e has dealt to enemy ships lately (fades over SUPPORT.dealWin s): what dragons and witches go by. */
+  dealtOf(e) {
+    const a = e.ang;
+    if (a === null) return 0;
+    return a[ANG_D] * Math.exp(-((this.now - a[ANG_DT]) * DT) / SUPPORT.dealWin);
   }
 
   /** Damage ship e has taken lately (fades over ANGEL.hurtWin s): what an angel goes by. */
@@ -3106,6 +3149,7 @@ export class Battle {
       own: new Int32Array(cap), // the carrier that launched it (balance data)
       uid: new Int32Array(cap), ft: new Int32Array(cap), fi: new Int32Array(cap), // its id; the enemy fighter it hunts (id, last index)
       hor: new Uint8Array(cap), // 1: an interdimensional horror (8 Dec 2026), 2: an angel (11 Dec 2026), 0: a fighter
+      ab: new Float32Array(cap), // a dragon or witch (12 Dec 2026): seconds until its fury / curse is ready (creatureBoon)
       gc: new Float32Array(cap), sv: new Uint8Array(cap), // sv: a witch's hex missiles left in the salvo she's firing (gc: her time to the next one) // an angel: seconds until she can give a white shield again
     };
   }
@@ -3123,7 +3167,7 @@ export class Battle {
     Fi.x[i] = x; Fi.y[i] = y; Fi.vx[i] = Math.cos(ang) * FIGHTER.speed; Fi.vy[i] = Math.sin(ang) * FIGHTER.speed;
     Fi.hp[i] = FIGHTER.hp * (own >= 0 ? this.byId[own].hpK : 1); Fi.team[i] = team; Fi.target[i] = target; Fi.t0[i] = this.now;
     Fi.cd[i] = 0.5 + this.rng() * 0.5; Fi.ln[i] = ln; Fi.rt[i] = -1; Fi.own[i] = own;
-    Fi.uid[i] = ++this.fUid; Fi.ft[i] = -1; Fi.fi[i] = -1; Fi.hor[i] = 0; Fi.gc[i] = 0; Fi.sv[i] = 0;
+    Fi.uid[i] = ++this.fUid; Fi.ft[i] = -1; Fi.fi[i] = -1; Fi.hor[i] = 0; Fi.gc[i] = 0; Fi.sv[i] = 0; Fi.ab[i] = 0;
     Fi.rec[i] = this.shotStart(K_FIGHTER, team, x, y, ang);
   }
 
@@ -3168,7 +3212,7 @@ export class Battle {
   addDragon(x, y, ang, team, own) {
     this.addFighter(x, y, ang, team, -1, 0, own);
     const Fi = this.Fi, i = Fi.n - 1;
-    Fi.hor[i] = 3; Fi.hp[i] = DRAGON.hp * (own >= 0 ? this.byId[own].hpK : 1); Fi.cd[i] = 1 + this.rng();
+    Fi.hor[i] = 3; Fi.hp[i] = DRAGON.hp * (own >= 0 ? this.byId[own].hpK : 1); Fi.cd[i] = 1 + this.rng(); Fi.ab[i] = SUPPORT.dragon.graceFirst;
     Fi.vx[i] = Math.cos(ang) * DRAGON.speed; Fi.vy[i] = Math.sin(ang) * DRAGON.speed;
     this.R.shotKind.set(Fi.rec[i], 11);
     this.dN++; this.dSpawned++;
@@ -3183,7 +3227,7 @@ export class Battle {
   addWitch(x, y, ang, team, own) {
     this.addFighter(x, y, ang, team, -1, 0, own);
     const Fi = this.Fi, i = Fi.n - 1;
-    Fi.hor[i] = 4; Fi.hp[i] = WITCH.hp * (own >= 0 ? this.byId[own].hpK : 1); Fi.cd[i] = 1 + this.rng(); Fi.gc[i] = 0;
+    Fi.hor[i] = 4; Fi.hp[i] = WITCH.hp * (own >= 0 ? this.byId[own].hpK : 1); Fi.cd[i] = 1 + this.rng(); Fi.gc[i] = 0; Fi.ab[i] = SUPPORT.witch.graceFirst;
     Fi.vx[i] = Math.cos(ang) * WITCH.speed; Fi.vy[i] = Math.sin(ang) * WITCH.speed;
     this.R.shotKind.set(Fi.rec[i], 13);
     this.wN++; this.wSpawned++;
@@ -3300,6 +3344,7 @@ export class Battle {
     if (this.friendlyFire) for (let t = 0; t < this.nT; t++) this.fFoe[t] = Fi.n;
     this.fgrid.build(objs, 0);
     for (let i = 0; i < Fi.n; i++) {
+      if ((Fi.hor[i] === 3 || Fi.hor[i] === 4) && (Fi.ab[i] -= DT) <= 0) Fi.ab[i] = this.creatureBoon(i) ? (Fi.hor[i] === 3 ? SUPPORT.dragon : SUPPORT.witch).grace : 1; // a dragon's fury / a witch's curse, when ready and someone fits
       if (Fi.hor[i] === 4) { // a witch horror: up close she stops and strikes WITCH.burst times, WITCH.gap s apart, then crawls on for WITCH.rest s
         if (Fi.sv[i] > 0) { // Fi.sv = strikes left in the burst, Fi.gc = time to the next one (she's stopped: steerFighter)
           if ((Fi.gc[i] -= DT) <= 0) {
@@ -3890,6 +3935,13 @@ export class Battle {
     return id >= 0 && id < this.shipCount ? this.byId[id].dmgK : 1;
   }
 
+  /** A creature's damage multiplier: its summoning ship's admiral bonus, without any fury or curse on that ship (12 Dec 2026). */
+  kSummon(id) {
+    if (!(id >= 0 && id < this.shipCount)) return 1;
+    const e = this.byId[id], f = e.ang !== null ? e.ang[ANG_FK] : 0;
+    return f > 0 ? e.dmgK / f : e.dmgK;
+  }
+
   canDamage(target, team) {
     return this.friendlyFire || target.kind !== SHIP || !this.fr[(team << 4) | target.team];
   }
@@ -3944,11 +3996,15 @@ export class Battle {
   /** Damage done to enemy ship e by side `by` (who destroyed what, and the balance data). */
   tally(e, by, d) {
     this.hitBy[e.id * MAX_TEAMS + by] += d;
-    if (this.hasAngel) { // how hard it's been hit lately, for angels (angelGrace)
-      const a = e.ang || (e.ang = new Float64Array(6).fill(0));
-      a[ANG_H] = this.hurtOf(e) + d; a[ANG_HT] = this.now;
-    }
     const w = this.dmgW, src = this.dmgSrc;
+    if (this.hasSummon) { // how hard it's been hit lately (angels: angelGrace) and how hard its attacker hits (dragons and witches: creatureBoon)
+      const a = e.ang || (e.ang = new Float64Array(ANG_N));
+      a[ANG_H] = this.hurtOf(e) + d; a[ANG_HT] = this.now;
+      if (src >= 0 && src < this.shipCount && w !== BT.ANGEL && w !== BT.DRAGON && w !== BT.WITCH) { // a creature's own blows don't count for the ship that summoned it
+        const o = this.byId[src], b = o.ang || (o.ang = new Float64Array(ANG_N));
+        b[ANG_D] = this.dealtOf(o) + d; b[ANG_DT] = this.now;
+      }
+    }
     this.hitW[e.id * W_TYPES + w] += d;
     this.wStat[(by * W_TYPES + w) * 3] += d;
     if (src >= 0 && src < this.shipCount) this.dealt[src] += d;
@@ -4499,6 +4555,8 @@ export class Battle {
       shT: C(Uint16Array), shEnt: C(Uint32Array), shV: C(Uint8Array),
       // Angels' white shields (11 Dec 2026): from tick wsT ship wsEnt's white shield is wsV / 255 of ANGEL.shield.
       wsT: C(Uint16Array), wsEnt: C(Uint32Array), wsV: C(Uint8Array),
+      // Dragons' fury and witches' curses (12 Dec 2026): from tick fxT ship fxEnt deals fxK 1: × SUPPORT.dragon.mult, 2: × SUPPORT.witch.mult.
+      fxT: C(Uint16Array), fxEnt: C(Uint32Array), fxK: C(Uint8Array),
       // Rifts (rift engine, 22 Nov 2026): opened at tick rfT0 at rfX/rfY by ship rfSrc's engine (centre rfLX/rfLY in
       // the ship's frame, 1/EV_Q block) for side rfTeam; rfN projectiles, swirl from src/shared/rift.js with rfSeed;
       // at rfT1 released (rfEnd 0, they become shots of kind 8), collapsed (1, the engine was lost) or the battle ended (2).

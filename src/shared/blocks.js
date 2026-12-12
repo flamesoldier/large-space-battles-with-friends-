@@ -301,6 +301,19 @@ export const DRAGON = { hp: 66000, speed: 26, turn: 2, r: 7, orbit: 35, range: 8
 // before the next burst. 1,800 a strike (an armour or heavy armour block each): 9,000 a burst, about 3,750 a second at most (the angel 3,600).
 // hex / hexDamage / hexSplash stay only for replays and projectiles from before (nothing fires them now).
 export const WITCH = { hp: 30000, speed: 40, turn: 3, r: 6, orbit: 6, range: 16, damage: 1800, splash: 0, burst: 5, gap: 0.2, windup: 0.3, rest: 1.2, still: 0.05, plasma: 2500, worth: 10000, hex: 110, hexDamage: 2200, hexSplash: 5 };
+// Support units (owner, 12 Dec 2026: "the angel is perfect and a support unit… make the dragon one give an effect to a allied ship
+// increasing its damage by 30% for the rest of the battle with the same cooldown as the angel ability and the witch ability would be
+// to decrease the damage of an enemy ship by 30% same cooldown no ship can have more than one creature buff it's just not targeted if
+// it already has one"). Answers (AskUserQuestion): they keep their attacks; the target is the hardest hitter (dragon: the friendly ship
+// within `aura` that dealt the most damage to enemy ships over about the last `dealWin` s; witch: the enemy ship that did); "All three
+// count but the angel doesn't top up a ship it will pick a new one" (a ship holds one of white shield / fury / curse; a white shield
+// used up frees it again). `mult` × that ship's damage for the rest of the battle (its guns and its fighters; not the creature its
+// own summoning unit brings). Every `grace` s, the first `graceFirst` s in, like the angel's white shield.
+export const SUPPORT = {
+  dragon: { mult: 1.3, grace: 60, graceFirst: 5, aura: 400 },
+  witch: { mult: 0.7, grace: 60, graceFirst: 5, aura: 400 },
+  dealWin: 10,
+};
 // Shield generator (owner, 15 Nov 2026). Each working 10x10 generator adds `capacity` to its ship's shield
 // pool and refills it at `regen` per second, all the time. While the pool holds, every hit on the ship
 // (any weapon, its own cook-offs included) drains the pool instead of the blocks; what a hit can't be
