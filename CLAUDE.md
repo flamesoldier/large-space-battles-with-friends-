@@ -763,6 +763,21 @@ button, went to another thread.)
 - Tutorial Trade page and the Version 3.0 Trade line reworded. Checked in jsdom (no browser here: Chrome can't be installed) with
   a 6-world route: overview, focus, Plan its route, 2 matches, 2 arrows, 6 ticked chips, no page errors. `npm test` passes.
 
+**Trade screen, second round: Create a route, green Add and red Remove marks, no arrows, every match ticked (owner, 12 Dec
+2026: "instead of plan a route it should be create a route, adding planets to a route should be a green circle with add next to
+it clicking on a planet to remove should have a red circle with remove written next to it, remove the green lines that connect the
+planets it gets cluttered and hard to read. if 2 planets make nitrogen and they are matched they should both be green… a player can
+easily tell what still needs matching that way by ticking all resources")**, on `v3-dev`, **not live**. Page only (`galaxy/app.js`,
+`index.html`); nothing asked.
+- **Create**: "Plan a route / Plan route / Plan its route" → "Create…"; the planner's title is "Create the trade route from X", or
+  "Change the trade route from X" when one is saved; merchant shipyard toast, tutorial and patch notes say create.
+- **Add / Remove marks** (`renderTradeMap`): worlds you can add next get a green ring (`.tadd`) and the word Add (`.taddt`); the last
+  stop (a click there takes it off, as before) a red ring (`.trm`) and Remove (`.trmt`). The gold ring and + are gone.
+- **No match arrows**: `matchArrow`, the `tm-arrow` marker and `.match` CSS removed; the Matching resources list stays.
+- **Every match ticked**: in the stop list a maker's chip is ticked if any world on the route wants that resource (`made` no longer
+  only the one maker the trip counts it from), so two worlds making the same matched resource are both green.
+- Checked in jsdom (6-world route; a copy with two Water ice makers ticks both; Remove then Add work; no page errors). `npm test`.
+
 **One speed everywhere: galaxy map speed = battle speed (owner, 11 Dec 2026, after asking why his one-thruster merchant took 2.2
 days: "currently 22 is max speed for ships but they go 33 in battle can we make them that much faster on the galaxy map too making
 it equal everywhere and more simple, this would help ships maneuver better on the galaxy map(hopefully not mess up admiral ai) and
