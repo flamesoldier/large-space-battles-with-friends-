@@ -91,8 +91,8 @@ fireball, `WITCH.damage` 1,800 → **900** a strike. Patch notes angel/dragon/wi
 Owner asked to keep testing light (tokens): `npm test` only, no measuring battles, benchmark or screenshots.
 
 **Economy screen: money in and out by kind (owner, 12 Dec 2026: "can you add an economy button this should have how much a
-player has made from every form on income and how much they have spent of different types of things")**, on branch
-`claude/project-thread-g7xrcv`, **not live**. Nothing asked (his words were exact). My defaults, told to him: only your own
+player has made from every form on income and how much they have spent of different types of things")**, **live 12 Dec
+2026** (owner: "make both live", with the trade screen fixes; put on top of them on `main` and `v3-dev`). Nothing asked (his words were exact). My defaults, told to him: only your own
 money (the Leaderboards already compare players); trade counts what came home after tolls (tolls are the other worlds'
 holders' income, not your spending); the free dome every 6 hours isn't spending; games started before this count from the
 deploy (the screen says so). Another thread was changing the Trade button and trade screens at the same time: this touches
