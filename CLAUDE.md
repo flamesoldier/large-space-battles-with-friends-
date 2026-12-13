@@ -40,6 +40,36 @@ to it.
 **Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is live, and so are permanent governments with a unit each: the Commonwealth's angel, the Liberation Front's dragon and the Purist Regime's witch (11 Dec 2026, below); horror pods (8 Dec 2026, below) are live; the horrors' second round (angel, dragon and witch as horrors, fragile units, no hits past intact blocks, 11 Dec 2026, below) and the witch's third, fourth and fifth rounds are live (11 Dec 2026); their detailed deaths (12 Dec 2026, below) are live; the coloured world panel sections, the rift hurting its own side and species traits (Warlords / Peaceful, 12 Dec 2026, below) are live; support units (the dragon's fury, the witch's curse, one creature's gift a ship, abilities every 30 s, 12 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; the war council (13 Dec 2026, below: admirals of every player arrange even battles, shipyards protected, orders that think, strength learned per ship design) is live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; simpler trade (one resource made, three wanted) and one speed everywhere (galaxy map speed = battle speed, 11 Dec 2026, below) are live; shipyards first in the world panel, trade routes with no length limit and the clearer trade map (wanting worlds glow, rarity marks, 11 Dec 2026, below) are live; the trade screen overview behind the Trade button, ring / triangle / star rarity marks and matches shown on a planned route (12 Dec 2026, below) are live; the route planner's second round (Create a route, green Add and red Remove marks, no match arrows, every matched resource ticked, 12 Dec 2026, below) is live; an immigration system comes later (owner); the guided Basic tutorial (11 Dec 2026, below) and the glowing tours of defences, research, trade and pirates (12 Dec 2026, below) are live, and the Advanced tutorial comes later (owner will build it). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
+**High-level admirals' ready-made ships: made in under a second, fast enough for their fleets; giant shipyard ships checked (owner, 13 Dec
+2026: "can you fix the admiral issue and i presume that issue might extend to shipyards making big ships too like if a player could ever
+afford to make an aegis fortress as a ship")**, on `v3-dev`, **not live**. Nothing asked (a fix; budgets and levels are his and unchanged).
+- **Found** (`makeFlagship(level)` in `src/shared/flagship.js`, called on the server's main thread by `grantAdmiral` when an admiral levels
+  up): time to make the ship, level 6 / 7 / 8 / 9 / 10: 0.9 / 2.5 / 7.6 / 22 / **64 s** (×3 a level; the whole game frozen meanwhile); from
+  **level 7 the ship was too slow** (map speed 15 / 10.7 / 7.5 / 5.3 at levels 7–10 instead of 21: only the back four columns took thrusters,
+  and a fleet flies at its slowest ship, so a high-level admiral slowed his whole fleet); from about level 12 the first hull tried was bigger
+  than the 1024 × 640 grid (minutes wasted, then a smaller one), and far enough up no hull fitted and `makeFlagship` returned nothing (a crash).
+- **Fix**: thrusters are fitted step by step as the ship gets heavier (`fitThrust` / `unfit` with a step counter; before, every thruster was
+  taken off and refitted for every gun and every plate: O(blocks × thruster slots)); more thruster columns in from the back (to 30% of the
+  length, never a gun's place; they go straight to mega thrusters and always have thrusters behind them in their row, so they count as outside)
+  used only once the back four are all mega thrusters; a part that would leave the ship too slow is refused; the hull stops growing at
+  `HULL_MAX` (999 × 433, ~376,000 blocks: from level 12 the ship stays that size, ~5.17M cr, the budget still doubles for a redesign).
+  **Levels 1–6 are the same ships block for block** (checked by hash). Now: level 7 368,193 cr (was 343,936) speed 21.0; level 8 678,216 /
+  20.8; 9 1,291,320 / 20.7; 10 2,474,880 / 20.6; 11 4,799,268 / 20.5 (960 × 417); made in 0.1–0.7 s each. `upgradeWorld`: an admiral of
+  level 7+ still on a ready-made ship gets today's one when the game loads. Still true (not changed): from level 4 the ready-made ship
+  spends well under its budget (about half from level 7: the edge runs out of gun slots).
+- **Giant ships from shipyards, measured, nothing needed fixing** (`/tmp`-style `giant.mjs`, `gv.mjs`: an Aegis fortress with mega thrusters
+  along its back, 153,197 blocks, ~1.0–1.4M cr): designer check (`analyzeDesign`) 134 ms; buying 2 shipyards 113–180 ms; loading a save with
+  them 69 ms; 20 game hours of world rules with both players building them: builds 5 ms at most, planning a battle 28 ms. Real battles: 10
+  Aegis ships a side (3M blocks) on Front line, 400 s: 210 s compute on one of this machine's 2 CPUs with another battle running beside it,
+  13–80 ms a tick, worst tick 249 ms, 265 MB; 6 Aegis II ships a side on Charge: 208 s, 305 MB. No freeze anywhere: battles run in workers,
+  and defences this size were already in play in version 2.
+- **Battle keys** (`battleKey` in `server/game.mjs`, used to match battles fought ahead and to check orders during a battle): designs' blocks
+  are hashed as bytes instead of as JSON text: a battle with two level-11 flagships 91 ms → 1 ms a key (8.6 MB of text before).
+- Tests: `tools/test-world.mjs` (levels 7, 9, 11, 14, 30: valid, within budget, map speed ≥ 19, all five in a few seconds; an older save's
+  level-8 admiral gets today's ship on load). No battle rules changed (bench and replays not needed). Patch notes Version 3.0: Admirals
+  levels line adds "The ready-made ship of a very high level admiral (level 7 and up) now keeps up with his fleet, and getting it no longer
+  makes the game pause."
+
 **The war council: admirals of every player arrange even battles; shipyards protected; orders that think (owner, 13 Dec 2026: "I
 want admirals to work just as well as a person commanding them I want them to work together and fight smartly. My players will want
 them to protect their valuable shipyard planets and get good trades with enemy players and take planets. players want to win and
@@ -4685,6 +4715,8 @@ automatically on every push to `main` (about 2–3 minutes, roughly a minute of 
 game in progress carries on because it lives on the volume (`/data`: `game.json`,
 `accounts.json`, `sessions.json`, `replays/`, `balance-<seed>.jsonl`).
 
+**Railway plan: Pro since 13 Dec 2026** (owner: "i'm now on the pro rail way plan"; was Hobby). What he pasted: $20 a month minimum with $20 of usage credits, then usage only; up to 1,000 vCPU / 1 TB RAM per service; up to 42 replicas at **24 vCPU / 24 GB RAM per replica**; up to 1 TB storage; 30-day log history; Railway support. The game runs as one replica, so it can now use up to 24 vCPU and 24 GB: the server finds both by itself (`cpuQuota()`, `memoryLimit()` in `server/game.mjs`: extra battle workers = CPUs − 1, memory budget ~19.6 GB for battles at 24 GB) and `/admin`'s game line shows what it found ("N extra workers (C CPUs, M GB memory found…)"). If that line still shows 8 CPUs / 8 GB, the service's own limit needs raising: Railway → the service → Settings → Resource limits. One battle still runs on one CPU; more CPUs speed up the queue. The volume can grow past the old 5 GB (replays are still capped at 2 GB by `REPLAY_CAP`; `LSB_REPLAY_CAP` raises it). Older notes that say "Hobby" are history.
+
 - **The owner isn't a programmer and doesn't use a command line.** Give him exact click-by-click
   steps (Railway dashboard, the `/admin` page, the game), never terminal commands. He is in
   Australia (Sydney time). When something breaks, ask him for the Railway logs: service →
@@ -4757,7 +4789,6 @@ above under the galaxy and designer sections are the owner's balance agenda; ask
 changing a decision listed under "Decisions the owner has made".
 
 Known issues and loose ends (not yet fixed):
-- **Ready-made flagships of very high levels take minutes to generate** (13 Dec 2026, found by `tools/sim-war.mjs`): `makeFlagship(level)` builds a hull for a budget that doubles every level, so from about level 12 the one-off generation (`fitThrust` in `flagship.js`) could freeze the server when an admiral levels up in a very long game. Possible fix: cap the ready-made ship's size and put the rest of the budget into plating, or cap the level the ready-made ship grows to.
 - `tools/test-server.mjs` "the bot buys a shipyard by itself" failed once in 5 runs on 25 Nov 2026 (passed on rerun, also without the change being tested): timing-sensitive, not looked into.
 - **Late players** (26 Nov 2026): their world counts for victory like any other, so an isolated late player at war with everyone stops anyone winning until linked in. Battles with 11–18 players are untested with real battles (rule tests use stand-in battles).
 - **Open seats nobody takes** still have a home world with income and no defenders, so they are

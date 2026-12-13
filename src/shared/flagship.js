@@ -5,7 +5,7 @@
 // to keep up with an ordinary fleet (top speed ~FLAGSHIP_SPEED on the map), as close under the
 // budget as the parts allow.
 
-import { BT, BLOCKS } from './blocks.js';
+import { BT, BLOCKS, MAX_W, MAX_H, MAX_BLOCKS } from './blocks.js';
 import { analyzeDesign, designCost } from './shipStats.js';
 
 export const ADMIRAL_SHIP_VALUE = 10000; // level 1; × 2 every level
@@ -62,12 +62,16 @@ export function makeFlagship(level = 1) {
   return { ...d, cells: d.cells.slice() };
 }
 
+// The lozenge fills about 87% of its 30k × 13k grid, so this keeps it under MAX_BLOCKS and inside the grid.
+const HULL_MAX = Math.min(MAX_W / 30, (MAX_H - 1) / 13, Math.sqrt((MAX_BLOCKS * 0.94) / (30 * 13 * 0.87)));
+
 function build(budget, level) {
   // Hull size grows with the budget (area ∝ budget); try a few lengths and keep the dearest that fits.
   let best = null;
-  const k = Math.sqrt(budget / ADMIRAL_SHIP_VALUE);
+  // The hull stops growing at the biggest ship the game allows (grid MAX_W × MAX_H, MAX_BLOCKS blocks: about level 11).
+  const k = Math.min(Math.sqrt(budget / ADMIRAL_SHIP_VALUE), HULL_MAX);
   for (const s of [1, 0.92, 0.84, 0.76, 0.68, 0.6]) {
-    const w = Math.max(14, Math.round(30 * k * s)), h = Math.max(7, Math.round(13 * k * s) | 1);
+    const w = Math.min(MAX_W, Math.max(14, Math.round(30 * k * s))), h = Math.min(MAX_H - 1, Math.max(7, Math.round(13 * k * s) | 1));
     const d = shape(w, h, budget, level);
     if (d && designCost(d) <= budget && (!best || designCost(d) > designCost(best))) best = d;
     if (best && designCost(best) > budget * 0.93) break;
@@ -120,22 +124,53 @@ function shape(w, h, budget, level) {
     cells[i] = t;
     if (t) { cost += BLOCKS[t].cost; mass += BLOCKS[t].mass; thrust += BLOCKS[t].thrust || 0; }
   };
-  const fitThrust = () => {
-    for (const i of thrustSlots) if (cells[i] === BT.THRUSTER || cells[i] === BT.MEGA) put(i, BT.FRAME);
-    // Ordinary thrusters first; mega thrusters (10× the push) once the back columns are full.
-    for (const kind of [BT.THRUSTER, BT.MEGA])
-      for (const i of thrustSlots) {
-        if ((30 * thrust) / mass >= FLAGSHIP_SPEED) return;
-        if (i !== hub && cells[i] !== kind) put(i, kind);
-      }
-  };
   const isThr = new Uint8Array(cells.length);
   for (const i of thrustSlots) isThr[i] = 1;
+  // Big hulls need more than the four back columns: further columns in from the back (never a gun's place, the hub or the
+  // edge rows' guns), used only once the back ones are all mega thrusters. Every one has thrusters all the way to the
+  // back of its row, so it still counts as outside.
+  const isGun = new Uint8Array(cells.length);
+  for (const p of pairs) for (const i of p) isGun[i] = 1;
+  const back = thrustSlots.length;
+  for (let x = 4; x < Math.min(hubX - 1, Math.round(w * 0.3)); x++) for (let y = 0; y < h; y++) if (inside(x, y) && !isGun[at(x, y)]) thrustSlots.push(at(x, y));
+  // Thrusters are added one step at a time as the ship gets heavier: step n < N turns slot n into a thruster, step N + n
+  // turns it into a mega thruster (10× the push). Mass only ever grows while building, so steps are only undone when
+  // a part that didn't fit is taken off again (the same result as refitting every thruster each time, which took
+  // minutes on the biggest hulls).
+  const N = thrustSlots.length, was = new Uint8Array(2 * N);
+  let step = 0;
+  const fast = () => (30 * thrust) / mass >= FLAGSHIP_SPEED;
+  const fitThrust = () => {
+    // A lighter part (a gun in place of armour) can leave more thrust than needed: take the last steps back while it does.
+    while (step > 0 && fast()) {
+      const keep = step;
+      unfit(step - 1);
+      if (!fast()) break;
+      if (step === keep) break;
+    }
+    while (!fast() && step < 2 * N) {
+      // The further columns go straight to mega thrusters (their first pass is skipped).
+      if (step >= back && step < N) { step = N; continue; }
+      const n = step < N ? step : step - N, i = thrustSlots[n];
+      was[step] = cells[i];
+      if (i !== hub) put(i, step < N ? BT.THRUSTER : BT.MEGA);
+      step++;
+    }
+    return fast();
+  };
+  const unfit = (to) => {
+    while (step > to) {
+      step--;
+      if (step >= back && step < N) { step = back; break; }
+      const n = step < N ? step : step - N, i = thrustSlots[n];
+      // Refitting from nothing left a slot that had been a thruster as frame, so the same here.
+      if (i !== hub) put(i, step < N ? BT.FRAME : was[step]);
+    }
+  };
   const tryPut = (slot, kind) => {
     const keep = slot.map((i) => cells[i]);
     for (const i of slot) put(i, kind);
-    fitThrust();
-    if (cost <= budget) return true;
+    if (fitThrust() && cost <= budget) return true;
     slot.forEach((i, j) => put(i, keep[j]));
     fitThrust();
     return false;

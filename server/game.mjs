@@ -81,7 +81,16 @@ const AHEAD_WORKERS = Number.isInteger(Number(process.env.LSB_BATTLE_WORKERS)) &
 const SHIP_BYTES = 170e3, WORKER_BYTES = 200e6, MAIN_BYTES = 800e6, MEM_SHARE = 0.85;
 const battleBytes = (ships) => ships * SHIP_BYTES + WORKER_BYTES;
 const AHEAD_MS = 3 * 60e3, AHEAD_EVENTS = 400, AHEAD_EVERY = 15e3;
-export const battleKey = (B) => createHash('sha1').update(JSON.stringify(B)).digest('hex');
+export function battleKey(B) {
+  // Designs' blocks are hashed as bytes: as JSON a giant ship's grid is megabytes of text for every key (13 Dec 2026).
+  const h = createHash('sha1').update(JSON.stringify({ ...B, designs: null }));
+  for (const d of B.designs || []) {
+    const { cells, ...rest } = d || {};
+    h.update(JSON.stringify(rest));
+    if (ArrayBuffer.isView(cells)) h.update(Buffer.from(cells.buffer, cells.byteOffset, cells.byteLength)); else h.update(JSON.stringify(cells ?? null));
+  }
+  return h.digest('hex');
+}
 
 /** A quick stand-in result for a battle still being fought (only for looking ahead): the side worth most wins. */
 function guessBattle(world, B) {

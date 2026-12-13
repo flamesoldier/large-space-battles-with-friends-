@@ -952,6 +952,10 @@ export function upgradeWorld(world) {
     } catch { /* keep the stored price */ }
     d.worth ??= d.cost;
   }
+  // 13 Dec 2026: ready-made admirals' ships from level 7 up were too slow for their fleets (not enough thrusters fitted in
+  // the back four columns of so big a hull); they get today's ready-made ship of their level (the same design if it is already).
+  for (const A of Object.values(world.admirals || {}))
+    if (!A.custom && A.level >= 7 && world.players[A.owner]) { try { A.ship = readyShip(world, A.owner, A.level); } catch { /* keep his ship */ } }
   // Nov 2026: stats for the end-of-game screens. Games from before rebuild theirs from the log.
   if (!world.stats) backfillStats(world);
   for (const pl of world.players) playerStats(world, pl.id);
