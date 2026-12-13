@@ -2876,10 +2876,11 @@ export class Battle {
         ex = hx; ey = hy; last = o; budget = 0; break; // a friendly hull stops the beam
       }
       if (o.shield > 0 || (o.ang !== null && o.ang[ANG_W] > 0)) { const left = this.shieldAbsorb(o, budget); last = o; if (left <= 0) { budget = 0; ex = hx; ey = hy; break; } budget = left; }
-      const hp = o.hp[cell], dmg = Math.min(hp, budget);
-      this.damageCell(o, cell, dmg);
-      budget -= dmg; last = o;
-      if (budget <= 0) { ex = hx; ey = hy; break; }
+      // A block type can resist the beam (WEAPON[BT.LASER].vs: share of the beam it takes), so it eats more of the budget.
+      const hp = o.hp[cell], m = W.vs?.[o.types[cell]] ?? 1, spend = Math.min(hp / m, budget);
+      this.damageCell(o, cell, spend * m);
+      budget -= spend; last = o;
+      if (budget <= 1e-6) { ex = hx; ey = hy; break; }
       sx = hx; sy = hy;
     }
     // The end sits on whatever stopped the beam; if it burned through everything, it ends in

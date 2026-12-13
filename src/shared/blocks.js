@@ -66,7 +66,7 @@ export const BLOCKS = {
   [BT.LASER]: { name: 'Laser', hp: 300, mass: 2, cost: 120 }, // 2.0 (owner, 18 Nov 2026): 120 (1.0: 80); // was 45: lasers out-fought everything at equal cost (tools/balance.mjs)
   [BT.CANNON]: { name: 'Cannon', hp: 300, mass: 3, cost: 300 }, // owner, 6 Dec 2026 (3.0): 300 with a shot every 3 s; 2.0 (owner, 18 Nov 2026): 120 (1.0: 50); // hp 300 (owner, 12 Nov 2026: every weapon except plasma and bays; laser was 130, cannon 150, missile/guided 200, PD 80); was 60: slow shells lose a lot to wrecks and overkill
   [BT.MISSILE]: { name: 'Missile launcher', hp: 300, mass: 5, cost: 75 }, // was 120, then 90 (spread-out fleets take fewer ships per blast)
-  [BT.PD]: { name: 'Anti-missile point defence', hp: 300, mass: 1.5, cost: 90 }, // 2.0 (owner, 18 Nov 2026): 90 (1.0: 60); // renamed (owner, Nov 2026): a friend didn't know it shoots missiles down; cost was 30 (makes missiles better)
+  [BT.PD]: { name: 'Anti-missile point defence', hp: 300, mass: 1.5, cost: 135 }, // owner, 13 Dec 2026 (weapon roles): 90 → 135 (he asked for double if it stayed cost effective vs missiles and fighters: at 180 it lost to missile boats); // 2.0 (owner, 18 Nov 2026): 90 (1.0: 60); // renamed (owner, Nov 2026): a friend didn't know it shoots missiles down; cost was 30 (makes missiles better)
   [BT.GUIDED]: { name: 'Guided missile launcher', hp: 300, mass: 5, cost: 135 }, // owner, Nov 2026: the missile launcher's stats, steering missiles, dearer
   [BT.BAY]: { name: 'Fighter bay', hp: 45, mass: 3, cost: 6.25 }, // hp 150 → 45 (owner, 22 Nov 2026: frame's, it belongs inside ships) // owner, Nov 2026: 225 cr a 6x6 unit (asked for 200-250)
   [BT.LANCE]: { name: 'Plasma cannon', hp: 750, mass: 4, cost: 15 },
@@ -355,7 +355,7 @@ export const WEAPON = {
   // Instant beam, never misses what it's aimed at, slow to recharge. Like a small heavy laser,
   // the beam carries a damage budget and burns through block after block until it's spent
   // (about three armour blocks, or a heavy armour block and the one behind it).
-  [BT.LASER]: { kind: 'laser', range: 340, damage: 400, cooldown: 15, fighterHit: 1 }, // owner, 6 Dec 2026 (3.0): always hits fighters (was 0.65; 13 Nov 2026: 0.3 -> 0.65, fighters too strong). fighterHit: chance a laser aimed at a fighter hits it (fighter rework)
+  [BT.LASER]: { kind: 'laser', range: 400, damage: 1000, cooldown: 35, fighterHit: 1, vs: { [BT.HEAVY]: 0.1 } }, // owner, 13 Dec 2026 (weapon roles): a huge slow shot that kills small ships before they fire back, dps still poor (was 400 every 15 s, range 340); heavy armour takes a tenth of the beam (beaten by heavy armour).  // owner, 6 Dec 2026 (3.0): always hits fighters (was 0.65; 13 Nov 2026: 0.3 -> 0.65, fighters too strong). fighterHit: chance a laser aimed at a fighter hits it (fighter rework)
   // Slow shell that flies dead straight (aimed with lead at firing), small blast on impact.
   // life: owner (Nov 2026) doesn't want misses to vanish mid-battle, so a shell flies on for 30 s
   // (1,350 blocks, well past the fight) and can still hit something far behind its target.
@@ -394,7 +394,7 @@ export const WEAPON = {
   // damage budget (5,000; was 25,000 until 11 Nov 2026, owner: a colossus defence fell in ~20 s; reload 20 → 17 s the same day, owner: a bit weak; 17 → 15 s on 12 Nov 2026, 15 → 10 s on 13 Nov 2026),  but a big glowing bolt that flies at `speed` and carves through every
   // block in its path, ship after ship, friend or foe, until the budget is spent. Aimed with lead
   // (capped at maxLead s) along the line through the most enemy ships. Kind stays 'lance' inside.
-  [BT.LANCE]: { kind: 'lance', range: 650, damage: 5000, cooldown: 10, width: 1, speed: 60, life: 30, maxLead: 6 },
+  [BT.LANCE]: { kind: 'lance', range: 650, damage: 5000, cooldown: 5, /* owner, 13 Dec 2026 (weapon roles): every 5 s (was 10) */ width: 1, speed: 60, life: 30, maxLead: 6 },
   // Fighter bay (owner, Nov 2026): every `cooldown` s, for as long as the battle goes on (any
   // range), it launches one fighter along an open line out of the ship (the same line-of-fire
   // rule as guns: a bay on the hull edge launches straight out, one deep inside needs a straight

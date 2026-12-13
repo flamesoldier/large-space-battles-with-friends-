@@ -1453,6 +1453,9 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     ok(g.log.filter((e) => /shipyard/i.test(e.text) && /^Bot/.test(e.text)).length >= 6, 'bots buy shipyards');
     const worlds = [1, 2, 3].map((b) => g.planets.filter((P) => P.owner === b).length);
     ok(worlds.some((n, i) => n > worlds0[i]), `bots take worlds (${worlds0.join('/')} → ${worlds.join('/')})`);
+    // Defences take 5 minutes, so a job can come and go between the 15-minute samples (13 Dec 2026: it did, after the
+    // weapon prices changed the game's course): count what the bots recorded ordering too.
+    defOrders += [1, 2, 3].reduce((a, b) => a + Object.keys(g.players[b].botDef || {}).length, 0);
     ok(defOrders > 0, `bots build defences when an enemy is coming (${defOrders} orders)`);
     ok(g.players.filter((p) => p.bot).every((p) => p.eliminated || p.credits >= 0), 'bots never go into debt');
     ok(g.players[0].credits > 0 && !g.log.some((e) => /^Ann (started|bought)/.test(e.text)), 'the person\'s credits are left alone');
