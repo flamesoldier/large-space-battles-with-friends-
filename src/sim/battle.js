@@ -173,7 +173,7 @@ export const STANCES = {
 };
 
 // Every weapon object gets its line-of-fire fields up front (one object shape, see makeEntity).
-const arcFields = () => ({ popped: false, sq: 0, wv: 0, ft: -1, route: -1, rtT: 0, omni: false, buried: false, m0: 0, m1: 0, ox: 0, oy: 0, bx0: 1, by0: 1, bx1: 0, by1: 0, blk: null });
+const arcFields = () => ({ pod: null, sm0: 0xffffffff, sm1: 0xffffffff, popped: false, sq: 0, wv: 0, ft: -1, route: -1, rtT: 0, omni: false, buried: false, m0: 0, m1: 0, ox: 0, oy: 0, bx0: 1, by0: 1, bx1: 0, by1: 0, blk: null });
 
 // A guided missile that can't make the turn onto its target flies past and comes round again, at most
 // this many times, then gives up and flies straight (owner, 25 Nov 2026).
@@ -209,6 +209,12 @@ const DANCE_PERIOD = 30; // seconds at most for a couple to go once round: far-a
  * still considered a weapon even if it doesn't attack"), so a ship stripped of its guns but holding a pod isn't a disarmed
  * hulk: it stays in the battle until it is destroyed and its pods burst.
  */
+/** Keep only the pod gun's own third of the circle (its sector mask) of what its line of fire leaves open. */
+function podArc(w) {
+  w.m0 = (w.m0 & w.sm0) >>> 0; w.m1 = (w.m1 & w.sm1) >>> 0;
+  w.buried = w.m0 === 0 && w.m1 === 0;
+}
+
 export function armedShip(e) { return e.weapons.length > 0 || (e.pods !== null && e.pods.up > 0); }
 
 export class Battle {
@@ -411,8 +417,10 @@ export class Battle {
       if (t === BT.HORROR) { // horror pod (8 Dec 2026): no attack; it bursts when destroyed (releasePod)
         let px = 0, py = 0;
         for (const c of group) { px += (c % d.w) + 0.5 - d.w / 2; py += ((c / d.w) | 0) + 0.5 - d.h / 2; }
-        (e.pods ||= Object.assign([], { up: 0 })).push({ cells: group, lx: px / group.length, ly: py / group.length, popped: false });
+        const pod = { cells: group, lx: px / group.length, ly: py / group.length, popped: false };
+        (e.pods ||= Object.assign([], { up: 0 })).push(pod);
         e.pods.up++;
+        this.podGuns(e, pod, d.w);
         continue;
       }
       let sx = 0, sy = 0;
@@ -557,6 +565,7 @@ export class Battle {
       if (!w.cells) return e.hp[w.cell] > 0;
       let alive = 0;
       for (const c of w.cells) if (e.hp[c] > 0) alive++;
+      if (w.pod) return !w.pod.popped && alive * 2 >= w.cells.length; // a pod's gun: its third keeps half its blocks, the pod hasn't burst
       return alive >= w.cells.length * MULTIBLOCK[w.type].minIntact;
     });
     // A shield generator that has lost blocks without exploding (cut off from the ship) is gone too.
@@ -572,7 +581,7 @@ export class Battle {
     }
     for (const w of e.weapons) { // armour shot away can open new arcs (and new ways out for fighter bays)
       if (w.type === BT.RIFT) continue; // needs no line of sight
-      updateLineOfFire(e.types, e.hp, e.w, e.h, w);
+      if (updateLineOfFire(e.types, e.hp, e.w, e.h, w) && w.pod) podArc(w);
       if (w.type === BT.BAY) this.bayExit(e, w, false);
     }
     // How much firepower bears on a target in each direction (owner, Nov 2026: ships holding their
@@ -611,6 +620,7 @@ export class Battle {
       // The rift engine has no range (it opens among the enemy wherever they are). Owner, 3 Dec 2026: ships with
       // one sit back as far as a 900-range weapon would put them, so it counts in `far` (Artillery, Skirmisher) only.
       if (w.type === BT.RIFT) { far = Math.max(far, WEAPON[BT.RIFT].stand); continue; }
+      if (w.pod) continue; // a horror pod's guns don't change where the ship stands
       const W = WEAPON[w.type], wr = W.range;
       far = Math.max(far, wr); near = Math.min(near, wr);
       if (w.type === BT.PD || w.type === BT.LANCE || w.type === BT.FLAK) continue;
@@ -643,7 +653,8 @@ export class Battle {
    * of its 10x10 unit.
    */
   facing(e, w) {
-    lineOfFire(e.types, e.hp, e.w, e.h, w.cell, w, w.cells);
+    lineOfFire(e.types, e.hp, e.w, e.h, w.cell, w, w.pod ? w.pod.cells : w.cells); // a pod's guns look out from the pod's centre, through the pod
+    if (w.pod) podArc(w);
     if (w.type === BT.BAY) this.bayExit(e, w, true);
   }
 
@@ -1943,6 +1954,7 @@ export class Battle {
         w.cd = this.fireFlak(e, w, wx, wy, W) ? W.cooldown * (0.8 + 0.4 * this.rng()) : 0.4;
         continue;
       }
+      if (W.kind === 'pod') { w.cd = this.firePod(e, w, wx, wy, W, k) ? W.cooldown * (0.85 + 0.3 * this.rng()) : 0.3; continue; }
       if (!tl) { if (!this.fireAtFighter(e, w, wx, wy, W)) w.cd = 0.3; continue; }
       // Preferred target first, then any other target that is in range and inside this weapon's arc.
       // Missiles and heavy lasers all go for the primary target so volleys land together.
@@ -2153,6 +2165,54 @@ export class Battle {
       if (r.e.dead || r.w.popped || !r.e.weapons.includes(r.w)) { this.endRift(r, 1); r.w.sq = 0; L.splice(k--, 1); continue; }
       this.lastClosing = this.now;
     }
+  }
+
+  /**
+   * A horror pod's three guns (owner, 13 Dec 2026): the pod's blocks are split into thirds by their direction from its centre in
+   * the ship's frame (centred ahead, behind-left and behind-right), and each third is a gun that fires only over its own 120°.
+   */
+  podGuns(e, pod, w) {
+    const n = WEAPON[BT.HORROR].thirds, parts = Array.from({ length: n }, () => []);
+    for (const c of pod.cells) {
+      const a = Math.atan2(((c / w) | 0) + 0.5 - e.h / 2 - pod.ly, (c % w) + 0.5 - w / 2 - pod.lx); // ship frame: +x the nose
+      parts[((Math.round((a * n) / TWO_PI) % n) + n) % n].push(c);
+    }
+    for (let s = 0; s < n; s++) {
+      const g = { cell: pod.cells[0], cells: parts[s], type: BT.HORROR, lx: pod.lx, ly: pod.ly, cd: 1 + this.rng() * 3, ...arcFields() };
+      g.pod = pod;
+      let m0 = 0, m1 = 0;
+      for (let k = 0; k < ARC_BINS; k++) {
+        let da = binAngle(k) - (s * TWO_PI) / n;
+        da = Math.atan2(Math.sin(da), Math.cos(da));
+        if (Math.abs(da) <= Math.PI / n) { if (k < 32) m0 |= 1 << k; else m1 |= 1 << (k - 32); }
+      }
+      g.sm0 = m0 >>> 0; g.sm1 = m1 >>> 0;
+      e.weapons.push(g);
+    }
+  }
+
+  /** A pod gun fires a green bolt at the first target in reach that its third bears on (each gun starts at a different one). */
+  firePod(e, w, wx, wy, W, k) {
+    const tl = e.targets.length, r2 = W.range * W.range;
+    for (let j = 0; j < tl; j++) {
+      const o = e.targets[(k + j) % tl];
+      if (o.dead) continue;
+      const d2 = (o.x - wx) ** 2 + (o.y - wy) ** 2;
+      let ax, ay;
+      if (d2 <= r2) { if (!this.bears(e, w, wx, wy, o.x, o.y)) continue; [ax, ay] = this.aimPoint(o); }
+      else {
+        if (o.radius < 12 || Math.sqrt(d2) - o.radius > W.range || !this.aimInRange(o, wx, wy, r2)) continue;
+        ax = this._ax; ay = this._ay;
+      }
+      if (!this.bears(e, w, wx, wy, ax, ay)) continue;
+      const t = Math.min(Math.hypot(ax - wx, ay - wy) / W.speed, 4);
+      const ang = Math.atan2(ay + o.vy * t - wy, ax + o.vx * t - wx) + (this.rng() - 0.5) * 2 * W.spread;
+      if (this.ownHullInWay(e, w, wx, wy, ang, W.range)) continue;
+      const step = Math.round((W.speed * 200) / RIFT_W.speed), rec = this.shotStart(K_HBOLT, e.team, wx, wy, ang, false, step);
+      this.addProjectile(K_HBOLT, BT.HORROR, wx, wy, Math.cos(ang) * W.speed, Math.sin(ang) * W.speed, Math.round(W.life / DT), e.id, e.team, o.id, W.damage * e.dmgK, 0, rec);
+      return true;
+    }
+    return false;
   }
 
   /** A horror pod lost a block: once HORROR_POD.after of them are gone it bursts (releasePod). */
@@ -3055,15 +3115,18 @@ export class Battle {
       } else if (kind === K_HBOLT) {
         // A horror's green bolt (8 Dec 2026): stops on the first fighter, ship or wreck it meets (any side: horrors are at war
         // with everyone) and spends its damage on the blocks nearest where it hits. Explosion 11, the green blast.
-        const hit = this.sweep(x0, y0, x1, y1, -1);
-        const j = this.fFoe[P.team[i]] ? this.fighterOnSegment(x0, y0, x1, y1, P.team[i], hit ? this.hitT : 1) : -1;
+        // A horror pod's bolt (owner >= 0, 13 Dec 2026) is the same, but horrors are immune (interdimensional): it passes them, and
+        // its own ship (it leaves from the pod's centre, inside the hull).
+        const hit = this.sweep(x0, y0, x1, y1, P.owner[i]);
+        let j = this.fFoe[P.team[i]] ? this.fighterOnSegment(x0, y0, x1, y1, P.team[i], hit ? this.hitT : 1) : -1;
+        if (j >= 0 && P.owner[i] >= 0 && this.Fi.hor[j] === 1) j = -1;
         if (j >= 0 || hit) {
           let hx, hy, t;
-          this.dmgBy = P.team[i]; this.dmgW = BT.HORROR; this.dmgSrc = -1;
+          this.dmgBy = P.team[i]; this.dmgW = BT.HORROR; this.dmgSrc = P.owner[i]; // owner: the pod's ship (a horror's bolt has none)
           if (j >= 0) { t = this._ft; hx = this.Fi.x[j]; hy = this.Fi.y[j]; this.hurtFighter(j, P.dmg[i]); }
           else {
             t = this.hitT; hx = x0 + (x1 - x0) * t; hy = y0 + (y1 - y0) * t;
-            if (this.canDamage(this.hitE, P.team[i])) this.budgetBlast(this.hitE, hx, hy, HORROR.splash, P.dmg[i]);
+            if (this.canDamage(this.hitE, P.team[i])) this.budgetBlast(this.hitE, hx, hy, P.owner[i] >= 0 ? WEAPON[BT.HORROR].splash : HORROR.splash, P.dmg[i]);
           }
           this.shotEnd(rec, this.now - 1 + t, 1);
           this.recExplosion(hx, hy, 11);

@@ -189,7 +189,7 @@ export function analyzeDesign(d) {
 
   const hasPod = groups.some((g) => g.type === BT.HORROR && g.ok); // a horror pod counts as a weapon (owner, 13 Dec 2026)
   if (!weapons.length && !hasPod) warnings.push('No weapons: the ship counts as a disarmed hulk in battle.');
-  else if (!weapons.length) warnings.push('Only horror pods: the ship stays in the battle until it is destroyed, but it never shoots.');
+  else if (!weapons.length) warnings.push('Only horror pods: its only guns are the pods\' green bolts (each third of a pod covers a third of the circle), and it stays in the battle until it is destroyed.');
   else if (!weapons.some((x) => x.type !== BT.PD)) warnings.push(`Only point defence: it can only hit ships within ${WEAPON[BT.PD].range}.`);
   else if (!weapons.some((x) => x.type !== BT.PD && x.type !== BT.BAY)) warnings.push('Only fighter bays (and point defence): the ship fights through its fighters alone.');
   const sealed = weapons.filter((x) => x.buried && x.type === BT.BAY);
