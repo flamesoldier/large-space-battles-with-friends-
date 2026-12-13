@@ -545,6 +545,39 @@ export class ReplayModel {
     F.atkI = new Uint32Array(F.atkS[F.n]);
     const fill = F.atkS.slice(0, F.n);
     for (let i = 0; i < L.n; i++) if (owner[i] >= 0) F.atkI[fill[owner[i]]++] = i;
+    // Each strike's place in its burst (13 Dec 2026): L.wk[i] = 1 for the first strike of a burst, 2 for the next… (0: not a creature's
+    // strike). Strikes of one creature less than BURST_GAP ticks apart are one burst, so her arms can strike in turn (odd: left, even:
+    // right) and the claw marks on the hull know which hand made them.
+    L.wk = new Uint8Array(L.n);
+    for (let f = 0; f < F.n; f++) for (let k = F.atkS[f], n = 0; k < F.atkS[f + 1]; k++) {
+      n = k > F.atkS[f] && L.t[F.atkI[k]] - L.t[F.atkI[k - 1]] <= BURST_GAP ? Math.min(250, n + 1) : 1;
+      L.wk[F.atkI[k]] = n;
+    }
+  }
+
+  /**
+   * Creature f's burst of strikes round time t (13 Dec 2026): the burst it's in, or within `before` ticks of starting, or that ended
+   * within `after` ticks. out = { k0, k1 } (places in F.atkI, inclusive; the beams are F.atkI[k]), out.t0 / out.t1 = its first and last
+   * strike's ticks. False if none.
+   */
+  burstAt(f, t, before, after, out) {
+    const F = this.fighter, L = this.laser;
+    if (!F || !F.atkS) return false;
+    const a = F.atkS[f], b = F.atkS[f + 1];
+    if (b <= a) return false;
+    let lo = a, hi = b; // first strike after t
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (L.t[F.atkI[mid]] <= t) lo = mid + 1; else hi = mid; }
+    let k = -1;
+    if (lo < b && L.t[F.atkI[lo]] - t <= before && (lo === a || L.t[F.atkI[lo]] - L.t[F.atkI[lo - 1]] > BURST_GAP || t >= L.t[F.atkI[lo - 1]])) k = lo; // in a burst (between strikes) or about to begin one
+    if (k < 0 && lo > a) k = lo - 1;
+    if (k < 0) return false;
+    let k0 = k, k1 = k;
+    while (k0 > a && L.t[F.atkI[k0]] - L.t[F.atkI[k0 - 1]] <= BURST_GAP) k0--;
+    while (k1 < b - 1 && L.t[F.atkI[k1 + 1]] - L.t[F.atkI[k1]] <= BURST_GAP) k1++;
+    const t0 = L.t[F.atkI[k0]], t1 = L.t[F.atkI[k1]];
+    if (t < t0 - before || t > t1 + after) return false;
+    out.k0 = k0; out.k1 = k1; out.t0 = t0; out.t1 = t1;
+    return true;
   }
 
   matchDeaths() {
@@ -952,6 +985,86 @@ function fighters(c, q) {
 
 /** Time of fighter f's point k (0 = launch). */
 function fpT(F, f, k) { return k === 0 ? F.shotT0[F.fid[f]] : F.gmT[F.pt[F.start[f] + k]] / 10; }
+function fpX(F, f, k) { return k === 0 ? F.shotX[F.fid[f]] / F.q : F.gmX[F.pt[F.start[f] + k]] / F.q; }
+function fpY(F, f, k) { return k === 0 ? F.shotY[F.fid[f]] / F.q : F.gmY[F.pt[F.start[f] + k]] / F.q; }
+
+/** Strikes of one creature this close together (ticks) are one burst (a witch's come 3 apart; her bursts 15 or more). */
+export const BURST_GAP = 4.5;
+
+/** The last point of fighter f's path at or before t (0 … points − 1). */
+function fpFind(F, f, t) {
+  let lo = 0, hi = F.start[f + 1] - F.start[f] - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (fpT(F, f, mid) <= t) lo = mid; else hi = mid - 1; }
+  return lo;
+}
+
+/**
+ * Where creature f is at time t, smoothly (13 Dec 2026, for the witch's animation): a curve through its recorded points (a Hermite
+ * spline, each point's speed taken from its neighbours either side) instead of fighterAt's straight pieces, whose heading jumps at
+ * every point. out = { x, y, vx, vy (blocks a tick) }. t is held within its life (so it can be asked about a little before it came
+ * or after it died). False if it has no path.
+ */
+export function creatureAt(F, f, t, out) {
+  const m = F.start[f + 1] - F.start[f];
+  if (m < 2) return false;
+  const tt = t < F.tA[f] ? F.tA[f] : t > F.tB[f] ? F.tB[f] : t;
+  let a = fpFind(F, f, tt);
+  while (a > 0 && fpT(F, f, a - 1) >= fpT(F, f, a)) a--; // points at the same tick: the first of them
+  let b = a + 1;
+  while (b < m - 1 && fpT(F, f, b) <= fpT(F, f, a)) b++;
+  if (b > m - 1 || fpT(F, f, b) <= fpT(F, f, a)) { // at its very last point: the piece before it
+    b = a; a--;
+    while (a > 0 && fpT(F, f, a) >= fpT(F, f, b)) a--;
+    if (a < 0 || fpT(F, f, a) >= fpT(F, f, b)) { out.x = fpX(F, f, b); out.y = fpY(F, f, b); out.vx = 0; out.vy = 0; return true; }
+  }
+  const ta = fpT(F, f, a), tb = fpT(F, f, b), h = tb - ta, xa = fpX(F, f, a), ya = fpY(F, f, a), xb = fpX(F, f, b), yb = fpY(F, f, b);
+  let p = a - 1, n = b + 1;
+  while (p > 0 && fpT(F, f, p) >= ta) p--;
+  while (n < m - 1 && fpT(F, f, n) <= tb) n++;
+  let max = (xb - xa) / h, may = (yb - ya) / h, mbx = max, mby = may; // speeds at a and b: this piece's own at the path's ends
+  if (p >= 0 && fpT(F, f, p) < ta) { const d = tb - fpT(F, f, p); max = (xb - fpX(F, f, p)) / d; may = (yb - fpY(F, f, p)) / d; }
+  if (n <= m - 1 && fpT(F, f, n) > tb) { const d = fpT(F, f, n) - ta; mbx = (fpX(F, f, n) - xa) / d; mby = (fpY(F, f, n) - ya) / d; }
+  const u = (tt - ta) / h, u2 = u * u, u3 = u2 * u;
+  const h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
+  out.x = h00 * xa + h10 * h * max + h01 * xb + h11 * h * mbx;
+  out.y = h00 * ya + h10 * h * may + h01 * yb + h11 * h * mby;
+  const d00 = (6 * u2 - 6 * u) / h, d10 = 3 * u2 - 4 * u + 1, d01 = -d00, d11 = 3 * u2 - 2 * u;
+  out.vx = d00 * xa + d10 * max + d01 * xb + d11 * mbx;
+  out.vy = d00 * ya + d10 * may + d01 * yb + d11 * mby;
+  return true;
+}
+
+/** How far creature f has travelled along its path, point by point (worked out once, kept on F). */
+function creatureCum(F, f) {
+  const M = F._cum || (F._cum = new Map());
+  let c = M.get(f);
+  if (c) return c;
+  const m = F.start[f + 1] - F.start[f];
+  c = new Float32Array(Math.max(1, m));
+  for (let k = 1; k < m; k++) c[k] = c[k - 1] + Math.hypot(fpX(F, f, k) - fpX(F, f, k - 1), fpY(F, f, k) - fpY(F, f, k - 1));
+  M.set(f, c);
+  return c;
+}
+
+/** Blocks creature f has travelled by time t (its strides are measured out along this, so its hands stay where they're planted). */
+export function creatureDist(F, f, t) {
+  const c = creatureCum(F, f), m = c.length;
+  if (m < 2 || t <= F.tA[f]) return 0;
+  if (t >= F.tB[f]) return c[m - 1];
+  const a = Math.min(m - 2, fpFind(F, f, t)), ta = fpT(F, f, a), tb = fpT(F, f, a + 1);
+  return tb > ta ? c[a] + (c[a + 1] - c[a]) * Math.min(1, (t - ta) / (tb - ta)) : c[a];
+}
+
+/** The time creature f first had travelled s blocks (its launch for s <= 0, its last point past its whole path). */
+export function creatureTimeAt(F, f, s) {
+  const c = creatureCum(F, f), m = c.length;
+  if (m < 2 || s <= 0) return F.tA[f];
+  if (s > c[m - 1]) return F.tB[f];
+  let lo = 0, hi = m - 1; // the last point it had travelled less than s at
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (c[mid] < s) lo = mid; else hi = mid - 1; }
+  const a = Math.min(m - 2, lo), ta = fpT(F, f, a), tb = fpT(F, f, a + 1);
+  return c[a + 1] > c[a] ? ta + (tb - ta) * (s - c[a]) / (c[a + 1] - c[a]) : ta;
+}
 
 /**
  * Where fighter f is at time t, as the straight piece it's on: out = { x, y (piece start), vx, vy

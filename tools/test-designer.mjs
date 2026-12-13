@@ -14,7 +14,8 @@ import { makeTestScenario } from '../src/designer/testBattle.js';
 import { FORTRESSES, loadFortress } from '../src/shared/fortresses.js';
 import { defensePrice } from '../src/shared/economy.js';
 import { packReplay, unpackReplay } from '../src/shared/replayFormat.js';
-import { ReplayModel, fighterAt } from '../src/viewer/model.js';
+import { ReplayModel, fighterAt, creatureAt, creatureDist, creatureTimeAt } from '../src/viewer/model.js';
+import { Renderer } from '../src/viewer/renderer.js';
 import { SpatialGrid } from '../src/sim/spatial.js';
 
 let checked = 0;
@@ -1634,6 +1635,96 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   const m = new ReplayModel(packReplay(...Object.values(b.toReplay())));
   assert.ok(m.fighter && [...m.fighter.hor].includes(4) && m.meta.witch.spawned === 1 && m.fighter.atkS[m.fighter.n] === strikeT.length, 'the viewer knows the witch and puts every strike down to her');
   console.log(`  witches: summoned at the mirror, ${strikeT.length} claw strikes in ${bursts} bursts while standing still, ${Math.round(foe / 1000)}k into the enemy in a minute`);
+
+  // Sixth round (owner, 13 Dec 2026: "you can change the mechanics of how she attacks or moves to suit your new better animations"):
+  // she leaps to the hull and holds on while she strikes, carried along with the ship; every tick of it is recorded; and the viewer's
+  // smooth path, strides and bursts (her drawing is worked out from these).
+  {
+    const cr = makeDesign('cruiser', 5);
+    const b2 = new Battle({ designs: [wch, cr], ships: [{ design: 0, team: 0, x: -150, y: 0, a: 0 }, { design: 1, team: 1, x: 150, y: 40, a: Math.PI }], seed: 3, maxTime: 90 });
+    for (const e of b2.byId) for (let k = 0; k < e.hp.length; k++) e.hp[k] *= 1e3;
+    const F2 = b2.Fi, wi = [...Array(F2.n).keys()].find((j) => F2.hor[j] === 4), ship = b2.byId[1];
+    assert.ok(WITCH.cling >= WITCH.r + 1.5 && WITCH.cling < WITCH.range && WITCH.leap > WITCH.speed, 'she holds on just outside her own body, well inside her reach, and leaps faster than she crawls');
+    let held = 0, loose = 0, far = 0, maxSlip = 0, carried = 0, last = null;
+    const wc2 = b2.witchClaw.bind(b2);
+    b2.witchClaw = (i) => {
+      const r = wc2(i);
+      if (r && b2.hitE === ship) { if (F2.at[i] === ship.id + 1) held++; else loose++; if (b2.hullGap(ship, F2.x[i], F2.y[i]) > WITCH.cling + 1e-6) far++; }
+      return r;
+    };
+    const wh = b2.witchHold.bind(b2);
+    b2.witchHold = (i) => {
+      const r = wh(i);
+      if (r && F2.at[i] === ship.id + 1) {
+        // her place on the hull (in the ship's own frame) only changes when she creeps in after torn blocks: never here, where no block dies
+        if (last && last.t === b2.now - 1) { maxSlip = Math.max(maxSlip, Math.hypot(F2.lx[i] - last.lx, F2.ly[i] - last.ly)); carried += Math.hypot(ship.x - last.sx, ship.y - last.sy); }
+        last = { t: b2.now, lx: F2.lx[i], ly: F2.ly[i], sx: ship.x, sy: ship.y };
+        const wx = ship.x + F2.lx[i] * ship.c - F2.ly[i] * ship.s, wy = ship.y + F2.lx[i] * ship.s + F2.ly[i] * ship.c;
+        assert.ok(Math.hypot(wx - F2.x[i], wy - F2.y[i]) < 1e-4, "holding on: she is at her place on the hull (kept in single precision)");
+      }
+      return r;
+    };
+    while (b2.step()) if (b2.now === 700) { const j = [...Array(F2.n).keys()].find((q) => F2.hor[q] === 4); if (j >= 0) F2.hp[j] = 0; } // she is killed 70 s in, so her death is in the replay
+    assert.ok(held >= 15 && loose === 0, `every strike at the ship is made holding on to its hull (${held} held, ${loose} not)`);
+    assert.equal(far, 0, `at every strike her middle is within ${WITCH.cling} blocks of the hull`);
+    assert.ok(maxSlip < 1e-6, `her place on the hull doesn't slip (${maxSlip})`);
+    assert.ok(carried > 20, `the ship carried her along as it flew (${carried.toFixed(0)} blocks while she held on)`);
+    const rep2 = b2.toReplay(), m2 = new ReplayModel(packReplay(rep2.meta, rep2.cols)), Fm = m2.fighter, L2 = m2.laser;
+    const wf = [...Array(Fm.n).keys()].find((j) => Fm.hor[j] === 4), nS = Fm.atkS[wf + 1] - Fm.atkS[wf];
+    assert.equal(nS, [...rep2.cols.lasKind].filter((k) => k === 8).length, 'the viewer puts every strike down to her (she is where the replay says, tick by tick)');
+    // bursts: at most five strikes, numbered 1, 2, 3… so her arms strike in turn
+    const B = {};
+    let nb = 0;
+    for (let k = Fm.atkS[wf]; k < Fm.atkS[wf + 1]; k++) {
+      const bi = Fm.atkI[k];
+      assert.ok(m2.burstAt(wf, L2.t[bi], 0, 0, B) && B.k0 <= k && k <= B.k1 && B.k1 - B.k0 < WITCH.burst, 'each strike is in a burst of at most five');
+      assert.equal(L2.wk[bi], k - B.k0 + 1, "a strike's number in its burst");
+      if (k === B.k0) { nb++; assert.ok(m2.burstAt(wf, B.t0 - 3, 4, 0, {}) && !m2.burstAt(wf, B.t0 - 6, 4, 0, {}), 'she can see a burst coming 4 ticks ahead, not 6'); }
+    }
+    // her smooth path stays on the recorded one, her distance travelled only grows, and a stride's place can be found again from it
+    const P1 = {}, P3 = {};
+    let off = 0, prev = 0, back = 0;
+    for (let t = Fm.tA[wf]; t <= Fm.tB[wf]; t += 0.25) {
+      assert.ok(creatureAt(Fm, wf, t, P3) && Number.isFinite(P3.x + P3.y + P3.vx + P3.vy), 'a smooth place at every moment');
+      if (fighterAt(Fm, wf, t, 0, P1)) off = Math.max(off, Math.hypot(P1.x + P1.vx * (t - P1.t0) - P3.x, P1.y + P1.vy * (t - P1.t0) - P3.y));
+      const d = creatureDist(Fm, wf, t);
+      if (d < prev - 1e-3) back++;
+      if (d > prev + 0.5) assert.ok(Math.abs(creatureTimeAt(Fm, wf, d) - t) < 0.3, `the time she had travelled that far (${t}: ${d} -> ${creatureTimeAt(Fm, wf, d)}, before ${prev})`);
+      prev = d;
+    }
+    assert.ok(off < 3, `the smooth path keeps within 3 blocks of the recorded one (${off.toFixed(2)})`);
+    assert.equal(back, 0, 'distance travelled never goes backwards');
+    // Her drawing (no browser: the renderer's own skeleton and body code, its two batches replaced by counters that refuse a bad
+    // number): every moment of her life and death draws, no joint leaps, her arms keep their length, tiny on screen she costs less.
+    const quads = () => { let n = 0; return { push(...v) { for (const x of v) if (!Number.isFinite(x)) throw new Error(`a bad number in a quad: ${v.join(', ')}`); n++; }, get n() { return n; }, zero() { n = 0; } }; };
+    const dr = Object.create(Renderer.prototype);
+    dr.glow = quads(); dr.solid = quads(); dr._m = m2;
+    let leap = 0, most = 0, mostLite = 0, armLong = 0, lastJ = null;
+    for (let t = Fm.tA[wf] + 0.2; t <= Fm.tB[wf]; t += 0.2) {
+      const R = dr.witchRig(m2, wf, t, 0, 1);
+      const J = [R.C, R.Hp, R.Hd, R.S[0], R.El[0], R.Hn[0], R.S[1], R.El[1], R.Hn[1]].map((q) => [q[0], q[1]]);
+      if (lastJ) for (let k = 0; k < J.length; k++) leap = Math.max(leap, Math.hypot(J[k][0] - lastJ[k][0], J[k][1] - lastJ[k][1]));
+      lastJ = J;
+      for (let a = 0; a < 2; a++) armLong = Math.max(armLong, Math.hypot(R.Hn[a][0] - R.S[a][0], R.Hn[a][1] - R.S[a][1]));
+      dr.glow.zero(); dr.solid.zero(); dr.witchBody(R, Fm.fid[wf], t, 0.05, 1, 1); most = Math.max(most, dr.glow.n + dr.solid.n);
+      dr.glow.zero(); dr.solid.zero(); dr.witchBody(dr.witchRig(m2, wf, t, 0, 1, 0, 0, true), Fm.fid[wf], t, 0.05, 1, 1); mostLite = Math.max(mostLite, dr.glow.n + dr.solid.n);
+    }
+    assert.ok(leap < 7, `no joint of hers leaps: at most ${leap.toFixed(1)} blocks in 0.2 ticks (a strike is her fastest move)`);
+    assert.ok(armLong < 5.5 + 1e-6, `her hands stay within her arms' reach of her shoulders (${armLong.toFixed(2)})`);
+    assert.ok(most <= 160 && mostLite < most - 20, `she is at most ${most} pieces, ${mostLite} when tiny on screen`);
+    const E2 = m2.expl, di2 = [...Array(E2.n).keys()].find((j) => E2.s[j] === 23);
+    assert.ok(di2 >= 0 && E2.dF[di2] === wf, 'her death is in the replay and put down to her');
+    let deathMost = 0, atEnd = 0;
+    for (let age = 0; age <= 112; age += 0.5) {
+      dr.glow.zero(); dr.solid.zero();
+      if (age < 8) dr.witchBody(dr.witchRig(m2, wf, E2.t[di2] + age, age / 8, 1), Fm.fid[wf], E2.t[di2] + age, 0.05, 1, 1); // her throes
+      dr.drawWitchDeath(E2, di2, E2.t[di2] + age, () => true, 0.05);
+      deathMost = Math.max(deathMost, dr.glow.n + dr.solid.n);
+      if (age >= 111) atEnd = Math.max(atEnd, dr.solid.n);
+    }
+    assert.ok(deathMost > 100 && deathMost < 420 && atEnd === 0, `her death draws all the way through (at most ${deathMost} pieces) and leaves nothing behind`);
+    console.log(`  witches (sixth round): ${held} strikes in ${nb} bursts, all holding on to the hull within ${WITCH.cling} blocks, carried ${carried.toFixed(0)} blocks by the ship; the smooth path within ${off.toFixed(1)} blocks of the recorded one; drawn as ${most} pieces (${mostLite} far off), her death ${deathMost} at most`);
+  }
 }
 
 // ---- Support units (owner, 12 Dec 2026: "make the dragon one give an effect to a allied ship increasing its damage by 30% for the rest

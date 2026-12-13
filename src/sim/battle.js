@@ -94,6 +94,7 @@ const HORROR_POP_TICKS = 5; // a dead horror bursts this many ticks after it die
 const HORROR_SKIN = 1.5; // a horror keeps its body (HORROR.r) this much further off hulls and wrecks (8 Dec 2026, third round)
 const HORROR_SHOVE = 3; // a ship ramming a horror can shove it aside at up to this × its own speed
 const HORROR_LOOK = [0.5, 1.1, 1.8]; // seconds ahead a horror looks for hulls and wrecks in its way (it turns slowly)
+const WITCH_BOX = 5; // a witch holding on to a hull never brings her middle closer than this to the box round its blocks (13 Dec 2026)
 const WITCH_SPREAD = [-2.4, 2.4, -1.2, 1.2, 0]; // blocks to the side of straight at the hull for a witch's strikes 1..5 of a burst: side by side, left and right in turn (11 Dec 2026)
 // Fighters hunt enemy fighters (owner, 6 Dec 2026, 3.0: "fighters should really target other fighters"): every
 // FIGHTER_LOOK ticks a fighter looks for an enemy fighter near it (see huntFighter) and chases it, leading it a little;
@@ -2344,6 +2345,49 @@ export class Battle {
   }
 
   /**
+   * A witch horror in a burst at a ship (owner, 13 Dec 2026: "you can change the mechanics of how she attacks or moves to suit your new
+   * better animations"): during the wind-up she leaps at the nearest stretch of its hull (WITCH.leap blocks/s) until her middle is
+   * WITCH.cling off it, then holds on: her place is kept in the ship's own frame (Fi.lx, Fi.ly; Fi.at = its id + 1), so she is carried
+   * along as it flies and turns, facing the hull, and she creeps in after the blocks she tears away. Sets her position for this tick
+   * and returns true; false when there's no hull to hold (the ship gone, or she's striking at fighters): she stands still as before.
+   */
+  witchHold(i) {
+    const Fi = this.Fi, W = WITCH, tg = this.byId[Fi.target[i]];
+    if (!tg || tg.dead || tg.kind !== SHIP || this.fr[(Fi.team[i] << 4) | tg.team]) { Fi.at[i] = 0; return false; }
+    let x = Fi.x[i], y = Fi.y[i];
+    const held = Fi.at[i] === tg.id + 1;
+    if (held) { x = tg.x + Fi.lx[i] * tg.c - Fi.ly[i] * tg.s; y = tg.y + Fi.lx[i] * tg.s + Fi.ly[i] * tg.c; }
+    const box = this.hullGap(tg, x, y), nx = this._hnx, ny = this._hny;
+    if (!held && box > W.range) return false; // too far to leap (a burst begun at a fighter)
+    // How far off the block straight in front of her is: a small ship's "hull" (hullGap) is the box round its blocks, and its real
+    // outline can lie blocks inside that (a stepped bow, a notch), so she'd stop short and strike with her arms at full stretch.
+    let g = box;
+    const far = W.range + W.cling;
+    if (this.sweep(x, y, x - nx * far, y - ny * far, -1) && this.hitE === tg && this.hitT * far > g) g = this.hitT * far;
+    // ...but never so deep into the box that her body would be among its blocks
+    const d = g > W.cling ? Math.max(0, Math.min((held ? W.creep : W.leap) * DT, g - W.cling, box - WITCH_BOX)) : 0;
+    x -= nx * d; y -= ny * d;
+    if (held || g - d <= W.cling + 1e-6 || box - d <= WITCH_BOX + 1e-6) { // on the hull: remember her place on it
+      const dx = x - tg.x, dy = y - tg.y;
+      Fi.lx[i] = dx * tg.c + dy * tg.s; Fi.ly[i] = -dx * tg.s + dy * tg.c; Fi.at[i] = tg.id + 1;
+    }
+    Fi.x[i] = x; Fi.y[i] = y;
+    const sp = W.speed * W.still; // her heading is her velocity's: facing the hull, barely moving
+    Fi.vx[i] = -nx * sp; Fi.vy[i] = -ny * sp;
+    return true;
+  }
+
+  /** A witch horror's burst is over: she lets go of the hull and sets off along it, the way she circles, bent a little outward. */
+  witchLetGo(i) {
+    const Fi = this.Fi, tg = this.byId[Fi.target[i]], held = Fi.at[i] > 0;
+    Fi.at[i] = 0;
+    if (!held || !tg || tg.dead) return;
+    this.hullGap(tg, Fi.x[i], Fi.y[i]);
+    const a = Math.atan2(-this._hny, -this._hnx) + (Fi.rec[i] & 1 ? 1 : -1) * (Math.PI / 2 + 0.3);
+    Fi.vx[i] = Math.cos(a) * WITCH.speed; Fi.vy[i] = Math.sin(a) * WITCH.speed;
+  }
+
+  /**
    * Can a witch horror start a burst of claw strikes: the hull of the ship she's after within WITCH.range of her, or an enemy fighter
    * or horror that close (owner, 11 Dec 2026, third round: "i don't want her to a have a ranged attack anymore just a quick 5 melee
    * strike whilst standing still").
@@ -3153,6 +3197,7 @@ export class Battle {
       uid: new Int32Array(cap), ft: new Int32Array(cap), fi: new Int32Array(cap), // its id; the enemy fighter it hunts (id, last index)
       hor: new Uint8Array(cap), // 1: an interdimensional horror (8 Dec 2026), 2: an angel (11 Dec 2026), 0: a fighter
       ab: new Float32Array(cap), // a dragon or witch (12 Dec 2026): seconds until its fury / curse is ready (creatureBoon)
+      at: new Int32Array(cap), // a witch (13 Dec 2026): the ship whose hull she's holding on to while she strikes, as its id + 1 (0: none); her place on it is lx, ly (the taxi fields, which a creature never uses otherwise)
       gc: new Float32Array(cap), sv: new Uint8Array(cap), // sv: a witch's hex missiles left in the salvo she's firing (gc: her time to the next one) // an angel: seconds until she can give a white shield again
     };
   }
@@ -3170,7 +3215,7 @@ export class Battle {
     Fi.x[i] = x; Fi.y[i] = y; Fi.vx[i] = Math.cos(ang) * FIGHTER.speed; Fi.vy[i] = Math.sin(ang) * FIGHTER.speed;
     Fi.hp[i] = FIGHTER.hp * (own >= 0 ? this.byId[own].hpK : 1); Fi.team[i] = team; Fi.target[i] = target; Fi.t0[i] = this.now;
     Fi.cd[i] = 0.5 + this.rng() * 0.5; Fi.ln[i] = ln; Fi.rt[i] = -1; Fi.own[i] = own;
-    Fi.uid[i] = ++this.fUid; Fi.ft[i] = -1; Fi.fi[i] = -1; Fi.hor[i] = 0; Fi.gc[i] = 0; Fi.sv[i] = 0; Fi.ab[i] = 0;
+    Fi.uid[i] = ++this.fUid; Fi.ft[i] = -1; Fi.fi[i] = -1; Fi.hor[i] = 0; Fi.gc[i] = 0; Fi.sv[i] = 0; Fi.ab[i] = 0; Fi.at[i] = 0;
     Fi.rec[i] = this.shotStart(K_FIGHTER, team, x, y, ang);
   }
 
@@ -3330,6 +3375,7 @@ export class Battle {
         continue;
       }
       if (Fi.rt[i] >= 0) { this.taxiFighter(i); this.fighterPoint(i, this.now); continue; } // every tick: corners stay sharp
+      if (Fi.hor[i] === 4 && Fi.sv[i] > 0 && this.witchHold(i)) { this.fighterPoint(i, this.now); continue; } // a witch at a hull, striking: she leaps to it and holds on (every tick recorded: the leap stays sharp, and she rides the ship)
       if (Fi.ln[i] > 0) Fi.ln[i]--; else { this.steerFighter(i); if (Fi.hor[i]) this.horrorBody(i); else this.fighterWall(i); }
       Fi.x[i] += Fi.vx[i] * DT; Fi.y[i] += Fi.vy[i] * DT;
       if ((this.now - Fi.t0[i]) % MISSILE_EVERY === 0) this.fighterPoint(i, this.now);
@@ -3352,10 +3398,13 @@ export class Battle {
         if (Fi.sv[i] > 0) { // Fi.sv = strikes left in the burst, Fi.gc = time to the next one (she's stopped: steerFighter)
           if ((Fi.gc[i] -= DT) <= 0) {
             if (this.witchClaw(i)) { Fi.sv[i]--; Fi.gc[i] = WITCH.gap; } else Fi.sv[i] = 0;
-            if (!Fi.sv[i]) Fi.cd[i] = WITCH.rest * (0.85 + 0.3 * this.rng());
+            if (!Fi.sv[i]) { Fi.cd[i] = WITCH.rest * (0.85 + 0.3 * this.rng()); this.witchLetGo(i); }
           }
         } else if ((Fi.cd[i] -= DT) <= 0) {
-          if (this.witchNear(i)) { Fi.sv[i] = WITCH.burst; Fi.gc[i] = WITCH.windup; } else Fi.cd[i] = 0.2;
+          if (this.witchNear(i)) {
+            Fi.sv[i] = WITCH.burst; Fi.gc[i] = WITCH.windup; Fi.at[i] = 0;
+            if ((this.now - Fi.t0[i]) % MISSILE_EVERY !== 0) this.fighterPoint(i, this.now); // where her leap starts from
+          } else Fi.cd[i] = 0.2;
         }
         continue;
       }

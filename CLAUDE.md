@@ -37,8 +37,85 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is live, and so are permanent governments with a unit each: the Commonwealth's angel, the Liberation Front's dragon and the Purist Regime's witch (11 Dec 2026, below); horror pods (8 Dec 2026, below) are live; the horrors' second round (angel, dragon and witch as horrors, fragile units, no hits past intact blocks, 11 Dec 2026, below) and the witch's third, fourth and fifth rounds are live (11 Dec 2026); their detailed deaths (12 Dec 2026, below) are live; the coloured world panel sections, the rift hurting its own side and species traits (Warlords / Peaceful, 12 Dec 2026, below) are live; support units (the dragon's fury, the witch's curse, one creature's gift a ship, abilities every 30 s, 12 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; the war council (13 Dec 2026, below: admirals of every player arrange even battles, shipyards protected, orders that think, strength learned per ship design) is live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; simpler trade (one resource made, three wanted) and one speed everywhere (galaxy map speed = battle speed, 11 Dec 2026, below) are live; shipyards first in the world panel, trade routes with no length limit and the clearer trade map (wanting worlds glow, rarity marks, 11 Dec 2026, below) are live; the trade screen overview behind the Trade button, ring / triangle / star rarity marks and matches shown on a planned route (12 Dec 2026, below) are live; the route planner's second round (Create a route, green Add and red Remove marks, no match arrows, every matched resource ticked, 12 Dec 2026, below) is live; an immigration system comes later (owner); the guided Basic tutorial (11 Dec 2026, below) and the glowing tours of defences, research, trade and pirates (12 Dec 2026, below) are live, and the Advanced tutorial comes later (owner will build it). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is live, and so are permanent governments with a unit each: the Commonwealth's angel, the Liberation Front's dragon and the Purist Regime's witch (11 Dec 2026, below); horror pods (8 Dec 2026, below) are live; the horrors' second round (angel, dragon and witch as horrors, fragile units, no hits past intact blocks, 11 Dec 2026, below) and the witch's third, fourth and fifth rounds are live (11 Dec 2026); their detailed deaths (12 Dec 2026, below) are live; **the witch's sixth round (new look, movement, strikes and death; she leaps onto a hull and holds on while she strikes, 13 Dec 2026, below) is on `v3-dev`, not live**; the coloured world panel sections, the rift hurting its own side and species traits (Warlords / Peaceful, 12 Dec 2026, below) are live; support units (the dragon's fury, the witch's curse, one creature's gift a ship, abilities every 30 s, 12 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; the war council (13 Dec 2026, below: admirals of every player arrange even battles, shipyards protected, orders that think, strength learned per ship design) is live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; simpler trade (one resource made, three wanted) and one speed everywhere (galaxy map speed = battle speed, 11 Dec 2026, below) are live; shipyards first in the world panel, trade routes with no length limit and the clearer trade map (wanting worlds glow, rarity marks, 11 Dec 2026, below) are live; the trade screen overview behind the Trade button, ring / triangle / star rarity marks and matches shown on a planned route (12 Dec 2026, below) are live; the route planner's second round (Create a route, green Add and red Remove marks, no match arrows, every matched resource ticked, 12 Dec 2026, below) is live; an immigration system comes later (owner); the guided Basic tutorial (11 Dec 2026, below) and the glowing tours of defences, research, trade and pirates (12 Dec 2026, below) are live, and the Advanced tutorial comes later (owner will build it). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
+
+**The witch horror, sixth round: a new look, real animation, a new death; she leaps onto the hull and holds on while she strikes
+(owner, 13 Dec 2026: "i made a "witch"(only inspired by the general idea of a witch) horror creature she comes from a dimension that
+imbodies pride, beauty, deadliness i like the idea of her claws and how she moves and attacks but i was hoping you could improve her
+animations and looks and death animation to look more professional if you need you can change the mechanics of how she attacks or moves
+to suit your new better animations")**, on `v3-dev`, **not live** (shown to the owner with replay pages; waiting for his word).
+Nothing asked (he gave leave to change how she attacks and moves). **Kept, because he settled them**: a woman, no witch's hat, a gown,
+no back legs (she drags herself on her arms), four hooked claws a hand, no violet glow when she attacks, bursts of five strikes at five
+blocks, her lingering eyes at death, damage 900 a strike, 30,000 hit points, speed 40, the 30 s curse. My design, told to him: a
+diadem of six pale spines round her head ("a crown of thorns": pride; not a hat, said so, easy to take off: `witchCrown`), one long
+tail of black hair bound with two pale rings instead of loose strands, bare pale arms (the sleeves and torn cuffs are gone).
+- **Looked first** (headless Chrome is here: `/usr/bin/google-chrome`, Playwright in `/opt/npm-tools/node_modules`; screenshots of
+  the live build): she read as a purple insect (a cluster of same-coloured ellipses, stick arms with visible joints, a tiny head),
+  her heading jumped at every recorded point (straight pieces 0.3 s long), she stopped up to 15 blocks off the hull facing the
+  *ship's middle*, so her arm was drawn stretched to twice its length to reach the block, and her death was a crack and then
+  purple strips that looked like worms for 8 s.
+- **Mechanics** (`blocks.js` `WITCH` + `leap` 60, `cling` 8, `creep` 10; `battle.js` `witchHold`, `witchLetGo`, `WITCH_BOX` 5, new
+  fighter array `Fi.at`; her place on the hull in `Fi.lx / Fi.ly`, the taxi fields a creature never used): when a burst starts
+  (unchanged: the hull within 15) she no longer stands where she is. During the 0.3 s wind-up she **leaps at the nearest stretch of
+  the hull** at 60 blocks/s until the first block straight ahead of her (a ray, `sweep`; a small ship's `hullGap` is only the box
+  round its blocks) is 8 from her middle, never nearer than 5 to the box; then she **holds on**: her place is kept in the ship's own
+  frame, so the ship carries her along as it flies and turns; she faces the hull, creeps in 10 blocks/s after blocks she tears away,
+  and when the burst ends lets go along the hull the way she circles. `horrorBody` and steering are skipped while she holds
+  (`updateFighters` loop 1); a point of her path is recorded **every tick** of a burst (and where the leap starts). A burst begun at
+  fighters with no hull in reach works as before (she stands still). Damage, burst, gap, rest, range, hit points, speed unchanged.
+  **She lands more strikes** (bursts no longer break off when the ship moves away): see the numbers.
+- **Viewer, how she moves** (`model.js`: `creatureAt` (a Hermite curve through her recorded points; `fighterAt`'s straight pieces
+  stay for everything else), `creatureDist` / `creatureTimeAt` (distance travelled and its inverse, kept per fighter in `F._cum`),
+  `burstAt(f, t, before, after, out)`, `BURST_GAP` 4.5, `L.wk` (a strike's number in its burst, set in `matchStrikes`: odd = left
+  hand); `renderer.js`: `WR` (her skeleton's numbers), `witchFace`, `witchRig`, `witchPetals`, `witchCrown`, `witchTail`,
+  `witchBody`, `drawWitch`). Nothing is kept between frames (scrubbing works): everything is worked out from the replay at time t.
+  **Follow-through**: her head looks where she'll be in 0.9 ticks, then chest, hips (0.9 ticks ago), the three tiers of the gown
+  (1.7, 2.7, 3.9) and each stretch of her hair later still, so train and hair swing out through a turn. **Planted hands**: strides are
+  measured along the distance she has travelled since she last let go of a hull (`stride` 15 blocks, each hand planted for the first
+  0.42 of it, left and right half a stride apart), so a hand stays where it lands in space while she hauls herself past, then
+  reaches for the next hold (the future path is in the replay); a small pale ripple where the talons bite. **Arms**: two bones, the
+  elbow always pointing away from her body and "raised" (drawn shorter) when the hand is straight out to her side, folding up when
+  the hand is close to the shoulder: no side to flip to. **At a hull**: she turns from the way she was crawling to face the blocks
+  she'll strike (never by her velocity there: the ship is carrying her), leans in up to 2.4 (+1.0 a strike, her shoulders stopping
+  2.8 short of the nearest block), and for each strike the arm on its side draws back (from 2.4 ticks before), lashes out to the
+  block (the strike's own beam, which rides the ship), rakes 1.3 across it and returns to guard by 2.8 ticks after; her shoulders
+  twist into it and her head follows the block; pale streaks behind the talons, no colour. She grows from a quarter of her size as
+  she steps out of the mirror (9 ticks). Under about 40 pixels long she is drawn `lite` (no lag, no fingers, locks, lacing, ripples).
+- **Viewer, how she looks**: four new opaque shapes in the fragment shader (codes 8.6 a gown petal with satin shading and a thin
+  pale hem, 8.7 a tapering limb, 8.8 a hooked talon, 8.9 a shard of mirror, 8.93 smooth skin; an opaque piece's alpha carries one
+  shape parameter: `par(col, v)`). From above: a gown of three tiers of long pointed petals (peplum, skirt, train: `witchPetals`;
+  the fan closes as she speeds up, opens when she stops, flares when she strikes and dies), a wine sash with two ribbons, a
+  narrow-waisted laced bodice, pale lavender shoulders with shoulder blades and spine knobs, long bare arms with a spur of bone at
+  the elbow, narrow hands with four long talons each, a pale face with dark eye hollows and burning eyes, the diadem, the tail of
+  hair. Palette `wcSkin` … `wcChip` in `C` (old `wcGown`, `wcDress`, `wcHem`, `wcClaw` are unused now). `drawClaw`: four gouges one
+  after another across the block (gone in 3 ticks: the block usually is too), a glint, sparks thrown the way the hand went, chips.
+  `drawWitchBoom` 22: a slit of pale light opening and closing over the mirror, shards of glass.
+- **Her death** (`drawWitchDeath`, `WITCH_DEATH` 100 → 112 ticks; throes in `witchRig`/`witchBody` with q): she rears back, arms
+  flung wide, cracks of light running over her; then **she breaks like the mirror she came through**, from the very pose she died in
+  (the same skeleton, frozen): a pale flash and one thin ring, 30 slivers of glass tumbling out and flashing as they turn, the
+  gown's petals letting go tier by tier and drifting out like a flower shedding, each burning away from its tip into embers, her
+  hands opening once more and snapping shut before they crumble, her hair thinning away, her diadem turning slowly off whole (the
+  last solid thing, a glint running round its points), and her two eyes left where her head was, blinking once, narrowing, going
+  out last. Torn back through a tear: unchanged (`drawSuckedIn`, new colours).
+- **Measured**: 4 witch titans (mirror ringed with heavy armour) vs equal credits of destroyers / cruisers / battleships, seeds
+  1–8, 15-min limit (`node tools/horror-battle.mjs witch --measure 8 4`), live → now: enemy value kept on average **0.64 → 0.53**,
+  her side won 0 → 0 of 8, claw strikes landed **825 → 1,255** (+52%). So she is stronger by about that much; told the owner (the
+  lever is `WITCH.damage`). Compute unchanged (0.4–0.6 s a battle). Bench 1,000 v 1,000 identical (144:95, 208,124 block deaths,
+  4.31 MB). Her skeleton stepped through four battles 0.1 tick at a time (8 witches): no joint moves more than 2.9 blocks in 0.1 tick (a
+  strike, the pivot off the hull, a hand reaching forward; before the fixes hands and elbows jumped up to 12.5), 108 pieces at most (69 when tiny; the old body
+  ~120). Replays from before the change still play (no page errors). Seen in headless Chrome at 3–40 px a block: crawl, turn,
+  leap, burst, departure, arrival, death, torn back.
+- **Tools kept in the repo** (earlier sessions lost theirs with `/tmp`): `tools/horror-battle.mjs` (a battle with the angel's,
+  dragon's or witch's unit as a replay, or `--measure`), `tools/replay-shots.mjs` (screenshots and sheets of frames of a replay
+  page, following a creature). Tests: `tools/test-designer.mjs` "witches (sixth round)" (every strike at a ship made holding on,
+  within 8 of the hull, her place on it never slips, the ship carries her, every strike put down to her, bursts of at most five
+  numbered 1, 2, 3…, a burst seen 4 ticks ahead, the smooth path within 3 blocks of the recorded one, distance only grows; her
+  drawing through her whole life and death with counters for the batches: no bad number, no joint leaps, arms within reach, fewer
+  pieces when tiny, nothing left at the end of her death). `npm test` passes.
+- Texts: designer tooltip, `shipStats.js` WITCH warning, Purist card, tutorial governments page, patch notes Version 3.0 (the
+  Purist unit line and the horrors' deaths line rewritten). Replays sent: `witch-before.html` (live code) and `witch-after.html`
+  (seed 5: 2 witch titans vs equal credits; first strikes at 14 s, deaths at 53 s and 72 s).
 
 **High-level admirals' ready-made ships: made in under a second, fast enough for their fleets; giant shipyard ships checked (owner, 13 Dec
 2026: "can you fix the admiral issue and i presume that issue might extend to shipyards making big ships too like if a player could ever
