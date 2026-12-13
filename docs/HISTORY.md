@@ -56,7 +56,7 @@ glowing on Test battle; the tour hides while the test window or its replay is op
 shipyards" glowing on the Credits readout (spend all credits now, more come every hour), then "That's all you need to play!" (admirals,
 not happy with a design → new design + Edit each shipyard, not cheaper since nothing comes back; starting to lose → defences, see the
 Advanced tutorial; Back/Finish). Patch-note line under Starting out reworded. Checked: build + page load only (no battle change, no
-replay). Not live yet.
+replay). **Live 13 Dec 2026** (owner: "Brilliant make it live!"; `npm test` passed; `v3-dev` fast-forwarded onto `main`).
 
 **Weapon roles: each weapon has a job and a counter; lasers a huge slow shot, plasma every 5 s, point defence 135 cr (owner, 13 Dec 2026:
 "its time to balance the weapons in the game, each weapon should have a distinct purpose what they are good at and should also have a
