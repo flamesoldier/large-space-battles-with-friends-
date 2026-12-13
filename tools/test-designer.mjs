@@ -1501,13 +1501,13 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   assert.ok(ang, 'a generated titan with room for a summoning circle');
   const a = analyzeDesign(ang);
   assert.ok(a.ok && a.angels === 1 && !a.weapons.some((x) => x.type === BT.ANGEL), "an angel's summoning circle is a valid 20x20 unit and not a gun");
-  assert.ok(a.warnings.some((x) => x.startsWith('ANGEL')), 'the designer says what it does');
+  assert.ok(a.warnings.some((x) => x.startsWith('AURORA HORROR')), 'the designer says what it does');
   assert.equal(BLOCKS[BT.ANGEL].cost * 400, 5000, 'a summoning circle costs 5,000');
   assert.equal(ANGEL.hp, 2 * HORROR.hp, 'an angel has twice a horror\'s hit points');
   assert.equal(ANGEL.damage / ANGEL.cooldown, HORROR.damage / HORROR.cooldown, 'and her sword does a horror\'s damage a second (halved 12 Dec 2026: support first)');
   assert.equal(ANGEL.shield, shieldCap(1), "her white shield is one shield generator's pool");
   const broken = ang.cells.slice(); broken[(spot.y0 + 19) * ang.w + spot.x0 + 19] = BT.ARMOR;
-  assert.ok(analyzeDesign({ ...ang, cells: broken }).errors.some((x) => x.startsWith("Angel horror's summoning")), 'a broken circle is refused');
+  assert.ok(analyzeDesign({ ...ang, cells: broken }).errors.some((x) => x.startsWith("Dimension Aurora Horror's summoning")), 'a broken circle is refused');
   // No circle: nothing of this in the battle (bench battles stay exactly as they were).
   const fr = makeDesign('frigate', 21);
   const plain = new Battle({ designs: [fr], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0 }, { design: 0, team: 1, x: 300, y: 0, a: Math.PI }], seed: 1, maxTime: 20 });
@@ -1575,7 +1575,7 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
     }
   }
   const a = analyzeDesign(drg);
-  assert.ok(a.ok && a.dragons === 1 && !a.weapons.some((x) => x.type === BT.DRAGON) && a.warnings.some((x) => x.startsWith('DRAGON')), "a dragon's gate is a valid 20x20 unit, not a gun, with a warning");
+  assert.ok(a.ok && a.dragons === 1 && !a.weapons.some((x) => x.type === BT.DRAGON) && a.warnings.some((x) => x.startsWith('INFERNO HORROR')), "a dragon's gate is a valid 20x20 unit, not a gun, with a warning");
   assert.equal(BLOCKS[BT.DRAGON].cost * 400, 7500, 'a gate costs 7,500');
   assert.equal(DRAGON.hp, 1.5 * ANGEL.hp, 'a dragon has 1.5× the angel\'s hit points');
   assert.equal((DRAGON.count * DRAGON.damage) / DRAGON.cooldown, 1.5 * ANGEL.damage / ANGEL.cooldown, 'and 1.5× her damage a second');
@@ -1615,7 +1615,7 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
     }
   }
   const a = analyzeDesign(wch);
-  assert.ok(a.ok && a.witches === 1 && !a.weapons.some((x) => x.type === BT.WITCH) && a.warnings.some((x) => x.startsWith('WITCH')), "a witch's mirror is a valid 20x20 unit, not a gun, with a warning");
+  assert.ok(a.ok && a.witches === 1 && !a.weapons.some((x) => x.type === BT.WITCH) && a.warnings.some((x) => x.startsWith('UMBRA HORROR')), "a witch's mirror is a valid 20x20 unit, not a gun, with a warning");
   assert.equal(BLOCKS[BT.WITCH].cost * 400, BLOCKS[BT.ANGEL].cost * 400, "a mirror costs the angel's circle's price");
   assert.ok(WITCH.hp < ANGEL.hp && WITCH.speed > ANGEL.speed, 'fewer hit points than the angel, faster');
   assert.ok((WITCH.burst * WITCH.damage) / (WITCH.windup + (WITCH.burst - 1) * WITCH.gap + WITCH.rest) > ANGEL.damage / ANGEL.cooldown && WITCH.burst === 5, 'more damage a second than the angel, in bursts of 5 (third round)');

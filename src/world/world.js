@@ -1476,7 +1476,7 @@ function disband(world, A, why) {
   for (const Q of world.planets) if (Q.garrison.some((g) => g.adm === A.id)) { Q.garrison = Q.garrison.filter((g) => g.adm !== A.id); }
   world.fleets = world.fleets.filter((f) => f.adm !== A.id);
   Object.assign(A, { active: false, at: null, fleet: null, recall: false, order: { kind: 'none' }, aim: null });
-  log(world, 'admiral', `Admiral ${A.name}'s fleet is gone: ${why}. ${playerName(world, A.owner)} gets him back by retaking ${world.planets[A.planet].name} and building a shipyard there.`,
+  log(world, 'admiral', `Admiral ${A.name}'s fleet is gone: ${why}. ${playerName(world, A.owner)} gets the admiral back by retaking ${world.planets[A.planet].name} and building a shipyard there.`,
     { planet: A.planet, players: [A.owner], admiral: A.id });
 }
 
@@ -1519,12 +1519,12 @@ function homePlan(world, who, from, to, ships) {
 }
 
 /** Send an admiral and these ships home from P (a retreat, or the Come home order). Disbands him if home isn't his any more. Returns the fleet or null. */
-function sendAdmiralHome(world, A, P, ships, why = 'his home world has fallen') {
+function sendAdmiralHome(world, A, P, ships, why = 'the admiral\'s home world has fallen') {
   const H = world.planets[A.planet];
   if (H.owner !== A.owner) { disband(world, A, why); return null; }
   if (P.id === H.id) { for (const [d, n] of Object.entries(ships)) addShips(P, A.owner, d, n, undefined, A.id); A.at = P.id; A.fleet = null; return null; }
   const plan = homePlan(world, A.owner, P.id, H.id, armada(A, ships));
-  if (!plan.ok) { disband(world, A, 'his ship can\'t fly'); return null; }
+  if (!plan.ok) { disband(world, A, 'the admiral\'s ship can\'t fly'); return null; }
   const f = launch(world, A.owner, P.id, H.id, ships, plan, true);
   f.adm = A.id; A.at = null; A.fleet = f.id; A.aim = A.planet;
   return f;
@@ -1542,11 +1542,11 @@ function admiralPlan(world, A, P, ships) {
   }
   if (!n) return P.id === A.planet || !homeOk ? null : { home: true }; // alone: home for new ships
   const o = A.order || { kind: 'none' }, W = world.planets[o.to];
-  const drop = (why) => { A.order = { kind: 'none' }; log(world, 'admiral', `Admiral ${A.name}'s orders are done: ${why}. He goes for the nearest enemy now.`, { planet: A.planet, players: [A.owner], admiral: A.id }); };
+  const drop = (why) => { A.order = { kind: 'none' }; log(world, 'admiral', `Admiral ${A.name}'s orders are done: ${why}. Back to independent command: the nearest enemy next.`, { planet: A.planet, players: [A.owner], admiral: A.id }); };
   // 13 Dec 2026: Defend is no longer "sit there": he protects it (never further away than he can get back from before an
   // enemy fleet could attack it), fighting and capturing within that reach (warPlan's `guard`).
   if (o.kind === 'defend') { if (W && allied(world, W.owner, A.owner)) return { goal: null, guard: W.id }; drop(`${W?.name ?? 'that world'} isn't a friendly world any more`); }
-  else if (o.kind === 'attack') { if (W && hostile(world, W.owner, A.owner)) return { goal: W.id }; drop(`${W?.name ?? 'the world he was sent to'} ${W && atPeace(world, W.owner, A.owner) ? 'belongs to a player you\'re at peace with' : 'is in friendly hands'}`); }
+  else if (o.kind === 'attack') { if (W && hostile(world, W.owner, A.owner)) return { goal: W.id }; drop(`${W?.name ?? 'the world the admiral was sent to'} ${W && atPeace(world, W.owner, A.owner) ? 'belongs to a player you\'re at peace with' : 'is in friendly hands'}`); }
   else if (o.kind === 'player') {
     const X = world.players[o.to];
     if (X && !X.eliminated && hostile(world, A.owner, X.id) && world.planets.some((Q) => Q.owner === X.id)) return { goal: null, foe: X.id };
@@ -2245,7 +2245,7 @@ function admiralRound(world, first) {
   // Safety net: an admiral who is neither parked nor flying (his fleet went missing) goes home.
   for (const A of list) if (A.at === null && !world.fleets.some((f) => f.id === A.fleet && f.adm === A.id)) {
     const H = world.planets[A.planet];
-    if (H.owner === A.owner) { A.at = H.id; A.fleet = null; } else disband(world, A, 'his home world has fallen');
+    if (H.owner === A.owner) { A.at = H.id; A.fleet = null; } else disband(world, A, 'the admiral\'s home world has fallen');
   }
   const parked = list.filter((A) => A.active && A.at !== null);
   if (first !== null) parked.sort((a, b) => (b.at === first) - (a.at === first));
@@ -2365,7 +2365,7 @@ export function renameAdmiral(world, pid, aid, name) {
   const { A, error } = ownAdmiral(world, pid, aid);
   if (error) return { ok: false, error };
   const clean = String(name ?? '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30);
-  if (!clean) return { ok: false, error: 'Give him a name.' };
+  if (!clean) return { ok: false, error: 'Give the admiral a name.' };
   if (clean === A.name) return { ok: true, name: clean };
   const old = A.name;
   A.name = clean;
@@ -2387,7 +2387,7 @@ export function setFlagship(world, pid, aid, design) {
   if (rp) return { ok: false, error: rp };
   const cap = flagshipBudget(A.level);
   if (a.cost > cap) return { ok: false, error: `Admiral ${A.name}'s ship can be worth up to ${cap.toLocaleString()} cr at level ${A.level}; this one is ${a.cost.toLocaleString()} cr.` };
-  if (!(a.byType?.[BT.THRUSTER] || a.byType?.[BT.MEGA]) || a.travelSpeed < MIN_FLEET_SPEED) return { ok: false, error: 'His ship needs thrusters: it has to fly with the fleet.' };
+  if (!(a.byType?.[BT.THRUSTER] || a.byType?.[BT.MEGA]) || a.travelSpeed < MIN_FLEET_SPEED) return { ok: false, error: 'The admiral\'s ship needs thrusters: it has to fly with the fleet.' };
   let id;
   try { id = registerDesign(world, pid, design); } catch (e) { return { ok: false, error: e.message }; }
   world.designs[id].flagship = true;
@@ -2404,7 +2404,7 @@ function grantAdmiral(world, A, cr) {
   if (L <= A.level) return;
   A.level = L;
   if (!A.custom) A.ship = readyShip(world, A.owner, L);
-  log(world, 'admiral', `Admiral ${A.name} reached level ${L}: his ship can now be worth ${flagshipBudget(L).toLocaleString()} cr${A.custom ? ' (redesign it to use it)' : ''}.`,
+  log(world, 'admiral', `Admiral ${A.name} reached level ${L}: the admiral's ship can now be worth ${flagshipBudget(L).toLocaleString()} cr${A.custom ? ' (redesign it to use it)' : ''}.`,
     { planet: A.planet, players: [A.owner], admiral: A.id });
 }
 
@@ -2914,7 +2914,7 @@ function fallBack(world, f, P) {
   // 3.0: a beaten admiral goes home with what's left (or, his home taken, his fleet is gone).
   const A = f.adm ? world.admirals?.[f.adm] : null;
   if (A) {
-    const r = sendAdmiralHome(world, A, P, f.ships, `his fleet was beaten at ${P.name} after his home world ${world.planets[A.planet].name} had fallen`);
+    const r = sendAdmiralHome(world, A, P, f.ships, `the fleet was beaten at ${P.name} after its home world ${world.planets[A.planet].name} had fallen`);
     return n ? { owner: f.owner, n, lost: !r && world.planets[A.planet].owner !== A.owner } : null;
   }
   if (!n) return null;
@@ -3277,10 +3277,10 @@ function sendHome(world, P, guest) {
       if (!A) continue;
       const many = n === 1 ? 'ship' : 'ships';
       if (A.planet === P.id) {
-        if (A.at === P.id) { disband(world, A, `${P.name}, his home world, fell while he was there`); if (n) parts.push(`Admiral ${A.name}'s ${n} ${many} are gone`); }
+        if (A.at === P.id) { disband(world, A, `${P.name}, the admiral's home world, fell while the fleet was there`); if (n) parts.push(`Admiral ${A.name}'s ${n} ${many} are gone`); }
         else if (n) parts.push(`${n} ${many} waiting for Admiral ${A.name} were lost`);
       } else if (A.at === P.id) {
-        const f = sendAdmiralHome(world, A, P, ships, `his home world ${world.planets[A.planet].name} had fallen`);
+        const f = sendAdmiralHome(world, A, P, ships, `the admiral's home world ${world.planets[A.planet].name} had fallen`);
         parts.push(f ? `Admiral ${A.name} falls back home${n ? ` with ${n} ${many}` : ''}` : `Admiral ${A.name}'s ${n} ${many} are gone`);
       } else if (n) parts.push(`${n} of ${world.players[guest].name}'s ${many} were lost`);
     }

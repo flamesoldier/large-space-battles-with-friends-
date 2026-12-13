@@ -86,7 +86,8 @@ Battles and weapons
 - Debris stays solid, hittable and clearly visible all battle; wrecks split when shot through.
 - Stances (Front line, Artillery, Skirmisher, Charge, Flanker, Raider) and Start positions, changeable for ships in
   play from Fleet stances. Escort/Brawler/Interceptor removed.
-- Horrors: angel/dragon/witch are horrors from another dimension; their units are fragile (killing the unit tears the
+- Horrors: angel/dragon/witch are horrors from another dimension, **named on screen Dimension Aurora / Inferno / Umbra Horror**
+  (never angel/dragon/witch in player text); their units are fragile (killing the unit tears the
   creature back); **no strike reaches past an intact block**; the witch has no hat, no back legs, no violet glow when
   attacking, holds onto hulls with two bony appendages. Pod horrors: green, three mouths each firing over its third,
   hostile to everyone, immune to interdimensional damage; horror worlds sit like militia.
@@ -94,6 +95,7 @@ Battles and weapons
 - **Never regenerate the Aegis fortresses for price changes** (their prices just follow).
 
 Galaxy
+- Admirals have no gender in player text ("the admiral"/"they"); the no-orders order is "Independent command".
 - Players don't command fleets: **admirals** (one per shipyard world) fight for them; orders Attack / Defend / Fight a
   player / Come home still think. **The war council is secret**: admirals of every player arrange even battles by
   learned strength per design, protect shipyard worlds, give fair warning (12 h) before attacking core worlds, the

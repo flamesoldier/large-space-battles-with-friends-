@@ -75,9 +75,9 @@ export const BLOCKS = {
   [BT.SHIELD]: { name: 'Shield generator', hp: 45, mass: 4, cost: 15 }, // owner, 15 Nov 2026: plasma's price, extremely weak blocks
   [BT.RIFT]: { name: 'Doomsday Interdimensional Rift Engine', hp: 20, mass: 1, cost: 30 }, // owner, 6 Dec 2026: 300,000 cr a unit (was 150,000); owner, 22 Nov 2026: 150,000 cr a 100x100 unit, fragile and explosive (RIFT_POP)
   [BT.HORROR]: { name: 'Interdimensional horror pod', hp: 200, mass: 4, cost: 15 }, // owner, 8 Dec 2026: "another 1500 cost weapon that has no attack"; flak's size, price and hit points
-  [BT.ANGEL]: { name: "Angel horror's summoning circle", hp: 45, mass: 4, cost: 12.5 }, // owner, 11 Dec 2026: "20×20, 5,000 cr" (Commonwealth only)
-  [BT.DRAGON]: { name: "Dragon horror's summoning gate", hp: 45, mass: 4, cost: 18.75 }, // owner, 11 Dec 2026: "20×20, 7,500 cr" (Liberation Front only)
-  [BT.WITCH]: { name: "Witch horror's summoning mirror", hp: 45, mass: 4, cost: 12.5 }, // owner, 11 Dec 2026: "same price as the angel" (5,000 cr; Purist Regime only)
+  [BT.ANGEL]: { name: "Dimension Aurora Horror's summoning circle", hp: 45, mass: 4, cost: 12.5 }, // owner, 11 Dec 2026: "20×20, 5,000 cr" (Commonwealth only)
+  [BT.DRAGON]: { name: "Dimension Inferno Horror's summoning gate", hp: 45, mass: 4, cost: 18.75 }, // owner, 11 Dec 2026: "20×20, 7,500 cr" (Liberation Front only)
+  [BT.WITCH]: { name: "Dimension Umbra Horror's summoning mirror", hp: 45, mass: 4, cost: 12.5 }, // owner, 11 Dec 2026: "same price as the angel" (5,000 cr; Purist Regime only)
   // hp 200 → 45 for all three (owner, 11 Dec 2026, second round: "they should all be called horrors… to inspire good ship design
   // killing the weapon blocks should also kill the creature make their weapon blocks weak to inspire putting them in a strong ship"):
   // frame's 45 (135 a block in battle), and the creature dies once SUMMON_BREAK of its unit's 400 blocks are gone
