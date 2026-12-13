@@ -9,7 +9,7 @@ import { Game } from './game.mjs';
 
 /**
  * Replace whatever game is in `dir` with a new one and give every player a new password.
- * count: number of seats (2–14); names: optional names for the first seats (the rest are open:
+ * count: number of seats (2–18); names: optional names for the first seats (the rest are open:
  * their players pick a name and colour when they first log in). teams: optional start-team
  * labels per seat; seed, worlds: optional. bots: extra seats played by the server (bots.js), after
  * the players' seats; they get no password.

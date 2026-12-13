@@ -1,6 +1,6 @@
 // Galaxy and fleet movement rules. Money lives in src/shared/economy.js; this is space and time.
 
-export const MAX_PLAYERS = 14; // owner, 9 Dec 2026: 14 players, 15 worlds each (was 10 / 7)
+export const MAX_PLAYERS = 18; // owner, 13 Dec 2026: 18 players (was 14; 9 Dec: 14 players, 15 worlds each, was 10 / 7). Matches MAX_SEATS (18 colours)
 export const MIN_PLAYERS = 2;
 export const DEFAULT_PLANETS_PER_PLAYER = 15;
 

@@ -70,7 +70,7 @@ const LOG_KEEP = 400;
 // ---------------------------------------------------------------- creation
 
 /**
- * players: [{ name, color?, team?, open? }] (2–14). team: '' for nobody, or any label: players with
+ * players: [{ name, color?, team?, open? }] (2–18). team: '' for nobody, or any label: players with
  * the same label start the game allied (they can station ships on each other's worlds and defend
  * them together). Alliances can change later through diplomacy. open: an empty seat whose player
  * picks their own name and colour when they first log in (claimPlayer).

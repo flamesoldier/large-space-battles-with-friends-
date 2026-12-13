@@ -43,7 +43,7 @@ How the battle engine works: `docs/ARCHITECTURE.md`. The online game and Railway
 
 ## The game and the code
 
-Persistent online space strategy for a small group of friends (up to 14 players, 15 worlds each by default):
+Persistent online space strategy for a small group of friends (up to 18 players, 15 worlds each by default):
 build shipyards, design ships, admirals fight for you; the server resolves huge 2D battles headlessly and saves
 replays everyone can watch. Players can log in once a day and still do well. Plain JS ES modules, Node server, no
 dependencies but esbuild, WebGL2 viewer.
