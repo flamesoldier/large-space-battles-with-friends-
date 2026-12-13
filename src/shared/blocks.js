@@ -355,7 +355,7 @@ export const WEAPON = {
   // Instant beam, never misses what it's aimed at, slow to recharge. Like a small heavy laser,
   // the beam carries a damage budget and burns through block after block until it's spent
   // (about three armour blocks, or a heavy armour block and the one behind it).
-  [BT.LASER]: { kind: 'laser', range: 400, damage: 1000, cooldown: 35, fighterHit: 1, vs: { [BT.HEAVY]: 0.1 } }, // owner, 13 Dec 2026 (weapon roles): a huge slow shot that kills small ships before they fire back, dps still poor (was 400 every 15 s, range 340); heavy armour takes a tenth of the beam (beaten by heavy armour).  // owner, 6 Dec 2026 (3.0): always hits fighters (was 0.65; 13 Nov 2026: 0.3 -> 0.65, fighters too strong). fighterHit: chance a laser aimed at a fighter hits it (fighter rework)
+  [BT.LASER]: { kind: 'laser', range: 340, damage: 1000, cooldown: 35, fighterHit: 1 }, // owner, 13 Dec 2026 (weapon roles): one huge slow shot that weakens the enemy fleet at once, dps still poor (was 400 every 15 s); range kept at 340 ("in the last version lasers dominated the meta because cannons couldn't even get a shot off"); same damage to every block type (owner: no per-block damage) 
   // Slow shell that flies dead straight (aimed with lead at firing), small blast on impact.
   // life: owner (Nov 2026) doesn't want misses to vanish mid-battle, so a shell flies on for 30 s
   // (1,350 blocks, well past the fight) and can still hit something far behind its target.
@@ -427,7 +427,7 @@ export const WEAPON = {
   // within `radius` that it can see: the first block on each line from it, no drop-off (see flakBurst).
   // Old replays still have flak shells (shot kind 5) and shrapnel shots (kind 6).
   [BT.FLAK]: { kind: 'flak', range: 900, damage: 30, fighterDamage: 40, radius: 35, fragSpeed: 90, scatter: 4, cooldown: 1, fuse: 6, speed: 75, life: 14, maxLead: 4, spread: 0,
-    vs: { [4]: 1, [2]: 1, [3]: 1 }, shieldMult: 0.01 }, // owner, 6 Dec 2026 (3.0): radius 20 -> 35 (ships and fighters), shields take 1% (was 10%); damage 40 → 30 (28 Nov 2026) when bursts moved 4-16 blocks off the hull: further out a burst sees more of the hull, so the same damage per burst needed less per block; fighters keep 40. Shields take 10% (owner, 21 Nov 2026: was 30%); damage share against frame (4), armour (2), heavy armour (3); owner, 15 Nov 2026
+    vs: { [4]: 1, [2]: 1, [3]: 1 }, shieldMult: 0 }, // shieldMult 0 (owner, 13 Dec 2026: "the mass of flak projectiles is so small that shielded ships are immune to flak damage"): a shield that's up blocks flak completely and loses nothing to it; was 0.01 // owner, 6 Dec 2026 (3.0): radius 20 -> 35 (ships and fighters), shields take 1% (was 10%); damage 40 → 30 (28 Nov 2026) when bursts moved 4-16 blocks off the hull: further out a burst sees more of the hull, so the same damage per burst needed less per block; fighters keep 40. Shields take 10% (owner, 21 Nov 2026: was 30%); damage share against frame (4), armour (2), heavy armour (3); owner, 15 Nov 2026
   // Doomsday Interdimensional Rift Engine (owner, 22 Nov 2026, inspired by guided missiles that swirled in
   // circles in the Elenris Minor replay): needs no line of sight and has no range limit. It charges for
   // `charge` s, then opens a rift in an empty space in the middle of the enemy's ships; over `swirl` s

@@ -443,10 +443,13 @@ assert.ok(Math.abs(sc.enemyCost - sc.budget) / sc.budget < 0.1, `budgets ${sc.en
   assert.equal(e.shieldMax, 0, 'and so is its shield');
   let pops = 0; for (let k = 0; k < b.R.expS.n; k++) if (b.R.expS.a[k] === 7) pops++;
   assert.equal(pops, 1, 'with one explosion');
-  // Flak shrapnel drains shields at a reduced rate.
+  // Flak can't hurt a shielded ship (owner, 13 Dec 2026): the shield blocks it and loses nothing.
   const b2 = new Battle({ designs: [sd], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0, fixed: true }], seed: 1, maxTime: 60 });
+  const hp0 = b2.ents[0].hp[0];
   b2.damageCell(b2.ents[0], 0, 100, WEAPON[BT.FLAK].shieldMult);
   assert.equal(b2.ents[0].shield, SHIELD.capacity - 100 * WEAPON[BT.FLAK].shieldMult, 'flak shrapnel does less to shields');
+  assert.equal(WEAPON[BT.FLAK].shieldMult, 0, 'shielded ships are immune to flak');
+  assert.equal(b2.ents[0].hp[0], hp0, 'and the block behind the shield is untouched');
   // A blast drains the shield by what it would really do to the blocks, not by its full damage on
   // every block (15 Nov 2026: overkill on weak blocks drained more than the blast could destroy).
   {

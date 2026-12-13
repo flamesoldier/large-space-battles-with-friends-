@@ -2554,6 +2554,7 @@ export class Battle {
       if (this.now - o.crowdT >= FLAK_CROWD_EVERY) this.countCrowd(o);
       let sc = (o.light + 0.05) * (1 + o.crowd) * (0.6 + 0.8 * this.rng());
       if (this.now - o.flakIn < FLAK_RECENT) sc *= 0.4;
+      if (!(W.shieldMult > 0) && (o.shield > 0 || (o.ang !== null && o.ang[ANG_W] > 0))) sc *= 0.02; // its shield is up: flak can't hurt it (13 Dec 2026)
       if (sc <= bs || !this.bears(e, w, wx, wy, px, py)) continue;
       tg = o; bs = sc; ax = px; ay = py;
     }
@@ -2876,11 +2877,10 @@ export class Battle {
         ex = hx; ey = hy; last = o; budget = 0; break; // a friendly hull stops the beam
       }
       if (o.shield > 0 || (o.ang !== null && o.ang[ANG_W] > 0)) { const left = this.shieldAbsorb(o, budget); last = o; if (left <= 0) { budget = 0; ex = hx; ey = hy; break; } budget = left; }
-      // A block type can resist the beam (WEAPON[BT.LASER].vs: share of the beam it takes), so it eats more of the budget.
-      const hp = o.hp[cell], m = W.vs?.[o.types[cell]] ?? 1, spend = Math.min(hp / m, budget);
-      this.damageCell(o, cell, spend * m);
-      budget -= spend; last = o;
-      if (budget <= 1e-6) { ex = hx; ey = hy; break; }
+      const hp = o.hp[cell], dmg = Math.min(hp, budget);
+      this.damageCell(o, cell, dmg);
+      budget -= dmg; last = o;
+      if (budget <= 0) { ex = hx; ey = hy; break; }
       sx = hx; sy = hy;
     }
     // The end sits on whatever stopped the beam; if it burned through everything, it ends in
@@ -4057,7 +4057,7 @@ export class Battle {
     if (e.shield > 0 || (e.ang !== null && e.ang[ANG_W] > 0)) {
       const d0 = dmg;
       dmg = this.shieldAbsorb(e, dmg, m);
-      if (tally) this.tally(e, by, d0 - Math.max(0, dmg));
+      if (tally) this.tally(e, by, (d0 - Math.max(0, dmg)) * Math.min(1, m)); // what the shield really lost (flak: nothing, 13 Dec 2026)
       if (dmg <= 0) return;
     }
     if (tally) this.tally(e, by, dmg < before ? dmg : before);
