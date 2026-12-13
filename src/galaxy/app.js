@@ -2766,13 +2766,13 @@ $('tut-dots').addEventListener('click', (e) => { const b = e.target.closest('[da
 // from what's on screen, so a cancelled dialog or a step done out of order just moves the tour to the right place.
 // The ship designer (its own frame) shows its part of the tour: it's told with `guide: 'basic'` (designerInfo).
 const guide = makeGuide();
-let guideOn = false, guideStage = 'welcome', guideYards = 0, guideTried = false;
+let guideOn = false, guideStage = 'welcome', guideYards = 0, guideTried = false, guidePage = 0;
 const guideKey = () => `lsb.guide.basic.v1.${ONLINE ? 'online' : 'local'}.${world.seed}.${ui.me}`;
 const myYardCount = () => world.planets.reduce((a, p) => a + (p.owner === ui.me ? p.yards.length : 0), 0);
 function startGuide() {
   if (!world || me().eliminated) return;
   tour = null; // one tour at a time
-  guideOn = true; guideStage = 'welcome'; guideYards = myYardCount();
+  guideOn = true; guideStage = 'welcome'; guideYards = myYardCount(); guidePage = 0;
 }
 function endGuide(how) {
   guideOn = false; guide.hide();
@@ -2811,11 +2811,18 @@ function guideTick() {
     guide.set({ key: 'welcome', rect: null, count: 'Basic tutorial', title: 'Welcome, Commander',
       html: `<p>This short tour shows you <b>everything you need to play</b>: build a shipyard and design the ship it builds. It takes about two minutes.</p><p>Shipyards build ships for free, forever, and your admirals lead them into battle by themselves. Just follow the <b>glowing yellow</b> highlights.</p>`,
       buttons: [{ label: 'Start', primary: true, go: () => { guideStage = 'play'; } }], skip });
-  } else if (guideStage === 'finale') {
+  } else if (guideStage === 'finale' && guidePage === 0) {
+    // Owner, 13 Dec 2026: the Basic tutorial should "recommend spending all credits on shipyards straight away as the
+    // optimal play", say more credits are coming soon anyway, explain swapping a design you don't like for one that
+    // doesn't cost less, and point a losing player to defences (how: the Advanced tutorial). Two pages at the end.
     const P = world.planets.filter((p) => p.owner === ui.me && p.yards.length).sort((a, b) => b.yards.length - a.yards.length)[0];
-    guide.set({ key: 'finale', rect: () => rectOf($('tut-btn')), el: () => $('tut-btn'), count: 'Basic tutorial · done', title: 'That\'s all you need to play!',
-      html: `<p>Your shipyard${P ? ` at <b>${esc(P.name)}</b>` : ''} builds <b>${SHIPS_PER_BUILD} ships every ${SHIPYARD_INTERVAL_MIN} minutes</b>, for free, forever. Your worlds keep earning credits while you're away.</p>${world.admirals ? `<p><b>Your admirals fight for you automatically.</b> They lead your ships into battle, capture worlds and defend your shipyards by themselves, so you don't have to do anything.</p>` : ''}<p><b>Log in every now and then and build more shipyards</b>, on any of your worlds. That's the whole game.</p><p>Want to know what else you can do? Try the <b>Advanced tutorial</b> from this Tutorial button.</p>`,
-      buttons: [{ label: 'Finish', primary: true, go: () => endGuide('done') }], skip: null });
+    guide.set({ key: 'finale', rect: () => rectOf($('credits').parentElement), el: () => $('credits').parentElement, pad: 6, count: 'Basic tutorial · done', title: 'Spend it all on shipyards',
+      html: `<p>Your shipyard${P ? ` at <b>${esc(P.name)}</b>` : ''} builds <b>${SHIPS_PER_BUILD} ships every ${SHIPYARD_INTERVAL_MIN} minutes</b>, for free, forever.</p><p><b>The best thing to do now is spend all your credits on more shipyards, straight away.</b> Every shipyard you buy early has longer to build ships for you. Don't save up: your worlds earn credits every hour, so <b>you'll have more credits soon anyway</b>.</p>`,
+      buttons: [{ label: 'Next', primary: true, go: () => { guidePage = 1; } }], skip: null });
+  } else if (guideStage === 'finale') {
+    guide.set({ key: 'finale2', rect: () => rectOf($('tut-btn')), el: () => $('tut-btn'), count: 'Basic tutorial · done', title: 'That\'s all you need to play!',
+      html: `${world.admirals ? `<p><b>Your admirals fight for you automatically.</b> They lead your ships into battle, capture worlds and defend your shipyards by themselves.</p>` : ''}<p><b>Not happy with your design?</b> Make a new one and press <b>Edit</b> on each of your shipyards to change them to it. Just make sure the new design <b>doesn't cost less</b>: you pay the difference if it's dearer, but get nothing back if it's cheaper.</p><p><b>Starting to lose?</b> Try building <b>defences</b> at your worlds. Find out how in the <b>Advanced tutorial</b>, from this Tutorial button.</p><p><b>Log in every now and then and build more shipyards.</b> That's the whole game.</p>`,
+      buttons: [{ label: 'Back', go: () => { guidePage = 0; } }, { label: 'Finish', primary: true, go: () => endGuide('done') }], skip: null });
   } else if (isOpen('yard-dlg')) {
     guide.set({ key: 'design', rect: () => rectOf($('yard-design')), el: () => $('yard-design'), count: n(2), title: 'Design its ship',
       html: `<p>Every shipyard builds one ship design, and you design your own ships. Let's make your first one.</p><p>${CLICK} <b>Design a new ship…</b></p>`, skip });

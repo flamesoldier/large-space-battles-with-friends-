@@ -1836,7 +1836,7 @@ if (window.parent !== window) {
 // guide: 'basic' while its tour is on; then this page loads a plain armoured hull and walks the player through putting
 // 2 lasers on its edges and 5 thrusters along its back (glowing squares on the grid), each with why it goes there,
 // then Build shipyard. The step is worked out every frame from the grid, so undoing or erasing just goes back a step.
-let dGuide = null, guideStarted = false, guideIntro = true, guideOx = 0, guideOy = 0, guideArcsWas = null;
+let dGuide = null, guideStarted = false, guideIntro = true, guideTested = false, guideOx = 0, guideOy = 0, guideArcsWas = null;
 function startGuide() {
   guideStarted = true;
   dGuide = makeGuide();
@@ -1850,7 +1850,7 @@ function stopGuide() {
   dirty = true;
 }
 const guideLeft = (list, t) => list.filter(([x, y]) => ed.get(x + guideOx, y + guideOy) !== t);
-let guideCells = [];
+let guideCells = [], guideSeenTest = false;
 const guideHull = () => cellsRect([[0, 0], [TUT_W - 1, TUT_H - 1]]);
 /** The squares still to fill, as one box on screen (client coordinates). */
 function cellsRect(list) {
@@ -1904,6 +1904,16 @@ function guideTick() {
       dGuide.set({ key: 'd-thr-place', rect: () => cellsRect(thr), light: true, avoid: guideHull, count: n('engines'), title: 'Thrusters go on the outside',
         html: `<p>A thruster only works on the <b>outside of the ship</b>, with a clear line out into space (a buried one gets a red X).</p><p>Its direction matters too: thrusters at the <b>back push the ship forward</b>, ones on the nose let it back away, and ones on the top or bottom move it sideways. Spreading them out helps it turn.</p><p><b>More thrusters also make your ships faster on the galaxy map</b>, so its fleets reach the fighting (and get home to defend) sooner.</p><p>${CL} the <b>${thr.length} glowing square${thr.length === 1 ? '' : 's'}</b> along the back.</p>`, skip });
     }
+  } else if (!guideTested && !$('test-btn').disabled) {
+    // Owner, 13 Dec 2026: the Basic tutorial should "show how to test your design". The tour waits while the test
+    // battle window or its replay is open, then carries on; Next skips it.
+    if (guideArcsWas !== null) { showArcs = guideArcsWas; guideArcsWas = null; syncArcs(); }
+    if ($('test').open || !$('replay').hidden) { guideSeenTest = true; dGuide.hide(); return; }
+    if (guideSeenTest) guideTested = true;
+    const b = $('test-btn');
+    dGuide.set({ key: 'd-test', rect: () => rectOf(b), el: () => b, count: n('test it'), title: 'Test it before you pay',
+      html: `<p><span class="g-done">Engines done.</span> Want to see your ship fight before you spend anything? <b>Test battle</b> pits it against other ships, <b>for free</b>, and lets you watch the replay.</p><p>${CL} <b>Test battle</b>, then <b>Fight</b>, or press Next to skip.</p>`,
+      buttons: [{ label: 'Next', primary: true, go: () => { guideTested = true; } }], skip });
   } else {
     if (guideArcsWas !== null) { showArcs = guideArcsWas; guideArcsWas = null; syncArcs(); }
     const b = $('use-design'), ok = !b.disabled;
