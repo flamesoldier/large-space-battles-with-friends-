@@ -116,6 +116,7 @@ Galaxy
 - Defences: no thrusters, 1/5 of block price, **front faces the enemy**, can be arranged and saved as blueprints.
 - Bots earn double income. Tutorial: Basic starts on first login; the **Advanced tutorial is his to build**; an
   immigration system comes later.
+- World panel: shipyards first; every section folds and starts closed (open ones remembered per browser).
 - Phones: every phone change sits inside the phone media queries (`PHONE` in `galaxy/app.js`); computers unchanged.
 
 ## Engineering rules learned the hard way

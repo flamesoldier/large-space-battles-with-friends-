@@ -807,7 +807,22 @@ const defenseCount = (P, owner) => P.garrison.reduce((s, g) => s + (world.design
 // World panel sections (owner, 12 Dec 2026: "there is a lot of information on planets now, can each part be better
 // separated so i can tell shipyards from defences and from citizens and trade etc"): each part is its own box with its own
 // colour (index.html .psec), shipyards still first.
-function psec(kind, inner) { return inner ? `<section class="psec ps-${kind}">${inner}</section>` : ''; }
+// Every heading in the planet panel folds, closed until opened (owner, 13 Dec 2026: "make all the planet menu's collapsible
+// and start collapsed, like shipyards, defences, admiral, ships here etc"). Each <h2> in a section becomes a fold button
+// (any buttons after its title, e.g. Build, stay in the header); what's open is remembered in ui.folds by heading.
+function psec(kind, inner) {
+  if (!inner) return '';
+  const parts = inner.split(/(?=<h2[ >])/);
+  const out = parts.map((chunk) => {
+    const m = /^<h2([^>]*)>([\s\S]*?)<\/h2>/.exec(chunk);
+    if (!m) return chunk;
+    const cut = m[2].search(/<button[ >]/), title = cut < 0 ? m[2] : m[2].slice(0, cut), rest = cut < 0 ? '' : m[2].slice(cut);
+    const key = `${kind}:${title.replace(/<[^>]*>/g, '').split(/[(·]/)[0].toLowerCase().replace(/[^a-z ]/g, '').split(' ').map((w) => w.replace(/s$/, '')).join('')}`; // 'Admirals here (2)' = 'Admiral here'
+    const open = !!ui.folds?.[key];
+    return `<h2${m[1]}${open ? '' : ' class="shut"'}><button class="fold" data-act="fold" data-key="${key}" aria-expanded="${open}">${open ? '▾' : '▸'} ${title.trim()}</button>${rest}</h2>${open ? chunk.slice(m[0].length) : ''}`;
+  });
+  return `<section class="psec ps-${kind}">${out.join('')}</section>`;
+}
 
 function planetPanel(P) {
   const mine = P.owner === ui.me, friendly = allied(world, P.owner, ui.me);
@@ -843,12 +858,11 @@ function planetPanel(P) {
   // Shipyards first (owner, 11 Dec 2026: "the game was designed to be played by someone with zero time who could log in
   // once a day and build some shipyards the planets menu is cluttered and shipyards being the most important should be at
   // the top"): right under the world's facts; then any battle here, ships, admirals, defences, citizens and trade.
-  // Collapsible (the choice is remembered in ui.yardsOpen); the Build button stays in the header either way.
+  // Folds like every section (psec); the Build button stays in the header either way.
   let part = '';
   if (mine || P.yards.length) {
-    const open = ui.yardsOpen !== false;
-    part += `<h2><button class="fold" data-act="fold-yards" aria-expanded="${open}">${open ? '▾' : '▸'} Shipyards (${P.yards.length}${P.yards.length ? ` · ${fmtCr(yardListValue(P))}` : ''})</button>${mine ? `<button class="small go" data-act="yard" ${busy || me().eliminated ? 'disabled' : ''}>Build</button>` : ''}</h2>`;
-    if (open) {
+    part += `<h2>Shipyards (${P.yards.length}${P.yards.length ? ` · ${fmtCr(yardListValue(P))}` : ''})${mine ? `<button class="small go" data-act="yard" ${busy || me().eliminated ? 'disabled' : ''}>Build</button>` : ''}</h2>`;
+    {
       if (!P.yards.length) part += `<p class="hint">None yet. A shipyard builds ${SHIPS_PER_BUILD} ships of its design every ${SHIPYARD_INTERVAL_MIN} min, for free, forever. All the shipyards on a world build at the same moment.${world.admirals ? ' Your first shipyard here brings this world an admiral to lead its ships.' : ''}</p>`;
       if (mine && P.yards.length) part += `<p class="hint"><b>Edit</b> changes a shipyard to any other design, as often as you like: you pay the difference if the new one is dearer, and get nothing back if it's cheaper. It stops building for ${fmtHours(EDIT_HOURS)} while it's changed.</p>`;
       for (const y of P.yards) {
@@ -879,12 +893,13 @@ function planetPanel(P) {
       + (parties.length > 1 ? `<br><span class="hint">Everyone here: ${forceText(SS.n, SS.v)}</span>` : '');
     const mine = parties.find((q) => q.owner === ui.me);
     const foes = mine ? parties.filter((q) => q.owner !== ui.me && hostile(world, q.owner, ui.me)).map((q) => (q.owner === null ? 'militia' : esc(playerName(world, q.owner)))) : [];
-    html += psec('battle', `<h2>Battle here</h2><div class="route siege"><b>Battle in <span data-arrive="${sg.startsAt}"></span></b><br>${rows}<br>
+    html += psec('battle', `<h2>Battle here · in <span data-arrive="${sg.startsAt}"></span></h2><div class="route siege"><b>Battle in <span data-arrive="${sg.startsAt}"></span></b><br>${rows}<br>
       <span class="hint">${mine ? (foes.length ? `You'll fight ${foes.join(', ')}. ` : 'Nobody here is your enemy right now. ') : ''}Everyone here fights everyone they're at war with, in one battle. Ships sent here before then join in${allied(world, P.owner, ui.me) ? ', and shipyards here keep building' : ''}.</span></div>`);
   }
 
   // Ships, and moving them.
-  part = `<h2>Ships here</h2>${garrisonTable(P)}`;
+  const shipsHere = P.garrison.reduce((a, g) => a + (g.n > 0 ? g.n : 0), 0);
+  part = `<h2>Ships here (${fmt(shipsHere)})</h2>${garrisonTable(P)}`;
   if (P.horrors > 0) part += `<p class="hint" style="color:${HORROR_WORLD}"><b>Held by ${horrorLine(P)}.</b> They took this world when they beat every fleet that fought here. Each is worth about ${fmt(HORROR.worth)} cr of warships; they never leave or attack other worlds, and anyone who kills every one of them takes the world.</p>`;
   if (world.admirals) {
     // 3.0: ships fly with their world's admiral (the Admiral section below says where he is and what he'll do).
@@ -1343,7 +1358,7 @@ $('panel').addEventListener('click', (e) => {
   else if (act === 'species') openSpecies(b.dataset.key);
   else if (act === 'purge') startRebel(sel.id, b.dataset.key);
   else if (act === 'incite') startRebel(sel.id, null);
-  else if (act === 'fold-yards') { ui.yardsOpen = ui.yardsOpen === false; store.set(UI_KEY, ui); renderPanel(true); }
+  else if (act === 'fold') { const k = b.dataset.key; ui.folds = ui.folds || {}; if (ui.folds[k]) delete ui.folds[k]; else ui.folds[k] = 1; store.set(UI_KEY, ui); renderPanel(true); }
   else if (act === 'edit-yard') openYardDialog(sel.id, 'edit', b.dataset.yard);
   else if (act === 'adm-order') setAdmOrder(b.dataset.adm, { kind: b.dataset.kind });
   else if (act === 'adm-pick') { const A = world.admirals[b.dataset.adm]; admPick = { aid: A.id, kind: b.dataset.kind }; destPick = A.at ?? world.fleets.find((f) => f.id === A.fleet)?.legs.at(-1).to ?? A.planet; renderPanel(true); }

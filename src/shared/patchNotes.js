@@ -36,7 +36,7 @@ export const PATCH_NOTES = [
       "Starting out: four short glowing tours, one each for defences, research, trade and pirates. Pick one under Tutorial at the top and it lights up what to press, step by step, on your own screen.",
       "Starting out: the sample ship the designer opens with for new players now has lasers instead of cannons and point defence (which nobody has researched at the start), so it can be built straight away.",
       "Starting out: everyone starts with 40,000 credits (was 20,000), and before you build anything you can move to any starting world nobody has settled on yet.",
-      "Worlds: a world's panel now starts with its shipyards, right under its facts, and each part (shipyards, battle, ships, admirals, defences, citizens, trade) is its own coloured box, so you can tell them apart at a glance.",
+      "Worlds: a world's panel now starts with its shipyards, right under its facts, and each part (shipyards, battle, ships, admirals, defences, citizens, trade) is its own coloured box, so you can tell them apart at a glance. Every part now folds: they all start closed (with their Build buttons and counts still showing), so press a heading to open it; the game remembers which ones you keep open.",
       "Shipyards: no more extra cost for building several shipyards on one world.",
       "Shipyards: Sell is now Edit: change a shipyard to any other design, as often as you like. You pay the difference if the new design is dearer and get nothing back if it's cheaper. It takes 5 minutes. Merchant shipyards have Edit too (the change is at once).",
       "Shipyards: type how many shipyards (or merchant shipyards) you want and build them all in one go.",

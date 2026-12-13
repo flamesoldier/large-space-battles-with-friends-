@@ -137,6 +137,8 @@ h2:first-child { margin-top: 0; }
 .psec > h2:first-child { color: var(--sec); margin: 0 0 8px; padding-bottom: 6px; border-bottom: 1px solid color-mix(in srgb, var(--sec) 30%, transparent); }
 .psec > h2:not(:first-child) { color: var(--sec); }
 .psec > :last-child { margin-bottom: 0; }
+.psec > h2.shut:first-child { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
+.psec > h2.shut + h2 { margin-top: 10px; }
 .ps-yards { --sec: #ffcf5c; }
 .ps-battle { --sec: #ff7a5c; }
 .ps-ships { --sec: #86e8ff; }
