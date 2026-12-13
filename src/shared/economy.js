@@ -15,7 +15,7 @@ import { designCost } from './shipStats.js';
 // ships, and all the shipyards on a world build at the same moment (the world's own build clock), so
 // everything built there leaves together as one fleet. 1.0 was one ship every 30 min.
 export const SHIPYARD_INTERVAL_MIN = 90;
-export const SHIPS_PER_BUILD = 5;
+export const SHIPS_PER_BUILD = 3; // 3.0 (owner, 14 Dec 2026: slows the growth of armies so battles stay within what the server can fight; was 5)
 
 // A shipyard costs this many ships' worth of credits. At 10 it pays for itself after 10 ships
 // (3 hours at 5 ships per 90 min); everything after that is profit while the world holds.
@@ -160,9 +160,10 @@ export const MAX_BUILDING_ORDER = 100;
 // a 50 planet player"; chose "compare to the victim"). The share of what a player destroys that they're paid is set by
 // their worlds ÷ the victim's worlds: equal → BOUNTY_EVEN; BOUNTY_SPAN times as many or more → BOUNTY_MIN; BOUNTY_SPAN
 // times fewer or less → BOUNTY_MAX; in between on a log scale, so only the ratio matters. Militia counts as 1 world.
-export const BOUNTY_MIN = 0.10;
-export const BOUNTY_EVEN = 0.15;
-export const BOUNTY_MAX = 0.20;
+// 14 Dec 2026 (owner, with 3 ships a build): 8–16% (was 10–20%).
+export const BOUNTY_MIN = 0.08;
+export const BOUNTY_EVEN = 0.12;
+export const BOUNTY_MAX = 0.16;
 export const BOUNTY_SPAN = 4;
 export function bountyRate(killerWorlds, victimWorlds) {
   const r = Math.max(1, killerWorlds) / Math.max(1, victimWorlds);

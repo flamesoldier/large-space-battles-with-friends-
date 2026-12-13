@@ -1944,7 +1944,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(touched === 0, 'two days: no fleet flies to or from it, no siege');
   ok(left0 > 0, "player 1's fleets still go out (the unreachable destination falls back to the nearest enemy)");
   const piled = countShips(shipsAt(L, 10));
-  ok(piled >= 2 * 5 * 30, `his ships pile up at home (${piled})`);
+  ok(piled >= 2 * SHIPS_PER_BUILD * 30, `his ships pile up at home (${piled})`);
   ok(!me.eliminated && g.winner === null, 'still in the game');
   // the admin links him in: his ships set off
   const near = g.planets.filter((P) => P.id !== L.id).sort((a, b) => Math.hypot(a.x - L.x, a.y - L.y) - Math.hypot(b.x - L.x, b.y - L.y));
@@ -2291,7 +2291,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     ok(e && /2 cloning vats destroyed/.test(e.text), `the log says so: "${e?.text.slice(0, 90)}…"`);
     ok(incomeOf(c, 1) >= 1900, `Bo still gets royalties from his citizens there (${Math.round(incomeOf(c, 1))} cr/h)`);
     const bt = c.log.find((x) => x.battle && /Bounty/.test(x.text));
-    ok(bt && /10–20% of what each destroyed, by worlds held/.test(bt.text), 'the battle log names the 3.0 bounty');
+    ok(bt && /8–16% of what each destroyed, by worlds held/.test(bt.text), 'the battle log names the 3.0 bounty');
   }
 
   // Bounty by worlds held, killer compared with victim.
@@ -2303,9 +2303,9 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     for (const P of free.slice(0, 3)) P.owner = 1; // Bo holds 4, Ann 1
     const K = (pairs) => new Map(pairs.map(([o, list]) => [o, new Map(list)]));
     const kb = payKillBounties(b, [{ id: 0 }, { id: 1 }], K([[0, [[1, 10000]]], [1, [[0, 10000]]]]));
-    ok(kb[0] === 2000 && kb[1] === 1000, `small Ann destroys 10k of big Bo: ${kb[0]} (20%); Bo destroys 10k of Ann: ${kb[1]} (10%)`);
+    ok(kb[0] === Math.floor(10000 * BOUNTY_MAX) && kb[1] === Math.floor(10000 * BOUNTY_MIN), `small Ann destroys 10k of big Bo: ${kb[0]} (top rate); Bo destroys 10k of Ann: ${kb[1]} (bottom rate)`);
     const km = payKillBounties(b, [{ id: 0 }, { id: null }], K([[0, [[null, 10000]]]]));
-    ok(km[0] === 1500, `militia counts as 1 world: Ann (1 world) gets 15% (${km[0]})`);
+    ok(km[0] === Math.floor(10000 * BOUNTY_EVEN), `militia counts as 1 world: Ann (1 world) gets the even rate (${km[0]})`);
     const c2 = noCitizens(createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 43 }));
     const old = payKillBounties(c2, [{ id: 0 }, { id: 1 }], K([[0, [[1, 10000]]]]));
     ok(old[0] === 1000, 'a save from before 3.0 keeps the flat 10%');
@@ -3745,9 +3745,9 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(T.chooseTrait(w, 0, 'warlords').ok && T.traitOf(w, 0) === 'warlords' && !T.mayChooseTrait(w, 0), 'Ann chooses Warlords');
   ok(!T.chooseTrait(w, 0, 'peaceful').ok && T.traitOf(w, 0) === 'warlords', 'once chosen it is for good');
   ok(T.chooseTrait(w, 1, 'peaceful').ok, 'Bo chooses Peaceful');
-  // Warlords: the owner's example, 100,000 of bounty → 110,000. (Ann at war with Bo and Cy, all holding one world: 15%.)
+  // Warlords: the owner's example, 100,000 of bounty → 110,000. (Ann at war with Bo and Cy, all holding one world: the even rate.)
   const K = (rows) => new Map(rows.map(([k, vs]) => [k, new Map(vs)]));
-  const kb = T.payKillBounties(w, [{ id: 0 }, { id: 1 }, { id: 2 }], K([[0, [[1, 100000 / 0.15]]], [2, [[1, 100000 / 0.15]]]]));
+  const kb = T.payKillBounties(w, [{ id: 0 }, { id: 1 }, { id: 2 }], K([[0, [[1, 100000 / BOUNTY_EVEN]]], [2, [[1, 100000 / BOUNTY_EVEN]]]]));
   ok(kb[0] === 110000 && kb[2] === 100000, `Warlords get 10% more bounty (${kb[0]} vs ${kb[2]})`);
   // Peaceful: Bo makes 1,000 cr/h with Purist royalties included → 1,100. Cy (no trait) for comparison.
   w.gov ??= {}; w.gov[1] = { cur: 'purist', next: null, at: 0 };

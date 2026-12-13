@@ -21,7 +21,7 @@ import { makeDesign } from '../shared/designs.js';
 import { mulberry32, hash32 } from '../shared/rng.js';
 import {
   SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, shipyardPrice, crowdingSurcharge, MAX_SHIPYARD_ORDER, SHIPYARD_SELL_REFUND, EDIT_HOURS,
-  defensePrice, DEFENSE_PRICE_SHARE, MAX_DEFENSE_ORDER, BOUNTY_SHARE, STARTING_CREDITS, NEUTRAL_GARRISON_HOURS, NEUTRAL_GARRISON_BASE, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS,
+  defensePrice, DEFENSE_PRICE_SHARE, MAX_DEFENSE_ORDER, BOUNTY_SHARE, BOUNTY_MIN, BOUNTY_MAX, STARTING_CREDITS, NEUTRAL_GARRISON_HOURS, NEUTRAL_GARRISON_BASE, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS,
   BOT_INCOME_MULT, planetIncome, HOME_INCOME, bountyRate, DOME_PRICE, VAT_PRICE, MAX_BUILDING_ORDER,
   CITIZEN_TAX, CITIZEN_ROYALTY, REBEL_HOURS,
 } from '../shared/economy.js';
@@ -3140,7 +3140,7 @@ function siegeEnds(world, s, plan, result) {
     entry.text += ` Pirates (${pn} ship${pn === 1 ? '' : 's'}, ${pk} left) fought for ${listNames(world, pf)}.`;
   }
   const paid = Object.entries(bounty).filter(([, c]) => c > 0);
-  if (paid.length) entry.text += ` Bounty (${kills && world.citizens ? '10–20% of what each destroyed, by worlds held' : `${Math.round(BOUNTY_SHARE * 100)}% of ${kills ? 'what each destroyed' : 'enemy losses'}`}): ${paid.map(([id, c]) => `${playerName(world, +id)} +${c.toLocaleString()} cr`).join(', ')}.`;
+  if (paid.length) entry.text += ` Bounty (${kills && world.citizens ? `${Math.round(BOUNTY_MIN * 100)}–${Math.round(BOUNTY_MAX * 100)}% of what each destroyed, by worlds held` : `${Math.round(BOUNTY_SHARE * 100)}% of ${kills ? 'what each destroyed' : 'enemy losses'}`}): ${paid.map(([id, c]) => `${playerName(world, +id)} +${c.toLocaleString()} cr`).join(', ')}.`;
   return entry;
 }
 

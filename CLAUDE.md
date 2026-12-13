@@ -109,10 +109,11 @@ Galaxy
 - Research tree gates blocks; players may pick any item (the way there is researched first). Militia and ready-made
   admiral ships are exempt; pirates can be hired from any design.
 - Economy: citizens pay tax + royalties; biosphere domes, cloning vats; empty worlds stay empty; dynamic bounty
-  10–20% by worlds ratio, paid for what each player destroys; species traits (Warlords / Peaceful) chosen once.
+  8–16% by worlds ratio, paid for what each player destroys; species traits (Warlords / Peaceful) chosen once.
 - Trade: each world makes one resource and wants three (common/uncommon/rare); no route length cap; merchant
   shipyards make 1 ship every 90 min at 3× its price; Build merchant shipyard is greyed out until the world has a
   route (13 Dec). Piracy is anonymous on screen only.
+- Shipyards build 3 ships every 90 min (14 Dec; slows army growth, battles must stay fightable by ~day 20).
 - Defences: no thrusters, 1/5 of block price, **front faces the enemy**, can be arranged and saved as blueprints.
 - Bots earn double income. Tutorial: Basic starts on first login; the **Advanced tutorial is his to build**; an
   immigration system comes later.
