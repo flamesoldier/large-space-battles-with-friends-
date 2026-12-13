@@ -46,6 +46,72 @@ to it.
 **Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is live, and so are permanent governments with a unit each: the Commonwealth's angel, the Liberation Front's dragon and the Purist Regime's witch (11 Dec 2026, below); horror pods (8 Dec 2026, below) are live; the horrors' second round (angel, dragon and witch as horrors, fragile units, no hits past intact blocks, 11 Dec 2026, below) and the witch's third, fourth and fifth rounds are live (11 Dec 2026); their detailed deaths (12 Dec 2026, below) are live; the witch's sixth round (new look, movement, strikes and death; she leaps onto a hull and holds on with two long bony appendages while she strikes, 13 Dec 2026, below) is live; the coloured world panel sections, the rift hurting its own side and species traits (Warlords / Peaceful, 12 Dec 2026, below) are live; support units (the dragon's fury, the witch's curse, one creature's gift a ship, abilities every 30 s, 12 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; the war council (13 Dec 2026, below: admirals of every player arrange even battles, shipyards protected, orders that think, strength learned per ship design) is live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; simpler trade (one resource made, three wanted) and one speed everywhere (galaxy map speed = battle speed, 11 Dec 2026, below) are live; shipyards first in the world panel, trade routes with no length limit and the clearer trade map (wanting worlds glow, rarity marks, 11 Dec 2026, below) are live; the trade screen overview behind the Trade button, ring / triangle / star rarity marks and matches shown on a planned route (12 Dec 2026, below) are live; the route planner's second round (Create a route, green Add and red Remove marks, no match arrows, every matched resource ticked, 12 Dec 2026, below) is live; weapon roles (13 Dec 2026, below: every weapon's job and counter in its tooltip, lasers a huge slow shot, plasma every 5 s, point defence 135 cr, same damage to every block, shielded ships immune to flak, a horror pod counts as a weapon, the horror's three mouths) are live (13 Dec 2026, owner: "perfect this is great make it live and our the other changes earlier live"); an immigration system comes later (owner); the guided Basic tutorial (11 Dec 2026, below) and the glowing tours of defences, research, trade and pirates (12 Dec 2026, below) are live, and the Advanced tutorial comes later (owner will build it). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
+**The Inferno horror (dragon), second round: bigger, a new look, real animation, a swept breath, a new death (owner, 14 Dec 2026:
+"dimension inferno horror looks pretty good but can you improve the animations and looks and death of this creature you can change how
+it attacks to suit also it should probably be a bit bigger")**, **not live yet** (on `v3-dev`; replays sent: `inferno-horror-before.html`
+(3 dragon titans, seed 5, the old build) and `inferno-horror-after.html` (seed 6); waiting for "make it live"). Nothing asked (he gave
+leave to change how it attacks). **Kept, because he settled them** (11–12 Dec): a red dragon, 66,000 hit points and 1.5× the angel's
+damage a second (2,700), fireballs that burn enemies only and stop on the first hull, range 80, gate 20×20 for 7,500 cr, the 30 s fury.
+- **Looked first** (headless Chrome, `tools/replay-shots.mjs` with `HOR=3`): a small stiff red cross: ellipses for a body, a stub of a
+  tail swinging on a sine, four straight fingers a wing, heading jumping at each recorded point, six fireballs appearing at once out of
+  its middle whichever way it was flying (it circles, so usually sideways).
+- **Sim** (`blocks.js` `DRAGON`: `r` 7 → **10**, `cooldown` 1.5 → **3** (the whole cycle), `count` 6 → **12**, new `windup` 0.4,
+  `gap` 0.1, `hover` 0.35, `swing` 2.5, `mouth` 9, `neck` 1.2; `battle.js` `dragonAim`, `dragonInhale`, `dragonBreath`, the dragon
+  branch in `updateFighters`, `steerFighter` `breathing`): a breath is a **stream**. When the rest is over and a block of its mark is
+  within 80 it picks the block (kept as an offset from that ship's middle in `Fi.lx/ly`, the ship in `Fi.ft`: fields a creature never
+  used), swings round to face it at 2.5× its turn rate while slowing to 35% of its speed, draws breath for 0.4 s, then breathes 12
+  fireballs one a tick, swept from one side of the ±0.35 cone to the other (`Fi.at` counts breaths: odd and even sweep opposite ways),
+  each from its **jaws** (9 blocks ahead of its middle, the neck turned up to 1.2 rad towards the mark), re-led every tick; the breath
+  ends early if the mark dies or leaves 80 × 1.15 and nothing else is in reach. Damage a second unchanged (12 × 675 / 3 s = 6 × 675 /
+  1.5 s). **Body 10 across**: its own hit circle in the fighter grid (`o.radius`; other creatures stay 7), bodies keep `H.r + o.radius`
+  apart (was `2 × H.r` between equal bodies only), `bodyPad` uses its own `r`.
+- **Viewer, how it moves** (`model.js` `matchBreaths` (each fireball put down to the dragon of its side nearest its start: `F.brS`,
+  `F.brI`), `breathAt`, `BREATH_GAP` 2.5; `renderer.js` `DG` (its skeleton's numbers), `dragonRig`, `dragonWing`, `dragonHead`,
+  `dragonBody`, `drawDragon`). Stateless as before. Its path is `creatureAt`'s curve; 13 stations down its back and tail take their
+  direction from the path where its middle was that far back (`creatureDist` / `creatureTimeAt`), but the back may bend only 0.12 rad
+  a station along the trunk and 0.34 along the tail, so in a tight swing it turns like a body and the tail curls after it (pure path
+  following folded it up like a shrimp: tried, seen, changed); a slow wave runs down to the tail's blade. Head looks 3 ticks ahead;
+  wings beat every 1.5 s (spread on the way down, folding to about 40% on the way up, the fan of fingers closing, the inner wing
+  folding more in a turn), sweep forward and beat deeper while it hangs in the air. Breath: from 6 ticks before the first fireball the
+  head draws back and to the side the sweep starts from, the seams of its neck light up one stretch after another from the chest, the
+  chest swells, sparks are drawn into its jaws, forelegs reach out; then the jaws are held exactly where each fireball starts (the
+  neck is a curve from chest to skull), a jet of flame at the mouth; for 8 ticks after, the glow sinks and smoke curls off. It comes
+  through its gate at 30% of its size with wings folded and unfurls over 1 s, the tail following it out. Under about 46 px long it is
+  drawn `lite` (no spines, legs, claws, sparks). Replays from before still play (fireballs that start at its middle: the head turns
+  the way they fly).
+- **Viewer, how it looks**: new opaque shapes in the fragment shader, codes **3.6** (a stretch of scaled hide: rows of plates, the
+  paler belly along both sides, lit as a tube so stretches overlapping down its back read as one body; `par` = the fire inside
+  glowing in the seams) and **3.7–3.89** (a panel of wing membrane: a wedge from the wrist between two finger bones of unequal length
+  (the shape's fraction carries their ratio, 3.8… = long leg on the other side), scalloped trailing edge, folds; `par` = burned away:
+  noise holes with a line of fire round each); helpers `dgWedge`, `dgHot`, `dgNewRig`. About 1.4× the old size: 28 blocks snout to
+  tail blade (was ~14), wingspan ~28 (was ~18). Wings: upper arm, forearm, four long fingers from the wrist, five membrane panels
+  (down to its flank), a claw at the wrist. Horned head (two long horns, two cheek horns, a crest, brows, eyes, nostrils, a lower jaw
+  and fire in the throat when the mouth opens), a ridge of amber spines from skull to tail, four small legs with talons, an
+  arrowhead blade on the tail. Palette: `dgMem2`, `dgLimb`, `dgRidge`, `dgCoal`, `dgAsh` added. `drawFireballs`: tongues of flame and
+  sparks behind each ball, a flare where it leaves the jaws. `drawDragonBoom` 21: a slit of fire, a ring, flames thrown out.
+- **Its death** (`drawDragonDeath`, `DRAGON_DEATH` 110 → **130** ticks; throes in `dragonRig` with q): throes: head thrown back, wings
+  flung wide, every seam blazing, fire from its jaws. Then its own fire burns it down **from the pose it died in** (the same rig,
+  frozen, drifting on by `deathFrame`; the throes now drift by the same rule so nothing jumps): a blast at its heart, a ring and
+  flames; the fire runs out from the chest (0.9 ticks a block) along body, neck and wings; where it passes the hide shrinks away and
+  flings off red-hot scales, leaving backbone, ribs, skull, horns and wing bones white-hot, cooling through orange and red to coal
+  (`dgHot`); the membranes burn through in holes ringed with fire from the flanks outward (55 ticks); the skeleton crumbles to ash
+  from the tail tip and wingtips inward (ticks 60–83), the neck then the skull last (100), eyes guttering out by 52; its heart, a
+  coal under the ribs, beats at ticks 14, 24, 36, 50, 66, 84, 104 (slower each time, a ripple of light with each) and goes out last
+  in a puff of sparks; embers and smoke throughout. A death the replay can't put down to a dragon: fire and embers only. Torn back
+  through a tear: unchanged (`drawSuckedIn`).
+- **Measured** (`node tools/horror-battle.mjs dragon --measure 16 4`, which now also prints the unit's damage into enemy ships and how
+  long its creatures live: dragon titans, heavy armour round the gate, vs equal credits of destroyers / cruisers / battleships,
+  15-min limit; old build → new): 16 seeds × 4 titans: fire damage into enemy ships 185k → 160k
+  a battle, dragons live 52 → 44 s, enemy value kept .57 → .66, wins 2 → 1; 32 seeds × 3 titans: 118k → 127k, 45 → 45 s, .64 →
+  .59, 7 → 7. Together (48 battles) 140k → 138k: **as strong as before**; killed outright (not torn back) a little more often (30 →
+  38 of 160), being a bigger target (with the old 7-block hit circle it did 205k in the first set: the size is what costs it).
+  Told the owner; levers `DRAGON.damage` / `hp`. Bench 1,000 v 1,000 identical (149:59, 241,640 block deaths, 4.25 MB). Compute
+  unchanged (0.4–0.7 s a battle). `tools/test-designer.mjs` "dragons" updated (one fireball a tick, breaths of up to 12, a breath
+  every 3 s, body 10) and passes (only that file run: owner asked for light testing; `npm test`'s other files don't touch dragons).
+  Seen in headless Chrome at zoom 3–20: flight, a wingbeat, swing-in, wind-up, breath, arrival, death start to end, an old replay.
+- **Texts**: designer tooltip (`app.js`), `shipStats.js` INFERNO HORROR warning, patch notes line. `CLAUDE.md` unchanged (no new
+  standing decision until he has seen it).
+
 **Shipyards build 3 ships, bounty 8–16% (owner, 14 Dec 2026: "i like the infinite scaling battles but what would be a good way to slow down the curve? our game will probably end by day 20 but 37 billion credits would be too much for the server to handle"; then "ok i think its fine make the 3 ships, bounty 8–16% live")**, **live 14 Dec 2026**. `SHIPS_PER_BUILD` 5 → 3, `BOUNTY_MIN/EVEN/MAX` 0.10/0.15/0.20 → 0.08/0.12/0.16 (`src/shared/economy.js`); pirates' kill bounty follows BOUNTY_MAX (16%). Battle-log bounty text now reads the constants (`world.js`, was a hard-coded "10–20%"). Tutorial, panels and designer read the constants. Version 3.0 patch notes: Bounty line reworded, new Shipyards line. Applies to the running game at once (every built shipyard makes 3 from its next build).
 Why: `tools/sim-war.mjs` (4 players, 20 days, seed 1, stand-in battles, ~4,000 cr a bot ship) found the **bounty loop** (destroyed ships → bounty → shipyards that build forever) makes battle size compound: typical / biggest player battle on day 20, friends logging in daily (`--login 24`): now 3.6B / 5.5B cr (~900k / 1.4M ships); 3 ships 1.2B / 2.7B; 8–16% 2.2B / 4.4B; **both 580M / 1.6B (~145k / 390k ships)**; no bounty 157M / 401M; bounty capped at 6 h of income per battle 271M / 819M. Bots spending hourly (`--login 1`, his 3600× test): now 30B / 63B; both 2.1B / 3.0B. One 120-day run (now): a winner holding all 63 worlds on day 53. Admirals unaffected by 3 ships (close battles within 1.5×: 82% → 73–82%, no shipyard worlds lost, busy ~90%). Server limit: ~100k ships in one battle on 24 GB (SHIP_BYTES 170 KB). So even with both, day-20 biggest battles exceed it; **offered and not built**: a 6-hour-of-income bounty cap per battle, and fighting battles over ~50k ships at reduced scale. Payback in credits (told the owner): shipyard via bounty ~20 h now → ~42 h; merchant shipyard ~10 h on a good route (compounds fastest; owner: "trade is fine i think and can be countered by pirates"); domes and vats 30 h. sim-war's stand-ins don't trade, so real games may grow faster.
 

@@ -39,6 +39,8 @@ uniform highp float uTime;  // replay time in ticks, for glows that pulse (minut
 // world and a dark outline, so a hull reads as solid plating instead of a grid of tiles; each
 // block type has its own surface (plates, rivets, truss, nozzle, lens, turret, tubes, coils).
 vec2 rotd(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(v.x * c + v.y * s, -v.x * s + v.y * c); } // into a gun's own frame (barrels along +x)
+float dgH(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); } // the Inferno horror's burning wings (14 Dec 2026): smooth noise
+float dgN(vec2 q) { vec2 i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f); return mix(mix(dgH(i), dgH(i + vec2(1.0, 0.0)), f.x), mix(dgH(i + vec2(0.0, 1.0)), dgH(i + vec2(1.0, 1.0)), f.x), f.y); }
 vec3 hullBlock(int code, vec2 p) {
   int type = code & 15, mask = (code >> 4) & 15, var = (code >> 8) & 16383, hv = var & 7;
   bool dead = code >= 4194304;
@@ -603,6 +605,64 @@ void main(){
     o = vec4(vCol.rgb * a * vCol.a, 0.0);
   } else if (vShape < 3.5) {     // flat (far-zoom ship silhouette)
     o = vec4(vCol.rgb, 1.0);
+  } else if (vShape > 3.55 && vShape < 3.95) { // the Inferno horror's own pieces (14 Dec 2026, its second round): scaled hide, wing membrane
+    // Opaque pieces never blend, so a piece's alpha carries one shape parameter instead (par, 0..1).
+    vec2 p = vUV; float par = vCol.a;
+    vec2 L = rotd(vec2(-0.6, -0.8), vAng); vec3 Ln = normalize(vec3(L, 0.9));
+    vec3 col;
+    if (vShape < 3.65) { // 3.6: a stretch of its hide: a round bar (+x towards its head) covered in rows of scales, every other row half a
+      // scale across, each plate lit at its front and dark under its rear lip; the paler belly shows along both sides; the fire inside
+      // it glows in the seams between the plates (par: 0 none, 1 blazing)
+      vec2 q = p * vSize; float rad = vSize.y, hl = max(vSize.x - rad, 0.001);
+      float ax = max(abs(q.x) - hl, 0.0), d = length(vec2(ax, q.y)) / rad;
+      if (d > 1.0) discard;
+      float yy = q.y / rad; // lit as a tube, not a capsule: stretches overlapping along its back read as one body, not a string of beads
+      vec3 n = normalize(vec3(0.0, yy, sqrt(max(0.0, 1.0 - yy * yy))));
+      float lam = 0.4 + 0.6 * max(dot(n, Ln), 0.0);
+      float sc = clamp(rad * 0.5, 0.2, 0.8);
+      vec2 gq = vec2(q.x / sc, q.y / (sc * 0.92));
+      gq.y += 0.5 * mod(floor(gq.x), 2.0);
+      vec2 f = vec2(fract(gq.x), fract(gq.y) - 0.5);
+      float plate = length(vec2((f.x - 0.42) * 1.1, f.y * 1.45));
+      float seam = smoothstep(0.4, 0.6, plate);
+      float w = abs(q.y) / rad;
+      col = vCol.rgb * lam * (1.0 - 0.5 * seam) * (0.78 + 0.4 * f.x);
+      col = mix(col, vec3(0.88, 0.42, 0.16) * lam * (1.0 - 0.3 * seam), smoothstep(0.6, 0.84, w) * 0.85);
+      col = mix(col, col * 0.35, smoothstep(0.84, 1.0, abs(yy)) * 0.85);
+      col = mix(col, col * 0.55, smoothstep(0.93, 1.0, d) * step(q.x, 0.0)); // a thin lip where it lies over the stretch behind
+      col += vec3(1.0, 0.8, 0.6) * pow(max(dot(n, normalize(vec3(L, 1.5))), 0.0), 18.0) * 0.22 * (1.0 - seam);
+      float fl = 0.7 + 0.3 * sin(uTime * 0.6 + gq.x * 1.7 + gq.y * 2.3);
+      col += (vec3(1.0, 0.4, 0.06) * par * 1.25 * fl + vec3(1.0, 0.85, 0.4) * max(par - 0.6, 0.0) * 1.1) * seam * (1.0 - smoothstep(0.8, 1.0, d));
+      col += vec3(0.5, 0.1, 0.0) * max(par - 0.7, 0.0) * 1.2 * (1.0 - seam);
+    } else { // 3.7–3.79 / 3.8–3.89: a panel of wing membrane: a wedge from its apex (-x) out between two finger bones (the long one
+      // along v = -1, or along v = +1 for 3.8…; the other (shape - 3.7 or 3.8) / 0.09 of its length), its trailing edge scalloped
+      // between their tips; faint folds, darker along the bones and the edge. par = how far it has burned away: holes eat in from
+      // the trailing edge and through the skin, each with a line of fire round it and charred skin behind that.
+      bool flip = vShape > 3.795;
+      float ratio = clamp((vShape - (flip ? 3.8 : 3.7)) / 0.09, 0.05, 1.0);
+      float u = p.x * 0.5 + 0.5;
+      if (u < 0.003) discard;
+      float v = p.y / u;
+      if (abs(v) > 1.0) discard;
+      float hx2 = 2.0 * vSize.x, hy = vSize.y, leg = length(vec2(hx2, hy));
+      float rho = u * length(vec2(hx2, hy * v)) / leg;
+      float tv = (flip ? -v : v) * 0.5 + 0.5;
+      float sag = min(0.84, 0.97 * hx2 / leg);
+      float edge = mix(1.0, ratio, tv) * (1.0 - (1.0 - sag) * (1.0 - v * v));
+      float rel = rho / max(edge, 0.01);
+      if (rel > 1.0) discard;
+      col = vCol.rgb * (0.8 + 0.2 * cos(v * 1.4)) * (0.93 + 0.07 * sin(v * 11.0 + rho * 3.0)) * (0.66 + 0.5 * rho);
+      col = mix(col, col * 0.4, smoothstep(0.9, 1.0, rel));
+      col = mix(col, col * 0.55, (1.0 - smoothstep(0.0, 0.14, 1.0 - abs(v))) * 0.6);
+      if (par > 0.004) {
+        float nz = dgN(vec2(rho * leg, v * rho * hy) * 1.5 + floor(vSize * 37.0));
+        float fld = (1.0 - rel) * 0.5 + nz * 0.65 - par * 1.2;
+        if (fld < 0.0) discard;
+        col = mix(col, vec3(0.09, 0.03, 0.02), 1.0 - smoothstep(0.06, 0.32, fld));
+        col = mix(col, mix(vec3(1.0, 0.93, 0.6), vec3(1.0, 0.42, 0.06), smoothstep(0.0, 0.07, fld)), 1.0 - smoothstep(0.03, 0.1, fld));
+      }
+    }
+    o = vec4(col, 1.0);
   } else if (vShape > 5.5 && vShape < 8.5) { // horror flesh (8 Dec 2026, third round), drawn opaque with the hulls
     vec2 L = rotd(vec2(-0.6, -0.8), vAng); // the world's light, in this piece's own frame
     vec3 Ln = normalize(vec3(L, 0.9));
@@ -924,7 +984,7 @@ const GRACE_LIFE = 20; // ticks the light an angel shields a ship with is drawn 
 const ANGEL_BOOM = 60; // ticks an angel coming through (explosion 17) is drawn for
 // Deaths of the government horrors (12 Dec 2026, owner: "better more detailed death animations for the 3 unique government horror units"):
 // DEATH_POP ticks of death throes (her body, drawn by drawAngel / drawDragon / drawWitch), then the burst; how long each death is drawn.
-const DEATH_POP = 8, ANGEL_DEATH = 100, DRAGON_DEATH = 110, WITCH_DEATH = 112;
+const DEATH_POP = 8, ANGEL_DEATH = 100, DRAGON_DEATH = 130, WITCH_DEATH = 112;
 // The witch horror's skeleton (13 Dec 2026, sixth round), in blocks: her chest ahead of her middle; hips, neck and head along her
 // spine; shoulders (half-width shW, shF ahead of her chest); upper arm L1 and forearm L2; a stride of `stride` blocks along her path,
 // each hand planted for the first `stance` of it, reachF ahead of her chest and reachN out to its side; at a hull she leans in `lean`
@@ -964,7 +1024,7 @@ const C = {
   hrFlesh: rgba('#2e6a42'), hrTentS: rgba('#1d4a2e'), hrDark: rgba('#07120b'), hrLip: rgba('#3f5a36'), hrMist: rgba('#3f8a55', 255), hrIchor: rgba('#9dff5a', 255), // third round: flesh, tentacles, eye sockets, lips
   // Angels (11 Dec 2026): glowing white and gold (owner: "glowing white/gold with angel wings and a sword").
   // Red dragons (11 Dec 2026): red scales, dark wing membranes, bone horns, yellow eyes; their fireballs orange and gold.
-  dgScale: rgba('#b3241c'), dgDark: rgba('#5e100c'), dgMem: rgba('#7a1a14'), dgBelly: rgba('#d8622a'), dgHorn: rgba('#e8d2a0'), dgEye: rgba('#ffd24a', 255), dgGlow: rgba('#ff4a14', 255), dgChar: rgba('#2a0a06'),
+  dgScale: rgba('#b3241c'), dgDark: rgba('#5e100c'), dgMem: rgba('#6a1512'), dgBelly: rgba('#d8622a'), dgHorn: rgba('#e8d2a0'), dgEye: rgba('#ffd24a', 255), dgGlow: rgba('#ff4a14', 255), dgChar: rgba('#2a0a06'), dgMem2: rgba('#4c0f0d'), dgAsh: rgba('#6e6660'), dgRidge: rgba('#e0a860'), dgCoal: rgba('#642618'), dgLimb: rgba('#8a1a15'), // second round (14 Dec 2026): the inner wing panel, ash
   // Interdimensional witches (11 Dec 2026): violet skin, black hair and gown, purple glowing claws and eyes; hex missiles magenta.
   wcSkin: rgba('#c3a6e6'), wcSkin2: rgba('#9274c2'), wcFace: rgba('#e9dcf8'), wcInk: rgba('#241238'), wcInk2: rgba('#2f1650'), wcRoyal: rgba('#5a2496'), wcRoyal2: rgba('#4a1c80'), wcBodice: rgba('#33154f'), wcSash2: rgba('#a02a6e'), wcTalon: rgba('#f6ecff'), wcCrown: rgba('#efe6f7'), wcHair2: rgba('#34235a'), wcMirror: rgba('#b9b4d6'), wcChip: rgba('#3a3440'), wcBone: rgba('#e6dcc8'), wcBone2: rgba('#b9ab95'), wcDark: rgba('#1e1028'), wcGown: rgba('#3b1856'), wcTrim: rgba('#c9a8ff'), wcHair: rgba('#110a1c'), wcClaw: rgba('#f2d0ff'), wcGlow: rgba('#b84cff', 255), wcCore: rgba('#ffe6ff', 255), wcPink: rgba('#ff5ae6', 255), wcGown2: rgba('#28103a'), wcDress: rgba('#4c2070'), wcHem: rgba('#8c5cb8'), wcSash: rgba('#7a1f58'), wcScratch: rgba('#fff3e6', 255), wcSpark: rgba('#ffd2a0', 255),
   fbCore: rgba('#fff4c0', 255), fbBody: rgba('#ffb028', 255), fbGlow: rgba('#ff4410', 255), fbSmoke: rgba('#5a4a44', 255),
@@ -973,6 +1033,35 @@ const C = {
   autoHalo: rgba('#ff8a1e', 255), autoFlash: rgba('#ffd27a', 255), autoSpark: rgba('#ffb347', 255), flShrap: rgba('#ffc070', 255), tracer: rgba('#ffe58a', 255), tracerHot: rgba('#fffbe8', 255), flSmoke: rgba('#8c8278', 255),
 };
 
+// The Inferno horror's skeleton (14 Dec 2026, its second round), in blocks at its true size: `len` snout to tail blade; its neck
+// leaves its chest `neck0` ahead of its middle (where the sim has it), its head's middle rests `head` ahead and its jaws' tip
+// `skull` beyond that (so its mouth is DRAGON.mouth, 9, ahead: where the sim starts its fireballs); `nn` points along its neck;
+// `st` = stations down its back and tail (blocks behind its middle, along the path it has flown) and `rad` the hide's half width
+// at each; `spade` the tail blade; `L1`, `L2`, `fin` its wing's upper arm, forearm and four fingers; `beat` its wingbeat (rad a
+// tick: one every 1.5 s); it starts to draw breath `inT` ticks before a breath's first fireball and is itself again `outT` after.
+const DG = {
+  len: 28, neck0: 2.0, head: 6.9, skull: 1.75, nn: 5,
+  st: [0, 1.5, 3.0, 4.5, 5.9, 7.2, 8.5, 9.8, 11.1, 12.4, 13.7, 15.0, 16.2],
+  rad: [2.15, 2.25, 2.05, 1.7, 1.35, 1.12, 0.95, 0.8, 0.67, 0.55, 0.45, 0.36, 0.28],
+  spade: 3.0, L1: 2.4, L2: 3.3, fin: [7.6, 7.6, 7.0, 6.2], beat: 0.42, inT: 6, outT: 8,
+};
+const dgNewRig = () => {
+  const n = DG.st.length, wing = () => ({ sh: [0, 0], e: [0, 0], w: [0, 0], hp: [0, 0], t: [[0, 0], [0, 0], [0, 0], [0, 0]], fold: 0 });
+  return { sx: new Float64Array(n), sy: new Float64Array(n), sa: new Float64Array(n), hid: new Uint8Array(n), nx: new Float64Array(DG.nn), ny: new Float64Array(DG.nn), w: [wing(), wing()], B: {}, o: {}, o2: {}, p0: {}, p1: {} };
+};
+/** A panel of wing membrane (shader shapes 3.7 / 3.8): a wedge from apex W out to P1 and P2, its far edge scalloped between them; burn 0..1 = how far it has burned away. */
+const dgWedge = (sol, W, P1, P2, col, burn) => {
+  const a1 = Math.atan2(P1[1] - W[1], P1[0] - W[0]), l1 = Math.hypot(P1[0] - W[0], P1[1] - W[1]), l2 = Math.hypot(P2[0] - W[0], P2[1] - W[1]);
+  let d = Math.atan2(P2[1] - W[1], P2[0] - W[0]) - a1;
+  d -= Math.round(d / 6.283185307) * 6.283185307;
+  const phi = Math.abs(d) / 2;
+  if (phi < 0.02 || phi > 1.35 || l1 < 1e-3 || l2 < 1e-3) return;
+  const ax = a1 + d / 2, leg = Math.max(l1, l2), hx = leg * Math.cos(phi) / 2, hy = leg * Math.sin(phi);
+  const longPlus = (d > 0 ? l2 : l1) >= leg; // is the long leg the one on the piece's +y side?
+  sol.push(W[0] + Math.cos(ax) * hx, W[1] + Math.sin(ax) * hx, ax, hx, hy, (longPlus ? 3.8 : 3.7) + 0.09 * (Math.min(l1, l2) / leg), par(col, burn));
+};
+/** A bone's colour as it cools: white-hot, orange, red, charred black, then ash grey (h 1 … 0). */
+const dgHot = (h) => (h > 0.75 ? mixCol(C.fbBody, C.fbCore, (h - 0.75) * 4) : h > 0.4 ? mixCol(C.dgGlow, C.fbBody, (h - 0.4) / 0.35) : h > 0.12 ? mixCol(C.dgCoal, C.dgGlow, (h - 0.12) / 0.28) : mixCol(C.dgAsh, C.dgCoal, Math.max(0, h) / 0.12));
 const wrapA = (a) => { a %= 2 * Math.PI; return a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a; };
 
 export class Renderer {
@@ -1972,88 +2061,282 @@ export class Renderer {
   }
 
   /**
-   * A red dragon (owner, 11 Dec 2026: "a red dragon from another dimension. It would shoot a cone of fireballs"), seen from above:
-   * a long sinuous body of red scales with a ridge down its spine, a tail swinging behind, two great bat wings (bony fingers with dark
-   * membrane between them) beating slowly, a horned head with burning yellow eyes and embers in its jaws, in a smouldering red glow.
-   * Within about HORROR_REACH of its middle like the other creatures; bigger only when tiny on screen. Killed (st 2) it shrinks away
-   * while explosion 20 burns.
+   * The Dimension Inferno Horror (the red dragon), second round (owner, 14 Dec 2026: "dimension inferno horror looks pretty good but
+   * can you improve the animations and looks and death of this creature you can change how it attacks to suit also it should
+   * probably be a bit bigger"). Still what he asked for first (11 Dec 2026: "a red dragon from another dimension. It would shoot a
+   * cone of fireballs"): red scales, great bat wings, a horned head, burning yellow eyes. About 1.4 times the size (DG).
+   *
+   * How it moves (all from the replay, nothing kept between frames, so scrubbing works):
+   * - its path is a smooth curve through its recorded points (creatureAt); its back and tail lie along the path it has flown
+   *   (stations DG.st blocks behind its middle, found by distance travelled), so the whole body snakes through a turn after the head,
+   *   with a slow wave running down to the tail's blade; coming through its gate it is small and its tail follows it out;
+   * - its head looks where it will be in 0.3 s; its wings beat (spread on the way down, half folded on the way up, the fingers
+   *   closing like a fan), the inner wing folding further in a turn;
+   * - a breath (ReplayModel.breathAt: the fireballs it is about to breathe are in the replay): it swings round and hangs in the
+   *   air (the sim), its wings sweeping forward and beating deeper; over DG.inT ticks it draws its head back and to one side, the fire
+   *   rising up its throat scale by scale and sparks drawn into its jaws; then the head thrusts out and sweeps along the stream,
+   *   jaws open exactly where each fireball leaves them, a jet of flame at its mouth; afterwards the glow sinks back down its
+   *   neck and smoke curls from its jaws.
+   * dragonRig works the skeleton out; dragonBody draws it; drawDragonDeath burns the same skeleton down.
    */
-  drawDragon(P, fid, st, t, vis, minW, f = -1) {
-    const g = this.glow, sol = this.solid, m = this._m;
-    const piece = P.t1 - P.t0, dt = st === 2 ? t - P.t1 : 0, age = st === 2 ? piece : t - P.t0;
-    const x = P.x + P.vx * (age + dt * 0.3), y = P.y + P.vy * (age + dt * 0.3);
-    // Killed (12 Dec 2026): DEATH_POP ticks of death throes (writhing, the wings thrashing, fire breaking out through cracks in its
-    // scales, flame sputtering from its jaws), then explosion 20 blows it apart. Pulled back through a tear: it shrinks into it.
-    const torn = st === 2 && f >= 0 && m && m.fighter.torn && m.fighter.torn[f] === 1;
-    if (st === 2 && !torn && dt >= DEATH_POP) return;
-    const q = st === 2 && !torn ? dt / DEATH_POP : 0;
-    const die = torn ? Math.max(0.02, 1 - dt / 8) : 1;
-    const k = Math.max(1, (12 * minW / 1.1) / (2 * HORROR_REACH)) * die;
-    if (!vis(x, y, 14 * k)) return;
-    const a = Math.atan2(P.vy, P.vx), c = Math.cos(a), s = Math.sin(a), ph = fid * 1.7;
-    const at = (f, n) => [x + (c * f - s * n) * k, y + (s * f + c * n) * k];
-    g.push(x, y, 0, 11 * k, 11 * k, 1, alpha2(C.dgGlow, 0.13 + 0.3 * Math.min(1, k / die - 1)));
-    const beat = Math.sin(t * (0.2 + 1.3 * q) + ph), sway = (j) => Math.sin(t * (0.16 + 0.9 * q) + ph - j * 0.7) * j * 0.22 * (1 + 2.5 * q), whip = Math.sin(t * 1.7 + ph) * 1.1 * q;
-    // the wings, under the body: from the shoulder to the wrist a bony arm, from the wrist four fingers fanning back with
-    // membrane between them
-    for (const side of [-1, 1]) {
-      const wf = 0.3 + 1.1 * beat, wn = side * (4.6 - 0.4 * Math.abs(beat)), [sx, sy] = at(0.9, side * 0.9), [wx, wy] = at(wf, wn);
-      for (let j = 3; j >= 0; j--) { // membrane panels, then the fingers over them
-        const fa = a + Math.PI - side * (0.2 + 0.42 * j), len = (4.6 - 0.35 * j) * k;
-        sol.push(wx + Math.cos(fa) * len * 0.42, wy + Math.sin(fa) * len * 0.42, fa, len * 0.5, (1.15 - 0.1 * j) * k, 9, C.dgMem);
+  dragonRig(m, f, t, q, K, ox, oy, lite, born = 1) {
+    const F = m.fighter, R = this._dg || (this._dg = dgNewRig()), o = R.o, o2 = R.o2;
+    if (!creatureAt(F, f, t, o)) return null;
+    const ph = F.fid[f] * 1.7, tl = t > F.tB[f] ? F.tB[f] : t, dist = creatureDist(F, f, tl);
+    let a;
+    if (Math.hypot(o.vx, o.vy) > 0.25) a = Math.atan2(o.vy, o.vx);
+    else if (dist > 3 && creatureAt(F, f, creatureTimeAt(F, f, dist - 3), o2) && Math.hypot(o.x - o2.x, o.y - o2.y) > 0.5) a = Math.atan2(o.y - o2.y, o.x - o2.x);
+    else a = Math.hypot(o.vx, o.vy) > 1e-5 ? Math.atan2(o.vy, o.vx) : ph;
+    const cx = o.x + ox, cy = o.y + oy, ca = Math.cos(a), sa = Math.sin(a);
+    const headAt = (tt) => (creatureAt(F, f, tt, o2) && Math.hypot(o2.vx, o2.vy) > 0.25 ? Math.atan2(o2.vy, o2.vx) : a);
+    const aF = headAt(tl + 3), aP = headAt(tl - 3), cl = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+    const bank = cl(wrapA(aF - aP) * 1.3, -1, 1), look = cl(wrapA(aF - a), -0.6, 0.6);
+    R.K = K; R.a = a; R.cx = cx; R.cy = cy; R.q = q; R.lite = lite; R.ph = ph; R.born = born;
+    // its back and tail, along the path it has flown
+    creatureAt(F, f, F.tA[f], o2);
+    const s0a = Math.hypot(o2.vx, o2.vy) > 1e-3 ? Math.atan2(o2.vy, o2.vx) : a;
+    const n = DG.st.length, wig = 0.55 + 2.4 * q, wt = t * 0.45 + ph;
+    // Each station takes its direction from the path where the dragon's middle was that far back, but its back can only bend so
+    // much from one station to the next (its trunk stiffly, its tail freely): on a tight turn in the air it swings round like a
+    // body, the tail curling after it, instead of folding up along its own track.
+    let ta = a, cd = a, px = o.x, py = o.y;
+    for (let j = 0; j < n; j++) {
+      const s = DG.st[j], d = dist - s * K;
+      let hid = 0;
+      if (j > 0) {
+        if (d >= 0) { creatureAt(F, f, creatureTimeAt(F, f, d), o2); if (Math.hypot(o2.vx, o2.vy) > 0.25) ta = Math.atan2(o2.vy, o2.vx); }
+        else { ta = s0a; hid = 1; } // not out of its gate yet
+        const lim = j <= 4 ? 0.12 : 0.34, step = (s - DG.st[j - 1]) * K;
+        cd += cl(wrapA(ta - cd), -lim, lim);
+        px -= Math.cos(cd) * step; py -= Math.sin(cd) * step;
       }
-      const mf = (0.9 + wf) / 2 - 1.6, [mx, my] = at(mf, side * 2.3); // membrane between the arm and the body
-      sol.push(mx, my, a + Math.PI - side * 0.25, 2.2 * k, 1.5 * k, 9, C.dgMem);
-      for (let j = 0; j < 4; j++) {
-        const fa = a + Math.PI - side * (0.2 + 0.42 * j), len = (4.6 - 0.35 * j) * k;
-        sol.push(wx + Math.cos(fa) * len * 0.5, wy + Math.sin(fa) * len * 0.5, fa, len * 0.5, 0.17 * k, 3, C.dgDark);
-      }
-      const aa = Math.atan2(wy - sy, wx - sx), al = Math.hypot(wx - sx, wy - sy);
-      sol.push((sx + wx) / 2, (sy + wy) / 2, aa, al / 2, 0.32 * k, 3, C.dgScale);
-      g.push(wx, wy, 0, 0.5 * k, 0.5 * k, 1, alpha2(C.dgHorn, 0.5 * die)); // a claw at the wrist
+      const off = (0.015 + 0.06 * s) * wig * Math.sin(wt - s * 0.5) * K;
+      R.sx[j] = px + ox - Math.sin(cd) * off; R.sy[j] = py + oy + Math.cos(cd) * off; R.sa[j] = cd; R.hid[j] = hid;
     }
-    // the tail swinging behind, tapering to a spade
-    let tf = -1.6;
-    for (let j = 1; j <= 6; j++) {
-      const f0 = tf, f1 = tf - 1.25, [ax0, ay0] = at(f0, sway(j - 1)), [ax1, ay1] = at(f1, sway(j));
-      const ta = Math.atan2(ay1 - ay0, ax1 - ax0);
-      sol.push((ax0 + ax1) / 2, (ay0 + ay1) / 2, ta, 0.8 * k, (0.75 - 0.09 * j) * k, 9, j % 2 ? C.dgScale : C.dgDark);
-      tf = f1;
-      if (j === 6) sol.push(ax1, ay1, ta, 0.6 * k, 0.5 * k, 9, C.dgDark);
-    }
-    // the body: a scaled back, a lighter belly showing at the sides, a ridge down the spine (the gold quill line)
-    const [bx, by] = at(0, 0);
-    sol.push(bx, by, a + Math.PI, 2.6 * k, 1.45 * k, 9, C.dgBelly);
-    sol.push(bx, by, a + Math.PI, 2.5 * k, 1.2 * k, 9, C.dgScale);
-    const [nx, ny] = at(2.1, sway(0) * 0.3 + whip * 0.4);
-    sol.push(nx, ny, a, 1.1 * k, 0.75 * k, 9, C.dgScale); // neck
-    // the head: a horned wedge, burning eyes, embers in the jaws
-    const [hx, hy] = at(3.4, whip);
-    sol.push(hx, hy, a, 1.15 * k, 0.72 * k, 9, C.dgScale);
-    for (const side of [-1, 1]) {
-      const [cx, cy] = at(2.9, side * 0.55 + whip);
-      sol.push(cx - Math.cos(a) * 0.4 * k, cy - Math.sin(a) * 0.4 * k, a + Math.PI - side * 0.45, 0.6 * k, 0.17 * k, 9, C.dgHorn);
-      const [ex, ey] = at(3.55, side * 0.32 + whip);
-      g.push(ex, ey, 0, Math.max(0.22 * k, minW * 0.6) * (1 + q), Math.max(0.22 * k, minW * 0.6) * (1 + q), 1, alpha2(C.dgEye, die));
-    }
-    const [mx, my] = at(4.5, whip), emb = 0.5 + 0.5 * Math.sin(t * 0.9 + ph) * Math.sin(t * 0.37 + ph);
-    g.push(mx, my, 0, (0.8 + 0.8 * emb) * k, (0.8 + 0.8 * emb) * k, 1, alpha2(C.dgGlow, (0.4 + 0.5 * emb) * die));
-    if (q > 0) { // dying: fire breaking out through cracks in its scales, flame sputtering from its jaws, the heat swelling
-      g.push(x, y, 0, (8 + 10 * q) * k, (8 + 10 * q) * k, 1, alpha2(C.dgGlow, 0.3 + 0.5 * q));
-      for (let j = 0; j < 10; j++) {
-        const [cx2, cy2] = at(-4.5 + 8 * hash01(fid, j + 500), (hash01(fid, j + 510) - 0.5) * 2.2), ca = hash01(fid, j + 520) * 6.283, fl = 0.6 + 0.4 * Math.sin(t * 2.3 + j);
-        g.push(cx2, cy2, ca, (0.6 + 0.9 * q) * k, Math.max(0.12 * k, minW * 0.4), 4, alpha2(j % 3 ? C.fbBody : C.fbCore, q * fl));
-      }
-      const fa = a + whip * 0.3;
-      for (let j = 0; j < 3; j++) {
-        const fl = 0.5 + 0.5 * Math.sin(t * 3.1 + j * 2.1), len = (1.5 + 4 * q * fl) * k, sa = fa + (j - 1) * 0.25;
-        g.push(mx + Math.cos(sa) * len * 0.5, my + Math.sin(sa) * len * 0.5, sa, len * 0.5, Math.max(0.5 * k, minW) * (1 - j * 0.2), 4, alpha2(j === 1 ? C.fbCore : C.fbBody, 0.8 * q));
+    // its breath: where its jaws are (ahead, to its left: in its own frame, in body lengths) and which way they point
+    const restDir = look * 0.9 + 0.07 * Math.sin(t * 0.19 + ph);
+    let mlx = Math.cos(look * 0.55) * DG.head + Math.cos(restDir) * DG.skull, mly = Math.sin(look * 0.55) * DG.head + Math.sin(restDir) * DG.skull, dir = restDir;
+    let jaw = 0, hv = 0, heat = 0, flame = 0, wu = 0, smoke = 0;
+    const S = m.fire, B = R.B, p0 = R.p0, p1 = R.p1;
+    if (S && m.breathAt(f, t, DG.inT, DG.outT, B)) {
+      const at = (k, out) => { // fireball k of the breath: where it left the jaws and which way, in the dragon's frame at that moment
+        const i = F.brI[k];
+        creatureAt(F, f, S.t0[i], o2);
+        const a2 = Math.hypot(o2.vx, o2.vy) > 0.25 ? Math.atan2(o2.vy, o2.vx) : a, dx = S.x[i] - o2.x, dy = S.y[i] - o2.y, len = Math.hypot(dx, dy);
+        out.d = wrapA(Math.atan2(S.vy[i], S.vx[i]) - a2);
+        const an = len < 3 ? cl(out.d, -1.2, 1.2) : Math.atan2(dy, dx) - a2, ln = len < 3 ? 9 : len; // replays from before: fireballs left its middle
+        out.x = Math.cos(an) * ln; out.y = Math.sin(an) * ln;
+      };
+      if (t < B.t0) { // drawing breath: the head back and to the side the sweep starts from, then thrust out
+        at(B.k0, p0);
+        let way = 0;
+        if (B.k1 > B.k0) { at(B.k1, p1); way = wrapA(p1.d - p0.d) > 0 ? 1 : -1; }
+        wu = 1 - (B.t0 - t) / DG.inT;
+        const e = sm01(wu), back = wu < 0.8 ? sm01(wu / 0.8) : 1 - sm01((wu - 0.8) / 0.2), tw = -way * 0.3 * back, ct = Math.cos(tw), st = Math.sin(tw), sh = 1 - 0.32 * back;
+        const bx = (p0.x * ct - p0.y * st) * sh, by = (p0.x * st + p0.y * ct) * sh;
+        mlx += (bx - mlx) * e; mly += (by - mly) * e; dir += wrapA(p0.d + tw - dir) * e;
+        jaw = 0.3 * wu * wu + (wu > 0.8 ? 0.7 * (wu - 0.8) / 0.2 : 0); hv = e; heat = wu;
+      } else if (t <= B.t1) { // breathing: the jaws follow the stream
+        let k = B.k0;
+        while (k < B.k1 && S.t0[F.brI[k + 1]] <= t) k++;
+        at(k, p0);
+        mlx = p0.x; mly = p0.y; dir = p0.d;
+        if (k < B.k1) {
+          const tk = S.t0[F.brI[k]], tn = S.t0[F.brI[k + 1]], u = tn > tk ? (t - tk) / (tn - tk) : 0;
+          at(k + 1, p1);
+          mlx += (p1.x - p0.x) * u; mly += (p1.y - p0.y) * u; dir += wrapA(p1.d - p0.d) * u;
+        }
+        jaw = 1; hv = 1; heat = 1; flame = 1;
+      } else { // spent: the head comes back, the glow sinks, smoke
+        at(B.k1, p0);
+        const po = (t - B.t1) / DG.outT, e = 1 - sm01(po);
+        mlx += (p0.x - mlx) * e; mly += (p0.y - mly) * e; dir += wrapA(p0.d - dir) * e;
+        jaw = e * e; hv = e; heat = 1 - po; flame = Math.max(0, 1 - (t - B.t1) / 2.5); smoke = po;
       }
     }
-    if (st !== 2 && P.first && t - P.t0 < 20) { const fl = 1 - (t - P.t0) / 20; g.push(P.x, P.y, 0, 10 + 16 * fl, 10 + 16 * fl, 1, alpha2(C.dgGlow, 0.8 * fl)); }
+    if (q > 0) { // dying: the head thrown back and about, fire breaking out everywhere
+      dir += Math.sin(t * 1.9 + ph) * 0.9 * q; mlx -= 2.4 * q; mly += Math.sin(t * 1.3 + ph) * 1.5 * q;
+      jaw = Math.max(jaw, q); heat = Math.max(heat, q); flame = Math.max(flame, q * (0.6 + 0.4 * Math.sin(t * 3.3 + ph)));
+    }
+    const ah = a + dir, hc = Math.cos(ah), hs = Math.sin(ah);
+    R.mx = cx + (ca * mlx - sa * mly) * K; R.my = cy + (sa * mlx + ca * mly) * K; R.ah = ah;
+    R.hx = R.mx - hc * DG.skull * K; R.hy = R.my - hs * DG.skull * K;
+    R.jaw = jaw; R.hv = hv; R.heat = heat; R.flame = flame; R.wu = wu; R.smoke = smoke; R.bank = bank;
+    // its neck: a curve from its chest to the back of its skull
+    { const n0x = cx + ca * DG.neck0 * K, n0y = cy + sa * DG.neck0 * K, bx = R.hx - hc * DG.skull * 0.7 * K, by = R.hy - hs * DG.skull * 0.7 * K;
+      const d = Math.hypot(bx - n0x, by - n0y), wv = 0.3 * Math.sin(t * 0.19 + ph + 1) * K * (1 - hv);
+      const c1x = n0x + ca * d * 0.42 - sa * wv, c1y = n0y + sa * d * 0.42 + ca * wv, c2x = bx - hc * d * 0.4, c2y = by - hs * d * 0.4;
+      for (let j = 0; j < DG.nn; j++) {
+        const u = j / (DG.nn - 1), v = 1 - u, b0 = v * v * v, b1 = 3 * v * v * u, b2 = 3 * v * u * u, b3 = u * u * u;
+        R.nx[j] = b0 * n0x + b1 * c1x + b2 * c2x + b3 * bx; R.ny[j] = b0 * n0y + b1 * c1y + b2 * c2y + b3 * by;
+      } }
+    // its wings: shoulder, elbow, wrist, four fingers fanning back from the wrist; the membrane runs on to its flank (hp)
+    const phi = t * DG.beat + ph, up = Math.pow(0.5 - 0.5 * Math.cos(phi), 1.6), sw = 0.16 * Math.sin(phi - 1.2);
+    for (let w = 0; w < 2; w++) {
+      const sd = w ? -1 : 1, W = R.w[w];
+      let fold = 0.04 + (0.38 + 0.28 * hv) * up + 0.2 * bank * sd;
+      fold = fold * (1 - q) + q * (0.1 + 0.32 * Math.abs(Math.sin(t * 2.3 + ph + sd)));
+      fold = cl(Math.max(fold, 1 - born), 0, 0.97);
+      const fwd = -0.3 * hv - 0.25 * q, th = 1.9 + 0.4 * fold - sw * 0.5 + fwd * 0.5, tf = 0.95 - 0.35 * fold - sw + fwd, t0 = 1.45 + 0.95 * fold - sw * 1.2 + fwd * 1.2, dl = 0.62 * (1 - 0.55 * fold);
+      W.sh[0] = cx + (ca * 0.7 - sa * sd * 1.45) * K; W.sh[1] = cy + (sa * 0.7 + ca * sd * 1.45) * K;
+      const l1 = DG.L1 * K * (1 - 0.1 * fold);
+      W.e[0] = W.sh[0] + Math.cos(a + sd * th) * l1; W.e[1] = W.sh[1] + Math.sin(a + sd * th) * l1;
+      W.w[0] = W.e[0] + Math.cos(a + sd * tf) * DG.L2 * K; W.w[1] = W.e[1] + Math.sin(a + sd * tf) * DG.L2 * K;
+      for (let j = 0; j < 4; j++) { const fa = a + sd * (t0 + j * dl), len = DG.fin[j] * K * (1 - 0.1 * fold); W.t[j][0] = W.w[0] + Math.cos(fa) * len; W.t[j][1] = W.w[1] + Math.sin(fa) * len; }
+      const hj = R.hid[4] ? 0 : 4, hb = hj ? 1.0 : 2.6;
+      W.hp[0] = R.sx[hj] - Math.sin(R.sa[hj]) * sd * 1.0 * K - (hj ? 0 : ca * hb * K); W.hp[1] = R.sy[hj] + Math.cos(R.sa[hj]) * sd * 1.0 * K - (hj ? 0 : sa * hb * K);
+      W.fold = fold;
+    }
+    return R;
   }
 
-  /** Dragons' fireballs (shot kind 12): a roiling orange ball with a gold core and a trail of flame and smoke. */
+  /** One wing of a dragon's rig (sd 1: its left). D: burning (its death): D.burn[5] per panel, D.mem[5] their colours, D.bone[6] the bones' colours and D.bs[6] sizes (humerus, forearm, four fingers). */
+  dragonWing(R, sd, D = null) {
+    const W = R.w[sd > 0 ? 0 : 1], sol = this.solid, K = R.K;
+    const limb = (p, q2, r0, tp, col) => sol.push((p[0] + q2[0]) / 2, (p[1] + q2[1]) / 2, Math.atan2(q2[1] - p[1], q2[0] - p[0]), Math.hypot(q2[0] - p[0], q2[1] - p[1]) / 2 + r0, r0, 8.7, par(col, tp));
+    const pts = [W.sh, W.hp, W.t[3], W.t[2], W.t[1], W.t[0]];
+    for (let j = 0; j < 5; j++) { // panels from its flank out to the wingtip, each a wedge from the wrist
+      const burn = D ? D.burn[j] : 0;
+      if (burn < 0.995) dgWedge(sol, W.w, pts[j], pts[j + 1], D ? D.mem[j] : j === 0 ? C.dgMem2 : C.dgMem, burn);
+    }
+    for (let j = 3; j >= 0; j--) { const z = D ? D.bs[2 + j] : 1; if (z > 0.03) limb(W.w, W.t[j], 0.26 * K * z, 0.3, D ? D.bone[2 + j] : C.dgDark); }
+    const arm = (p, q2, r0, z, col) => { if (z <= 0.03) return; if (col) limb(p, q2, r0 * z, 0.8, col); else sol.push((p[0] + q2[0]) / 2, (p[1] + q2[1]) / 2, Math.atan2(q2[1] - p[1], q2[0] - p[0]), Math.hypot(q2[0] - p[0], q2[1] - p[1]) / 2 + r0 * 0.85, r0, 3.6, par(C.dgLimb, 0.03)); };
+    arm(W.sh, W.e, 0.55 * K, D ? D.bs[0] : 1, D && D.bone[0] !== C.dgScale ? D.bone[0] : 0);
+    arm(W.e, W.w, 0.46 * K, D ? D.bs[1] : 1, D && D.bone[1] !== C.dgScale ? D.bone[1] : 0);
+    if (!R.lite && (!D || D.bs[1] > 0.5)) { // a hooked claw at the wrist
+      const ca2 = Math.atan2(W.w[1] - W.e[1], W.w[0] - W.e[0]) - sd * 0.5, len = 1.1 * K;
+      sol.push(W.w[0] + Math.cos(ca2) * len * 0.46, W.w[1] + Math.sin(ca2) * len * 0.46, ca2, len * 0.5, 0.36 * K, 8.8, par(C.dgHorn, 0.5 + sd * 0.3));
+    }
+  }
+
+  /** A dragon's head from its rig: lower jaw and the fire in its throat, horns, skull, brows, eyes. */
+  dragonHead(R, t, minW, die) {
+    const g = this.glow, sol = this.solid, K = R.K, hc = Math.cos(R.ah), hs = Math.sin(R.ah), jaw = R.jaw, lite = R.lite;
+    const hp = (fw, lf) => [R.hx + (hc * fw - hs * lf) * K, R.hy + (hs * fw + hc * lf) * K];
+    const limb = (p, q2, r0, tp, col) => sol.push((p[0] + q2[0]) / 2, (p[1] + q2[1]) / 2, Math.atan2(q2[1] - p[1], q2[0] - p[0]), Math.hypot(q2[0] - p[0], q2[1] - p[1]) / 2 + r0, r0, 8.7, par(col, tp));
+    const talon = (p, ang, len, wd, hook, col) => sol.push(p[0] + Math.cos(ang) * len * 0.46, p[1] + Math.sin(ang) * len * 0.46, ang, len * 0.5, wd, 8.8, par(col, hook));
+    if (jaw > 0.05) { // its mouth open: the lower jaw showing ahead of the snout, fire in its throat
+      limb(hp(-0.5, 0), hp(DG.skull - 0.3, 0), (0.9 + 0.16 * jaw) * K, 0.5, C.dgDark);
+      const mp = hp(DG.skull - 0.55 - 0.3 * jaw, 0);
+      sol.push(mp[0], mp[1], R.ah, 0.75 * jaw * K, 0.5 * jaw * K, 8.93, C.fbBody);
+    }
+    for (const sd of [1, -1]) { // two long horns swept back, two short ones at its cheeks
+      talon(hp(-0.9, sd * 0.8), R.ah + Math.PI - sd * 0.36, 3.4 * K, 0.6 * K, 0.5 + sd * 0.2, C.dgHorn);
+      if (!lite) talon(hp(-0.3, sd * 1.05), R.ah + Math.PI - sd * 1.0, 1.5 * K, 0.38 * K, 0.5 + sd * 0.15, C.dgHorn);
+    }
+    const tip = DG.skull - 0.55 * jaw;
+    limb(hp(-0.3, 0), hp(tip - 0.5, 0), 1.12 * K, 0.5, C.dgScale); // the snout
+    { const cp = hp(-0.7, 0); sol.push(cp[0], cp[1], R.ah, 1.3 * K, 1.3 * K, 3.6, par(C.dgScale, 0.1 + 0.5 * R.heat)); } // the back of its skull, scaled
+    if (!lite) talon(hp(-1.3, 0), R.ah + Math.PI, 1.5 * K, 0.3 * K, 0.5, C.dgHorn); // a crest
+    for (const sd of [1, -1]) {
+      if (!lite) { const bp = hp(0.2, sd * 0.8); sol.push(bp[0], bp[1], R.ah + sd * 0.32, 0.7 * K, 0.26 * K, 8.93, C.dgDark); } // brow
+      const ep = hp(0.42, sd * 0.62), es = Math.max(0.42 * K, minW * 0.7) * (1 + 0.5 * R.heat);
+      if (!lite) sol.push(ep[0], ep[1], R.ah + sd * 0.4, 0.3 * K, 0.14 * K, 8.93, C.dgEye);
+      g.push(ep[0], ep[1], 0, es, es, 1, alpha2(C.dgEye, die));
+      if (!lite) { const np = hp(tip - 0.25, sd * 0.24); g.push(np[0], np[1], 0, 0.3 * K, 0.3 * K, 1, alpha2(C.fbBody, (0.35 + 0.6 * R.heat) * die)); } // nostrils
+    }
+  }
+
+  /** Draw a dragon from its rig (dragonRig). die: its light fading as it is pulled back through a tear. */
+  dragonBody(R, fid, t, minW, die) {
+    const g = this.glow, sol = this.solid, K = R.K, lite = R.lite, n = DG.st.length, q = R.q, ph = R.ph;
+    const ca = Math.cos(R.a), sa = Math.sin(R.a);
+    const loc = (fw, lf) => [R.cx + (ca * fw - sa * lf) * K, R.cy + (sa * fw + ca * lf) * K];
+    const limb = (p, q2, r0, tp, col) => sol.push((p[0] + q2[0]) / 2, (p[1] + q2[1]) / 2, Math.atan2(q2[1] - p[1], q2[0] - p[0]), Math.hypot(q2[0] - p[0], q2[1] - p[1]) / 2 + r0, r0, 8.7, par(col, tp));
+    const talon = (px, py, ang, len, wd, hook, col) => sol.push(px + Math.cos(ang) * len * 0.46, py + Math.sin(ang) * len * 0.46, ang, len * 0.5, wd, 8.8, par(col, hook));
+    const hide = (ax, ay, bx, by, r, heat) => sol.push((ax + bx) / 2, (ay + by) / 2, Math.atan2(by - ay, bx - ax), Math.hypot(bx - ax, by - ay) / 2 + r * 0.85, r, 3.6, par(C.dgScale, heat));
+    g.push(R.cx, R.cy, 0, 16 * K, 16 * K, 1, alpha2(C.dgGlow, (0.1 + 0.3 * Math.min(1, K / die - 1) + 0.1 * R.heat) * die));
+    this.dragonWing(R, 1); this.dragonWing(R, -1);
+    const pulse = 0.5 + 0.5 * Math.sin(t * 0.33 + ph);
+    if (!lite) for (const sd of [1, -1]) { // its legs: forelegs tucked back in flight, reaching forward with talons spread while it hangs in the air; hind legs trailing
+      const hv = Math.max(R.hv, q), sp = loc(0.9, sd * 1.5), kn = loc(-0.7 + 1.3 * hv, sd * (2.55 + 0.6 * hv)), ft = loc(0.7 + 2.3 * hv, sd * (2.8 + 0.7 * hv));
+      limb(sp, kn, 0.5 * K, 0.75, C.dgLimb); limb(kn, ft, 0.38 * K, 0.6, C.dgDark);
+      const fa = Math.atan2(ft[1] - kn[1], ft[0] - kn[0]);
+      for (let c = -1; c <= 1; c++) talon(ft[0], ft[1], fa + c * (0.3 + 0.35 * hv), 0.8 * K, 0.22 * K, 0.5 - c * 0.2, C.dgHorn);
+      if (!R.hid[5]) {
+        const j = 4, tc = Math.cos(R.sa[j]), ts = Math.sin(R.sa[j]), hx = R.sx[j], hy = R.sy[j];
+        const hl = (fw, lf) => [hx + (tc * fw - ts * lf) * K, hy + (ts * fw + tc * lf) * K];
+        const kn2 = hl(0.5, sd * 2.0), ft2 = hl(-2.0, sd * 1.75);
+        limb(hl(0.4, sd * 0.8), kn2, 0.52 * K, 0.75, C.dgLimb); limb(kn2, ft2, 0.38 * K, 0.6, C.dgDark);
+        for (let c = -1; c <= 1; c++) talon(ft2[0], ft2[1], R.sa[j] + Math.PI + c * 0.3, 0.75 * K, 0.2 * K, 0.5 - c * 0.2, C.dgHorn);
+      }
+    }
+    // its tail (a blade at the end) and back, from the tip forward so each stretch of hide overlaps the one behind
+    if (!R.hid[n - 1]) {
+      const j = n - 1, bc = -Math.cos(R.sa[j]), bs = -Math.sin(R.sa[j]), x0 = R.sx[j], y0 = R.sy[j];
+      const tipP = [x0 + bc * DG.spade * K, y0 + bs * DG.spade * K];
+      dgWedge(sol, tipP, [x0 - (bc * 0.5 + bs * 1.0) * K, y0 - (bs * 0.5 - bc * 1.0) * K], [x0 - (bc * 0.5 - bs * 1.0) * K, y0 - (bs * 0.5 + bc * 1.0) * K], C.dgDark, 0);
+    }
+    for (let j = n - 2; j >= 0; j--) {
+      if (R.hid[j + 1]) continue;
+      const r = DG.rad[j] * K * (j < 2 ? 1 + 0.07 * R.wu * (1 - R.wu) * 4 : 1); // its chest swells as it draws breath
+      hide(R.sx[j + 1], R.sy[j + 1], R.sx[j], R.sy[j], r, j < 3 ? 0.1 + 0.08 * pulse + 0.45 * R.heat + q : 0.03 + q);
+      if (!lite) { const sl = (0.5 * DG.rad[j] + 0.45) * K; talon((R.sx[j] + R.sx[j + 1]) / 2, (R.sy[j] + R.sy[j + 1]) / 2, R.sa[j + 1] + Math.PI, sl * 1.2, 0.3 * K + 0.16 * r, 0.5, C.dgRidge); } // a ridge of spines down its back
+    }
+    // its neck, from the chest up: the fire rises through it as it draws breath
+    for (let j = 0; j < DG.nn - 1; j++) {
+      const hn = R.wu > 0 && R.wu < 1 ? Math.max(0, Math.min(1, R.wu * DG.nn - j)) : R.heat, r = (1.5 - 0.17 * j) * K;
+      hide(R.nx[j], R.ny[j], R.nx[j + 1], R.ny[j + 1], r, 0.08 + 0.85 * hn + q * 0.3);
+      if (!lite && j > 0) talon(R.nx[j], R.ny[j], Math.atan2(R.ny[j] - R.ny[j + 1], R.nx[j] - R.nx[j + 1]), 1.2 * K, 0.42 * K, 0.5, C.dgRidge);
+    }
+    this.dragonHead(R, t, minW, die);
+    // the fire in its chest: a slow heartbeat of light, swelling as it draws breath
+    { const [hx, hy] = loc(0.5, 0); g.push(hx, hy, 0, (3 + 1.6 * R.heat) * K, (3 + 1.6 * R.heat) * K, 1, alpha2(C.dgGlow, (0.14 + 0.1 * pulse + 0.4 * R.heat) * die)); }
+    const mx = R.mx, my = R.my, emb = 0.5 + 0.5 * Math.sin(t * 0.9 + ph) * Math.sin(t * 0.37 + ph);
+    g.push(mx, my, 0, (0.9 + 0.5 * emb + 2 * R.jaw) * K, (0.9 + 0.5 * emb + 2 * R.jaw) * K, 1, alpha2(C.fbBody, (0.25 + 0.3 * emb + 0.45 * R.jaw) * die));
+    if (R.wu > 0 && R.wu < 1 && !lite) for (let j = 0; j < 8; j++) { // sparks drawn into its jaws
+      const b = R.ah + (hash01(fid, j + 700) - 0.5) * 2.4, v = (R.wu * 1.7 + hash01(fid, j + 710)) % 1, r = (1 + 8 * (1 - v)) * K, es = Math.max(0.3 * K, minW * 0.6);
+      g.push(mx + Math.cos(b) * r, my + Math.sin(b) * r, 0, es, es, 1, alpha2(j % 3 ? C.fbBody : C.fbCore, v * R.wu));
+    }
+    if (R.flame > 0.02) { // the jet at its jaws; the fireballs fly on out of it
+      const fl = R.flame;
+      for (let j = 0; j < 3; j++) {
+        const len = (6 + 2.5 * Math.sin(t * 2.9 + j * 2.1 + ph)) * K * fl, fa = R.ah + (j - 1) * 0.17 + 0.05 * Math.sin(t * 3.7 + j);
+        g.push(mx + Math.cos(fa) * len * 0.5, my + Math.sin(fa) * len * 0.5, fa + Math.PI, len * 0.5, (1.9 - 0.35 * j) * K, 2, alpha2(j === 1 ? C.fbCore : C.fbBody, 0.85 * fl));
+      }
+      g.push(mx, my, 0, 3 * K, 3 * K, 1, alpha2(C.fbCore, 0.8 * fl));
+      g.push(mx, my, 0, 14 * K, 14 * K, 1, alpha2(C.fbGlow, 0.3 * fl));
+    }
+    if (R.smoke > 0 && !lite) for (let j = 0; j < 5; j++) { // smoke curling from its jaws after a breath
+      const v = Math.min(1, R.smoke * 1.2 + j * 0.06), b = R.ah + Math.PI + (hash01(fid, j + 730) - 0.5) * 1.6, r = (0.5 + 5 * v * (0.5 + hash01(fid, j + 740))) * K, sz = (1 + 2.2 * v) * K;
+      g.push(mx + Math.cos(b) * r, my + Math.sin(b) * r, 0, sz, sz, 1, alpha2(C.fbSmoke, 0.3 * (1 - R.smoke) * Math.min(1, R.smoke * 6)));
+    }
+    if (q > 0) { // dying: the heat swelling, fire breaking out along its back
+      g.push(R.cx, R.cy, 0, (9 + 12 * q) * K, (9 + 12 * q) * K, 1, alpha2(C.dgGlow, 0.3 + 0.5 * q));
+      for (let j = 0; j < n; j++) {
+        if (R.hid[j]) continue;
+        const fl = 0.6 + 0.4 * Math.sin(t * 2.3 + j * 1.7), fa = hash01(fid, j + 520) * 6.283, len = (0.8 + 2.2 * q * fl) * K;
+        g.push(R.sx[j] + Math.cos(fa) * len * 0.5, R.sy[j] + Math.sin(fa) * len * 0.5, fa + Math.PI, len * 0.5, Math.max(0.5 * K, minW * 0.5), 2, alpha2(j % 3 ? C.fbBody : C.fbCore, q * fl));
+      }
+    }
+    if (!lite && !q) for (let j = 0; j < 5; j++) { // embers falling away behind it
+      const sj = 4 + 2 * j;
+      if (R.hid[sj]) continue;
+      const v = (t * 0.045 + hash01(fid, j + 760)) % 1, b = R.sa[sj] + Math.PI + (hash01(fid, j + 770) - 0.5) * 2.2, r = (0.6 + 4.5 * v) * K, es = Math.max(0.24 * K, minW * 0.5);
+      g.push(R.sx[sj] + Math.cos(b) * r, R.sy[sj] + Math.sin(b) * r, 0, es, es, 1, alpha2(C.fbBody, 0.8 * (1 - v) * (0.5 + 0.5 * Math.sin(t * 1.3 + j * 2.1)) * die));
+    }
+  }
+
+  drawDragon(P, fid, st, t, vis, minW, f = -1) {
+    const m = this._m;
+    if (f < 0 || !m || !m.fighter) return;
+    const F = m.fighter, piece = P.t1 - P.t0, dt = st === 2 ? t - P.t1 : 0;
+    // Killed: DEATH_POP ticks of death throes (the head thrown back, wings flung wide and thrashing, its whole length writhing, fire
+    // blazing in every seam of its hide and bursting from its jaws), then explosion 20 burns it down (drawDragonDeath). Pulled back
+    // through a tear: it shrinks into it.
+    const torn = st === 2 && F.torn && F.torn[f] === 1;
+    if (st === 2 && !torn && dt >= DEATH_POP) return;
+    const q = st === 2 && !torn ? dt / DEATH_POP : 0, die = torn ? Math.max(0.02, 1 - dt / 8) : 1;
+    const born = st !== 2 ? Math.min(1, (t - F.tA[f]) / 10) : 1, grow = 0.3 + 0.7 * sm01(born); // it comes through its gate small, wings folded, and unfurls
+    const k = Math.max(1, (12 * minW / 1.1) / (2 * HORROR_REACH)) * die * grow;
+    const D = st === 2 ? 9 * (1 - Math.exp(-dt / 30)) : 0, ox = P.vx * D, oy = P.vy * D; // its remains drift on (deathFrame's own rule, so nothing jumps when the explosion takes over)
+    if (!vis(P.x + P.vx * (st === 2 ? piece : t - P.t0) + ox, P.y + P.vy * (st === 2 ? piece : t - P.t0) + oy, 34 * k)) return;
+    const R = this.dragonRig(m, f, t, q, k, ox, oy, DG.len * k * 1.1 < 46 * minW, sm01(born)); // under about 46 pixels long: no spines, legs, claws or sparks
+    if (!R) return;
+    this.dragonBody(R, fid, t, minW, die);
+  }
+
+  /** Dragons' fireballs (shot kind 12): a roiling ball of flame with a white-hot heart, tongues of fire licking back off it, a trail of flame, sparks and smoke; a flare where it leaves the jaws. */
   drawFireballs(S, t, vis, minW) {
     const g = this.glow;
     const [la, lb] = S.live(t);
@@ -2064,19 +2347,26 @@ export class Renderer {
       if (!vis(x, y, 20)) continue;
       const fade = S.hit[i] ? 1 : Math.min(1, (S.t1[i] - t) / 6);
       const a = Math.atan2(vy, vx), c = Math.cos(a), s = Math.sin(a), sp = Math.hypot(vx, vy);
-      const trail = Math.min(age * sp, 10) / 2;
+      const trail = Math.min(age * sp, 12) / 2;
       if (trail > 0.3) {
-        g.push(x - c * trail, y - s * trail, a, trail, Math.max(2.2, minW * 2.5), 2, alpha2(C.fbGlow, 0.5 * fade));
-        g.push(x - c * trail * 1.6, y - s * trail * 1.6, a, trail, Math.max(1.4, minW * 1.6), 2, alpha2(C.fbSmoke, 0.25 * fade));
+        g.push(x - c * trail, y - s * trail, a, trail, Math.max(2.4, minW * 2.5), 2, alpha2(C.fbGlow, 0.55 * fade));
+        g.push(x - c * trail * 1.6, y - s * trail * 1.6, a, trail, Math.max(1.5, minW * 1.6), 2, alpha2(C.fbSmoke, 0.25 * fade));
+        if (minW < 0.6) for (let j = 0; j < 3; j++) { // tongues of fire licking back off it, sparks shed behind
+          const w = Math.sin(t * 2.6 + i * 1.9 + j * 2.1), back = (1.2 + 1.3 * j) * Math.min(1, age), px = x - c * back - s * w * 0.9, py = y - s * back + c * w * 0.9;
+          g.push(px, py, a + w * 0.5, 1.5 - 0.3 * j, Math.max(0.7 - 0.15 * j, minW), 2, alpha2(j ? C.fbBody : C.fbCore, 0.7 * fade));
+          const v = (age * 0.12 + hash01(i, j + 5)) % 1, sx = x - c * trail * 2.2 * v - s * (hash01(i, j + 9) - 0.5) * 3 * v, sy = y - s * trail * 2.2 * v + c * (hash01(i, j + 9) - 0.5) * 3 * v;
+          g.push(sx, sy, 0, 0.3 + minW * 0.5, 0.3 + minW * 0.5, 1, alpha2(C.fbCore, 0.8 * (1 - v) * fade));
+        }
       }
+      if (age < 2) { const fz = 1 - age / 2; g.push(S.x[i], S.y[i], 0, 3.5 * fz + 1, 3.5 * fz + 1, 1, alpha2(C.fbBody, 0.7 * fz)); }
       const fl = 0.8 + 0.2 * Math.sin(t * 3.7 + i * 1.3);
-      g.push(x, y, 0, Math.max(3.2, minW * 3.5) * fl, Math.max(3.2, minW * 3.5) * fl, 1, alpha2(C.fbGlow, 0.7 * fade));
-      g.push(x, y, 0, Math.max(1.8, minW * 2), Math.max(1.8, minW * 2), 1, alpha2(C.fbBody, fade));
-      g.push(x, y, 0, Math.max(0.8, minW), Math.max(0.8, minW), 1, alpha2(C.fbCore, fade));
+      g.push(x, y, 0, Math.max(3.4, minW * 3.5) * fl, Math.max(3.4, minW * 3.5) * fl, 1, alpha2(C.fbGlow, 0.7 * fade));
+      g.push(x, y, 0, Math.max(1.9, minW * 2), Math.max(1.9, minW * 2), 1, alpha2(C.fbBody, fade));
+      g.push(x, y, 0, Math.max(0.85, minW), Math.max(0.85, minW), 1, alpha2(C.fbCore, fade));
     }
   }
 
-  /** Explosion 19: a fireball bursting into flame. 21: a dragon coming through (a red tear). Its death (20) is drawDragonDeath. */
+  /** Explosion 19: a fireball bursting into flame. 21: a dragon coming through (a slit of fire torn open, a ring, flames and sparks thrown out). Its death (20) is drawDragonDeath. */
   drawDragonBoom(E, i, t, vis, minW) {
     const g = this.glow, age = t - E.t[i], x = E.x[i], y = E.y[i], sz = E.s[i];
     const life = sz === 19 ? 12 : 40;
@@ -2088,8 +2378,16 @@ export class Renderer {
       for (let j = 0; j < 4; j++) { const b = h(j) * 6.283, r = 2 + 6 * u * (0.5 + h(j + 9)); g.push(x + Math.cos(b) * r, y + Math.sin(b) * r, 0, 0.5 + minW, 0.5 + minW, 1, alpha2(C.fbCore, k)); }
       return;
     }
-    g.push(x, y, 0, 6 + 24 * Math.sqrt(u), 6 + 24 * Math.sqrt(u), 5, alpha2(C.dgGlow, 0.7 * k));
-    g.push(x, y, 0, 16 * k + 4, 16 * k + 4, 1, alpha2(C.fbBody, 0.8 * k * k));
+    const open = Math.sin(Math.min(1, u * 1.6) * 3.1416), sa = h(0) * 3.1416;
+    g.push(x, y, 0, 6 + 26 * Math.sqrt(u), 6 + 26 * Math.sqrt(u), 5, alpha2(C.dgGlow, 0.7 * k));
+    g.push(x, y, 0, 18 * k + 4, 18 * k + 4, 1, alpha2(C.fbGlow, 0.7 * k * k));
+    g.push(x, y, sa, 16 * open + 1, 2.6 * open + 0.3, 4, alpha2(C.fbBody, 0.9 * k)); // the slit it came through
+    g.push(x, y, sa, 11 * open + 1, 1.0 * open + 0.2, 4, alpha2(C.fbCore, k));
+    for (let j = 0; j < 12; j++) { // flames and sparks thrown out along it
+      const along = (h(j + 20) - 0.5) * 26 * open, b = sa + 1.5708 * (j & 1 ? 1 : -1) + (h(j + 40) - 0.5) * 0.8, r = (2 + 16 * h(j + 60)) * Math.sqrt(u);
+      const px = x + Math.cos(sa) * along + Math.cos(b) * r, py = y + Math.sin(sa) * along + Math.sin(b) * r;
+      g.push(px, py, b + 3.1416, 1.4 * k + 0.4, 0.5 + minW * 0.5, 2, alpha2(j % 3 ? C.fbBody : C.fbCore, k));
+    }
   }
 
   /**
@@ -2753,102 +3051,153 @@ export class Renderer {
   }
 
   /**
-   * Explosion 20: a red dragon horror dying (12 Dec 2026). After its throes (drawDragon): a fireball with a white-hot heart, layers of
-   * gold, orange and red swelling and cooling, a shock ring, tongues of fire shooting out, more blasts going off along where its body
-   * was; both wings torn off and drifting apart, their membrane burning away from the edges (a line of fire along each panel) until only
-   * the finger bones are left; its skull flung ahead, tumbling, its eyes going out; the tail in pieces writhing behind; red-hot scales
-   * flung everywhere, cooling to black; embers drifting and flickering; smoke billowing out and thinning. About 11 s.
+   * Explosion 20: an Inferno horror dying (second round, owner, 14 Dec 2026: "improve the animations and looks and death of this
+   * creature"). Its own fire burns it down, from the very pose it died in (dragonRig at its last moment, drifting on). After its
+   * throes (drawDragon: head thrown back, wings flung wide, fire blazing in every seam): a blast at its heart, a shock ring and
+   * tongues of flame; then the fire runs out from its chest along its body, up its neck and out along its wings. Where it passes
+   * the hide burns off (scales flung out red-hot, cooling to black) and leaves the bones white-hot: spine, ribs, skull, horns, the
+   * arms and fingers of both wings. The wing membranes burn through in holes ringed with fire, from the flanks out to the tips. The
+   * skeleton hangs there glowing, cooling from white through orange and red to black, then crumbles to ash from the tail tip and
+   * the wingtips inward, the skull last, its eyes guttering out. In the ribcage its heart goes on beating, a coal of light, each
+   * beat slower than the one before, and goes out last in a puff of sparks. Embers drift up off it the whole time. About 13 s.
    */
   drawDragonDeath(E, i, t, vis, minW) {
     const age = t - E.t[i];
     if (age > DRAGON_DEATH) return;
-    const fr = this.deathFrame(E, i, age, minW), { x, y, A, K, at } = fr;
-    if (!vis(x, y, 100 * K)) return;
-    const g = this.glow, sol = this.solid, h = (j) => hash01(i * 59 + 23, j), a = age - DEATH_POP, u = age / DRAGON_DEATH, k = 1 - u;
+    const fr = this.deathFrame(E, i, age, minW), { x, y, K } = fr;
+    if (!vis(x, y, 110 * K)) return;
+    const g = this.glow, sol = this.solid, h = (j) => hash01(i * 59 + 23, j), a = age - DEATH_POP;
     if (fr.torn) { this.drawSuckedIn(x, y, i, age, [C.dgScale, C.dgDark, C.dgMem], K); return; }
     if (a < 0) { const p = age / DEATH_POP; g.push(x, y, 0, (4 + 8 * p) * K, (4 + 8 * p) * K, 1, alpha2(C.fbBody, 0.5 * p)); return; }
-    const endF = Math.min(1, (DRAGON_DEATH - age) / 15), sq = (v) => Math.sqrt(Math.max(0, v));
-    if (a < 10) { const f = a / 10; g.push(x, y, 0, (3 + 10 * f) * K, (3 + 10 * f) * K, 1, alpha2(C.fbCore, 1 - f)); }
-    if (a < 26) { const f = a / 26; g.push(x, y, 0, (6 + 18 * sq(f)) * K, (6 + 18 * sq(f)) * K, 1, alpha2(C.fbBody, 0.85 * (1 - f))); }
-    if (a < 45) { const f = a / 45; g.push(x, y, 0, (9 + 26 * sq(f)) * K, (9 + 26 * sq(f)) * K, 1, alpha2(C.fbGlow, 0.6 * (1 - f))); }
-    g.push(x, y, 0, (14 + 20 * sq(u)) * K, (14 + 20 * sq(u)) * K, 1, alpha2(C.dgGlow, 0.25 * k * k));
-    if (a < 14) { const f = a / 14, r = (4 + 55 * f ** 0.6) * K; g.push(x, y, 0, r, r, 5, alpha2(C.fbBody, 0.65 * (1 - f))); }
+    const m = this._m, F = m && m.fighter, f = E.dF && F ? E.dF[i] : -1;
+    const lite = DG.len * K * 1.1 < 46 * minW;
+    const R = f >= 0 ? this.dragonRig(m, f, F.tB[f] + DEATH_POP, 1, K, x - E.x[i], y - E.y[i], lite) : null;
+    const X = R ? R.cx : x, Y = R ? R.cy : y, sq = (v) => Math.sqrt(Math.max(0, v)), cl = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const u = age / DRAGON_DEATH, endF = Math.min(1, (DRAGON_DEATH - age) / 12);
+    // the blast at its heart
+    if (a < 10) { const v = a / 10; g.push(X, Y, 0, (3 + 10 * v) * K, (3 + 10 * v) * K, 1, alpha2(C.fbCore, 1 - v)); }
+    if (a < 26) { const v = a / 26; g.push(X, Y, 0, (6 + 18 * sq(v)) * K, (6 + 18 * sq(v)) * K, 1, alpha2(C.fbBody, 0.85 * (1 - v))); }
+    if (a < 45) { const v = a / 45; g.push(X, Y, 0, (9 + 26 * sq(v)) * K, (9 + 26 * sq(v)) * K, 1, alpha2(C.fbGlow, 0.6 * (1 - v))); }
+    g.push(X, Y, 0, (16 + 20 * sq(u)) * K, (16 + 20 * sq(u)) * K, 1, alpha2(C.dgGlow, 0.25 * (1 - u) * (1 - u)));
+    if (a < 14) { const v = a / 14, r = (4 + 60 * v ** 0.6) * K; g.push(X, Y, 0, r, r, 5, alpha2(C.fbBody, 0.65 * (1 - v))); }
     if (a < 22) for (let j = 0; j < 12; j++) { // tongues of fire shooting out
-      const d = h(j) * 6.283, f = a / 22, len = (4 + 16 * h(j + 12)) * K * Math.sin(Math.min(1, f * 1.6) * 1.5708);
-      g.push(x + Math.cos(d) * len * 0.5, y + Math.sin(d) * len * 0.5, d, len * 0.5, Math.max(0.8 * K, minW) * (1 - 0.5 * f), 4, alpha2(j % 2 ? C.fbBody : C.fbGlow, 1 - f));
+      const d = h(j) * 6.283 + Math.sin(a * 0.5 + j) * 0.12, v = a / 22, len = (4 + 9 * h(j + 12)) * K * Math.sin(Math.min(1, v * 1.6) * 1.5708);
+      g.push(X + Math.cos(d) * len * 0.5, Y + Math.sin(d) * len * 0.5, d + Math.PI, len * 0.5, Math.max(1.7 * K, minW) * (1 - 0.4 * v), 2, alpha2(j % 2 ? C.fbBody : C.fbGlow, 1 - v));
     }
-    for (let j = 0; j < 7; j++) { // more blasts going off where its body was
-      const b = a - (3 + 32 * h(j + 30));
-      if (b < 0 || b > 16) continue;
-      const f = b / 16, [px, py] = at(-6 + 11 * h(j + 31), (h(j + 32) - 0.5) * 7);
-      g.push(px, py, 0, (1.5 + 5 * f) * K, (1.5 + 5 * f) * K, 1, alpha2(C.fbBody, 1 - f));
-      if (f < 0.3) g.push(px, py, 0, (1 + 2 * f) * K, (1 + 2 * f) * K, 1, alpha2(C.fbCore, 1 - f / 0.3));
-      g.push(px, py, 0, (2 + 5 * f) * K, (2 + 5 * f) * K, 1, alpha2(C.fbSmoke, 0.3 * f * (1 - f) * 4));
+    if (!R) { // a replay that can't say which dragon it was: fire, embers and smoke only
+      for (let j = 0; j < 30; j++) { const life = 30 + 60 * h(j + 150), b = a - 10 * h(j + 151); if (b < 0 || b > life) continue; const v = b / life, d = h(j + 152) * 6.283, r = (3 + 30 * h(j + 153)) * K * (1 - Math.exp(-b / 20)), es = Math.max(0.25 * K, minW * 0.6); g.push(x + Math.cos(d) * r, y + Math.sin(d) * r, 0, es, es, 1, alpha2(C.fbBody, 0.9 * (1 - v))); }
+      return;
     }
-    // the wings torn off, drifting apart, the membrane burning away to the finger bones
-    const flyW = 1 - Math.exp(-a / 22), burnM = Math.min(1, Math.max(0, (a - 6) / 45)), memS = 1 - burnM, boneF = (1 - Math.min(1, Math.max(0, (a - 85) / 25))) * endF;
-    for (const side of [-1, 1]) {
-      const wr = side * (0.3 * flyW + 0.003 * a), wc = Math.cos(A + wr), ws = Math.sin(A + wr), [r0x, r0y] = at(0.9 - 4 * flyW, side * (0.9 + 9 * flyW));
-      const wat = (fw, n) => [r0x + (wc * (fw - 0.9) - ws * (n - side * 0.9)) * K, r0y + (ws * (fw - 0.9) + wc * (n - side * 0.9)) * K];
-      const [wx, wy] = wat(0.3, side * 4.6);
-      for (let j = 3; j >= 0; j--) {
-        const fa = A + wr + Math.PI - side * (0.2 + 0.42 * j), len = (4.6 - 0.35 * j) * K;
-        if (memS > 0.03) {
-          const reach = 0.35 + 0.65 * memS;
-          sol.push(wx + Math.cos(fa) * len * 0.42 * reach, wy + Math.sin(fa) * len * 0.42 * reach, fa, len * 0.5 * reach, (1.15 - 0.1 * j) * K * memS, 9, mixCol(C.dgMem, C.dgChar, burnM * 1.3));
-          if (burnM > 0) { // the line of fire eating in from the panel's edge
-            const fl = 0.6 + 0.4 * Math.sin(a * 1.9 + j * 1.3 + side), ex = wx + Math.cos(fa) * len * 0.84 * reach, ey = wy + Math.sin(fa) * len * 0.84 * reach;
-            g.push(ex, ey, fa + 1.5708, (1.0 - 0.1 * j) * K * memS + 0.3 * K, Math.max(0.3 * K, minW * 0.6), 4, alpha2(C.fbBody, 0.9 * fl));
-            g.push(ex, ey, 0, 1.6 * K, 1.6 * K, 1, alpha2(C.fbGlow, 0.35 * fl));
-          }
-        }
-        if (boneF > 0.02) sol.push(wx + Math.cos(fa) * len * 0.5, wy + Math.sin(fa) * len * 0.5, fa, len * 0.5 * boneF, 0.17 * K * boneF, 3, mixCol(C.dgDark, C.dgChar, burnM));
+    const n = DG.st.length;
+    // A part d blocks from its heart: the fire reaches it at d × 0.9 ticks, its hide is gone 9 ticks later, its bones crumble at `kk`.
+    const P = this._dgp || (this._dgp = { la: 0, fl: 0, heat: 0, cr: 0, z: 0 });
+    const part = (d, kk) => { P.la = a - d * 0.9; P.fl = cl(P.la / 9); P.heat = P.la < 0 ? 1 : Math.exp(-P.la / 32); P.cr = cl((a - kk) / 9); P.z = cl(P.la / 5) * (1 - P.cr); return P; };
+    const kSpine = (d) => 60 + (18 - d) * 1.3, wob = (j, la) => (la > 15 ? (h(j) - 0.5) * 0.03 * (la - 15) * K : 0);
+    const limb = (ax, ay, bx, by, r0, tp, col) => sol.push((ax + bx) / 2, (ay + by) / 2, Math.atan2(by - ay, bx - ax), Math.hypot(bx - ax, by - ay) / 2 + r0, r0, 8.7, par(col, tp));
+    const talon = (px, py, ang, len, wd, hook, col) => sol.push(px + Math.cos(ang) * len * 0.46, py + Math.sin(ang) * len * 0.46, ang, len * 0.5, wd, 8.8, par(col, hook));
+    const flare = (px, py, r, p) => { // the fire passing over a part: bright while its hide burns off, then the bone's own glow
+      if (p.la > -2 && p.fl < 1) { const v = Math.sin(cl((p.la + 2) / 11) * 3.1416); g.push(px, py, 0, r * 2.8 * K * (0.4 + v), r * 2.8 * K * (0.4 + v), 1, alpha2(C.fbBody, 0.75 * v)); }
+      if (p.la > 0 && p.heat > 0.12 && p.cr < 1) g.push(px, py, 0, (r * 1.5 + 0.5) * K, (r * 1.5 + 0.5) * K, 1, alpha2(p.heat > 0.6 ? C.fbBody : C.dgGlow, 0.55 * p.heat * (1 - p.cr)));
+    };
+    const ash = (px, py, j, kk) => { // a bone crumbling: flecks of ash drifting off, a last few sparks
+      const b = a - kk;
+      if (b < 0 || b > 32 || lite) return;
+      const v = b / 32;
+      for (let c = 0; c < 2; c++) {
+        const d = h(j * 3 + c + 300) * 6.283, r = (0.4 + 3.2 * v * (0.4 + h(j * 3 + c + 301))) * K, z = (0.34 - 0.3 * v) * K;
+        sol.push(px + Math.cos(d) * r, py + Math.sin(d) * r, d + b * 0.1, z, z * 0.6, 8.93, C.dgAsh);
+        if (v < 0.35) g.push(px + Math.cos(d) * r * 1.6, py + Math.sin(d) * r * 1.6, 0, Math.max(0.25 * K, minW * 0.5), Math.max(0.25 * K, minW * 0.5), 1, alpha2(C.fbBody, 1 - v / 0.35));
       }
-      if (boneF > 0.02) { const aa = Math.atan2(wy - r0y, wx - r0x), al = Math.hypot(wx - r0x, wy - r0y); sol.push((r0x + wx) / 2, (r0y + wy) / 2, aa, al / 2 * boneF, 0.32 * K * boneF, 3, mixCol(C.dgScale, C.dgChar, burnM)); }
-      g.push(wx, wy, 0, (2 + 3 * burnM) * K, (2 + 3 * burnM) * K, 1, alpha2(C.fbSmoke, 0.25 * burnM * memS * 4)); // smoke off the burning wing
-    }
-    // its skull flung ahead, tumbling, the eyes going out
-    { const flyH = 1 - Math.exp(-a / 18), [hx, hy] = at(3.4 + 12 * flyH, (h(40) - 0.5) * 6 * flyH), ha = A + a * 0.06 * (h(41) > 0.5 ? 1 : -1) * (1 - 0.5 * flyH);
-      const skF = (1 - Math.min(1, Math.max(0, (a - 80) / 30))) * endF, ch = Math.min(1, a / 50), hc = Math.cos(ha), hs = Math.sin(ha);
-      if (skF > 0.02) {
-        sol.push(hx, hy, ha, 1.15 * K * skF, 0.72 * K * skF, 9, mixCol(C.dgScale, C.dgChar, ch));
-        for (const side of [-1, 1]) {
-          const cx = hx + (hc * -0.9 - hs * side * 0.55) * K * skF, cy = hy + (hs * -0.9 + hc * side * 0.55) * K * skF;
-          sol.push(cx, cy, ha + Math.PI - side * 0.45, 0.6 * K * skF, 0.17 * K * skF, 9, C.dgHorn);
-          const on = Math.max(0, 1 - a / 35) * (0.6 + 0.4 * Math.sin(a * 1.3)), ex = hx + (hc * 0.15 - hs * side * 0.32) * K, ey = hy + (hs * 0.15 + hc * side * 0.32) * K;
-          if (on > 0) g.push(ex, ey, 0, Math.max(0.22 * K, minW * 0.6), Math.max(0.22 * K, minW * 0.6), 1, alpha2(C.dgEye, on));
+    };
+    // its wings: the membrane burning through from the flanks outward, the bones left glowing
+    { const D = this._dgw || (this._dgw = { burn: [0, 0, 0, 0, 0], mem: [0, 0, 0, 0, 0], bone: [0, 0, 0, 0, 0, 0], bs: [0, 0, 0, 0, 0, 0] });
+      const pd = [2, 3.2, 4.6, 6, 7.4], bd = [1.5, 4, 9, 8.5, 8, 7.5], bk = [78, 72, 60, 62, 64, 66];
+      for (let j = 0; j < 5; j++) { D.burn[j] = cl((a - pd[j] * 0.9) / 55); D.mem[j] = mixCol(j === 0 ? C.dgMem2 : C.dgMem, C.dgChar, cl(D.burn[j] * 1.6)); }
+      for (const sd of [1, -1]) {
+        const W = R.w[sd > 0 ? 0 : 1];
+        for (let j = 0; j < 6; j++) { const p = part(bd[j], bk[j] + (sd > 0 ? 0 : 3)); D.bone[j] = p.la < 0 ? (j < 2 ? C.dgScale : C.dgDark) : dgHot(p.heat); D.bs[j] = p.la < 0 ? 1 : (j < 2 ? 0.55 : 0.8) * (1 - p.cr) + (1 - p.fl) * (j < 2 ? 0.45 : 0.2); }
+        this.dragonWing(R, sd, D);
+        for (let j = 0; j < 4; j++) { const p = part(bd[2 + j], bk[2 + j] + (sd > 0 ? 0 : 3)); flare(W.t[j][0], W.t[j][1], 0.5, p); ash((W.w[0] + W.t[j][0]) / 2, (W.w[1] + W.t[j][1]) / 2, 40 + j + (sd > 0 ? 0 : 6), bk[2 + j] + (sd > 0 ? 0 : 3)); }
+        flare(W.w[0], W.w[1], 0.9, part(bd[1], bk[1])); flare(W.e[0], W.e[1], 0.9, part(bd[0], bk[0]));
+        ash(W.e[0], W.e[1], 52 + (sd > 0 ? 0 : 1), bk[0] + (sd > 0 ? 0 : 3));
+        if (!lite) for (let j = 0; j < 5; j++) { // the burning skin shedding sparks
+          const b = a - pd[j] * 0.9;
+          if (b < 2 || b > 52) continue;
+          const pp = j === 0 ? W.hp : W.t[4 - j], v = (b * 0.09 + h(j + 330 + sd)) % 1, px = W.w[0] + (pp[0] - W.w[0]) * (0.4 + 0.5 * h(j + 340 + sd)), py = W.w[1] + (pp[1] - W.w[1]) * (0.4 + 0.5 * h(j + 340 + sd));
+          g.push(px + (h(j + 350) - 0.5) * 4 * v * K, py + (h(j + 351 + sd) - 0.5) * 4 * v * K, 0, Math.max(0.3 * K, minW * 0.6), Math.max(0.3 * K, minW * 0.6), 1, alpha2(C.fbCore, 0.9 * (1 - v)));
+          g.push(px, py, 0, 2.4 * K, 2.4 * K, 1, alpha2(C.fbGlow, 0.3 * (1 - b / 52)));
         }
-        const emb = Math.max(0, 1 - a / 30);
-        if (emb > 0) g.push(hx + hc * 1.1 * K, hy + hs * 1.1 * K, 0, 1.2 * K, 1.2 * K, 1, alpha2(C.fbBody, 0.6 * emb));
       } }
-    // the tail in pieces, writhing as they fall behind
-    for (let j = 0; j < 5; j++) {
-      const segF = (1 - Math.min(1, Math.max(0, (a - 70 - 6 * j) / 25))) * endF;
-      if (segF <= 0.02) continue;
-      const [px, py] = at(-2.2 - 1.25 * j - (3 + 2 * j) * flyW, (h(j + 45) - 0.5) * 4 * flyW);
-      const ta = A + Math.PI + Math.sin(a * 0.2 + j) * 0.6 * (1 - flyW * 0.5) + a * 0.02 * (j % 2 ? 1 : -1);
-      sol.push(px, py, ta, 0.8 * K * segF, (0.75 - 0.09 * (j + 1)) * K * segF, 9, mixCol(j % 2 ? C.dgScale : C.dgDark, C.dgChar, Math.min(1, a / 45)));
+    // its heart, under the ribs: a coal that goes on beating, slower each time, and goes out last
+    { const hx = X + Math.cos(R.a) * 0.6 * K, hy = Y + Math.sin(R.a) * 0.6 * K, beats = [14, 24, 36, 50, 66, 84, 104];
+      let pulse = 0;
+      for (const b of beats) if (a >= b) pulse += Math.exp(-(a - b) / 5);
+      pulse = Math.min(1, pulse);
+      const live = cl((114 - a) / 6), base = 0.3 + 0.7 * cl(1 - a / 112);
+      if (a > 4 && live > 0) {
+        sol.push(hx, hy, R.a, (0.75 + 0.3 * pulse) * K * live, (0.62 + 0.25 * pulse) * K * live, 8.93, dgHot(0.3 + 0.7 * pulse));
+        g.push(hx, hy, 0, (2.2 + 4 * pulse) * K, (2.2 + 4 * pulse) * K, 1, alpha2(C.fbBody, (0.2 + 0.65 * pulse) * base * live));
+        if (pulse > 0.5) g.push(hx, hy, 0, (4 + 10 * (1 - pulse)) * K, (4 + 10 * (1 - pulse)) * K, 5, alpha2(C.dgGlow, 0.35 * (pulse - 0.5) * 2 * base)); // a ripple of light with each beat
+      }
+      if (a > 110) for (let j = 0; j < 9; j++) { const v = (a - 110) / 12, d = h(j + 360) * 6.283, r = (0.5 + 7 * v * (0.4 + h(j + 361))) * K, es = Math.max(0.28 * K, minW * 0.6); if (v < 1) g.push(hx + Math.cos(d) * r, hy + Math.sin(d) * r, 0, es, es, 1, alpha2(j % 3 ? C.fbBody : C.fbCore, 1 - v)); } }
+    // its back and tail: hide burning off behind the fire, then a vertebra, its spine, and ribs round the chest
+    for (let j = n - 1; j >= 0; j--) {
+      if (R.hid[j]) continue;
+      const d = DG.st[j], kk = kSpine(d), p = part(d, kk), r = DG.rad[Math.min(j, n - 2)], px = R.sx[j] + wob(j + 400, p.la), py = R.sy[j] + wob(j + 420, p.la), ta = R.sa[j];
+      if (j < n - 1 && p.fl < 1 && !R.hid[j + 1]) { const rr = r * K * (1 - p.fl); sol.push((R.sx[j] + R.sx[j + 1]) / 2, (R.sy[j] + R.sy[j + 1]) / 2, Math.atan2(R.sy[j] - R.sy[j + 1], R.sx[j] - R.sx[j + 1]), Math.hypot(R.sx[j] - R.sx[j + 1], R.sy[j] - R.sy[j + 1]) / 2 + rr * 0.85, rr, 3.6, par(mixCol(C.dgScale, C.dgChar, p.fl * 0.8), 1)); }
+      if (p.z > 0.03) {
+        const col = dgHot(p.heat), z = p.z;
+        if (j < 4 && !lite) for (const sd of [1, -1]) talon(px, py, ta + sd * (1.5708 + 0.25) + wob(j + 440, p.la) * 0.3, (r * 1.5 + 0.2) * K * z, 0.3 * K * z, 0.5 - sd * 0.34, col); // ribs, curving back
+        if (j < n - 1 && !R.hid[j + 1]) { const gx = R.sx[j + 1] - R.sx[j], gy = R.sy[j + 1] - R.sy[j]; limb(px + gx * 0.08, py + gy * 0.08, px + gx * 0.8, py + gy * 0.8, (0.17 * r + 0.13) * K * z, 0.75, col); } // the backbone
+        sol.push(px, py, ta + 1.5708, (r * 0.42 + 0.2) * K * z, 0.2 * K * z, 8.93, col);
+        if (!lite && j < 6) talon(px, py, ta + Math.PI, (0.4 * r + 0.4) * K * z, 0.18 * K * z, 0.5, col);
+      }
+      flare(px, py, r, p); ash(px, py, j, kk);
+      if (!lite && p.la > 0 && p.la < 60) for (const sd of [1, -1]) { // scales flung off red-hot, cooling to black
+        const c = j * 2 + (sd > 0 ? 0 : 1), life = 34 + 26 * h(c + 500), v = p.la / life;
+        if (v >= 1) continue;
+        const dd = (1.5 + 9 * h(c + 501)) * (1 - Math.exp(-p.la / 10)) * K, ang = ta + sd * 1.5708 + (h(c + 502) - 0.5) * 1.6, hot = Math.max(0, 1 - p.la / (14 + 14 * h(c + 503))), z = (0.34 + 0.22 * h(c + 504)) * K * (1 - v * v);
+        const cx2 = px + Math.cos(ang) * dd, cy2 = py + Math.sin(ang) * dd;
+        sol.push(cx2, cy2, ang + p.la * 0.16 * sd, z, z * 0.62, 8.93, mixCol(C.dgDark, C.fbBody, hot));
+        if (hot > 0) g.push(cx2, cy2, 0, z * 2, z * 2, 1, alpha2(C.fbBody, 0.6 * hot));
+      }
     }
-    for (let j = 0; j < 30; j++) { // red-hot scales flung out, cooling to black
-      const d = h(j + 100) * 6.283, dist = (4 + 36 * h(j + 101)) * K * (1 - Math.exp(-a / 14)), spin = d + a * 0.15 * (j & 1 ? 1 : -1);
-      const heat = Math.max(0, 1 - a / (20 + 20 * h(j + 102))), scS = (0.5 + 0.4 * h(j + 103)) * K * (1 - Math.min(1, Math.max(0, (a - 50 - 40 * h(j + 104)) / 20))) * endF;
-      if (scS <= 0.02) continue;
-      const px = x + Math.cos(d) * dist, py = y + Math.sin(d) * dist;
-      sol.push(px, py, spin, scS, scS * 0.6, 9, mixCol(j % 3 ? C.dgScale : C.dgBelly, C.dgDark, 1 - heat));
-      if (heat > 0) g.push(px, py, 0, scS * 1.6, scS * 1.6, 1, alpha2(C.fbBody, 0.7 * heat));
+    // its neck and skull: the skull is the last of it to go
+    for (let j = 0; j < DG.nn - 1; j++) {
+      const d = DG.neck0 + j * 1.1, kk = 84 + j * 3, p = part(d, kk), px = (R.nx[j] + R.nx[j + 1]) / 2 + wob(j + 460, p.la), py = (R.ny[j] + R.ny[j + 1]) / 2 + wob(j + 470, p.la), na = Math.atan2(R.ny[j + 1] - R.ny[j], R.nx[j + 1] - R.nx[j]);
+      if (p.fl < 1) { const rr = (1.5 - 0.17 * j) * K * (1 - p.fl); sol.push(px, py, na, Math.hypot(R.nx[j + 1] - R.nx[j], R.ny[j + 1] - R.ny[j]) / 2 + rr * 0.85, rr, 3.6, par(mixCol(C.dgScale, C.dgChar, p.fl * 0.8), 1)); }
+      if (p.z > 0.03) { const gx = (R.nx[j + 1] - R.nx[j]) * 0.42, gy = (R.ny[j + 1] - R.ny[j]) * 0.42; limb(px - gx, py - gy, px + gx, py + gy, 0.36 * K * p.z, 0.85, dgHot(p.heat)); sol.push(px, py, na + 1.5708, 0.66 * K * p.z, 0.2 * K * p.z, 8.93, dgHot(p.heat)); }
+      flare(px, py, 1.2, p); ash(px, py, 60 + j, kk);
     }
-    for (let j = 0; j < 40; j++) { // embers drifting and flickering
-      const life = 30 + 60 * h(j + 150), b = a - (2 + 10 * h(j + 151));
-      if (b < 0 || b > life) continue;
-      const v = b / life, d = h(j + 152) * 6.283 + Math.sin(b * 0.05 + j) * 0.4, r = (3 + 30 * h(j + 153)) * K * (1 - Math.exp(-b / 20)) + b * 0.05 * K;
-      const es = Math.max(0.25 * K, minW * 0.6), fl = 0.5 + 0.5 * Math.sin(b * 0.9 + j * 2.3);
-      g.push(x + Math.cos(d) * r, y + Math.sin(d) * r, 0, es, es, 1, alpha2(j % 4 ? C.fbBody : C.fbCore, 0.9 * (1 - v) * fl));
+    { const p = part(8, 100), hc = Math.cos(R.ah), hs = Math.sin(R.ah), z = 1 - p.cr;
+      const hp = (fw, lf) => [R.hx + (hc * fw - hs * lf) * K, R.hy + (hs * fw + hc * lf) * K];
+      if (p.la < 3) this.dragonHead(R, F.tB[f] + DEATH_POP, minW, 1); // still in its hide until the fire reaches it
+      else if (z > 0.03) {
+        const col = dgHot(p.heat), horn = mixCol(C.dgHorn, C.dgChar, cl(a / 95) * 0.8), [jx, jy] = hp(-0.5, 0), [kx, ky] = hp(DG.skull - 0.3, 0);
+        limb(jx, jy, kx, ky, 0.62 * K * z, 0.45, dgHot(p.heat * 0.8)); // its jaw, hanging open
+        for (const sd of [1, -1]) { const [rx, ry] = hp(-0.75, sd * 0.62); talon(rx, ry, R.ah + Math.PI - sd * 0.36, 3.2 * K * z, 0.5 * K * z, 0.5 + sd * 0.2, horn); if (!lite) { const [qx, qy] = hp(-0.15, sd * 0.8); talon(qx, qy, R.ah + Math.PI - sd * 1.0, 1.4 * K * z, 0.34 * K * z, 0.5 + sd * 0.15, horn); } }
+        const [sx, sy] = hp(-0.3, 0), [tx, ty] = hp(DG.skull - 1.0, 0);
+        limb(sx, sy, tx, ty, 0.86 * K * z, 0.5, col);
+        const eye = Math.max(0, 1 - a / 52) * (0.55 + 0.45 * Math.sin(a * 1.3)) * (a > 40 ? (Math.sin(a * 2.9) > -0.3 ? 1 : 0.2) : 1); // its eyes guttering out
+        for (const sd of [1, -1]) {
+          const [ex, ey] = hp(0.3, sd * 0.46);
+          sol.push(ex, ey, R.ah + sd * 0.4, 0.3 * K * z, 0.2 * K * z, 8.93, C.dgChar); // the sockets
+          if (eye > 0) g.push(ex, ey, 0, Math.max(0.5 * K, minW * 0.7), Math.max(0.5 * K, minW * 0.7), 1, alpha2(C.dgEye, eye));
+        }
+      }
+      flare(R.hx, R.hy, 1.5, p); ash(R.hx, R.hy, 70, 100); ash(R.mx, R.my, 71, 102); }
+    for (let j = 0; j < (lite ? 14 : 44); j++) { // embers drifting up off the bones and flickering
+      const sj = Math.floor(h(j + 600) * n), t0 = DG.st[sj] * 0.9 + 3 + 62 * h(j + 601), life = 24 + 30 * h(j + 602), b = a - t0;
+      if (b < 0 || b > life || R.hid[sj]) continue;
+      const v = b / life, d = R.a + Math.PI + (h(j + 603) - 0.5) * 2.6 + Math.sin(b * 0.07 + j) * 0.5, r = (1 + 12 * h(j + 604)) * K * (1 - Math.exp(-b / 16));
+      const es = Math.max(0.26 * K, minW * 0.6), fl = 0.5 + 0.5 * Math.sin(b * 0.9 + j * 2.3);
+      g.push(R.sx[sj] + Math.cos(d) * r, R.sy[sj] + Math.sin(d) * r, 0, es, es, 1, alpha2(j % 4 ? C.fbBody : C.fbCore, 0.9 * (1 - v) * fl * endF));
     }
-    for (let j = 0; j < 12; j++) { // smoke billowing out and thinning
-      const st0 = 4 + 8 * h(j + 200), b = a - st0;
-      if (b < 0) continue;
-      const v = b / (DRAGON_DEATH - DEATH_POP - st0), d = h(j + 201) * 6.283 + b * 0.004, r = (3 + 16 * h(j + 202)) * K * Math.sqrt(Math.min(1, b / 50)), sz = (3 + 9 * v + 3 * h(j + 203)) * K;
-      g.push(x + Math.cos(d) * r, y + Math.sin(d) * r, 0, sz, sz, 1, alpha2(C.fbSmoke, 0.28 * (1 - v) * Math.min(1, b / 6)));
+    for (let j = 0; j < 12; j++) { // smoke rolling off it and thinning
+      const sj = Math.floor(h(j + 650) * n), st0 = DG.st[sj] * 0.9 + 6 + 20 * h(j + 651), b = a - st0;
+      if (b < 0 || R.hid[sj]) continue;
+      const v = b / (DRAGON_DEATH - DEATH_POP - st0), d = h(j + 652) * 6.283 + b * 0.004, r = (1 + 9 * h(j + 653)) * K * Math.sqrt(Math.min(1, b / 50)), sz = (2.5 + 8 * v + 2.5 * h(j + 654)) * K;
+      g.push(R.sx[sj] + Math.cos(d) * r, R.sy[sj] + Math.sin(d) * r, 0, sz, sz, 1, alpha2(C.fbSmoke, 0.24 * (1 - v) * Math.min(1, b / 6)));
     }
   }
 

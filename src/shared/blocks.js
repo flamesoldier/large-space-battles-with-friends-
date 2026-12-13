@@ -291,7 +291,13 @@ export const ANGEL = { hp: 44000, speed: 28, turn: 2.2, r: 7, orbit: 10, range: 
 // flying at `fire` blocks/s; each stops on the first ship, wreck or enemy fighter it meets and, if that's an enemy, spends `damage`
 // on the blocks nearest where it hits (out to `splash`, like a cannon shell). With no ship in reach it breathes at an enemy fighter
 // or horror in reach. Speed, turning, orbit and the cone are my guesses; `worth` is its value (balance data).
-export const DRAGON = { hp: 66000, speed: 26, turn: 2, r: 7, orbit: 35, range: 80, cooldown: 1.5, count: 6, cone: 0.35, fire: 90, damage: 675, splash: 4, plasma: 2500, worth: 15000 };
+// Second round (owner, 14 Dec 2026: "improve the animations and looks and death of this creature you can change how it attacks to
+// suit also it should probably be a bit bigger"): its body is `r` 10 across (was 7), and a breath is no longer `count` fireballs all
+// in one tick from its middle. Every `cooldown` s (the whole cycle, ±15% on the rest between breaths) it swings round to face its
+// mark, slowing to `hover` of its speed and turning `swing` times as fast, draws breath for `windup` s, then breathes `count`
+// fireballs one every `gap` s from its jaws (`mouth` blocks ahead of its middle, the neck turning up to `neck` rad from the way it
+// flies), swept from one side of the cone to the other (the other way next breath). Same damage a second: 12 × 675 / 3 s.
+export const DRAGON = { hp: 66000, speed: 26, turn: 2, r: 10, orbit: 35, range: 80, cooldown: 3, count: 12, cone: 0.35, fire: 90, damage: 675, splash: 4, plasma: 2500, worth: 15000, windup: 0.4, gap: 0.1, hover: 0.35, swing: 2.5, mouth: 9, neck: 1.2 };
 // The interdimensional witch (owner, 11 Dec 2026: "the purist unit will be a purple woman with claws sort of like a beautiful
 // interdimensional witch she has less hitpoints but is fast occasionally she will stop and fire 5 quick missiles in succession same
 // price as the angel but higher dps and speed"). Her mirror (BT.WITCH) is 20×20 for 5,000 cr like the angel's circle; summoned the same

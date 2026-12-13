@@ -2321,30 +2321,69 @@ export class Battle {
   }
 
   /**
-   * A dragon breathes fire (owner, 11 Dec 2026: "shoot a cone of fireballs at close range"): when a block of the ship it circles is
-   * within DRAGON.range, DRAGON.count fireballs fly out over a cone DRAGON.cone either side of that block, led for their flight (else
-   * at an enemy fighter or horror in reach). K_FIRE projectiles, shot kind 12. False if nothing is in reach.
+   * What a dragon breathes at (owner, 11 Dec 2026: "shoot a cone of fireballs at close range"): a block of the ship it circles within
+   * DRAGON.range, else an enemy fighter or horror in reach. Sets _ax, _ay (the point) and _avx, _avy (how it moves), and _atg (the
+   * ship, or null for a fighter). False if nothing is in reach.
    */
-  dragonBreath(i) {
-    const Fi = this.Fi, D = DRAGON, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i], r = D.range;
-    let ax, ay, vx = 0, vy = 0;
+  dragonAim(i) {
+    const Fi = this.Fi, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i], r = DRAGON.range;
     const tg = this.byId[Fi.target[i]];
     if (tg && !tg.dead && tg.kind === SHIP && !this.fr[(team << 4) | tg.team] && Math.hypot(tg.x - x, tg.y - y) - tg.radius <= r && this.aimInRange(tg, x, y, r * r)) {
-      ax = this._ax; ay = this._ay; vx = tg.vx; vy = tg.vy;
+      this._avx = tg.vx; this._avy = tg.vy; this._atg = tg;
+      return true;
+    }
+    const j = this.nearestFighter(x, y, r, team);
+    if (j < 0) return false;
+    this._ax = Fi.x[j]; this._ay = Fi.y[j]; this._avx = Fi.vx[j]; this._avy = Fi.vy[j]; this._atg = null;
+    return true;
+  }
+
+  /**
+   * A dragon starts a breath (second round, 14 Dec 2026): Fi.sv = fireballs to come, Fi.gc = the wind-up, Fi.at = which breath this
+   * is (odd and even sweep the cone opposite ways). The block it picked is kept as an offset from its ship's middle in Fi.lx, Fi.ly
+   * (the taxi fields, which a creature never uses), so the whole breath plays over one spot while the ship and the dragon move;
+   * Fi.ft = that ship's id (-1: a fighter, aimed afresh for every fireball). False if nothing is in reach.
+   */
+  dragonInhale(i) {
+    const Fi = this.Fi;
+    if (!this.dragonAim(i)) return false;
+    const tg = this._atg;
+    Fi.sv[i] = DRAGON.count; Fi.gc[i] = DRAGON.windup - DT / 2; Fi.at[i]++;
+    Fi.ft[i] = tg ? tg.id : -1; Fi.lx[i] = tg ? this._ax - tg.x : 0; Fi.ly[i] = tg ? this._ay - tg.y : 0;
+    if ((this.now - Fi.t0[i]) % MISSILE_EVERY !== 0) this.fighterPoint(i, this.now); // where it swings round from
+    return true;
+  }
+
+  /**
+   * The next fireball of a dragon's breath (K_FIRE, shot kind 12): from its jaws (DRAGON.mouth ahead of its middle, the neck turned
+   * towards the mark by up to DRAGON.neck), at the spot the breath is playing over, led for its flight, the n-th of DRAGON.count
+   * across the cone. False (the breath ends) when the mark is gone or out of reach and nothing else is in reach.
+   */
+  dragonBreath(i) {
+    const Fi = this.Fi, D = DRAGON, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i], r = D.range * 1.15;
+    let ax, ay, vx, vy;
+    const tg = Fi.ft[i] >= 0 ? this.byId[Fi.ft[i]] : null;
+    if (tg && !tg.dead && tg.kind === SHIP && !this.fr[(team << 4) | tg.team] && (tg.x + Fi.lx[i] - x) ** 2 + (tg.y + Fi.ly[i] - y) ** 2 <= r * r) {
+      ax = tg.x + Fi.lx[i]; ay = tg.y + Fi.ly[i]; vx = tg.vx; vy = tg.vy;
     } else {
-      const j = this.nearestFighter(x, y, r, team);
-      if (j < 0) return false;
-      ax = Fi.x[j]; ay = Fi.y[j]; vx = Fi.vx[j]; vy = Fi.vy[j];
+      if (!this.dragonAim(i)) return false;
+      const t2 = this._atg;
+      ax = this._ax; ay = this._ay; vx = this._avx; vy = this._avy;
+      Fi.ft[i] = t2 ? t2.id : -1; if (t2) { Fi.lx[i] = ax - t2.x; Fi.ly[i] = ay - t2.y; }
     }
-    const t = Math.min(Math.hypot(ax - x, ay - y) / D.fire, 2), a0 = Math.atan2(ay + vy * t - y, ax + vx * t - x);
-    const life = Math.round((r * 1.3) / D.fire / DT), k = this.kSummon(Fi.own[i]);
+    const dist = Math.hypot(ax - x, ay - y), t = Math.min(dist / D.fire, 2), a0 = Math.atan2(ay + vy * t - y, ax + vx * t - x);
+    const n = D.count - Fi.sv[i], way = Fi.at[i] & 1 ? 1 : -1;
+    const ang = a0 + way * D.cone * ((n + 0.5) / D.count * 2 - 1) + (this.rng() - 0.5) * 0.08;
+    // its jaws: the neck turns towards the mark as far as it can
+    const head = Math.atan2(Fi.vy[i], Fi.vx[i]);
+    let da = ang - head; da -= Math.round(da / (2 * Math.PI)) * 2 * Math.PI;
+    const na = head + Math.max(-D.neck, Math.min(D.neck, da)), reach = Math.max(0, Math.min(D.mouth, dist - 4));
+    const mx = x + Math.cos(na) * reach, my = y + Math.sin(na) * reach;
+    const life = Math.round((D.range * 1.3) / D.fire / DT), k = this.kSummon(Fi.own[i]);
     this.dmgBy = team; this.dmgW = BT.DRAGON; this.dmgSrc = Fi.own[i];
-    for (let n = 0; n < D.count; n++) {
-      const ang = a0 + D.cone * ((n + 0.5) / D.count * 2 - 1) + (this.rng() - 0.5) * 0.08;
-      const step = 170 + Math.floor(this.rng() * 61), v = (D.fire * step) / 200; // 85–115% of its speed, in the replay's steps
-      const rec = this.shotStart(K_FIRE, team, x, y, ang, false, step);
-      this.addProjectile(K_FIRE, BT.DRAGON, x, y, Math.cos(ang) * v, Math.sin(ang) * v, life, Fi.own[i], team, -1, D.damage * k, 0, rec);
-    }
+    const step = 170 + Math.floor(this.rng() * 61), v = (D.fire * step) / 200; // 85–115% of its speed, in the replay's steps
+    const rec = this.shotStart(K_FIRE, team, mx, my, ang, false, step);
+    this.addProjectile(K_FIRE, BT.DRAGON, mx, my, Math.cos(ang) * v, Math.sin(ang) * v, life, Fi.own[i], team, -1, D.damage * k, 0, rec);
     return true;
   }
 
@@ -3269,7 +3308,7 @@ export class Battle {
       uid: new Int32Array(cap), ft: new Int32Array(cap), fi: new Int32Array(cap), // its id; the enemy fighter it hunts (id, last index)
       hor: new Uint8Array(cap), // 1: an interdimensional horror (8 Dec 2026), 2: an angel (11 Dec 2026), 0: a fighter
       ab: new Float32Array(cap), // a dragon or witch (12 Dec 2026): seconds until its fury / curse is ready (creatureBoon)
-      at: new Int32Array(cap), // a witch (13 Dec 2026): the ship whose hull she's holding on to while she strikes, as its id + 1 (0: none); her place on it is lx, ly (the taxi fields, which a creature never uses otherwise)
+      at: new Int32Array(cap), // a dragon (14 Dec 2026): how many breaths it has begun (odd and even sweep opposite ways; its mark is in ft, lx, ly: dragonInhale). // a witch (13 Dec 2026): the ship whose hull she's holding on to while she strikes, as its id + 1 (0: none); her place on it is lx, ly (the taxi fields, which a creature never uses otherwise)
       gc: new Float32Array(cap), sv: new Uint8Array(cap), // sv: a witch's hex missiles left in the salvo she's firing (gc: her time to the next one) // an angel: seconds until she can give a white shield again
     };
   }
@@ -3458,7 +3497,7 @@ export class Battle {
     objs.length = 0; // emptied only now: steering (above) looks enemy fighters up in last tick's fgrid
     for (let i = 0; i < Fi.n; i++) {
       const o = pool[i] || (pool[i] = { x: 0, y: 0, radius: FIGHTER_R, i: 0, _q: 0, _gx0: 0, _gx1: 0, _gy0: 0, _gy1: 0 });
-      o.x = Fi.x[i]; o.y = Fi.y[i]; o.i = i; o.radius = Fi.hor[i] ? HORROR.r : FIGHTER_R;
+      o.x = Fi.x[i]; o.y = Fi.y[i]; o.i = i; o.radius = Fi.hor[i] === 3 ? DRAGON.r : Fi.hor[i] ? HORROR.r : FIGHTER_R; // a dragon's body is bigger (14 Dec 2026)
       objs.push(o);
       cnt[Fi.team[i]]++;
     }
@@ -3481,12 +3520,20 @@ export class Battle {
         }
         continue;
       }
+      if (Fi.hor[i] === 3) { // a dragon (second round, 14 Dec 2026): it draws breath for DRAGON.windup s, then breathes DRAGON.count fireballs DRAGON.gap s apart
+        if (Fi.sv[i] > 0) { // Fi.sv = fireballs left in this breath, Fi.gc = time to the next one (it hangs in the air facing its mark: steerFighter)
+          if ((Fi.gc[i] -= DT) <= 0) {
+            if (this.dragonBreath(i)) { Fi.sv[i]--; Fi.gc[i] = DRAGON.gap - DT / 2; } else Fi.sv[i] = 0;
+            if (!Fi.sv[i]) Fi.cd[i] = (DRAGON.cooldown - DRAGON.windup - DRAGON.count * DRAGON.gap) * (0.85 + 0.3 * this.rng());
+          }
+        } else if ((Fi.cd[i] -= DT) <= 0 && !this.dragonInhale(i)) Fi.cd[i] = 0.2;
+        continue;
+      }
       if (Fi.hor[i] === 1) { this.horrorMouths(i); continue; }
       if (Fi.hor[i] === 2 && (Fi.gc[i] -= DT) <= 0) Fi.gc[i] = this.angelGrace(i) ? ANGEL.grace : 1; // her white shield, when it's ready and someone needs it
       Fi.cd[i] -= DT;
       if (Fi.cd[i] > 0 || Fi.rt[i] >= 0) continue; // no shooting while still inside its carrier
       if (Fi.hor[i] === 2) { Fi.cd[i] = this.angelSword(i) ? ANGEL.cooldown * (0.85 + 0.3 * this.rng()) : 0.2; continue; }
-      if (Fi.hor[i] === 3) { Fi.cd[i] = this.dragonBreath(i) ? DRAGON.cooldown * (0.85 + 0.3 * this.rng()) : 0.2; continue; }
       Fi.cd[i] = this.fighterGun(i) ? FIGHTER.cooldown * (0.85 + 0.3 * this.rng()) : 0.2;
     }
   }
@@ -3530,10 +3577,10 @@ export class Battle {
       // between another horror and a stream of debris was pushed back into a chip)
       let moved = false;
       if (this.hN + this.aN + this.dN + this.wN > 1) { // other horrors and angels, where last tick's fighter grid has them (its own entry is exactly at x, y)
-        const need = 2 * H.r;
-        this.fgrid.queryBox(px - need, py - need, px + need, py + need, (o) => {
-          if (o.radius !== H.r || (o.x === x && o.y === y)) return;
-          const dx = px - o.x, dy = py - o.y, d = Math.hypot(dx, dy);
+        const far = H.r + Math.max(HORROR.r, DRAGON.r);
+        this.fgrid.queryBox(px - far, py - far, px + far, py + far, (o) => {
+          if (o.radius < HORROR.r || (o.x === x && o.y === y)) return; // fighters aren't bodies
+          const dx = px - o.x, dy = py - o.y, d = Math.hypot(dx, dy), need = H.r + o.radius;
           if (d >= need) return;
           const k = (need - d) / 2 / (d || 1); // each gives way half
           px += (d ? dx : 1) * k; py += (d ? dy : 0) * k; moved = true;
@@ -3626,6 +3673,8 @@ export class Battle {
     let want, speed = F.speed;
     const casting = Fi.hor[i] === 4 && Fi.sv[i] > 0; // a witch horror striking: she stops almost dead, facing her mark
     if (casting) speed *= WITCH.still;
+    const breathing = Fi.hor[i] === 3 && Fi.sv[i] > 0; // a dragon drawing breath or breathing: it hangs in the air, swung round to face its mark
+    if (breathing) speed *= DRAGON.hover;
     if (prey >= 0) { // dogfight: chase the enemy fighter, leading it a little; out of gun range, afterburner
       // Where the prey was at the start of this tick: fighters earlier in the list have already moved, later ones not,
       // and steering by the newer position gave whichever side's fighters come later in the list the better aim.
@@ -3650,6 +3699,7 @@ export class Battle {
       }
     }
     if (casting && tg) want = Math.atan2(tg.y - y, tg.x - x); // a witch faces the ship she's firing at
+    if (breathing) { const bt = Fi.ft[i] >= 0 ? this.byId[Fi.ft[i]] : null; if (bt && !bt.dead) want = Math.atan2(bt.y + Fi.ly[i] - y, bt.x + Fi.lx[i] - x); } // a dragon faces the spot it breathes at
     // Keep out of hulls and wrecks (owner: no flying through ships and debris; real collisions would
     // cost too much): look 0.7 s ahead, and if that point is inside a ship's or wreck's box, steer
     // round it the way it is already turning, a little outward.
@@ -3658,7 +3708,7 @@ export class Battle {
     // middle, which across a 700-block fortress can point along or into a wall (owner, 2 Dec 2026).
     // Horrors (8 Dec 2026, third round) are a body HORROR.r across and turn slowly: they look further ahead with their whole
     // body, and slide along the hull's outline (its nearest side), not off at an angle from its middle.
-    const bodyPad = hor ? HORROR.r + HORROR_SKIN : 0;
+    const bodyPad = hor ? F.r + HORROR_SKIN : 0;
     let o = this.solidAt(x, y, hor ? bodyPad * 0.6 : 1), boost = 2.5;
     if (o) {
       if (o.tiles || hor) { this.hullGap(o, x, y); want = Math.atan2(this._hny, this._hnx); } else want = Math.atan2(y - o.y, x - o.x);
@@ -3678,7 +3728,7 @@ export class Battle {
     }
     let da = want - cur;
     da -= Math.round(da / (2 * Math.PI)) * 2 * Math.PI;
-    const step = (o ? F.turn * boost : F.turn) * DT, a = cur + Math.max(-step, Math.min(step, da));
+    const step = (o ? F.turn * boost : breathing ? F.turn * DRAGON.swing : F.turn) * DT, a = cur + Math.max(-step, Math.min(step, da));
     Fi.vx[i] = Math.cos(a) * speed; Fi.vy[i] = Math.sin(a) * speed;
   }
 

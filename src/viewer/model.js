@@ -40,7 +40,7 @@ export class ReplayModel {
       ['ships', () => m.decodeShips(meta, cols)],
       ['wrecks', () => { m.decodeChunks(meta, cols); m.applyBlockDeaths(cols); }],
       ['shots', () => m.decodeEffects(meta, cols)],
-      ['aims', () => { m.matchAims(); m.matchStrikes(); m.matchDeaths(); }],
+      ['aims', () => { m.matchAims(); m.matchStrikes(); m.matchBreaths(); m.matchDeaths(); }],
       ['overview', () => { m.computeBounds(); m.computeStrength(); }],
     ];
   }
@@ -602,6 +602,62 @@ export class ReplayModel {
     return true;
   }
 
+  /**
+   * Which dragon breathed each fireball (14 Dec 2026, the Inferno horror's second round): a fireball (this.fire, shot kind 12) starts
+   * at its jaws, DRAGON.mouth from its middle (at its middle in replays from before), so each is put down to the dragon of its side
+   * nearest there at that tick. F.brS[f]..F.brS[f + 1] index F.brI, its fireballs (indexes into this.fire) in time order, so its
+   * drawing can draw breath, swing its head along the stream and hold its jaws where the fire leaves them (breathAt).
+   */
+  matchBreaths() {
+    const F = this.fighter, S = this.fire;
+    if (!F) return;
+    F.brS = new Uint32Array(F.n + 1); F.brI = new Uint32Array(0);
+    if (!S || !S.n) return;
+    const who = [];
+    for (let f = 0; f < F.n; f++) if (F.hor[f] === 3) who.push(f);
+    if (!who.length) return;
+    const P = {}, owner = new Int32Array(S.n).fill(-1);
+    for (let i = 0; i < S.n; i++) {
+      const t = S.t0[i];
+      let best = 400, bf = -1;
+      for (const f of who) {
+        if (F.team[f] !== S.team[i] || t < F.tA[f] || t > F.tB[f] + 0.11 || !fighterAt(F, f, Math.min(t, F.tB[f]), 0, P)) continue;
+        const age = Math.min(t, F.tB[f]) - P.t0, d2 = (P.x + P.vx * age - S.x[i]) ** 2 + (P.y + P.vy * age - S.y[i]) ** 2;
+        if (d2 < best) { best = d2; bf = f; }
+      }
+      if (bf >= 0) { owner[i] = bf; F.brS[bf + 1]++; }
+    }
+    for (let f = 0; f < F.n; f++) F.brS[f + 1] += F.brS[f];
+    F.brI = new Uint32Array(F.brS[F.n]);
+    const fill = F.brS.slice(0, F.n);
+    for (let i = 0; i < S.n; i++) if (owner[i] >= 0) F.brI[fill[owner[i]]++] = i;
+  }
+
+  /**
+   * Dragon f's breath round time t: the one it's in, or within `before` ticks of starting, or that ended within `after` ticks.
+   * out = { k0, k1 } (places in F.brI, inclusive; the fireballs are this.fire's F.brI[k]), out.t0 / out.t1 = its first and last
+   * fireball's ticks. Fireballs of one dragon less than BREATH_GAP ticks apart are one breath. False if none.
+   */
+  breathAt(f, t, before, after, out) {
+    const F = this.fighter, S = this.fire;
+    if (!F || !F.brS || !S) return false;
+    const a = F.brS[f], b = F.brS[f + 1];
+    if (b <= a) return false;
+    let lo = a, hi = b; // first fireball after t
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (S.t0[F.brI[mid]] <= t) lo = mid + 1; else hi = mid; }
+    let k = -1;
+    if (lo < b && S.t0[F.brI[lo]] - t <= before && (lo === a || S.t0[F.brI[lo]] - S.t0[F.brI[lo - 1]] > BREATH_GAP || t >= S.t0[F.brI[lo - 1]])) k = lo;
+    if (k < 0 && lo > a) k = lo - 1;
+    if (k < 0) return false;
+    let k0 = k, k1 = k;
+    while (k0 > a && S.t0[F.brI[k0]] - S.t0[F.brI[k0 - 1]] <= BREATH_GAP) k0--;
+    while (k1 < b - 1 && S.t0[F.brI[k1 + 1]] - S.t0[F.brI[k1]] <= BREATH_GAP) k1++;
+    const t0 = S.t0[F.brI[k0]], t1 = S.t0[F.brI[k1]];
+    if (t < t0 - before || t > t1 + after) return false;
+    out.k0 = k0; out.k1 = k1; out.t0 = t0; out.t1 = t1;
+    return true;
+  }
+
   matchDeaths() {
     // Which creature each death explosion is (12 Dec 2026, owner: "better more detailed death animations for the 3 unique government
     // horror units"). An angel (explosion 18), dragon (20) or witch (23) dies where her last recorded point is, at its time, so each one
@@ -1009,6 +1065,9 @@ function fighters(c, q) {
 function fpT(F, f, k) { return k === 0 ? F.shotT0[F.fid[f]] : F.gmT[F.pt[F.start[f] + k]] / 10; }
 function fpX(F, f, k) { return k === 0 ? F.shotX[F.fid[f]] / F.q : F.gmX[F.pt[F.start[f] + k]] / F.q; }
 function fpY(F, f, k) { return k === 0 ? F.shotY[F.fid[f]] / F.q : F.gmY[F.pt[F.start[f] + k]] / F.q; }
+
+/** A dragon's fireballs this close together (ticks) are one breath (they come 1 apart; its breaths 14 or more). */
+export const BREATH_GAP = 2.5;
 
 /** Strikes of one creature this close together (ticks) are one burst (a witch's come 3 apart; her bursts 15 or more). */
 export const BURST_GAP = 4.5;

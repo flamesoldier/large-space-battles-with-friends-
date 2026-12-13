@@ -1594,7 +1594,11 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   const c = b.toReplay().cols;
   let fire = 0; for (const k of c.shotKind) if (k === 12) fire++;
   assert.ok(foe > 0 && own === 0, `fireballs burn the enemy (${Math.round(foe)}), never its own side`);
-  assert.ok(fire >= DRAGON.count && fire % DRAGON.count === 0 && c.shotKind.includes(11) && c.expS.includes(21) && c.expS.includes(19), `recorded: the dragon (11), its coming (21), ${fire} fireballs in cones of ${DRAGON.count} (12), their bursts (19)`);
+  // Second round (14 Dec 2026): a breath is a stream, one fireball a tick swept across the cone, each from its jaws (not its middle).
+  const perTick = new Map(); let breaths = 0, lastT = -99;
+  for (let k = 0; k < c.shotKind.length; k++) if (c.shotKind[k] === 12) { const t = c.shotT0[k]; perTick.set(t, (perTick.get(t) || 0) + 1); if (t - lastT > 3) breaths++; lastT = t; }
+  assert.ok(fire >= DRAGON.count && Math.max(...perTick.values()) === 1 && fire <= breaths * DRAGON.count && c.shotKind.includes(11) && c.expS.includes(21) && c.expS.includes(19), `recorded: the dragon (11), its coming (21), ${fire} fireballs one a tick in ${breaths} breaths of up to ${DRAGON.count} (12), their bursts (19)`);
+  assert.ok(Math.abs(DRAGON.cooldown - 3) < 1e-9 && DRAGON.r === 10 && DRAGON.windup + DRAGON.count * DRAGON.gap < DRAGON.cooldown, 'a breath every 3 s, a body 10 across');
   const m = new ReplayModel(packReplay(...Object.values(b.toReplay())));
   assert.ok(m.fighter && [...m.fighter.hor].includes(3) && m.fire && m.fire.n === fire && m.meta.dragon.spawned === 1, 'the viewer knows the dragon and its fireballs');
   console.log(`  dragons: summoned at the gate, ${fire} fireballs, ${Math.round(foe / 1000)}k into the enemy in a minute`);
