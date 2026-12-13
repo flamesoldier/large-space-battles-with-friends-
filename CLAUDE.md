@@ -42,7 +42,7 @@ to it.
 
 **High-level admirals' ready-made ships: made in under a second, fast enough for their fleets; giant shipyard ships checked (owner, 13 Dec
 2026: "can you fix the admiral issue and i presume that issue might extend to shipyards making big ships too like if a player could ever
-afford to make an aegis fortress as a ship")**, on `v3-dev`, **not live**. Nothing asked (a fix; budgets and levels are his and unchanged).
+afford to make an aegis fortress as a ship")**, **live 13 Dec 2026** (owner: "great work!… make both live"; `v3-dev` fast-forwarded onto `main`). Nothing asked (a fix; budgets and levels are his and unchanged).
 - **Found** (`makeFlagship(level)` in `src/shared/flagship.js`, called on the server's main thread by `grantAdmiral` when an admiral levels
   up): time to make the ship, level 6 / 7 / 8 / 9 / 10: 0.9 / 2.5 / 7.6 / 22 / **64 s** (×3 a level; the whole game frozen meanwhile); from
   **level 7 the ship was too slow** (map speed 15 / 10.7 / 7.5 / 5.3 at levels 7–10 instead of 21: only the back four columns took thrusters,
@@ -69,6 +69,16 @@ afford to make an aegis fortress as a ship")**, on `v3-dev`, **not live**. Nothi
   level-8 admiral gets today's ship on load). No battle rules changed (bench and replays not needed). Patch notes Version 3.0: Admirals
   levels line adds "The ready-made ship of a very high level admiral (level 7 and up) now keeps up with his fleet, and getting it no longer
   makes the game pause."
+
+**Replay storage follows the disk's size (owner, 13 Dec 2026, on Railway Pro, with a screenshot of `/admin` Storage "Disk 4.69 GB… Replays 0 MB of
+2.00 GB": "admin still shows around 5 gig of storage and limited replay storage i assume we can increase both of those dramatically? once thats
+done make both live")**, **live 13 Dec 2026** with the admirals' ships above. Changes his 23 Nov 2026 "only keep 2 gig" at his own request. The
+disk's size is Railway's (the volume: he grows it in the dashboard; steps given); the limit was a fixed `REPLAY_CAP` 2 GB. Now
+(`server/game.mjs`) `replayCapFor(total)` = max(2 GB, `REPLAY_SHARE` 0.6 × the disk − `REPLAY_SPARE` 1 GB): 2 GB on today's 4.69 GB, 5 GB on
+10, 29 GB on 50, 59 GB on 100, 299 GB on 500; read from the disk at every prune (`Game.replayCap` getter; a set value or `LSB_REPLAY_CAP`
+overrides), so growing the volume raises it with no deploy. The nearly-full rule (300 MB free) stays as the backstop. `/admin` Storage text
+says the limit follows the disk and how to grow the volume. Test in `tools/test-storage.mjs`. My default, told to him: 60% (the rest is
+room for the save, balance data, portraits and a giant replay being written).
 
 **The war council: admirals of every player arrange even battles; shipyards protected; orders that think (owner, 13 Dec 2026: "I
 want admirals to work just as well as a person commanding them I want them to work together and fight smartly. My players will want
@@ -4715,7 +4725,7 @@ automatically on every push to `main` (about 2–3 minutes, roughly a minute of 
 game in progress carries on because it lives on the volume (`/data`: `game.json`,
 `accounts.json`, `sessions.json`, `replays/`, `balance-<seed>.jsonl`).
 
-**Railway plan: Pro since 13 Dec 2026** (owner: "i'm now on the pro rail way plan"; was Hobby). What he pasted: $20 a month minimum with $20 of usage credits, then usage only; up to 1,000 vCPU / 1 TB RAM per service; up to 42 replicas at **24 vCPU / 24 GB RAM per replica**; up to 1 TB storage; 30-day log history; Railway support. The game runs as one replica, so it can now use up to 24 vCPU and 24 GB: the server finds both by itself (`cpuQuota()`, `memoryLimit()` in `server/game.mjs`: extra battle workers = CPUs − 1, memory budget ~19.6 GB for battles at 24 GB) and `/admin`'s game line shows what it found ("N extra workers (C CPUs, M GB memory found…)"). If that line still shows 8 CPUs / 8 GB, the service's own limit needs raising: Railway → the service → Settings → Resource limits. One battle still runs on one CPU; more CPUs speed up the queue. The volume can grow past the old 5 GB (replays are still capped at 2 GB by `REPLAY_CAP`; `LSB_REPLAY_CAP` raises it). Older notes that say "Hobby" are history.
+**Railway plan: Pro since 13 Dec 2026** (owner: "i'm now on the pro rail way plan"; was Hobby; he confirmed `/admin` shows 24 CPUs). What he pasted: $20 a month minimum with $20 of usage credits, then usage only; up to 1,000 vCPU / 1 TB RAM per service; up to 42 replicas at **24 vCPU / 24 GB RAM per replica**; up to 1 TB storage; 30-day log history; Railway support. The game runs as one replica, so it can now use up to 24 vCPU and 24 GB: the server finds both by itself (`cpuQuota()`, `memoryLimit()` in `server/game.mjs`: extra battle workers = CPUs − 1, memory budget ~19.6 GB for battles at 24 GB) and `/admin`'s game line shows what it found ("N extra workers (C CPUs, M GB memory found…)"). If that line still shows 8 CPUs / 8 GB, the service's own limit needs raising: Railway → the service → Settings → Resource limits. One battle still runs on one CPU; more CPUs speed up the queue. The volume can grow past the old 5 GB, and the replay limit follows its size (about 60% of the disk, never under 2 GB: `replayCapFor`). Older notes that say "Hobby" are history.
 
 - **The owner isn't a programmer and doesn't use a command line.** Give him exact click-by-click
   steps (Railway dashboard, the `/admin` page, the game), never terminal commands. He is in

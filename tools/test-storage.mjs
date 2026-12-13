@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, existsSync, rmSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Game } from '../server/game.mjs';
+import { Game, replayCapFor } from '../server/game.mjs';
 import { createWorld } from '../src/world/world.js';
 
 let checks = 0;
@@ -31,7 +31,7 @@ g.pruneReplays();
 ok(g.replays.size === 10 && g.replays.has('b30'), 'the newest 10 are always kept');
 
 // replays are kept to 2 GB in all (owner, 23 Nov 2026), whatever room the disk has
-ok(g.replayCap === 2e9, 'the replay limit is 2 GB');
+ok(g.replayCap === 5e9, 'the replay limit follows the disk (5 GB on this 10 GB one)');
 for (let i = 31; i <= 50; i++) { writeFileSync(join(dir, 'replays', `b${i}.bin.gz`), Buffer.alloc(1000)); writeFileSync(join(dir, 'replays', `b${i}.json`), '{}'); g.replays.add(`b${i}`); g.replayBytes.set(`b${i}`, 1002); }
 free = 1e9;
 g.replayCap = 15000; // 30 replays of 1,002 bytes are kept now, so 16 must go (14 fit)
@@ -40,7 +40,10 @@ const kept = [...g.replayBytes.values()].reduce((a, b) => a + b, 0);
 ok(m === 16 && kept <= 15000 && g.replays.has('b50') && !g.replays.has('b36') && g.replays.has('b37'), `oldest go once replays pass the limit (${m} deleted, ${kept} bytes kept)`);
 ok(logs.some((l) => /Replays over/.test(l)), 'and the log says why');
 ok(g.pruneReplays(2000) === 2 && g.replays.has('b50'), 'room is made for the next replay too');
-g.replayCap = 2e9;
+g.replayCap = null; // back to following the disk
+// 13 Dec 2026: the limit follows the disk's size (60% less 1 GB, never under 2 GB), so a bigger Railway volume keeps more
+ok(replayCapFor(4.69e9) === 2e9 && replayCapFor(0) === 2e9 && replayCapFor(50e9) === 29e9 && replayCapFor(500e9) === 299e9, 'the replay limit grows with the disk: 2 GB on 4.7 GB, 29 GB on 50 GB, 299 GB on 500 GB');
+{ const d0 = g.disk; g.disk = () => ({ total: 100e9, free: 90e9 }); ok(g.replayCap === 59e9 && g.pruneReplays() === 0, 'a game on a 100 GB disk keeps 59 GB of replays'); g.disk = d0; }
 
 // a save that fails never throws (the order still happened) and is shown to the admin
 g.file = join(dir, 'no-such-folder', 'game.json');

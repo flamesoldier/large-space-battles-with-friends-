@@ -39,7 +39,13 @@ const BALANCE_WORKER = new URL('./balanceWorker.mjs', import.meta.url);
 // Replays are also kept to REPLAY_CAP in all (owner, 23 Nov 2026: "maybe only keep 2 gig instead of 4.6", so the
 // disk never runs close to full; players who want to keep a replay can download it). LSB_REPLAY_CAP (bytes) changes it.
 const KEEP_FREE = 300e6, MIN_REPLAYS = 10;
-export const REPLAY_CAP = Number(process.env.LSB_REPLAY_CAP) > 0 ? Number(process.env.LSB_REPLAY_CAP) : 2e9;
+// 13 Dec 2026 (owner, now on Railway Pro with room for a far bigger volume: "i assume we can increase both of those
+// dramatically"): the limit follows the disk's size, so growing the volume in Railway raises it with nothing else to
+// change: REPLAY_SHARE of the disk less REPLAY_SPARE, never under REPLAY_CAP (2 GB, which is what today's 4.7 GB disk gets).
+export const REPLAY_CAP = 2e9, REPLAY_SHARE = 0.6, REPLAY_SPARE = 1e9;
+const REPLAY_CAP_SET = Number(process.env.LSB_REPLAY_CAP) > 0 ? Number(process.env.LSB_REPLAY_CAP) : null;
+/** Bytes of replays kept in all on a disk of `total` bytes (unknown size: 2 GB). */
+export const replayCapFor = (total) => REPLAY_CAP_SET ?? Math.max(REPLAY_CAP, Math.floor((total || 0) * REPLAY_SHARE - REPLAY_SPARE));
 const battleNo = (id) => Number(id.slice(1));
 
 // Battles fought ahead, in parallel (owner, 9 Dec 2026: "yes build it and make it live", after asking whether a
@@ -120,7 +126,7 @@ export class Game {
     this.replays = new Set(readdirSync(this.replayDir).filter((f) => f.endsWith('.bin.gz')).map((f) => f.slice(0, -7)));
     this.replayBytes = new Map(); // id -> bytes on disk
     for (const id of this.replays) this.replayBytes.set(id, this.fileSize(`${id}.bin.gz`) + this.fileSize(`${id}.json`));
-    this.replayCap = REPLAY_CAP; // replays kept in all, in bytes
+    this.capSet = null; // replays kept in all, in bytes: null = by the disk's size (replayCapFor); tests set a number
     this.replayVer = 1; // bumped when a replay is added or deleted, so clients know to fetch the list
     this.saveError = null; // { at, message } while saving fails
     // Balance data (owner, 3 Dec 2026; src/world/balance.js): one JSON line per battle and per game hour,
@@ -243,6 +249,10 @@ export class Game {
 
   fileSize(name) { try { return statSync(join(this.replayDir, name)).size; } catch { return 0; } }
 
+  /** Replays kept in all, in bytes: follows the size of the disk unless set. */
+  get replayCap() { return this.capSet ?? replayCapFor(this.disk()?.total); }
+  set replayCap(v) { this.capSet = v; }
+
   /** { total, free } bytes of the disk the game is saved on, or null if unknown. */
   disk() {
     try { const s = statfsSync(this.dir); return { total: s.blocks * s.bsize, free: s.bavail * s.bsize }; } catch { return null; }
@@ -257,7 +267,8 @@ export class Game {
     const want = Math.min(KEEP_FREE, (d?.total ?? 0) / 5) + need;
     let free = d ? d.free : Infinity, n = 0, used = 0;
     for (const b of this.replayBytes.values()) used += b;
-    const over = () => used + need > this.replayCap || free < want; // too many replays, or the disk nearly full
+    const cap = this.capSet ?? replayCapFor(d?.total);
+    const over = () => used + need > cap || free < want; // too many replays, or the disk nearly full
     if (!d && force) free = 0;
     if (!over() && !force) return 0;
     const full = free < want || force;
@@ -273,7 +284,7 @@ export class Game {
     }
     if (n) {
       this.replayVer++;
-      const why = full ? 'Disk nearly full' : `Replays over ${(this.replayCap / 1e9).toFixed(1)} GB`;
+      const why = full ? 'Disk nearly full' : `Replays over ${(cap / 1e9).toFixed(1)} GB`;
       this.log(`[${new Date().toISOString()}] ${why}: deleted the ${n} oldest replay${n > 1 ? 's' : ''} (${this.replays.size} kept).`);
     }
     return n;
