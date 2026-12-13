@@ -48,8 +48,10 @@ to it.
 
 **The Inferno horror (dragon), second round: bigger, a new look, real animation, a swept breath, a new death (owner, 14 Dec 2026:
 "dimension inferno horror looks pretty good but can you improve the animations and looks and death of this creature you can change how
-it attacks to suit also it should probably be a bit bigger")**, **not live yet** (on `v3-dev`; replays sent: `inferno-horror-before.html`
-(3 dragon titans, seed 5, the old build) and `inferno-horror-after.html` (seed 6); waiting for "make it live"). Nothing asked (he gave
+it attacks to suit also it should probably be a bit bigger")**, **live 14 Dec 2026** (owner, after the second
+`inferno-horror-after.html`: "great work, make it live!"; `npm test` passed, `v3-dev` fast-forwarded onto `main`). Replays sent:
+`inferno-horror-before.html` (3 dragon titans, seed 5, the old build) and `inferno-horror-after.html` (seed 6, then seed 5 again
+after the follow-up below). Nothing asked (he gave
 leave to change how it attacks). **Kept, because he settled them** (11–12 Dec): a red dragon, 66,000 hit points and 1.5× the angel's
 damage a second (2,700), fireballs that burn enemies only and stop on the first hull, range 80, gate 20×20 for 7,500 cr, the 30 s fury.
 - **Looked first** (headless Chrome, `tools/replay-shots.mjs` with `HOR=3`): a small stiff red cross: ellipses for a body, a stub of a
@@ -112,7 +114,7 @@ damage a second (2,700), fireballs that burn enemies only and stop on the first 
 - **Texts**: designer tooltip (`app.js`), `shipStats.js` INFERNO HORROR warning, patch notes line. `CLAUDE.md` unchanged (no new
   standing decision until he has seen it).
 - **After he saw it (owner, 14 Dec 2026: "very cool! i don't think it needs its front and back legs and can it turn to face a ship a
-  bit more before it fires as the neck looks like it unnaturally overextends")**, still not live; `inferno-horror-after.html` sent
+  bit more before it fires as the neck looks like it unnaturally overextends")**; `inferno-horror-after.html` sent
   again (seed 5, 3 titans: the same battle set-up as the before page). **Legs removed** (`dragonBody`: wings, body, neck, tail
   only; now a standing rule in `CLAUDE.md`). **The neck**: measured first: in the replay he saw, the jaws were turned a median
   0.71 rad from the body when a fireball left (90%: 1.42; fire direction up to 2.4 off). Two causes. (1) It fired on a timer whether
