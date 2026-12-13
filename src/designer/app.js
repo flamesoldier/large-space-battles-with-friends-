@@ -14,7 +14,7 @@ import { Battle, DT, armedShip } from '../sim/battle.js';
 import { packReplay } from '../shared/replayFormat.js';
 import { ShipEditor } from './editor.js';
 import { makeGuide, rectOf } from '../galaxy/guide.js';
-import { TUT_W, TUT_H, TUT_HUB, TUT_LASERS, TUT_THRUSTERS, tutorialHull } from './tutorialShip.js';
+import { TUT_W, TUT_H, TUT_HUB, TUT_LASERS, TUT_THRUSTERS, tutorialHull, tutorialDefence } from './tutorialShip.js';
 import { makeTestScenario, makeVersusScenario, summarise, DEFAULT_COPIES } from './testBattle.js';
 import { BATTLE_MAX_TIME } from '../world/rules.js';
 
@@ -1819,7 +1819,11 @@ if (window.parent !== window) {
     syncEmbed();
     if (simMode() && !simShown) { simShown = true; enterSimMode(); }
     if (merchantMode() && !merchantShown) { merchantShown = true; enterMerchantMode(); seenVersion = -1; refresh(true); }
-    if (tTour && !tGuide) { tGuide = makeGuide(); tStage = 0; }
+    if (tTour && !tGuide) {
+      tGuide = makeGuide(); tStage = 0;
+      // The Defences tour starts on a tiny defence anyone can afford (14 Dec 2026); Undo brings back what was there.
+      if (tTour === 'defences' && defenseMode()) { ed.load(tutorialDefence()); syncFields(); fit(); seenVersion = -1; refresh(true); syncEmbed(); }
+    }
     else if (!e.data.tour && tGuide) stopTour();
   });
   $('use-design').addEventListener('click', () => {
@@ -1943,6 +1947,14 @@ function buildBlockedWhy(CL, label, redHint = '') {
 // The galaxy page's Defences and Trade tours (src/galaxy/app.js, "feature tours") send tour: 'defences' or 'trade' when
 // they open the Defence Designer or the Merchant Designer; this shows two glowing steps: what to put on it, then build.
 let tGuide = null, tTour = null, tStage = 0;
+/** The blocks on screen as one box (client coordinates), for the Defences tour's first step. */
+function shownDesignRect() {
+  let L = Infinity, T = Infinity, R = -Infinity, B = -Infinity;
+  for (let y = 0; y < ed.h; y++) for (let x = 0; x < ed.w; x++) if (ed.get(x, y)) { L = Math.min(L, x); R = Math.max(R, x); T = Math.min(T, y); B = Math.max(B, y); }
+  if (L > R) return null;
+  const r = canvas.getBoundingClientRect(), d = dpr(), z = cam.zoom, X0 = r.left + sx(L) / d, Y0 = r.top + sy(T) / d, X1 = r.left + sx(R) / d + z, Y1 = r.top + sy(B) / d + z;
+  return { left: X0, top: Y0, right: X1, bottom: Y1, width: X1 - X0, height: Y1 - Y0 };
+}
 function stopTour() { tGuide?.hide(); tGuide?.el.remove(); tGuide = null; tTour = null; }
 function tourTick() {
   if (!tGuide) return;
@@ -1951,8 +1963,8 @@ function tourTick() {
   const def = tTour === 'defences', name = def ? 'Defences tour' : 'Trade tour';
   const b = $('use-design'), label = $('use-label').textContent;
   if (tStage === 0 && def) {
-    tGuide.set({ key: 't-def', rect: () => rectOf($('template')), el: () => $('template'), count: `${name} · the Defence Designer`, title: 'Design a defence',
-      html: `<p>A defence is built block by block like a ship, but it <b>never moves</b>, so thrusters are greyed out. Its <b>front, the right-hand side here, always faces the enemy</b>: armour there, guns on the edges where they can fire.</p><p>For a quick start, open this <b>Start from</b> list: it has four ready-made <b>Aegis fortresses</b>, and your own defences. The Aegis fortresses are huge and cost far more than you start with, so a small defence of your own is the way to begin.</p>`,
+    tGuide.set({ key: 't-def', rect: shownDesignRect, count: `${name} · the Defence Designer`, title: 'A small starter defence',
+      html: `<p>A defence is built block by block like a ship, but it <b>never moves</b>, so thrusters are greyed out. Its <b>front, the right-hand side here, always faces the enemy</b>.</p><p>Here's a small one to start: a few blocks of armour round the hub and <b>one laser on the front edge</b>, where it can fire. It costs only <b>${fmt(defensePrice(design))} cr</b>. Early on your credits are better spent on shipyards; you can build bigger defences later (<b>Start from</b> has huge ready-made Aegis fortresses).</p>`,
       buttons: [{ label: 'Next', primary: true, go: () => { tStage = 1; } }], skip });
   } else if (tStage === 0) {
     const cargo = () => document.querySelector(`.blk[data-block="${BT.CARGO}"]`);

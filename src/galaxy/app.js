@@ -40,7 +40,7 @@ import { MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TRADE_BASE, RESOURCE_VALUE, TOLL
 import { readBattle, shipColors, battleOptions } from '../world/battleSetup.js';
 import { fleetPosition } from '../world/routes.js';
 import { PlanetSprites, planetLook } from './planetArt.js';
-import { openArrange, arrangeOpen } from './arrange.js';
+import { openArrange, arrangeOpen, arrangeInfo, arrangeFocus } from './arrange.js';
 import { ReplayStore } from './replayStore.js';
 import { Net } from './net.js';
 import { PATCH_NOTES } from '../shared/patchNotes.js';
@@ -2914,22 +2914,62 @@ function tourTick() {
   const mine = { defences: ['yard-dlg'], research: ['research'], trade: ['trade', 'yard-dlg'], pirates: ['pirates'] }[T.kind];
   const others = ['tutorial', 'tut-choose', 'diplomacy', 'orders', 'lb', 'notes', 'combat', 'trade', 'research', 'pirates', 'species', 'claim', 'homepick', 'traitpick', 'econ', 'yard-dlg'].filter((id) => !mine.includes(id));
   const dmode = { defences: 'defense', trade: 'merchant' }[T.kind];
-  if (others.some(isOpen) || !$('replay-overlay').hidden || !$('endcard').hidden || arrangeOpen()
+  if (others.some(isOpen) || !$('replay-overlay').hidden || !$('endcard').hidden || (arrangeOpen() && T.kind !== 'defences')
     || (isOpen('yard-dlg') && yardMode !== dmode) || designerFor !== null) { guide.hide(); return; } // the designer shows its own part
   const n = (k, of) => `${TOUR_NAME[T.kind]} · step ${k} of ${of}`;
   let s = null;
 
   if (T.kind === 'defences') {
     const ordered = myDefences() > T.base.def;
-    if (ordered) {
-      const P = world.planets.find((p) => p.owner === ui.me && jobsAt(world, p.id, 'defence').length) || selMine || home;
-      const shown = selMine && selMine.id === P.id, arr = () => document.querySelector('#panel [data-act="arrange"]');
-      s = { key: 'def-done', rect: shown ? () => rectOf(arr()) || rectOf(document.querySelector('#panel .ps-defences')) : null, el: shown ? () => arr() || document.querySelector('#panel .ps-defences') : null, count: `${TOUR_NAME.defences} · done`, title: 'Your defences are on their way',
-        html: `<p><span class="g-done">Ordered.</span> They're ready in <b>${fmtHours(DEFENSE_BUILD_HOURS)}</b>${P ? ` at ${esc(P.name)}` : ''}, quick enough to build when you see an attack coming. Until then they're listed as under construction in the world's Defences section.</p><p>Once they're built, <b>Arrange defences…</b> lets you place and turn each one to build your own fortress, and save the layout as a <b>blueprint</b> to rebuild at your other worlds in one go.</p><p>Remember: defences fight only for their own world, and they're all lost if it falls.</p>`,
+    // 14 Dec 2026 (owner: "the tutorial should then teach how to arrange the defences"): once ordered, wait for it to be
+    // built, open the world, open Arrange defences…, move or turn it, see Blueprints…, Save.
+    if (ordered && T.at == null) T.at = (world.planets.find((p) => p.owner === ui.me && jobsAt(world, p.id, 'defence').length) || selMine || home)?.id ?? null;
+    const P = T.at != null ? world.planets[T.at] : null;
+    if (ordered && P && P.owner !== ui.me) { finish(); return; } // the world fell meanwhile
+    if (!arrangeOpen()) T.inAr = false;
+    const job = P ? jobsAt(world, P.id, 'defence').find((j) => j.owner === ui.me) || jobsAt(world, P.id, 'defence')[0] : null;
+    const sigNow = () => JSON.stringify(layoutAt(world, P.id)?.spots || null);
+    const arrBtn = () => document.querySelector('#panel [data-act="arrange"]');
+    if (ordered && arrangeOpen()) {
+      if (!T.inAr) { T.inAr = true; T.ar = 0; if (T.laySig == null) T.laySig = sigNow(); arrangeFocus(); }
+      const A = arrangeInfo() || {}, bar = (a) => () => document.querySelector(`#arrange [data-a="${a}"]`);
+      if (T.ar === 0 && A.dirty) T.ar = 1;
+      const m = (k) => `${TOUR_NAME.defences} · arranging · ${k} of 3`;
+      if (T.ar === 0) {
+        const cv = () => document.querySelector('#arrange canvas');
+        s = { key: 'def-ar-move', rect: () => { const r = rectOf(cv()); return r && { left: r.left + r.width * 0.3, top: r.top + r.height * 0.3, right: r.right - r.width * 0.3, bottom: r.bottom - r.height * 0.3, width: r.width * 0.4, height: r.height * 0.4 }; }, count: m(1), title: 'Move and turn it',
+          html: `<p>This is ${esc(P.name)} from above, zoomed in on your defence. The red arrow shows where attackers come from. Until you arrange your defences they stand in rows facing whoever attacks.</p><p><b>Drag</b> your defence to move it. ${TOUCH ? 'Tap' : 'Click'} it to select it, then turn it with <b>⟲ 15°</b> / <b>⟳ 15°</b> at the top${TOUCH ? '' : ' (or Q and E)'} or its round handle. Its front is the side with the gun. The mouse wheel${TOUCH ? ' (or a pinch)' : ''} zooms, <b>Fit</b> shows everything.</p><p>Move or turn it now, or press Next.</p>`,
+          buttons: [{ label: 'Next', primary: true, go: () => { if (tour) tour.ar = 1; } }] };
+      } else if (T.ar === 1) {
+        s = { key: 'def-ar-bp', rect: () => rectOf(bar('bp')()), el: bar('bp'), count: m(2), title: 'Blueprints',
+          html: `<p>With more defences you can build your own fortress: place and turn each one, then save the whole layout as a <b>blueprint</b> under <b>Blueprints…</b>.</p><p>Load a blueprint at another world and <b>Build missing</b> orders every defence it still needs, already in place.</p>`,
+          buttons: [{ label: 'Next', primary: true, go: () => { if (tour) tour.ar = 2; } }] };
+      } else {
+        s = { key: 'def-ar-save', rect: () => rectOf(bar('save')()), el: bar('save'), count: m(3), title: 'Save it',
+          html: `<p>Nothing changes until you save. ${CLICK} <b>Save</b>: battles at ${esc(P.name)} then use your layout.</p>` };
+      }
+    } else if (ordered && T.laySig != null && sigNow() !== T.laySig) {
+      s = { key: 'def-done', count: `${TOUR_NAME.defences} · done`, title: 'Your world is defended',
+        html: `<p><span class="g-done">Arranged.</span> Your defence stands where you put it and fights every battle at ${esc(P.name)}, whether you're online or not.</p><p>Early on, spend most of your credits on <b>shipyards</b>. Build more defences (they take only <b>${fmtHours(DEFENSE_BUILD_HOURS)}</b>) when you see an attack coming, and use <b>blueprints</b> to lay out the same fortress at your other worlds.</p><p>Remember: defences fight only for their own world, and they're all lost if it falls.</p>`,
         buttons: [{ label: 'Finish', primary: true, go: finish }] };
+    } else if (ordered && job) {
+      const row = () => document.querySelector('#panel .ps-defences .yard.building');
+      const shown = selMine && selMine.id === P.id;
+      s = { key: 'def-wait', rect: shown ? () => rectOf(row()) : null, el: shown ? row : null, count: `${TOUR_NAME.defences} · being built`, title: 'It\'s being built',
+        html: `<p><span class="g-done">Ordered.</span> Your defence is ready at <b>${esc(P.name)}</b> in <b>${inText(job.done - world.clock)}</b>. Defences build quickly, so you can order them when you see an attack coming.</p><p>Once it's built this tour shows you how to <b>arrange</b> it. Leave this open, or come back later.</p>` };
+    } else if (ordered) {
+      if (!selMine || selMine.id !== P.id) s = tourPickWorld(`${TOUR_NAME.defences} · arranging`, P, `<span class="g-done">Your defence is built.</span> Now let's arrange it.`);
+      else if (rectOf(arrBtn())) {
+        s = { key: 'def-arrange', rect: () => rectOf(arrBtn()), el: arrBtn, count: `${TOUR_NAME.defences} · arranging`, title: 'Arrange your defences',
+          html: `<p><span class="g-done">Your defence is built.</span> On their own, defences stand in rows facing whoever attacks. You can place and turn each one yourself to build your own fortress.</p><p>${CLICK} <b>Arrange defences…</b>${T.laySig != null ? ' (nothing was saved last time)' : ''}.</p>` };
+      } else {
+        const h = () => document.querySelector('#panel .ps-defences h2 .fold');
+        s = { key: 'def-open-sec', rect: () => rectOf(h()), el: h, count: `${TOUR_NAME.defences} · arranging`, title: 'Open Defences',
+          html: `<p><span class="g-done">Your defence is built.</span> ${CLICK} <b>Defences</b> to open the section.</p>` };
+      }
     } else if (isOpen('yard-dlg')) {
       s = { key: 'def-pick', rect: () => rectOf($('yard-design')), el: () => $('yard-design'), count: n(3, 4), title: 'Pick or design a defence',
-        html: `<p>A defence is any design <b>with no thrusters</b>. It costs only <b>${Math.round(DEFENSE_PRICE_SHARE * 100)}%</b> of its blocks' price, so it's far cheaper than ships of the same strength, but it never moves or leaves this world.</p><p>Your defences are listed here (type <b>How many</b> first). To make one, or to start from a ready-made <b>Aegis fortress</b>, ${CLICK.toLowerCase()} <b>Design a new defence…</b></p>` };
+        html: `<p>A defence is any design <b>with no thrusters</b>. It costs only <b>${Math.round(DEFENSE_PRICE_SHARE * 100)}%</b> of its blocks' price, so it's far cheaper than ships of the same strength, but it never moves or leaves this world.</p><p>Your defences will be listed here. For your first one, ${CLICK.toLowerCase()} <b>Design a new defence…</b>: you'll start on a small, cheap one.</p>` };
     } else if (selMine) {
       const b = () => document.querySelector('#panel [data-act="defend"]');
       s = { key: 'def-build', rect: () => rectOf(b()), el: b, count: n(2, 4), title: 'Defences guard a world',

@@ -15,3 +15,17 @@ export function tutorialHull(finished = false) {
   if (finished) { for (const [x, y] of TUT_LASERS) set(x, y, BT.LASER); for (const [x, y] of TUT_THRUSTERS) set(x, y, BT.THRUSTER); }
   return { name: 'My first ship', cls: 'frigate', w: TUT_W, h: TUT_H, cells, hub: TUT_HUB[1] * TUT_W + TUT_HUB[0], stance: 'line' };
 }
+
+/**
+ * The Defences tour's starter defence (14 Dec 2026, owner: "make it a very small defence because at the start of the game
+ * players shouldn't be spending money on defence… few blocks and a laser"): a small armour block, hub inside, one laser
+ * on the front (right-hand) edge, which faces the enemy. Costs well under 100 cr as a defence.
+ */
+export const TUT_DEF_W = 6, TUT_DEF_H = 5, TUT_DEF_LASER = [5, 2];
+export function tutorialDefence() {
+  const cells = new Uint8Array(TUT_DEF_W * TUT_DEF_H), set = (x, y, t) => { cells[y * TUT_DEF_W + x] = t; };
+  for (let y = 0; y < TUT_DEF_H; y++) for (let x = 0; x < 5; x++) set(x, y, BT.ARMOR);
+  set(2, 2, BT.HUB);
+  set(TUT_DEF_LASER[0], TUT_DEF_LASER[1], BT.LASER);
+  return { name: 'Starter defence', cls: 'frigate', w: TUT_DEF_W, h: TUT_DEF_H, cells, hub: 2 * TUT_DEF_W + 2, stance: 'line' };
+}

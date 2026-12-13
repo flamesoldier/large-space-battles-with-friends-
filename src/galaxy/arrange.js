@@ -87,6 +87,8 @@ function missing() {
 }
 
 export const arrangeOpen = () => !!root && !root.hidden;
+/** For the Defences tour (14 Dec 2026): has anything been moved or turned, and how many defences are shown. */
+export const arrangeInfo = () => (S && root && !root.hidden ? { dirty: S.dirty, n: S.pieces.length, sel: S.sel.size } : null);
 
 function close() { root.hidden = true; S = null; }
 
@@ -341,6 +343,17 @@ function fit() {
   let r = 120;
   for (const p of S.pieces) r = Math.max(r, Math.hypot(p.x, p.y) + p.shape.r + 20);
   S.cam = { x: 0, y: 0, z: Math.min(W, H) / (2 * r) };
+}
+/** For the Defences tour (14 Dec 2026): zoom in on the defences so a small one is big enough to grab. */
+export function arrangeFocus() {
+  if (!S || !S.pieces.length) return;
+  syncSize();
+  let L = Infinity, T = Infinity, R = -Infinity, B = -Infinity;
+  for (const p of S.pieces) { L = Math.min(L, p.x - p.shape.r); R = Math.max(R, p.x + p.shape.r); T = Math.min(T, p.y - p.shape.r); B = Math.max(B, p.y + p.shape.r); }
+  const z = Math.min(40, Math.min(W, H) / (4 * Math.max(R - L, B - T, 1)));
+  if (z <= S.cam.z) return;
+  S.cam = { x: -(L + R) / 2, y: -(T + B) / 2, z };
+  draw();
 }
 function zoomAt(sx, sy, k) {
   syncSize();
