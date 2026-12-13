@@ -94,6 +94,7 @@ const HORROR_POP_TICKS = 5; // a dead horror bursts this many ticks after it die
 const HORROR_SKIN = 1.5; // a horror keeps its body (HORROR.r) this much further off hulls and wrecks (8 Dec 2026, third round)
 const HORROR_SHOVE = 3; // a ship ramming a horror can shove it aside at up to this × its own speed
 const HORROR_LOOK = [0.5, 1.1, 1.8]; // seconds ahead a horror looks for hulls and wrecks in its way (it turns slowly)
+const WITCH_GRIP = [0.62, 0.42, 0.85, 0.25, 1.1, 0.08, -0.15, -0.35, -0.6, -0.9]; // a witch's two bony appendages hook into the hull this far (radians) either side of straight ahead of her: outside the stretch her claws tear up; the others are tried, in this order, when that line finds no block (at a corner of the hull the last ones reach across to her other side; 13 Dec 2026)
 const WITCH_BOX = 5; // a witch holding on to a hull never brings her middle closer than this to the box round its blocks (13 Dec 2026)
 const WITCH_SPREAD = [-2.4, 2.4, -1.2, 1.2, 0]; // blocks to the side of straight at the hull for a witch's strikes 1..5 of a burst: side by side, left and right in turn (11 Dec 2026)
 // Fighters hunt enemy fighters (owner, 6 Dec 2026, 3.0: "fighters should really target other fighters"): every
@@ -2374,13 +2375,42 @@ export class Battle {
     Fi.x[i] = x; Fi.y[i] = y;
     const sp = W.speed * W.still; // her heading is her velocity's: facing the hull, barely moving
     Fi.vx[i] = -nx * sp; Fi.vy[i] = -ny * sp;
+    if (Fi.at[i] === tg.id + 1) this.witchGrip(i, tg, nx, ny, !held);
     return true;
+  }
+
+  /**
+   * What a witch horror holds on to the hull with (owner, 13 Dec 2026: holding on with nothing "looks like she is breaking physics,
+   * could she hold on to the ship with something maybe two long bony appendages"): one block of the ship to her left and one to her
+   * right, the first a line WITCH_GRIP either side of straight ahead of her meets (never the block the other holds or one beside it). Each is recorded as a beam of kind 11 from her to
+   * that block (hit 1 = her left, 0 = her right), which the viewer draws as her two appendages hooked in there; a block she holds
+   * that is destroyed is let go and another found (looked for at most every 0.3 s). For looks only: it changes nothing in the battle.
+   */
+  witchGrip(i, tg, nx, ny, fresh) {
+    const Fi = this.Fi, uid = Fi.uid[i], x = Fi.x[i], y = Fi.y[i], G = this.witchGrips || (this.witchGrips = new Map());
+    let g = G.get(uid);
+    if (fresh || !g || g[0] !== tg.id) { g = [tg.id, -1, -1, 0, 0]; G.set(uid, g); } // the ship, the block each appendage holds, the tick each may look again
+    const base = Math.atan2(-ny, -nx), far = WITCH.hook; // as far as an appendage reaches from her middle
+    for (let s = 0; s < 2; s++) {
+      if ((g[1 + s] >= 0 && tg.hp[g[1 + s]] > 0) || this.now < g[3 + s]) continue;
+      g[1 + s] = -1; g[3 + s] = this.now + 3;
+      for (const off of WITCH_GRIP) {
+        const a = base + (s ? -off : off), x1 = x + Math.cos(a) * far, y1 = y + Math.sin(a) * far;
+        if (!this.sweep(x, y, x1, y1, -1) || this.hitE !== tg) continue;
+        const o = g[2 - s], c = this.hitCell; // not the block her other appendage holds, nor one right beside it
+        if (o >= 0 && Math.abs(o % tg.w - c % tg.w) < 3 && Math.abs(((o / tg.w) | 0) - ((c / tg.w) | 0)) < 3) continue;
+        g[1 + s] = this.hitCell;
+        this.recBeam(x, y, x + (x1 - x) * this.hitT, y + (y1 - y) * this.hitT, Fi.team[i], 11, s ? 0 : 1, null, tg);
+        break;
+      }
+    }
   }
 
   /** A witch horror's burst is over: she lets go of the hull and sets off along it, the way she circles, bent a little outward. */
   witchLetGo(i) {
     const Fi = this.Fi, tg = this.byId[Fi.target[i]], held = Fi.at[i] > 0;
     Fi.at[i] = 0;
+    if (this.witchGrips) this.witchGrips.delete(Fi.uid[i]);
     if (!held || !tg || tg.dead) return;
     this.hullGap(tg, Fi.x[i], Fi.y[i]);
     const a = Math.atan2(-this._hny, -this._hnx) + (Fi.rec[i] & 1 ? 1 : -1) * (Math.PI / 2 + 0.3);
@@ -3366,6 +3396,7 @@ export class Battle {
       if (Fi.hp[i] <= 0) { // shot down
         this.fighterPoint(i, this.now);
         this.shotEnd(Fi.rec[i], this.now, 2);
+        if (Fi.hor[i] === 4 && this.witchGrips) this.witchGrips.delete(Fi.uid[i]);
         this.recExplosion(Fi.x[i], Fi.y[i], Fi.hor[i] === 1 ? 14 : Fi.hor[i] === 2 ? 18 : Fi.hor[i] === 3 ? 20 : Fi.hor[i] === 4 ? 23 : 0); // 14: a horror dying, 18: an angel, 20: a dragon, 23: a witch
         if (Fi.hor[i] === 1) { this.hN--; this.hBursts.push(this.now + HORROR_POP_TICKS, Fi.x[i], Fi.y[i]); } // it bloats, then bursts (horrorBurst)
         else if (Fi.hor[i] === 2) this.aN--;

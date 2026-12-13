@@ -528,9 +528,13 @@ export class ReplayModel {
     F.atkS = new Uint32Array(F.n + 1); F.atkI = new Uint32Array(0);
     if (!who.length || !L.kind) return;
     const P = {}, owner = new Int32Array(L.n).fill(-1);
+    // A witch's grips (beam kind 11, 13 Dec 2026: the blocks her two bony appendages hook into while she strikes) are put down to
+    // her the same way, in their own list: F.grS[f]..F.grS[f + 1] index F.grI, in time order (gripAt).
+    const grip = new Int32Array(L.n).fill(-1);
+    F.grS = new Uint32Array(F.n + 1);
     for (let i = 0; i < L.n; i++) {
       const k = L.kind[i];
-      if (k !== 6 && k !== 8) continue;
+      if (k !== 6 && k !== 8 && k !== 11) continue;
       const hor = k === 6 ? 2 : 4, t = L.t[i];
       let best = 16, bf = -1;
       for (const f of who) {
@@ -539,8 +543,12 @@ export class ReplayModel {
         const age = t - P.t0, d2 = (P.x + P.vx * age - L.x0[i]) ** 2 + (P.y + P.vy * age - L.y0[i]) ** 2;
         if (d2 < best) { best = d2; bf = f; }
       }
-      if (bf >= 0) { owner[i] = bf; F.atkS[bf + 1]++; }
+      if (bf >= 0 && k === 11) { grip[i] = bf; F.grS[bf + 1]++; }
+      else if (bf >= 0) { owner[i] = bf; F.atkS[bf + 1]++; }
     }
+    for (let f = 0; f < F.n; f++) F.grS[f + 1] += F.grS[f];
+    F.grI = new Uint32Array(F.grS[F.n]);
+    { const fill = F.grS.slice(0, F.n); for (let i = 0; i < L.n; i++) if (grip[i] >= 0) F.grI[fill[grip[i]]++] = i; }
     for (let f = 0; f < F.n; f++) F.atkS[f + 1] += F.atkS[f];
     F.atkI = new Uint32Array(F.atkS[F.n]);
     const fill = F.atkS.slice(0, F.n);
@@ -553,6 +561,20 @@ export class ReplayModel {
       n = k > F.atkS[f] && L.t[F.atkI[k]] - L.t[F.atkI[k - 1]] <= BURST_GAP ? Math.min(250, n + 1) : 1;
       L.wk[F.atkI[k]] = n;
     }
+  }
+
+  /**
+   * The blocks witch f's appendage on `side` (1 her left, 0 her right) has hooked into up to time t: the beam indexes of that
+   * side's grips (their far ends ride the ship), latest first, into list (at most its length); returns how many.
+   */
+  gripsAt(f, t, side, list) {
+    const F = this.fighter, L = this.laser;
+    if (!F || !F.grS) return 0;
+    const a = F.grS[f];
+    let lo = a, hi = F.grS[f + 1], n = 0;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (L.t[F.grI[mid]] <= t) lo = mid + 1; else hi = mid; }
+    for (let k = lo - 1; k >= a && n < list.length; k--) if (L.hit[F.grI[k]] === side) list[n++] = F.grI[k];
+    return n;
   }
 
   /**

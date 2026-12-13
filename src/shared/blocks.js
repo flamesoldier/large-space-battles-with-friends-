@@ -305,8 +305,10 @@ export const DRAGON = { hp: 66000, speed: 26, turn: 2, r: 7, orbit: 35, range: 8
 // facing the ship's middle, so her drawn arms had to stretch). During the wind-up she leaps at the nearest stretch of the hull (`leap`
 // blocks/s) until her middle is `cling` off it (just outside her body, r + 1.5), holds on there for the burst (carried along with the
 // ship, facing the hull, creeping in at `creep` blocks/s after blocks she tears away), then lets go along the hull. Damage, burst,
-// timings, hit points and speed are unchanged.
-export const WITCH = { hp: 30000, speed: 40, turn: 3, r: 6, orbit: 6, range: 16, damage: 900, splash: 0, burst: 5, gap: 0.2, windup: 0.3, rest: 1.2, still: 0.05, leap: 60, cling: 8, creep: 10, plasma: 2500, worth: 10000, hex: 110, hexDamage: 2200, hexSplash: 5 };
+// timings, hit points and speed are unchanged. What she holds on with (owner, 13 Dec 2026: "it looks like she is breaking physics, could
+// she hold on to the ship with something maybe two long bony appendages"): two bony appendages hook into hull blocks within `hook`
+// of her middle, one to her left and one to her right (Battle.witchGrip; for looks only, it changes nothing in the battle).
+export const WITCH = { hp: 30000, speed: 40, turn: 3, r: 6, orbit: 6, range: 16, damage: 900, splash: 0, burst: 5, gap: 0.2, windup: 0.3, rest: 1.2, still: 0.05, leap: 60, cling: 8, creep: 10, hook: 11.8, plasma: 2500, worth: 10000, hex: 110, hexDamage: 2200, hexSplash: 5 };
 // Support units (owner, 12 Dec 2026: "the angel is perfect and a support unit… make the dragon one give an effect to a allied ship
 // increasing its damage by 30% for the rest of the battle with the same cooldown as the angel ability and the witch ability would be
 // to decrease the damage of an enemy ship by 30% same cooldown no ship can have more than one creature buff it's just not targeted if

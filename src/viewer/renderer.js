@@ -929,7 +929,7 @@ const DEATH_POP = 8, ANGEL_DEATH = 100, DRAGON_DEATH = 110, WITCH_DEATH = 112;
 // spine; shoulders (half-width shW, shF ahead of her chest); upper arm L1 and forearm L2; a stride of `stride` blocks along her path,
 // each hand planted for the first `stance` of it, reachF ahead of her chest and reachN out to its side; at a hull she leans in `lean`
 // and jabs `jab` further with each strike; inT / outT: ticks before a burst's first strike and after its last that she turns to it.
-const WR = { chest: 1.2, hip: 2.0, neck: 1.0, head: 0.8, shW: 1.1, shF: 0.4, L1: 2.6, L2: 2.9, stride: 15, stance: 0.42, reachF: 4.4, reachN: 2.3, lean: 2.4, jab: 1.0, inT: 4.2, outT: 5 };
+const WR = { chest: 1.2, hip: 2.0, neck: 1.0, head: 0.8, shW: 1.1, shF: 0.4, L1: 2.6, L2: 2.9, stride: 15, stance: 0.42, reachF: 4.4, reachN: 2.3, lean: 2.4, jab: 1.0, inT: 4.2, outT: 5, ap: 5.6 }; // ap: each of the two bones of an appendage
 const sm01 = (x) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
 const par = (col, v) => (col & 0xffffff) | ((Math.max(0, Math.min(1, v)) * 255) << 24); // an opaque piece's shape parameter rides in its colour's alpha (shapes 8.6–8.9)
 const mixCol = (a, b, f) => { // blend two packed colours (f 0 = a, 1 = b); keeps a's alpha
@@ -966,7 +966,7 @@ const C = {
   // Red dragons (11 Dec 2026): red scales, dark wing membranes, bone horns, yellow eyes; their fireballs orange and gold.
   dgScale: rgba('#b3241c'), dgDark: rgba('#5e100c'), dgMem: rgba('#7a1a14'), dgBelly: rgba('#d8622a'), dgHorn: rgba('#e8d2a0'), dgEye: rgba('#ffd24a', 255), dgGlow: rgba('#ff4a14', 255), dgChar: rgba('#2a0a06'),
   // Interdimensional witches (11 Dec 2026): violet skin, black hair and gown, purple glowing claws and eyes; hex missiles magenta.
-  wcSkin: rgba('#c3a6e6'), wcSkin2: rgba('#9274c2'), wcFace: rgba('#e9dcf8'), wcInk: rgba('#241238'), wcInk2: rgba('#2f1650'), wcRoyal: rgba('#5a2496'), wcRoyal2: rgba('#4a1c80'), wcBodice: rgba('#33154f'), wcSash2: rgba('#a02a6e'), wcTalon: rgba('#f6ecff'), wcCrown: rgba('#efe6f7'), wcHair2: rgba('#34235a'), wcMirror: rgba('#b9b4d6'), wcChip: rgba('#3a3440'), wcDark: rgba('#1e1028'), wcGown: rgba('#3b1856'), wcTrim: rgba('#c9a8ff'), wcHair: rgba('#110a1c'), wcClaw: rgba('#f2d0ff'), wcGlow: rgba('#b84cff', 255), wcCore: rgba('#ffe6ff', 255), wcPink: rgba('#ff5ae6', 255), wcGown2: rgba('#28103a'), wcDress: rgba('#4c2070'), wcHem: rgba('#8c5cb8'), wcSash: rgba('#7a1f58'), wcScratch: rgba('#fff3e6', 255), wcSpark: rgba('#ffd2a0', 255),
+  wcSkin: rgba('#c3a6e6'), wcSkin2: rgba('#9274c2'), wcFace: rgba('#e9dcf8'), wcInk: rgba('#241238'), wcInk2: rgba('#2f1650'), wcRoyal: rgba('#5a2496'), wcRoyal2: rgba('#4a1c80'), wcBodice: rgba('#33154f'), wcSash2: rgba('#a02a6e'), wcTalon: rgba('#f6ecff'), wcCrown: rgba('#efe6f7'), wcHair2: rgba('#34235a'), wcMirror: rgba('#b9b4d6'), wcChip: rgba('#3a3440'), wcBone: rgba('#e6dcc8'), wcBone2: rgba('#b9ab95'), wcDark: rgba('#1e1028'), wcGown: rgba('#3b1856'), wcTrim: rgba('#c9a8ff'), wcHair: rgba('#110a1c'), wcClaw: rgba('#f2d0ff'), wcGlow: rgba('#b84cff', 255), wcCore: rgba('#ffe6ff', 255), wcPink: rgba('#ff5ae6', 255), wcGown2: rgba('#28103a'), wcDress: rgba('#4c2070'), wcHem: rgba('#8c5cb8'), wcSash: rgba('#7a1f58'), wcScratch: rgba('#fff3e6', 255), wcSpark: rgba('#ffd2a0', 255),
   fbCore: rgba('#fff4c0', 255), fbBody: rgba('#ffb028', 255), fbGlow: rgba('#ff4410', 255), fbSmoke: rgba('#5a4a44', 255),
   anGlow: rgba('#ffd46a', 255), anWhite: rgba('#fff8e6', 255), anCore: rgba('#ffffff', 255), anFeather: rgba('#f6f1e4'), anTip: rgba('#efd38a'), anRobe: rgba('#fbf7ee'), anGold: rgba('#e2b24a'), anHair: rgba('#f0cf7e'), anBlade: rgba('#e8f0ff'), anHalo: rgba('#ffe28a', 255), anAsh: rgba('#5c544c'), whiteShield: rgba('#fffdf4', 255),
   fxFury: rgba('#ff5a1e', 255), fxFire: rgba('#ff9a3a', 255), fxEmber: rgba('#ffe0a0', 255), fxCurse: rgba('#9a3cf0', 255), fxHex: rgba('#c77dff', 255), fxHexCore: rgba('#f3dcff', 255), // a dragon's fury, a witch's curse (12 Dec 2026)
@@ -1331,6 +1331,7 @@ export class Renderer {
     for (let i = lowerBound(L.t, t); i < L.n && L.t[i] <= t + LANCE_CHARGE; i++)
       if (L.kind[i] === 2) this.drawLanceCharge(m, L, i, t, vis, minW);
     for (let i = lowerBound(L.t, t - Math.max(LANCE_LIFE, GRACE_LIFE)); i < L.n && L.t[i] <= t; i++) {
+      if (L.kind[i] === 11) continue; // a witch's grip on a hull: her appendages are drawn with her (witchRig)
       if (L.kind[i] === 2) { this.drawLance(m, L, i, t, vis, minW); continue; }
       if (L.kind[i] === 8) { this.drawClaw(m, L, i, t, vis, minW); continue; } // a witch's claws
       if (L.kind[i] === 9 || L.kind[i] === 10) { this.drawBoonBeam(m, L, i, t, vis, minW); continue; } // a dragon's fury (9), a witch's curse (10)
@@ -2136,7 +2137,7 @@ export class Renderer {
       for (let k = B.k0; k <= B.k1; k++) { m.beamAt(F.atkI[k], late ? B.t1 + 1 : t, bm); o.room = Math.min(o.room, (bm.x1 - px) * Math.cos(af) + (bm.y1 - py) * Math.sin(af)); }
       am = creatureAt(F, f, t <= (B.t0 + B.t1) / 2 ? B.t0 - WR.inT : B.t1 + WR.outT, p) && Math.hypot(p.vx, p.vy) > 0.5 ? Math.atan2(p.vy, p.vx) : af;
       am += wrapA(af - am) * o.w;
-      o.k0 = B.k0; o.k1 = B.k1;
+      o.k0 = B.k0; o.k1 = B.k1; o.bt0 = B.t0; o.bt1 = B.t1;
     } else {
       const sure = sm01((o.sp - 1.2) / 1.6); // she crawls at 4 blocks a tick; under 1.2 she isn't crawling (a ship may be carrying her)
       if (sure < 1) for (let j = 1; j <= 10; j++) if (creatureAt(F, f, t - j, p) && Math.hypot(p.vx, p.vy) > 1.5) { am += wrapA(Math.atan2(p.vy, p.vx) - am) * (1 - sure); break; }
@@ -2156,8 +2157,8 @@ export class Renderer {
     const F = m.fighter, o = this._wf || (this._wf = {}), o2 = this._wf2 || (this._wf2 = {}), L = m.laser;
     const tf = Math.min(t, F.tB[f]);
     if (!this.witchFace(m, f, tf, o)) return null;
-    const R = this._wR || (this._wR = { lag: [0, 0, 0], C: [0, 0], Hp: [0, 0], N: [0, 0], Hd: [0, 0], S: [[0, 0], [0, 0]], El: [[0, 0], [0, 0]], Hn: [[0, 0], [0, 0]], hA: [0, 0], lift: [0, 0], spr: [0, 0], sl: [0, 0], slA: [0, 0], pl: [9, 9] });
-    const aC = o.a, w = o.w, x = o.x + ox, y = o.y + oy, sp = o.sp, k0 = o.k0, k1 = o.k1, room = k1 >= k0 ? o.room : 99;
+    const R = this._wR || (this._wR = { lag: [0, 0, 0], C: [0, 0], Hp: [0, 0], N: [0, 0], Hd: [0, 0], S: [[0, 0], [0, 0]], El: [[0, 0], [0, 0]], Hn: [[0, 0], [0, 0]], hA: [0, 0], lift: [0, 0], spr: [0, 0], sl: [0, 0], slA: [0, 0], pl: [9, 9], Ap: [{ r: [0, 0], k: [0, 0], t: [0, 0], hold: 0, stab: 99 }, { r: [0, 0], k: [0, 0], t: [0, 0], hold: 0, stab: 99 }] });
+    const aC = o.a, w = o.w, x = o.x + ox, y = o.y + oy, sp = o.sp, k0 = o.k0, k1 = o.k1, room = k1 >= k0 ? o.room : 99, bt0 = o.bt0, bt1 = o.bt1;
     const rel = (tt, lim) => { if (!this.witchFace(m, f, tt, o2)) return 0; const d = wrapA(o2.a - aC); return d < -lim ? -lim : d > lim ? lim : d; };
     const dHd = lite ? 0 : rel(tf + 0.9, 0.8), dHp = lite ? 0 : rel(tf - 0.9, 0.9); // lite (she's tiny on screen): one stiff piece, nobody could see the rest
     R.lag[0] = aC + (lite ? 0 : rel(tf - 1.7, 1.2)); R.lag[1] = aC + (lite ? 0 : rel(tf - 2.7, 1.5)); R.lag[2] = aC + (lite ? 0 : rel(tf - 3.9, 1.8));
@@ -2266,7 +2267,84 @@ export class Renderer {
       R.hA[a] = fa + wrapA(aCh - fa) * (0.45 * (1 - w) * (1 - q)) + hTurn;
       R.lift[a] = lift; R.spr[a] = spr; R.sl[a] = sl; R.slA[a] = slA;
     }
+    // Her two long bony appendages (owner, 13 Dec 2026: holding on to a hull with nothing "looks like she is breaking physics, could
+    // she hold on to the ship with something maybe two long bony appendages"). They grow from between her shoulder blades, two bones
+    // each and a hook. Crawling they lie folded back along her gown, the knees out to her sides, following her turns late. As she
+    // leaps at a hull each reaches forward and stabs its hook into the block the battle says she holds on that side (ReplayModel
+    // .gripAt: it rides the ship), stays there through the burst (moving to another block if that one is destroyed), and pulls
+    // out and folds away as she lets go. In her death throes they are flung wide.
+    const gl = this._wg || (this._wg = new Int32Array(8)), gb = this._wgb || (this._wgb = {}), lb = WR.ap * K;
+    for (let a = 0; a < 2; a++) {
+      const sd = a ? -1 : 1, A = R.Ap[a];
+      const rx = Cx + (hc * -0.35 - hs * sd * 0.45) * K, ry = Cy + (hs * -0.35 + hc * sd * 0.45) * K;
+      const fa = R.lag[1] + Math.PI - sd * (0.17 + 0.04 * Math.sin(t * 0.21 + a * 2 + fid) * (1 + amp));
+      const fx = R.Hp[0] + Math.cos(fa) * 7 * K, fy = R.Hp[1] + Math.sin(fa) * 7 * K;
+      let tx = fx, ty = fy;
+      A.hold = 0; A.stab = 99;
+      // from where its tip is to (bx, by) by share w: swung round its root, out through her own side (never through her body)
+      const swing = (bx, by, w) => {
+        const a0 = Math.atan2(ty - ry, tx - rx), r0 = Math.hypot(tx - rx, ty - ry), r1 = Math.hypot(bx - rx, by - ry);
+        let d = wrapA(Math.atan2(by - ry, bx - rx) - a0);
+        if (d * sd > 0.5) d -= sd * 2 * Math.PI;
+        const an = a0 + d * w, r = r0 + (r1 - r0) * w;
+        tx = rx + Math.cos(an) * r; ty = ry + Math.sin(an) * r;
+      };
+      const gn = m.gripsAt(f, t + 5.5, a ? 0 : 1, gl);
+      if (gn > 0) {
+        let end = L.t[gl[0]] + 3, from = L.t[gl[0]]; // she holds on until her burst is over
+        if (m.burstAt(f, from, 8, 2, gb)) { end = gb.t1 + 1; from = gb.t0 - 8; }
+        const out = (1 - sm01((t - end) / 3.5)) * (1 - q); // letting go
+        if (out > 0) {
+          // the first block it hooks into in this hold: a slow reach round her side, then the stab; a block it moves to because
+          // the one it held was destroyed: straight there, quicker
+          let first = true;
+          for (let j = gn - 1; j >= 0; j--) {
+            const gi = gl[j], tg = L.t[gi];
+            if (tg < from) continue;
+            const lead = first ? 5.5 : 1.6, e = t >= tg ? 1 : Math.max(0, 1 - (tg - t) / lead) ** 1.6; // (she raises it before she leaps)
+            if (e > 0) {
+              m.beamAt(gi, t, bm);
+              if (first) swing(bm.x1, bm.y1, e); else { tx += (bm.x1 - tx) * e; ty += (bm.y1 - ty) * e; }
+              A.hold = first ? e : 1; A.stab = t - tg;
+            }
+            first = false;
+          }
+          if (out < 1) { const cx = tx, cy = ty; tx = fx; ty = fy; swing(cx, cy, out); A.hold *= out; }
+        }
+      }
+      if (q > 0) {
+        const wa = aCh + sd * (2.3 + 0.35 * Math.sin(t * 1.9 + a * 3)), e = sm01(q * 1.8);
+        swing(rx + Math.cos(wa) * 7.6 * K, ry + Math.sin(wa) * 7.6 * K, e);
+      }
+      let dx = tx - rx, dy = ty - ry, d = Math.hypot(dx, dy) || 1e-6;
+      const dd = d > 2 * lb * 0.985 ? 2 * lb * 0.985 : d < K ? K : d;
+      dx /= d; dy /= d; tx = rx + dx * dd; ty = ry + dy * dd;
+      // the knee points out to her side and back, raised toward us when the tip lies that way (as her elbows do)
+      const ux0 = -hs * sd * 0.8 - hc * 0.6, uy0 = hc * sd * 0.8 - hs * 0.6, ud = ux0 * dx + uy0 * dy, hh = Math.sqrt(Math.max(0, lb * lb - dd * dd / 4));
+      A.r[0] = rx; A.r[1] = ry; A.t[0] = tx; A.t[1] = ty;
+      A.k[0] = rx + dx * dd / 2 + (ux0 - ud * dx) * hh; A.k[1] = ry + dy * dd / 2 + (uy0 - ud * dy) * hh;
+    }
     return R;
+  }
+
+  /**
+   * One of her bony appendages from root (rx, ry) by its knee to its tip: two tapering bones with knobs along them, a knuckle and a
+   * spur at the knee, a hook at the tip (bent toward her other side, `sd` 1 left / -1 right). z: its size (1; less as it crumbles).
+   */
+  witchLimb(rx, ry, kx, ky, tx, ty, sd, K, z, lite) {
+    const sol = this.solid, a1 = Math.atan2(ky - ry, kx - rx), a2 = Math.atan2(ty - ky, tx - kx);
+    const bone = (ax, ay, bx, by, r0, tp, col) => sol.push((ax + bx) / 2, (ay + by) / 2, Math.atan2(by - ay, bx - ax), Math.hypot(bx - ax, by - ay) / 2 + r0, r0, 8.7, par(col, tp));
+    bone(rx, ry, kx, ky, 0.24 * K * z, 0.7, C.wcBone2);
+    bone(kx, ky, tx, ty, 0.19 * K * z, 0.55, C.wcBone);
+    if (!lite) {
+      for (let j = 1; j <= 3; j++) sol.push(rx + (kx - rx) * j / 4, ry + (ky - ry) * j / 4, a1, 0.13 * K * z, 0.24 * K * z, 8.93, C.wcBone); // knobs like a spine's
+      for (let j = 1; j <= 2; j++) sol.push(kx + (tx - kx) * j / 3, ky + (ty - ky) * j / 3, a2, 0.1 * K * z, 0.19 * K * z, 8.93, C.wcBone2);
+      const ka = (a1 + Math.PI + a2) / 2 + (Math.abs(wrapA(a2 - a1 - Math.PI)) > 1.5708 ? 0 : Math.PI); // a spur out of the knee, away from the bend
+      sol.push(kx + Math.cos(ka) * 0.4 * K * z, ky + Math.sin(ka) * 0.4 * K * z, ka, 0.42 * K * z, 0.24 * K * z, 8.8, par(C.wcBone, 0.5));
+    }
+    sol.push(kx, ky, 0, 0.25 * K * z, 0.25 * K * z, 8.93, C.wcBone);
+    const ha = a2 - sd * 0.5, hl = 1.15 * K * z;
+    sol.push(tx + Math.cos(ha) * hl * 0.42, ty + Math.sin(ha) * hl * 0.42, ha, hl * 0.5, 0.4 * K * z, 8.8, par(C.wcBone, 0.5 - sd * 0.42));
   }
 
   /**
@@ -2356,6 +2434,16 @@ export class Renderer {
     if (!lite) { const mx = (C0[0] + Wx) / 2, my = (C0[1] + Wy) / 2, ma = Math.atan2(C0[1] - Wy, C0[0] - Wx); // lacing down her back
       sol.push(mx, my, ma, 0.5 * K, 0.03 * K, 9.4, C.wcHair);
       for (let j = 0; j < 3; j++) { const lx = Wx + (C0[0] - Wx) * (0.3 + 0.26 * j), ly = Wy + (C0[1] - Wy) * (0.3 + 0.26 * j); sol.push(lx, ly, ma + (j & 1 ? 0.9 : -0.9), 0.16 * K, 0.028 * K, 9.4, C.wcTrim); } }
+    // her two bony appendages: folded along her gown, or hooked into the hull she holds on to (sparks as each bites)
+    for (let a = 0; a < 2; a++) {
+      const A = R.Ap[a];
+      this.witchLimb(A.r[0], A.r[1], A.k[0], A.k[1], A.t[0], A.t[1], a ? -1 : 1, K, 1, lite);
+      if (A.stab >= 0 && A.stab < 3 && A.hold > 0.5) {
+        const f2 = 1 - A.stab / 3, ba = Math.atan2(A.t[1] - A.k[1], A.t[0] - A.k[0]);
+        g.push(A.t[0], A.t[1], 0, (0.5 + 1.2 * f2) * K, (0.5 + 1.2 * f2) * K, 1, alpha2(C.wcScratch, 0.7 * f2 * f2));
+        for (let j = 0; j < 5; j++) { const b = ba + Math.PI + (h(j + 760 + a * 7) - 0.5) * 2.4, r = (0.4 + 2.6 * h(j + 770 + a * 7) * (1 - f2)) * K; g.push(A.t[0] + Math.cos(b) * r, A.t[1] + Math.sin(b) * r, b, Math.max(0.3 * K, minW * 0.6) * f2, Math.max(0.08 * K, minW * 0.4), 2, alpha2(C.wcSpark, f2)); }
+      }
+    }
     // her arms: bare, pale, too long for her, bent out at the elbow; a narrow hand and four talons
     for (let a = 0; a < 2; a++) {
       const sd = a ? -1 : 1, S = R.S[a], El = R.El[a], Hn = R.Hn[a], hA = R.hA[a], lift = R.lift[a], spr = R.spr[a];
@@ -2832,6 +2920,15 @@ export class Renderer {
         const fl = Math.max(0, Math.sin(a * (0.22 + 0.3 * h(j + 580)) + hh * 6.283)) ** 9, s2 = (0.32 + 0.55 * h(j + 610)) * K * fade;
         sol.push(px, py, spin, s2, s2 * 0.42, 8.9, par(cols[j % cols.length], fl));
         if (fl > 0.45) { const gl = (fl - 0.45) * 1.8 * fade; g.push(px, py, spin, s2 * 2.6, Math.max(0.07 * K, minW * 0.35), 4, alpha2(C.wcCore, gl)); g.push(px, py, spin + 1.5708, s2 * 1.5, Math.max(0.07 * K, minW * 0.35), 4, alpha2(C.wcCore, 0.7 * gl)); }
+      } }
+    // her two bony appendages come apart at the knee and drift off, turning, the last of her bones
+    { const fadeA = gone(40, 24) * endF;
+      if (fadeA > 0.02) for (let a2 = 0; a2 < 2; a2++) {
+        const A = R.Ap[a2], sd = a2 ? -1 : 1, da = Math.atan2(A.k[1] - C0[1], A.k[0] - C0[0]), fly = (3 + 5 * h(a2 + 880)) * K * (1 - Math.exp(-a / 26));
+        const ox = Math.cos(da) * fly, oy = Math.sin(da) * fly, sp2 = a * 0.012 * sd, c2 = Math.cos(sp2), s2 = Math.sin(sp2);
+        const rot = (p, cx, cy) => [cx + (p[0] - cx) * c2 - (p[1] - cy) * s2, cy + (p[0] - cx) * s2 + (p[1] - cy) * c2];
+        const r1 = rot(A.r, A.k[0], A.k[1]), t1 = rot(A.t, A.k[0], A.k[1]), gap = 0.6 * K * (1 - Math.exp(-a / 10)), ta = Math.atan2(t1[1] - A.k[1], t1[0] - A.k[0]);
+        this.witchLimb(r1[0] + ox, r1[1] + oy, A.k[0] + ox, A.k[1] + oy, t1[0] + ox + Math.cos(ta) * gap, t1[1] + oy + Math.sin(ta) * gap, sd, K, fadeA, false);
       } }
     // her hands: they hang where they were, open wide once more, snap shut and crumble
     { const fadeC = gone(44, 18) * endF;

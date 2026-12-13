@@ -1664,7 +1664,32 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
       }
       return r;
     };
-    while (b2.step()) if (b2.now === 700) { const j = [...Array(F2.n).keys()].find((q) => F2.hor[q] === 4); if (j >= 0) F2.hp[j] = 0; } // she is killed 70 s in, so her death is in the replay
+    // what she holds on with (13 Dec 2026): as she takes hold, each of her two bony appendages hooks into a live block of that ship,
+    // one to her left and one to her right, recorded as a beam of kind 11 that rides the ship; a hooked block that is destroyed is
+    // let go for another
+    const grips = [];
+    let regrip = 0, killed = null;
+    const rb = b2.recBeam.bind(b2);
+    b2.recBeam = (x0, y0, x1, y1, team, kind, hit, src, dst) => {
+      if (kind === 11) {
+        const g = b2.witchGrips.get(F2.uid[wi]);
+        assert.ok(dst === ship && F2.at[wi] === ship.id + 1, 'she only hooks into the ship she holds on to');
+        assert.ok(g && g[hit ? 1 : 2] >= 0 && ship.hp[g[hit ? 1 : 2]] > 0, 'an appendage hooks into a live block');
+        assert.ok(Math.hypot(x1 - x0, y1 - y0) <= WITCH.hook + 1e-6, 'within its reach of her');
+        if (killed && killed.side === hit) { assert.notEqual(g[hit ? 1 : 2], killed.cell, 'it lets go of a destroyed block for another'); regrip++; killed = null; }
+        grips.push({ t: b2.now, side: hit, x: x1, y: y1 });
+      }
+      return rb(x0, y0, x1, y1, team, kind, hit, src, dst);
+    };
+    while (b2.step()) {
+      if (b2.now === 700) { const j = [...Array(F2.n).keys()].find((q) => F2.hor[q] === 4); if (j >= 0) F2.hp[j] = 0; } // she is killed 70 s in, so her death is in the replay
+      // twice, a block she has just hooked into is destroyed under her
+      const g = b2.witchGrips && b2.witchGrips.get(F2.uid[wi]);
+      if (g && regrip < 2 && !killed && grips.length && grips[grips.length - 1].t === b2.now - 1 && g[1] >= 0) { killed = { side: 1, cell: g[1] }; b2.dmgBy = -1; b2.damageCell(ship, g[1], 1e12); b2.resolveDamage(); }
+    }
+    assert.ok(grips.length >= 12 && regrip === 2, `she hooks into the hull each time she takes hold (${grips.length} times), and again when a block she held was destroyed (${regrip} of 2)`);
+    for (let k = 1; k < grips.length; k++) if (grips[k].t === grips[k - 1].t) assert.ok(grips[k].side !== grips[k - 1].side && Math.hypot(grips[k].x - grips[k - 1].x, grips[k].y - grips[k - 1].y) > 2, 'her left and right appendages hook in apart from each other');
+    assert.ok(!b2.witchGrips.has(F2.uid[wi]), 'nothing is held once she has let go (or died)');
     assert.ok(held >= 15 && loose === 0, `every strike at the ship is made holding on to its hull (${held} held, ${loose} not)`);
     assert.equal(far, 0, `at every strike her middle is within ${WITCH.cling} blocks of the hull`);
     assert.ok(maxSlip < 1e-6, `her place on the hull doesn't slip (${maxSlip})`);
@@ -1672,6 +1697,7 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
     const rep2 = b2.toReplay(), m2 = new ReplayModel(packReplay(rep2.meta, rep2.cols)), Fm = m2.fighter, L2 = m2.laser;
     const wf = [...Array(Fm.n).keys()].find((j) => Fm.hor[j] === 4), nS = Fm.atkS[wf + 1] - Fm.atkS[wf];
     assert.equal(nS, [...rep2.cols.lasKind].filter((k) => k === 8).length, 'the viewer puts every strike down to her (she is where the replay says, tick by tick)');
+    assert.equal(Fm.grS[wf + 1] - Fm.grS[wf], grips.length, 'and every block she hooked into (kept apart from her strikes)');
     // bursts: at most five strikes, numbered 1, 2, 3… so her arms strike in turn
     const B = {};
     let nb = 0;
@@ -1699,17 +1725,33 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
     const quads = () => { let n = 0; return { push(...v) { for (const x of v) if (!Number.isFinite(x)) throw new Error(`a bad number in a quad: ${v.join(', ')}`); n++; }, get n() { return n; }, zero() { n = 0; } }; };
     const dr = Object.create(Renderer.prototype);
     dr.glow = quads(); dr.solid = quads(); dr._m = m2;
-    let leap = 0, most = 0, mostLite = 0, armLong = 0, lastJ = null;
+    let leap = 0, most = 0, mostLite = 0, armLong = 0, lastJ = null, boneLong = 0, hooked = 0, hookOff = 0, folded = 0;
+    const gB = {}, gL = new Int32Array(1), bP = { x0: 0, y0: 0, x1: 0, y1: 0 };
     for (let t = Fm.tA[wf] + 0.2; t <= Fm.tB[wf]; t += 0.2) {
       const R = dr.witchRig(m2, wf, t, 0, 1);
-      const J = [R.C, R.Hp, R.Hd, R.S[0], R.El[0], R.Hn[0], R.S[1], R.El[1], R.Hn[1]].map((q) => [q[0], q[1]]);
+      const J = [R.C, R.Hp, R.Hd, R.S[0], R.El[0], R.Hn[0], R.S[1], R.El[1], R.Hn[1], R.Ap[0].k, R.Ap[0].t, R.Ap[1].k, R.Ap[1].t].map((q) => [q[0], q[1]]);
       if (lastJ) for (let k = 0; k < J.length; k++) leap = Math.max(leap, Math.hypot(J[k][0] - lastJ[k][0], J[k][1] - lastJ[k][1]));
       lastJ = J;
+      // her appendages: two bones that never stretch; through a burst each tip is on the block it hooked into (which rides the
+      // ship); crawling, they lie folded behind her
+      const inBurst = m2.burstAt(wf, t, 0, 0, gB);
+      for (let a = 0; a < 2; a++) {
+        const A = R.Ap[a];
+        boneLong = Math.max(boneLong, Math.hypot(A.k[0] - A.r[0], A.k[1] - A.r[1]), Math.hypot(A.t[0] - A.k[0], A.t[1] - A.k[1]));
+        const now = inBurst && m2.gripsAt(wf, t, a ? 0 : 1, gL) ? gL[0] : -1;
+        if (now >= 0 && L2.t[now] >= gB.t0 - 8 && m2.gripsAt(wf, t + 1.7, a ? 0 : 1, gL) && gL[0] === now) { // (not as it moves to another block)
+          m2.beamAt(gL[0], t, bP);
+          hooked++; hookOff = Math.max(hookOff, Math.hypot(A.t[0] - bP.x1, A.t[1] - bP.y1));
+          assert.equal(A.hold, 1, 'holding on through the burst');
+        } else if (A.hold === 0) { folded++; assert.ok((A.t[0] - R.C[0]) * Math.cos(R.a) + (A.t[1] - R.C[1]) * Math.sin(R.a) < 0, 'folded, its tip trails behind her'); }
+      }
       for (let a = 0; a < 2; a++) armLong = Math.max(armLong, Math.hypot(R.Hn[a][0] - R.S[a][0], R.Hn[a][1] - R.S[a][1]));
       dr.glow.zero(); dr.solid.zero(); dr.witchBody(R, Fm.fid[wf], t, 0.05, 1, 1); most = Math.max(most, dr.glow.n + dr.solid.n);
       dr.glow.zero(); dr.solid.zero(); dr.witchBody(dr.witchRig(m2, wf, t, 0, 1, 0, 0, true), Fm.fid[wf], t, 0.05, 1, 1); mostLite = Math.max(mostLite, dr.glow.n + dr.solid.n);
     }
-    assert.ok(leap < 7, `no joint of hers leaps: at most ${leap.toFixed(1)} blocks in 0.2 ticks (a strike is her fastest move)`);
+    assert.ok(leap < 7, `no joint of hers leaps: at most ${leap.toFixed(1)} blocks in 0.2 ticks (a strike, or an appendage reaching for the hull, is her fastest move)`);
+    assert.ok(boneLong <= 5.6 + 1e-6, `the bones of her appendages never stretch (${boneLong.toFixed(2)})`);
+    assert.ok(hooked > 100 && hookOff < 0.05 && folded > 1000, `through her bursts each appendage's tip is on the block it hooked into (${hooked} moments, at most ${hookOff.toFixed(3)} off); crawling they are folded (${folded})`);
     assert.ok(armLong < 5.5 + 1e-6, `her hands stay within her arms' reach of her shoulders (${armLong.toFixed(2)})`);
     assert.ok(most <= 160 && mostLite < most - 20, `she is at most ${most} pieces, ${mostLite} when tiny on screen`);
     const E2 = m2.expl, di2 = [...Array(E2.n).keys()].find((j) => E2.s[j] === 23);
@@ -1723,7 +1765,7 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
       if (age >= 111) atEnd = Math.max(atEnd, dr.solid.n);
     }
     assert.ok(deathMost > 100 && deathMost < 420 && atEnd === 0, `her death draws all the way through (at most ${deathMost} pieces) and leaves nothing behind`);
-    console.log(`  witches (sixth round): ${held} strikes in ${nb} bursts, all holding on to the hull within ${WITCH.cling} blocks, carried ${carried.toFixed(0)} blocks by the ship; the smooth path within ${off.toFixed(1)} blocks of the recorded one; drawn as ${most} pieces (${mostLite} far off), her death ${deathMost} at most`);
+    console.log(`  witches (sixth round): ${held} strikes in ${nb} bursts, all holding on to the hull within ${WITCH.cling} blocks, carried ${carried.toFixed(0)} blocks by the ship; the smooth path within ${off.toFixed(1)} blocks of the recorded one; drawn as ${most} pieces (${mostLite} far off), her death ${deathMost} at most; she hooked into the hull ${grips.length} times with her two appendages (twice more for a destroyed block), their tips within ${hookOff.toFixed(3)} of it through ${hooked} moments`);
   }
 }
 
