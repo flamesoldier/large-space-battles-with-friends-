@@ -204,6 +204,13 @@ const DANCE_PULL = 0.8; // per second: how hard a dancer corrects its distance f
 const DANCE_LOOK = 24; // enemies looked at when choosing a new partner
 const DANCE_PERIOD = 30; // seconds at most for a couple to go once round: far-apart stances waltz closer than they'd stand, slow ships closer still
 
+/**
+ * A ship still in the fight: it has a working gun, or a horror pod that hasn't burst (owner, 13 Dec 2026: "Having a pod is
+ * still considered a weapon even if it doesn't attack"), so a ship stripped of its guns but holding a pod isn't a disarmed
+ * hulk: it stays in the battle until it is destroyed and its pods burst.
+ */
+export function armedShip(e) { return e.weapons.length > 0 || (e.pods !== null && e.pods.up > 0); }
+
 export class Battle {
   // maxTime: 4 minutes while testing; the plan for launch is 30 minutes so every battle resolves.
   // teams: how many sides (each player in a free-for-all is its own side, up to MAX_TEAMS).
@@ -404,7 +411,8 @@ export class Battle {
       if (t === BT.HORROR) { // horror pod (8 Dec 2026): no attack; it bursts when destroyed (releasePod)
         let px = 0, py = 0;
         for (const c of group) { px += (c % d.w) + 0.5 - d.w / 2; py += ((c / d.w) | 0) + 0.5 - d.h / 2; }
-        (e.pods ||= []).push({ cells: group, lx: px / group.length, ly: py / group.length, popped: false });
+        (e.pods ||= Object.assign([], { up: 0 })).push({ cells: group, lx: px / group.length, ly: py / group.length, popped: false });
+        e.pods.up++;
         continue;
       }
       let sx = 0, sy = 0;
@@ -783,7 +791,7 @@ export class Battle {
     this.armed = [];
     for (let t = 0; t < nT; t++) { this.armed.push([]); this.armedWorth[t] = 0; }
     for (const e of this.ents)
-      if (e.kind === SHIP && !e.dead && (e.weapons.length || e.cargo)) { sx[e.team] += e.x; sy[e.team] += e.y; this.armed[e.team].push(e); this.armedWorth[e.team] += e.worth; e.hunters = 0; }
+      if (e.kind === SHIP && !e.dead && (armedShip(e) || e.cargo)) { sx[e.team] += e.x; sy[e.team] += e.y; this.armed[e.team].push(e); this.armedWorth[e.team] += e.worth; e.hunters = 0; }
     // How many close-in ships are going for each ship (their goal), so goals spread out (pickGoal).
     for (let t = 0; t < nT; t++) for (const e of this.armed[t]) if (e.goal && !e.goal.dead) e.goal.hunters++;
     if (this.hT >= 0) this.armedWorth[this.hT] = this.hN * HORROR.worth; // horrors count against every side in a rout
@@ -825,7 +833,7 @@ export class Battle {
       // broken and run) are only finished off when they're close, so nobody chases a fleeing
       // wreck across the map while the fight goes on.
       const d0 = (o.x - e.x) ** 2 + (o.y - e.y) ** 2;
-      const threat = (o.weapons.length || o.cargo) && !this.routedTeams[o.team]; // merchant ships are what pirates came for
+      const threat = (armedShip(o) || o.cargo) && !this.routedTeams[o.team]; // merchant ships are what pirates came for
       if (!threat && d0 > 150 * 150) return;
       const d = d0 * (threat ? 1 : 9);
       let k = best.length;
@@ -865,7 +873,7 @@ export class Battle {
    *   raid: a big, near enemy, kept for the whole run and changed after each pass.
    */
   pickGoal(e) {
-    const g = e.goal, live = g && !g.dead && g.weapons.length && !this.routedTeams[g.team] && !this.fr[(e.team << 4) | g.team];
+    const g = e.goal, live = g && !g.dead && armedShip(g) && !this.routedTeams[g.team] && !this.fr[(e.team << 4) | g.team];
     if (live && (e.stance === 'raid' || (g.x - e.x) ** 2 + (g.y - e.y) ** 2 < GOAL_REACH * GOAL_REACH)) return;
     e.goal = null; e.runPhase = 0;
     let best = null, bs = -Infinity;
@@ -922,12 +930,12 @@ export class Battle {
   /** e's partner if it's still worth dancing with, else a new one (null: nobody to dance with, use the stance). */
   dancePartner(e) {
     const p = e.partner;
-    if (p && !p.dead && p.weapons.length && !this.routedTeams[p.team] && !this.fr[(e.team << 4) | p.team]) return p;
+    if (p && !p.dead && armedShip(p) && !this.routedTeams[p.team] && !this.fr[(e.team << 4) | p.team]) return p;
     if (e.fixed || !(e.maxSpeed > 0)) return null;
     // Nearest enemy that can dance, fewest dancers first (each one already taken counts like 300 blocks further).
     let best = null, bs = Infinity;
     const score = (o) => {
-      if (o.dead || o.fixed || !o.weapons.length || this.routedTeams[o.team] || this.fr[(e.team << 4) | o.team]) return;
+      if (o.dead || o.fixed || !armedShip(o) || this.routedTeams[o.team] || this.fr[(e.team << 4) | o.team]) return;
       const free = !o.partner || o.partner.dead || o.partner === e;
       const sc = Math.hypot(o.x - e.x, o.y - e.y) + 300 * o.dancers - (free ? 150 : 0);
       if (sc < bs) { bs = sc; best = o; }
@@ -943,7 +951,7 @@ export class Battle {
     else e.dance = 2;
     // Someone free takes the hand offered: a couple.
     const q = best.partner;
-    if (!best.fixed && (!q || q.dead || !q.weapons.length || this.routedTeams[q.team])) { best.partner = e; best.dance = 2; }
+    if (!best.fixed && (!q || q.dead || !armedShip(q) || this.routedTeams[q.team])) { best.partner = e; best.dance = 2; }
     return best;
   }
 
@@ -1029,7 +1037,7 @@ export class Battle {
     if (e.fixed) { e.vx = 0; e.vy = 0; e.va = 0; this.collide(e); return; } // defences hold their spot (and push debris off)
     const tg = e.targets[0];
     let tx, ty;
-    const disarmed = !e.weapons.length || this.routedTeams[e.team] === 1; // routed sides run too
+    const disarmed = !armedShip(e) || this.routedTeams[e.team] === 1; // routed sides run too
     if (tg && !disarmed) { tx = tg.x; ty = tg.y; }
     else if (this.foeArmed[e.team].length) { tx = this.foeCx[e.team]; ty = this.foeCy[e.team]; }
     else if (this.hN > 0 && e.team !== this.hT) { tx = this.horX; ty = this.horY; } // only horrors left: go and fight them
@@ -2181,6 +2189,7 @@ export class Battle {
   releasePod(e, p) {
     if (p.popped) return;
     p.popped = true;
+    e.pods.up--;
     this.killCells(e, p.cells);
     const x = e.x + p.lx * e.c - p.ly * e.s, y = e.y + p.lx * e.s + p.ly * e.c;
     this.recExplosion(x, y, 16);
@@ -3566,7 +3575,7 @@ export class Battle {
     let tg = prey >= 0 ? null : this.byId[Fi.target[i]];
     // A horror turns on whatever armed ship is nearest, looking again every 2 s (it doesn't chase one ship across the map).
     if (hor && tg && (this.now + Fi.rec[i]) % 20 === 0) tg = null;
-    if (prey < 0 && (!tg || tg.dead || tg.kind !== SHIP || !tg.weapons.length || this.fr[(team << 4) | tg.team])) {
+    if (prey < 0 && (!tg || tg.dead || tg.kind !== SHIP || !armedShip(tg) || this.fr[(team << 4) | tg.team])) {
       tg = null;
       if ((this.now + Fi.rec[i]) % 5 === 0) {
         const pool = this.foeArmed[team] || [];
@@ -3574,7 +3583,7 @@ export class Battle {
         const look = (o) => { const d = (o.x - x) ** 2 + (o.y - y) ** 2; if (d < bd) { bd = d; tg = o; } };
         if (pool.length <= 32) for (const o of pool) look(o);
         else {
-          if (hor) this.grid.queryBox(x - 250, y - 250, x + 250, y + 250, (o) => { if (o.kind === SHIP && !o.dead && o.weapons.length && !this.fr[(team << 4) | o.team]) look(o); });
+          if (hor) this.grid.queryBox(x - 250, y - 250, x + 250, y + 250, (o) => { if (o.kind === SHIP && !o.dead && armedShip(o) && !this.fr[(team << 4) | o.team]) look(o); });
           if (!tg) for (let k = 0; k < 24; k++) look(pool[(this.rng() * pool.length) | 0]);
         }
         Fi.target[i] = tg ? tg.id : -1;
@@ -4469,7 +4478,7 @@ export class Battle {
       for (let i = 0; i < e.types.length; i++)
         if (e.types[i] && e.hp[i] > 0 && this.stamp[i] !== seen) this.makeChunk(e, this.flood(e, i, true));
       this.refit(e);
-      if (e.flag && !e.weapons.length) this.teleport(e); // disarmed counts as lost too: he leaves
+      if (e.flag && !armedShip(e)) this.teleport(e); // disarmed counts as lost too: he leaves
     }
   }
 

@@ -22,7 +22,7 @@
 // { design: { ships, yards, built } } } (built = ships made by the shipyards it has now).
 
 import { BT, BLOCKS, MULTIBLOCK } from '../shared/blocks.js';
-import { W_TYPES } from '../sim/battle.js';
+import { W_TYPES, armedShip } from '../sim/battle.js';
 import { analyzeDesign, decodeDesign } from '../shared/shipStats.js';
 import { citizenRates } from './citizens.js';
 
@@ -49,7 +49,7 @@ export function battleBalance(b, scen) {
       let tot = 0;
       for (let w = 0; w < W_TYPES; w++) if (HW[k * W_TYPES + w] > 0) { tot += HW[k * W_TYPES + w]; takenBy[w] = (takenBy[w] || 0) + HW[k * W_TYPES + w]; }
       const e = b.byId[k];
-      if (tot > 0 && (e.dead || !e.weapons.length)) for (let w = 0; w < W_TYPES; w++) if (HW[k * W_TYPES + w] > 0) lostTo[w] = (lostTo[w] || 0) + HW[k * W_TYPES + w] / tot;
+      if (tot > 0 && (e.dead || !armedShip(e))) for (let w = 0; w < W_TYPES; w++) if (HW[k * W_TYPES + w] > 0) lostTo[w] = (lostTo[w] || 0) + HW[k * W_TYPES + w] / tot;
     }
     for (const w in takenBy) takenBy[w] = round(takenBy[w]);
     for (const w in lostTo) lostTo[w] = Math.round(lostTo[w] * 1000) / 1000;

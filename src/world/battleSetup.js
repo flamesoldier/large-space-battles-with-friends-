@@ -13,6 +13,7 @@
 import { mulberry32 } from '../shared/rng.js';
 import { assignSpots } from './defenceLayout.js';
 import { BLOCKS, BT } from '../shared/blocks.js';
+import { armedShip } from '../sim/battle.js';
 
 /**
  * groups: [{ side: 0 | 1, team?, owner, design (world design id), n }]
@@ -558,7 +559,7 @@ export function readBattle(battle, scen) {
       const e = battle.byId[k];
       if (battle.dealt) dealt += battle.dealt[k] || 0; // damage it did to enemy ships (3.0: admirals' share of the kills)
       if (g.merchant && e.escaped) { survived++; escaped++; cargoLeft += e.cargoLeft; vatsLeft += e.vatsLeft; continue; } // got away from the pirates
-      if (!e.dead && (e.weapons.length || g.merchant)) { // 3.0 piracy: a merchant ship survives while its hull does
+      if (!e.dead && (armedShip(e) || g.merchant)) { // 3.0 piracy: a merchant ship survives while its hull does
         survived++;
         if (g.merchant) for (let i = 0; i < e.types.length; i++) if (e.hp[i] > 0) { if (e.types[i] === BT.CARGO) cargoLeft++; else if (e.types[i] === BT.CLONE) vatsLeft++; }
         continue;

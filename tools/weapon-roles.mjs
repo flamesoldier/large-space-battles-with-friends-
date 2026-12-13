@@ -18,7 +18,7 @@ import { packReplay } from '../src/shared/replayFormat.js';
 
 const args = process.argv.slice(2);
 const flag = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
-const pos = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--') && !['--special', '--replay'].includes(args[i - 1])));
+const pos = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--') && !['--special', '--replay', '--replay-pods'].includes(args[i - 1])));
 const KEYS = { laser: BT.LASER, cannon: BT.CANNON, auto: BT.AUTO, missile: BT.MISSILE, guided: BT.GUIDED, pd: BT.PD, lance: BT.LANCE, plasma: BT.LANCE, flak: BT.FLAK, bay: BT.BAY, shield: BT.SHIELD, rift: BT.RIFT, horror: BT.HORROR };
 // --set laser.cost=70,pd.cost=180 : try numbers without editing blocks.js (cost/hp/mass go to BLOCKS, the rest to WEAPON).
 for (const kv of (flag('--set', '') || '').split(',').filter(Boolean)) {
@@ -109,7 +109,7 @@ export function fight(mine, theirs, seed, { ratio = 1, time = TIME } = {}) {
 const MAIN = import.meta.url === pathToFileURL(process.argv[1] || '').href;
 const fleetOf = (d) => [{ design: d, count: Math.max(1, Math.round(SIDE / designCost(d))) }];
 
-if (!MAIN) { /* imported for its pieces */ } else if (args.includes('--small') || args.includes('--replay-small')) { /* below */ } else if (args.includes('--replay')) {
+if (!MAIN) { /* imported for its pieces */ } else if (args.includes('--small') || args.includes('--replay-small') || args.includes('--replay-pods')) { /* below */ } else if (args.includes('--replay')) {
   const [w, t, sd, out] = args.slice(args.indexOf('--replay') + 1);
   const r = fight(fleetOf(WEAPONS[w]()), TARGETS[t](Number(sd)), Number(sd), { ratio: ODDS[t] || 1 });
   const rep = r.b.toReplay();
@@ -194,4 +194,15 @@ if (MAIN && args.includes('--replay-small')) {
   const rep = b.toReplay(), s = summarise(b, scen);
   writeFileSync(out, packReplay(rep.meta, rep.cols));
   console.log(`${out}: lasers kept ${(1 - s.lost[0] / s.start[0]).toFixed(2)}, ${foe} kept ${(1 - s.lost[1] / s.start[1]).toFixed(2)}, ${Math.round(s.seconds)} s`);
+}
+
+// node tools/weapon-roles.mjs --replay-pods 0.4 1 out.bin : the horror-pod ships (cannon ship with a pod) against the mixed fleet at
+// that value ratio, as a packed replay; prints horrors let out and the score.
+if (MAIN && args.includes('--replay-pods')) {
+  const [ratio, sd, out] = args.slice(args.indexOf('--replay-pods') + 1);
+  const podShip = gunship([[BT.CANNON, 2400]], { stance: 'line', inside: [[BT.HORROR, 15, 10]], name: 'Pod ship' });
+  const r = fight(fleetOf(podShip), TARGETS.mixed(Number(sd)), Number(sd), { ratio: Number(ratio) });
+  const rep = r.b.toReplay();
+  writeFileSync(out, packReplay(rep.meta, rep.cols));
+  console.log(`${out}: pods at ${ratio}:1 seed ${sd}: ${r.b.hSpawned} horrors, score ${r.score.toFixed(2)}, ${Math.round(r.s.seconds)} s`);
 }

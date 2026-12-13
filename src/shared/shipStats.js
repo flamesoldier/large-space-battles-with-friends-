@@ -187,7 +187,9 @@ export function analyzeDesign(d) {
   if (badGroups.some((g) => g.type === BT.CLONE)) errors.push('Cloning vats must be whole 10×10 units, not touching each other.');
   if (badGroups.some((g) => g.type === BT.BAY)) errors.push(`Fighter bays must be whole ${MULTIBLOCK[BT.BAY].size}×${MULTIBLOCK[BT.BAY].size} units, not touching each other.`);
 
-  if (!weapons.length) warnings.push('No weapons: the ship counts as a disarmed hulk in battle.');
+  const hasPod = groups.some((g) => g.type === BT.HORROR && g.ok); // a horror pod counts as a weapon (owner, 13 Dec 2026)
+  if (!weapons.length && !hasPod) warnings.push('No weapons: the ship counts as a disarmed hulk in battle.');
+  else if (!weapons.length) warnings.push('Only horror pods: the ship stays in the battle until it is destroyed, but it never shoots.');
   else if (!weapons.some((x) => x.type !== BT.PD)) warnings.push(`Only point defence: it can only hit ships within ${WEAPON[BT.PD].range}.`);
   else if (!weapons.some((x) => x.type !== BT.PD && x.type !== BT.BAY)) warnings.push('Only fighter bays (and point defence): the ship fights through its fighters alone.');
   const sealed = weapons.filter((x) => x.buried && x.type === BT.BAY);

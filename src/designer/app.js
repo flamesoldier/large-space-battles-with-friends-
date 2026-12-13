@@ -10,7 +10,7 @@ import { analyzeDesign, encodeDesign, decodeDesign, designCost, countBlocks, hul
 import { shipyardPrice, shipyardPriceAt, crowdingSurcharge, SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, defensePrice, DEFENSE_PRICE_SHARE, DEFENSE_BUILD_HOURS, MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, CLONES_PER_VAT, MERCHANT_YARD_MULT, merchantYardPrice } from '../shared/economy.js';
 import { makeDesign, CLASSES } from '../shared/designs.js';
 import { FORTRESSES, loadFortress } from '../shared/fortresses.js';
-import { Battle, DT } from '../sim/battle.js';
+import { Battle, DT, armedShip } from '../sim/battle.js';
 import { packReplay } from '../shared/replayFormat.js';
 import { ShipEditor } from './editor.js';
 import { makeGuide, rectOf } from '../galaxy/guide.js';
@@ -88,7 +88,7 @@ const BLOCK_HINT = {
   [BT.SHIELD]: () => `A ${nf(shieldCap(1))} shield refilling ${nf(shieldRegen(1))}/s; each extra generator adds less. Explodes if a block dies, so protect it. Flak can't hurt a ship while its shield is up (its fragments are too light). Best against: flak and steady small hits. Beaten by: missiles.`,
   [BT.CARGO]: () => `Merchant ships only. Every hold on a merchant fleet earns credits each trade trip; routes that link a world making a resource with one wanting it earn far more.`,
   [BT.CLONE]: () => `Merchant ships only. Each unit makes ${CLONES_PER_VAT === 1 ? '1 citizen' : `${CLONES_PER_VAT} citizens`} of your species at every world on the trade route, each trip.`,
-  [BT.HORROR]: () => `No attack. When it's destroyed (or the hub is) it bursts in ${HORROR_POD.count} interdimensional projectiles that hurt every ship nearby, yours too, and lets out a horror (about ${nf(HORROR.worth)} cr of fighting strength) that attacks every fleet. Best when the enemy outvalues you. Bad when you outvalue them: you pay for it, and the horrors hit you too.`,
+  [BT.HORROR]: () => `No attack, but it counts as a weapon: a ship with a whole pod stays in the fight after its guns are gone, until it's destroyed. When it's destroyed (or the hub is) it bursts in ${HORROR_POD.count} interdimensional projectiles that hurt every ship nearby, yours too, and lets out a horror (about ${nf(HORROR.worth)} cr of fighting strength) that attacks every fleet. Best when the enemy outvalues you. Bad when you outvalue them: you pay for it, and the horrors hit you too.`,
   [BT.ANGEL]: () => `Commonwealth only. VERY FRAGILE: protect it deep inside the ship; she dies once ${SUMMON_BREAK} of its blocks are gone. No attack: when the battle starts it summons an angel horror from another dimension (${nf(ANGEL.hp)} health, a sword of light doing ${nf(ANGEL.damage)} a second) who fights for you, and every ${ANGEL.grace} s gives the friendly ship near her that's being hit hardest a white shield of ${nf(ANGEL.shield)} (one shield generator's worth; it never refills). Support: a ship holds one creature's gift at a time, so she always picks a ship without one. A support unit: weak on its own, strong with a fleet.`,
   [BT.WITCH]: () => `Purist Regime only. VERY FRAGILE: protect it deep inside the ship; she dies once ${SUMMON_BREAK} of its blocks are gone. No attack: when the battle starts it summons a witch horror from another dimension (${nf(WITCH.hp)} health, fast) who crawls up to an enemy ship, leaps onto its hull and holds on with two bony appendages while she tears at it with a quick burst of ${WITCH.burst} claw strikes, ${nf(WITCH.damage)} each on one block, then crawls on (about ${nf(witchDps())} damage a second). Support: every ${SUPPORT.witch.grace} s she curses the enemy ship near her that hits hardest, −${Math.round((1 - SUPPORT.witch.mult) * 100)}% damage for the rest of the battle (one creature's gift a ship). A support unit: weak on its own, strong with a fleet.`,
   [BT.DRAGON]: () => `Liberation Front only. VERY FRAGILE: protect it deep inside the ship; it dies once ${SUMMON_BREAK} of its blocks are gone. No attack: when the battle starts it summons a dragon horror from another dimension (${nf(DRAGON.hp)} health) that fights for you, breathing a cone of ${DRAGON.count} fireballs every ${DRAGON.cooldown} s at enemies within ${DRAGON.range} blocks (about ${nf((DRAGON.count * DRAGON.damage) / DRAGON.cooldown)} damage a second). Support: every ${SUPPORT.dragon.grace} s it gives the friendly ship near it that hits hardest +${Math.round((SUPPORT.dragon.mult - 1) * 100)}% damage for the rest of the battle (one creature's gift a ship). A support unit: weak on its own, strong with a fleet.`,
@@ -1265,7 +1265,7 @@ $('t-run').addEventListener('click', async () => {
     const rows = Array.from({ length: scen.mineDesigns }, () => ({ n: 0, alive: 0, value: 0, lost: 0 }));
     scen.ships.forEach((sh, k) => {
       if (sh.team !== 0) return;
-      const e = b.byId[k], c = designCost(scen.designs[sh.design]), out = e.dead || e.hubDead || !e.weapons.length, r = rows[sh.design];
+      const e = b.byId[k], c = designCost(scen.designs[sh.design]), out = e.dead || e.hubDead || !armedShip(e), r = rows[sh.design];
       r.n++; r.value += c; if (out) r.lost += c; else r.alive++;
     });
     perDesign = rows.map((r, k) => r.n ? `<tr><td class="sub">${escapeHtml(scen.designs[k].name || 'Your design')}</td><td>${r.n}</td><td>${r.alive}</td><td>${fmt(r.value)}</td><td>${fmt(r.lost)} (${Math.round((r.lost / r.value) * 100)}%)</td></tr>` : '').join('');
@@ -1550,7 +1550,7 @@ $('sim-run').addEventListener('click', async () => {
   lastReplay = { blob: new Blob([packReplay(rep.meta, rep.cols)]), computeMs, sides: ['Side 1', 'Side 2'] };
   const per = scen.designs.map(() => ({ n: 0, alive: 0, value: 0, lost: 0 }));
   scen.ships.forEach((sh, k) => {
-    const e = b.byId[k], c = designCost(scen.designs[sh.design]), out = e.dead || e.hubDead || !e.weapons.length, r = per[sh.design];
+    const e = b.byId[k], c = designCost(scen.designs[sh.design]), out = e.dead || e.hubDead || !armedShip(e), r = per[sh.design];
     r.n++; r.value += c; if (out) r.lost += c; else r.alive++;
   });
   const pct = (a, t) => `${t ? Math.round((a / t) * 100) : 0}%`;

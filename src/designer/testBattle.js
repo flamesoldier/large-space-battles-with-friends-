@@ -5,6 +5,7 @@ import { makeDesign, CLASS_MIX } from '../shared/designs.js';
 import { designCost } from '../shared/shipStats.js';
 import { mulberry32 } from '../shared/rng.js';
 import { layoutDefences, defenceReach, fleetSpots } from '../world/battleSetup.js';
+import { armedShip } from '../sim/battle.js';
 
 // How many copies to field by default, so a test is a proper fleet fight but stays quick.
 export const DEFAULT_COPIES = { corvette: 30, frigate: 20, destroyer: 12, cruiser: 6, battleship: 3, titan: 1, dreadnought: 1, leviathan: 1, colossus: 1, worldbreaker: 1 };
@@ -90,7 +91,7 @@ export function summarise(battle, scen) {
     const s = scen.ships[k], e = battle.byId[k], c = designCost(scen.designs[s.design]);
     start[s.team] += c;
     // A ship that lost its hub or every weapon is out of the fight: count it as lost.
-    if (e.dead || e.hubDead || !e.weapons.length) lost[s.team] += c;
+    if (e.dead || e.hubDead || !armedShip(e)) lost[s.team] += c;
   }
   const alive = battle.teamAlive;
   const winner = alive[0] && !alive[1] ? 0 : alive[1] && !alive[0] ? 1 : lost[1] / start[1] > lost[0] / start[0] ? 0 : lost[0] / start[0] > lost[1] / start[1] ? 1 : -1;

@@ -3,7 +3,7 @@
 // designs survive crop, save and load unchanged.
 import assert from 'node:assert/strict';
 import { makeDesign, CLASSES } from '../src/shared/designs.js';
-import { NAV, DANCE, Battle } from '../src/sim/battle.js';
+import { NAV, DANCE, Battle, armedShip } from '../src/sim/battle.js';
 import { BT, BLOCKS, MULTIBLOCK, SHIELD, WEAPON, RIFT_POP, HORROR, HORROR_POD, ANGEL, DRAGON, WITCH, SUPPORT, SUMMON_BREAK, isWeapon, shieldRegen, shieldCap } from '../src/shared/blocks.js';
 import { riftParticle, riftSpeedStep } from '../src/shared/rift.js';
 import { analyzeDesign, cropDesign, encodeDesign, decodeDesign, weaponFacing } from '../src/shared/shipStats.js';
@@ -1406,6 +1406,18 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   // No pods or rift engines: no horrors' side, so every other battle has exactly the sides it had.
   const fr = makeDesign('frigate', 21);
   assert.equal(new Battle({ designs: [fr], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0 }, { design: 0, team: 1, x: 300, y: 0, a: 0 }], seed: 1, maxTime: 1 }).hT, -1, 'no horrors without pods or rifts');
+  // A pod counts as a weapon (owner, 13 Dec 2026): with every gun gone the pod ship is still in the fight (not a disarmed hulk),
+  // until its pod bursts.
+  {
+    const bw = new Battle({ designs: [pod, fr], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0 }, { design: 1, team: 1, x: 600, y: 0, a: Math.PI }], seed: 3, maxTime: 30 });
+    const e = bw.byId[0];
+    for (const wpn of [...e.weapons]) for (const c of wpn.cells || [wpn.cell]) bw.damageCell(e, c, 1e9);
+    bw.resolveDamage(); bw.step();
+    assert.ok(!e.weapons.length && armedShip(e) && bw.armed[0].includes(e), 'guns all gone, the pod ship is still in the fight');
+    bw.releasePod(e, e.pods[0]);
+    assert.ok(!armedShip(e), 'once its pod has burst it is a disarmed hulk');
+    assert.ok(analyzeDesign({ ...pod, cells: pod.cells.map((t) => (isWeapon(t) && t !== BT.HORROR ? BT.ARMOR : t)) }).warnings.some((x) => x.startsWith('Only horror pods')), 'a pod-only design is not called weaponless');
+  }
   // The pod ship's hub is destroyed: the pod bursts (HORROR_POD.count projectiles, drawn as rift shots), one horror comes through on
   // the horrors' own side, and the burst hurts its own side's ship alongside it too.
   const ships = [{ design: 0, team: 0, x: 0, y: 0, a: 0 }, { design: 1, team: 0, x: 0, y: h + 6, a: 0 }, { design: 1, team: 1, x: 600, y: 0, a: Math.PI }];
