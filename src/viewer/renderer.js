@@ -3,7 +3,7 @@
 // Per-frame CPU work is filling one Float32Array, with viewport culling and a
 // level-of-detail switch that draws a whole ship as one quad when blocks are < ~1px.
 
-import { BT } from '../shared/blocks.js';
+import { BT, HORROR_MOUTHS, HORROR_MOUTH_R, horrorMouthAngle } from '../shared/blocks.js';
 import { hash01 } from '../shared/rng.js';
 import { lowerBound, fighterAt, creatureAt, creatureDist, creatureTimeAt, FIGHTER_POST } from './model.js';
 import { riftParticle, RIFT_W } from '../shared/rift.js';
@@ -1794,14 +1794,17 @@ export class Renderer {
       const b = rot + j * 1.2566 + 0.9 + (h(j + 230) - 0.5) * 0.5, d = (1.6 + 1.2 * h(j + 240)) * k;
       tentacle(x + Math.cos(b) * d, y + Math.sin(b) * d, b + (h(j + 250) - 0.5) * 1.2, 3, 0.75, 0.42, h(j + 260) < 0.5 ? 1 : -1, j + 20, C.hrTentS, 1);
     }
-    // mouths all over it, each gnashing open and shut at its own pace, the biggest in the middle
-    for (let j = 0; j < 7; j++) {
-      const b = rot + j * 0.8976 + 0.5 + (h(j + 150) - 0.5) * 0.5, d = (j === 0 ? 0.2 : 2.0 + 1.3 * h(j + 170)) * k;
-      const s = (j === 0 ? 1.35 : 0.7 + 0.4 * h(j + 190)) * k, mx = x + Math.cos(b) * d, my = y + Math.sin(b) * d;
+    // mouths: three big ones round the rim, the ones it fires from (13 Dec 2026: each covers its own third of the circle, so they
+    // sweep round with the mass, horrorMouthAngle), and four small ones between them, each gnashing open and shut at its own pace
+    for (let j = 0; j < HORROR_MOUTHS + 4; j++) {
+      const big = j < HORROR_MOUTHS;
+      const b = big ? horrorMouthAngle(fid, t, j) : rot + (j - HORROR_MOUTHS) * 1.5708 + 1.55 + (h(j + 150) - 0.5) * 0.4;
+      const d = (big ? HORROR_MOUTH_R : 1.4 + 0.8 * h(j + 170)) * k;
+      const s = (big ? 1.45 : 0.6 + 0.3 * h(j + 190)) * k, mx = x + Math.cos(b) * d, my = y + Math.sin(b) * d;
       const open = st === 2 ? 1 : 0.5 + 0.5 * Math.sin(t * (0.1 + 0.08 * h(j + 210)) + j * 2.3 + ph);
       sol.push(mx, my, b + 1.5708, s * 1.22, s * (0.55 + 0.6 * open), 6, C.hrBody); // the fold of flesh round it
       sol.push(mx, my, b + 1.5708, s, s * (0.25 + 0.75 * open), 7, C.hrLip);
-      g.push(mx, my, 0, s * 1.5, s * 1.5, 1, alpha2(C.hrAura, 0.22 * open));
+      g.push(mx, my, 0, s * 1.5, s * 1.5, 1, alpha2(C.hrAura, (big ? 0.32 : 0.22) * open));
     }
     // eyes in the gaps between the mouths, blinking now and then
     for (let j = 0; j < 8; j++) {

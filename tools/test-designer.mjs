@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { makeDesign, CLASSES } from '../src/shared/designs.js';
 import { NAV, DANCE, Battle, armedShip } from '../src/sim/battle.js';
-import { BT, BLOCKS, MULTIBLOCK, SHIELD, WEAPON, RIFT_POP, HORROR, HORROR_POD, ANGEL, DRAGON, WITCH, SUPPORT, SUMMON_BREAK, isWeapon, shieldRegen, shieldCap } from '../src/shared/blocks.js';
+import { BT, BLOCKS, MULTIBLOCK, SHIELD, WEAPON, RIFT_POP, HORROR, HORROR_POD, HORROR_MOUTH_R, horrorMouthAngle, ANGEL, DRAGON, WITCH, SUPPORT, SUMMON_BREAK, isWeapon, shieldRegen, shieldCap } from '../src/shared/blocks.js';
 import { riftParticle, riftSpeedStep } from '../src/shared/rift.js';
 import { analyzeDesign, cropDesign, encodeDesign, decodeDesign, weaponFacing } from '../src/shared/shipStats.js';
 import { binOf, binOpen, lineOfFire } from '../src/shared/arcs.js';
@@ -1995,6 +1995,37 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   }
   assert.ok(ticks > 500 && worst < 1.5, `horrors keep out of ships and wrecks: deepest ${worst.toFixed(2)} blocks in, touching ${touching} of ${ticks} horror-ticks`);
   console.log(`  horror bodies: deepest ${worst.toFixed(2)} blocks into a ship or wreck, touching in ${touching} of ${ticks} horror-ticks`);
+}
+
+// A horror's three mouths (owner, 13 Dec 2026: "a blob with multiple mouths… fire like that from the 3 angles… so they can still fire at
+// one ship the same but when surrounded they have even more dps"): a horror held still among still, unkillable frigates fires about one
+// bolt a second when they're all on one side and about three when they're all round it; every bolt leaves from one of its three mouths
+// and goes into that mouth's third of the circle.
+{
+  const fr = makeDesign('frigate', 3);
+  const run = (ring) => {
+    const ships = [];
+    for (let i = 0; i < 12; i++) { const a = ring ? (i / 12) * 2 * Math.PI : (i - 6) * 0.04; ships.push({ design: 0, team: 0, x: 100 * Math.cos(a), y: 100 * Math.sin(a), a: a + Math.PI, fixed: true }); }
+    const b = new Battle({ designs: [fr], ships, seed: 1, maxTime: 40, horrors: 1 });
+    for (const e of b.byId) if (e.hp) e.hp.fill(1e9);
+    let n = 0, off = 0;
+    const f = b.horrorBolt.bind(b);
+    b.horrorBolt = (i, m) => {
+      const k0 = b.R.shotKind.n, r = f(i, m);
+      if (r) {
+        n++;
+        const ma = horrorMouthAngle(b.Fi.rec[i], b.now, m), sx = b.R.shotX.a[k0] / b.evQ, sy = b.R.shotY.a[k0] / b.evQ;
+        if (Math.abs(Math.hypot(sx - b.Fi.x[i], sy - b.Fi.y[i]) - HORROR_MOUTH_R) > 1) off++;
+      }
+      return r;
+    };
+    while (b.step()) { const Fi = b.Fi; for (let i = 0; i < Fi.n; i++) if (Fi.hor[i] === 1) { Fi.hp[i] = 1e9; Fi.vx[i] = 0; Fi.vy[i] = 0; Fi.x[i] = 0; Fi.y[i] = 0; } }
+    assert.equal(off, 0, 'every bolt leaves from a mouth');
+    return n;
+  };
+  const one = run(false), all = run(true);
+  assert.ok(one >= 30 && one <= 55 && all >= one * 2.3, `one mouth bears on enemies on one side, all three when surrounded (${one} vs ${all} bolts in 40 s)`);
+  console.log(`  horror mouths: ${one} bolts in 40 s at enemies on one side, ${all} when surrounded`);
 }
 
 // 3.0 admiral bonuses (owner, 9 Dec 2026: "each level should give 5% ship damage 5 % health"): a ship spawned with hpK has every

@@ -1,3 +1,4 @@
+import { hash01 } from './rng.js';
 // Block catalogue shared by the ship designer, the battle sim and the replay viewer.
 // 1 block = 1 world unit. Ship local +x is "forward" (the nose).
 
@@ -256,6 +257,14 @@ export const HORROR_POD = { after: 25, count: 120, damage: 150, splash: 8, life:
 // A horror bursts when it dies (owner, 8 Dec 2026, fourth round: "when they die they could explode in projectiles too"): the
 // same interdimensional projectiles as a pod's burst (they hurt every side and wrecks, never horrors), fewer of them. My first guess.
 export const HORROR_DEATH = { count: 60, damage: 150, life: 5 };
+// The horror's three mouths (owner, 13 Dec 2026: "the horror itself being a blob with multiple mouths i thought it would make sense to fire
+// like that from the 3 angles… so they can still fire at one ship the same but when surrounded they have even more dps"): each big mouth
+// on its rim fires its own bolts, only at things in its third of the circle round it. The mass turns slowly by itself, so the mouths
+// sweep round; this is the angle of mouth s at tick t, shared by the sim and the viewer (fid = the horror's launch record).
+export const HORROR_MOUTHS = 3, HORROR_MOUTH_R = 3.6;
+export function horrorMouthAngle(fid, t, s) {
+  return hash01(fid, 1) * 6.283 + t * 0.004 + 0.5 + (s * 2 * Math.PI) / HORROR_MOUTHS;
+}
 export const HORROR = { hp: 22000, speed: 20, turn: 1.5, r: 7, orbit: 60, range: 120, bolt: 50, damage: 1800, splash: 4, cooldown: 1, plasma: 2500, worth: 5000, rift: 5 };
 // The angel (owner, 11 Dec 2026: "I want a government choice to be permanent and I'll give each of them an extra unit. Each
 // one will be a weapon that summons a creature from another dimension once at the start of a battle. Let's start with

@@ -11,7 +11,7 @@
 //    their position at any time with a formula and nothing has to be recorded.
 //  * Everything is recorded as events + low-rate transform samples (see toReplay()).
 
-import { BT, BLOCKS, WEAPON, MULTIBLOCK, COOKOFF, FLAK_POP, RIFT_POP, HORROR, HORROR_POD, HORROR_DEATH, ANGEL, DRAGON, WITCH, SUPPORT, SUMMON_BREAK, SHIELD, shieldRegen, shieldCap, isWeapon, isThruster, thrustInfo, moveStats, MOVE, flakBurstValue } from '../shared/blocks.js';
+import { BT, BLOCKS, WEAPON, MULTIBLOCK, COOKOFF, FLAK_POP, RIFT_POP, HORROR, HORROR_POD, HORROR_DEATH, HORROR_MOUTHS, HORROR_MOUTH_R, horrorMouthAngle, ANGEL, DRAGON, WITCH, SUPPORT, SUMMON_BREAK, SHIELD, shieldRegen, shieldCap, isWeapon, isThruster, thrustInfo, moveStats, MOVE, flakBurstValue } from '../shared/blocks.js';
 import { riftParticle, riftSpeedStep } from '../shared/rift.js';
 import { lineOfFire, updateLineOfFire, binOf, binOpen, binAngle, ARC_BINS } from '../shared/arcs.js';
 import { bayRoute } from '../shared/bayRoute.js';
@@ -2219,29 +2219,61 @@ export class Battle {
   }
 
   /**
-   * A horror fires a green bolt (owner, 8 Dec 2026, second round: "slowly fly round shooting green projectiles"): at the ship it
-   * circles if any of its blocks is within HORROR.range, led for the bolt's flight, else at an enemy fighter in reach. The bolt
+   * A horror's mouth m fires a green bolt (owner, 8 Dec 2026, second round: "slowly fly round shooting green projectiles"; 13 Dec
+   * 2026: three mouths, each firing only over its own third of the circle, horrorMouthAngle): at a block of the ship it circles if one
+   * in reach lies in that third, else the nearest other ship there, else an enemy fighter there, led for the bolt's flight. The bolt
    * (K_HBOLT, drawn as a rift shot) flies at HORROR.bolt and spends HORROR.damage on the blocks nearest where it hits, like a
    * cannon shell. False if nothing is in reach.
    */
-  horrorBolt(i) {
-    const Fi = this.Fi, H = HORROR, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i], r = H.range;
-    let ax, ay, vx = 0, vy = 0;
-    const tg = this.byId[Fi.target[i]];
-    if (tg && !tg.dead && tg.kind === SHIP && Math.hypot(tg.x - x, tg.y - y) - tg.radius <= r && this.aimInRange(tg, x, y, r * r)) {
-      ax = this._ax; ay = this._ay; vx = tg.vx; vy = tg.vy;
-    } else {
-      const j = this.nearestFighter(x, y, r, team);
-      if (j < 0) return false;
-      ax = Fi.x[j]; ay = Fi.y[j]; vx = Fi.vx[j]; vy = Fi.vy[j];
+  horrorBolt(i, m) {
+    const Fi = this.Fi, H = HORROR, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i], r = H.range, r2 = r * r;
+    const ma = horrorMouthAngle(Fi.rec[i], this.now, m), mc = Math.cos(ma), ms = Math.sin(ma), half = Math.PI / HORROR_MOUTHS;
+    const inSec = (px, py) => { const dx = px - x, dy = py - y; return Math.abs(Math.atan2(dx * ms - dy * mc, dx * mc + dy * ms)) <= half; };
+    let ax = 0, ay = 0, vx = 0, vy = 0, got = false;
+    const tryShip = (o) => {
+      if (!o || o.dead || o.kind !== SHIP || this.fr[(team << 4) | o.team] || Math.hypot(o.x - x, o.y - y) - o.radius > r) return false;
+      for (let k = 0; k < 3; k++) if (this.aimInRange(o, x, y, r2) && inSec(this._ax, this._ay)) { ax = this._ax; ay = this._ay; vx = o.vx; vy = o.vy; return true; }
+      return false;
+    };
+    got = tryShip(this.byId[Fi.target[i]]); // the ship it circles first
+    if (!got) { // else the nearest other ship in this mouth's third
+      let bd = Infinity, best = null;
+      this.grid.queryBox(x - r, y - r, x + r, y + r, (o) => {
+        if (o.dead || o.kind !== SHIP || o.id === Fi.target[i] || this.fr[(team << 4) | o.team]) return;
+        const d = Math.hypot(o.x - x, o.y - y) - o.radius;
+        if (d < bd && d <= r && inSec(o.x, o.y)) { bd = d; best = o; }
+      });
+      if (best) got = tryShip(best);
     }
-    const t = Math.min(Math.hypot(ax - x, ay - y) / H.bolt, 4);
-    const ang = Math.atan2(ay + vy * t - y, ax + vx * t - x), life = Math.round((r * 1.6) / H.bolt / DT);
+    if (!got && this.fFoe[team]) { // else an enemy fighter in reach on that side
+      let bd = r2, j = -1;
+      this.fgrid.queryBox(x - r, y - r, x + r, y + r, (o) => {
+        const q = o.i;
+        if (Fi.hp[q] <= 0 || !this.fighterFoe(q, team)) return;
+        const d = (Fi.x[q] - x) ** 2 + (Fi.y[q] - y) ** 2;
+        if (d < bd && inSec(Fi.x[q], Fi.y[q])) { bd = d; j = q; }
+      });
+      if (j >= 0) { ax = Fi.x[j]; ay = Fi.y[j]; vx = Fi.vx[j]; vy = Fi.vy[j]; got = true; }
+    }
+    if (!got) return false;
+    const ox = x + mc * HORROR_MOUTH_R, oy = y + ms * HORROR_MOUTH_R; // out of that mouth
+    const t = Math.min(Math.hypot(ax - ox, ay - oy) / H.bolt, 4);
+    const ang = Math.atan2(ay + vy * t - oy, ax + vx * t - ox), life = Math.round((r * 1.6) / H.bolt / DT);
     this.dmgBy = team; this.dmgW = BT.HORROR; this.dmgSrc = -1;
-    const step = Math.round((H.bolt * 200) / RIFT_W.speed), rec = this.shotStart(K_HBOLT, team, x, y, ang, false, step);
-    this.addProjectile(K_HBOLT, BT.HORROR, x, y, Math.cos(ang) * H.bolt, Math.sin(ang) * H.bolt, life, -1, team, -1, H.damage, 0, rec);
+    const step = Math.round((H.bolt * 200) / RIFT_W.speed), rec = this.shotStart(K_HBOLT, team, ox, oy, ang, false, step);
+    this.addProjectile(K_HBOLT, BT.HORROR, ox, oy, Math.cos(ang) * H.bolt, Math.sin(ang) * H.bolt, life, -1, team, -1, H.damage, 0, rec);
     return true;
   }
+
+  /** A horror's three mouths, each with its own reload (Fi.cd, Fi.gc, Fi.ab: a horror uses none of them otherwise). */
+  horrorMouths(i) {
+    const Fi = this.Fi, T = [Fi.cd, Fi.gc, Fi.ab];
+    for (let m = 0; m < HORROR_MOUTHS; m++) {
+      if ((T[m][i] -= DT) > 0) continue;
+      T[m][i] = this.horrorBolt(i, m) ? HORROR.cooldown * (0.85 + 0.3 * this.rng()) : 0.2;
+    }
+  }
+
 
   /**
    * Where a creature's strike lands (owner, 11 Dec 2026: "a straight attack like a laser not curved also it looked like it penetrated
@@ -3269,7 +3301,7 @@ export class Battle {
     if (this.hT < 0) return;
     this.addFighter(x, y, ang, this.hT, -1, 0, -1);
     const Fi = this.Fi, i = Fi.n - 1;
-    Fi.hor[i] = 1; Fi.hp[i] = HORROR.hp; Fi.cd[i] = 1 + this.rng();
+    Fi.hor[i] = 1; Fi.hp[i] = HORROR.hp; Fi.cd[i] = 1 + this.rng(); Fi.gc[i] = 1 + this.rng(); Fi.ab[i] = 1 + this.rng(); // its three mouths' timers (horrorMouths)
     Fi.vx[i] = Math.cos(ang) * HORROR.speed; Fi.vy[i] = Math.sin(ang) * HORROR.speed;
     this.R.shotKind.set(Fi.rec[i], 9);
     this.hN++; this.hSpawned++;
@@ -3449,10 +3481,10 @@ export class Battle {
         }
         continue;
       }
+      if (Fi.hor[i] === 1) { this.horrorMouths(i); continue; }
       if (Fi.hor[i] === 2 && (Fi.gc[i] -= DT) <= 0) Fi.gc[i] = this.angelGrace(i) ? ANGEL.grace : 1; // her white shield, when it's ready and someone needs it
       Fi.cd[i] -= DT;
       if (Fi.cd[i] > 0 || Fi.rt[i] >= 0) continue; // no shooting while still inside its carrier
-      if (Fi.hor[i] === 1) { Fi.cd[i] = this.horrorBolt(i) ? HORROR.cooldown * (0.85 + 0.3 * this.rng()) : 0.2; continue; }
       if (Fi.hor[i] === 2) { Fi.cd[i] = this.angelSword(i) ? ANGEL.cooldown * (0.85 + 0.3 * this.rng()) : 0.2; continue; }
       if (Fi.hor[i] === 3) { Fi.cd[i] = this.dragonBreath(i) ? DRAGON.cooldown * (0.85 + 0.3 * this.rng()) : 0.2; continue; }
       Fi.cd[i] = this.fighterGun(i) ? FIGHTER.cooldown * (0.85 + 0.3 * this.rng()) : 0.2;
@@ -3494,8 +3526,19 @@ export class Battle {
   horrorBody(i) {
     const Fi = this.Fi, H = Fi.hor[i] === 4 ? WITCH : Fi.hor[i] === 3 ? DRAGON : Fi.hor[i] === 2 ? ANGEL : HORROR, R = H.r + HORROR_SKIN, x = Fi.x[i], y = Fi.y[i]; // angels (11 Dec 2026) too: same body size
     let px = x + Fi.vx[i] * DT, py = y + Fi.vy[i] * DT;
-    for (let pass = 0; pass < 2; pass++) {
+    for (let pass = 0; pass < 3; pass++) { // other bodies give way first, so the push off a hull has the last word (13 Dec 2026: a horror squeezed
+      // between another horror and a stream of debris was pushed back into a chip)
       let moved = false;
+      if (this.hN + this.aN + this.dN + this.wN > 1) { // other horrors and angels, where last tick's fighter grid has them (its own entry is exactly at x, y)
+        const need = 2 * H.r;
+        this.fgrid.queryBox(px - need, py - need, px + need, py + need, (o) => {
+          if (o.radius !== H.r || (o.x === x && o.y === y)) return;
+          const dx = px - o.x, dy = py - o.y, d = Math.hypot(dx, dy);
+          if (d >= need) return;
+          const k = (need - d) / 2 / (d || 1); // each gives way half
+          px += (d ? dx : 1) * k; py += (d ? dy : 0) * k; moved = true;
+        });
+      }
       this.grid.queryBox(px - R, py - R, px + R, py + R, (o) => {
         if (o.dead || !o.types) return;
         // Against where the ship or wreck will be after its own step this tick (ships move after fighters).
@@ -3508,16 +3551,6 @@ export class Battle {
         if (g >= Rs) return;
         px += this._hnx * (Rs - g); py += this._hny * (Rs - g); moved = true;
       });
-      if (this.hN + this.aN + this.dN + this.wN > 1) { // other horrors and angels, where last tick's fighter grid has them (its own entry is exactly at x, y)
-        const need = 2 * H.r;
-        this.fgrid.queryBox(px - need, py - need, px + need, py + need, (o) => {
-          if (o.radius !== H.r || (o.x === x && o.y === y)) return;
-          const dx = px - o.x, dy = py - o.y, d = Math.hypot(dx, dy);
-          if (d >= need) return;
-          const k = (need - d) / 2 / (d || 1); // each gives way half
-          px += (d ? dx : 1) * k; py += (d ? dy : 0) * k; moved = true;
-        });
-      }
       if (!moved) break;
     }
     let vx = (px - x) / DT, vy = (py - y) / DT;
