@@ -41,8 +41,8 @@ export function economyHTML(world, pid, opts = {}) {
   let h = '<div class="ec-tiles">';
   h += tile('Credits now', cr(R.credits));
   if (perHour !== null) h += tile('Income now', `+${cr(perHour)} an hour`, rate.royalty > 0 ? `${cr(rate.tax)} tax · ${cr(rate.royalty)} royalties` : '');
-  h += tile('Earned', `+${cr(R.earned)}`, '', 'in');
-  h += tile('Spent', `−${cr(R.spent)}`, '', 'out');
+  h += tile('Earned', `+${cr(R.earned)}`, '', 'ec-in');
+  h += tile('Spent', `−${cr(R.spent)}`, '', 'ec-out');
   h += '</div>';
   const section = (title, rows, total, cls, sign) => {
     const shown = rows.filter(([, v]) => v >= 0.5).sort((a, b) => b[1] - a[1]);
@@ -58,12 +58,12 @@ export function economyHTML(world, pid, opts = {}) {
       s += '</ul>';
     }
     const none = rows.filter(([k, v]) => v < 0.5 && (opts.show || []).includes(k)).map(([k]) => (MONEY_LABEL[k] || [k])[0]);
-    if (none.length) s += `<p class="hint">${cls === 'in' ? 'Nothing yet from' : 'Nothing spent yet on'} ${none.map((x) => esc(x.toLowerCase())).join(', ')}.</p>`;
+    if (none.length) s += `<p class="hint">${cls === 'ec-in' ? 'Nothing yet from' : 'Nothing spent yet on'} ${none.map((x) => esc(x.toLowerCase())).join(', ')}.</p>`;
     return s + '</section>';
   };
   h += '<div class="ec-cols">';
-  h += section('Money in', R.in, R.earned, 'in', '+');
-  h += section('Money out', R.out, R.spent, 'out', '−');
+  h += section('Money in', R.in, R.earned, 'ec-in', '+');
+  h += section('Money out', R.out, R.spent, 'ec-out', '−');
   h += '</div>';
   const fromStart = R.since <= (opts.gameStart ?? 0);
   h += `<p class="hint ec-sum">${fromStart ? 'You started with' : `On ${esc(clock(R.since))} you had`} ${cr(R.start)}. ${cr(R.start)} + ${cr(R.earned)} earned − ${cr(R.spent)} spent = ${cr(R.start + R.earned - R.spent)} now.`
