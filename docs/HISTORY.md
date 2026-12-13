@@ -47,7 +47,7 @@ to it.
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
 **18 players (owner, 13 Dec 2026: "more and more of my friends are interested in my game can we get it to support a max of 18
-players now?")**, not live yet (on `v3-dev`). `rules.js` `MAX_PLAYERS` 14 → **18** (= `MAX_SEATS`, the 18 `CHOOSABLE_COLORS`, so
+players now?")**, **live 13 Dec 2026** (owner: "great work, make it live!"; new games only). `rules.js` `MAX_PLAYERS` 14 → **18** (= `MAX_SEATS`, the 18 `CHOOSABLE_COLORS`, so
 every seat still gets its own colour); `/admin` new game: people 1–18, bots 0–17, the page's check 2–18 seats; comments in
 `setup.mjs`, `galaxyGen.js`, `world.js`. New games only (map generation); a running galaxy could already take late joiners up to 18
 from `/admin` → Add a player. Worlds per player unchanged (15). Measured: 15/16/17/18 players → 228/243/258/273 worlds,
