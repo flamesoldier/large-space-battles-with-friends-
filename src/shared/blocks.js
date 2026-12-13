@@ -297,7 +297,10 @@ export const ANGEL = { hp: 44000, speed: 28, turn: 2.2, r: 7, orbit: 10, range: 
 // mark, slowing to `hover` of its speed and turning `swing` times as fast, draws breath for `windup` s, then breathes `count`
 // fireballs one every `gap` s from its jaws (`mouth` blocks ahead of its middle, the neck turning up to `neck` rad from the way it
 // flies), swept from one side of the cone to the other (the other way next breath). Same damage a second: 12 × 675 / 3 s.
-export const DRAGON = { hp: 66000, speed: 26, turn: 2, r: 10, orbit: 35, range: 80, cooldown: 3, count: 12, cone: 0.35, fire: 90, damage: 675, splash: 4, plasma: 2500, worth: 15000, windup: 0.4, gap: 0.1, hover: 0.35, swing: 2.5, mouth: 9, neck: 1.2 };
+// It faces its mark first (owner, 14 Dec 2026: "can it turn to face a ship a bit more before it fires as the neck looks like it
+// unnaturally overextends"): the first fireball waits until it points within `face` rad of the spot (up to `wait` s more; the time
+// it waited comes off the rest after the breath), and the neck now turns only `neck` 0.7 rad (was 1.2).
+export const DRAGON = { hp: 66000, speed: 26, turn: 2, r: 10, orbit: 35, range: 80, cooldown: 3, count: 12, cone: 0.35, fire: 90, damage: 675, splash: 4, plasma: 2500, worth: 15000, windup: 0.4, gap: 0.1, hover: 0.35, swing: 2.5, mouth: 9, neck: 0.7, face: 0.25, wait: 1.2 };
 // The interdimensional witch (owner, 11 Dec 2026: "the purist unit will be a purple woman with claws sort of like a beautiful
 // interdimensional witch she has less hitpoints but is fast occasionally she will stop and fire 5 quick missiles in succession same
 // price as the angel but higher dps and speed"). Her mirror (BT.WITCH) is 20×20 for 5,000 cr like the angel's circle; summoned the same

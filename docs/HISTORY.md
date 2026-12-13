@@ -86,8 +86,8 @@ damage a second (2,700), fireballs that burn enemies only and stop on the first 
   noise holes with a line of fire round each); helpers `dgWedge`, `dgHot`, `dgNewRig`. About 1.4× the old size: 28 blocks snout to
   tail blade (was ~14), wingspan ~28 (was ~18). Wings: upper arm, forearm, four long fingers from the wrist, five membrane panels
   (down to its flank), a claw at the wrist. Horned head (two long horns, two cheek horns, a crest, brows, eyes, nostrils, a lower jaw
-  and fire in the throat when the mouth opens), a ridge of amber spines from skull to tail, four small legs with talons, an
-  arrowhead blade on the tail. Palette: `dgMem2`, `dgLimb`, `dgRidge`, `dgCoal`, `dgAsh` added. `drawFireballs`: tongues of flame and
+  and fire in the throat when the mouth opens), a ridge of amber spines from skull to tail, an arrowhead blade on the tail (four
+  small legs at first: removed the same day, below). Palette: `dgMem2`, `dgLimb`, `dgRidge`, `dgCoal`, `dgAsh` added. `drawFireballs`: tongues of flame and
   sparks behind each ball, a flare where it leaves the jaws. `drawDragonBoom` 21: a slit of fire, a ring, flames thrown out.
 - **Its death** (`drawDragonDeath`, `DRAGON_DEATH` 110 → **130** ticks; throes in `dragonRig` with q): throes: head thrown back, wings
   flung wide, every seam blazing, fire from its jaws. Then its own fire burns it down **from the pose it died in** (the same rig,
@@ -111,6 +111,26 @@ damage a second (2,700), fireballs that burn enemies only and stop on the first 
   Seen in headless Chrome at zoom 3–20: flight, a wingbeat, swing-in, wind-up, breath, arrival, death start to end, an old replay.
 - **Texts**: designer tooltip (`app.js`), `shipStats.js` INFERNO HORROR warning, patch notes line. `CLAUDE.md` unchanged (no new
   standing decision until he has seen it).
+- **After he saw it (owner, 14 Dec 2026: "very cool! i don't think it needs its front and back legs and can it turn to face a ship a
+  bit more before it fires as the neck looks like it unnaturally overextends")**, still not live; `inferno-horror-after.html` sent
+  again (seed 5, 3 titans: the same battle set-up as the before page). **Legs removed** (`dragonBody`: wings, body, neck, tail
+  only; now a standing rule in `CLAUDE.md`). **The neck**: measured first: in the replay he saw, the jaws were turned a median
+  0.71 rad from the body when a fireball left (90%: 1.42; fire direction up to 2.4 off). Two causes. (1) It fired on a timer whether
+  or not it had come round, with the neck allowed 1.2 rad. Now the first fireball waits until it points within `DRAGON.face` 0.25
+  rad of its mark (`dragonFacing`; up to `wait` 1.2 s more, the wait taken off the rest after the breath so the cycle stays 3 s)
+  and `neck` is 0.7. (2) The bigger cause: a creature's "heading" was just the way it last moved, and `horrorBody` shoving it off a
+  hull, wreck or other body (or a ship moving into it) turned that, mid-breath, up to right round. A dragon drawing breath or
+  breathing now steers by a heading it remembers (`Fi.hd`, new array; `steerFighter`), doesn't slide off along hulls (with one
+  close ahead it slows to 15% of its hover speed instead; `horrorBody` still holds it off), and a breath whose mark dies carries on
+  at another only if that is within `neck` of where it faces (else it ends). In the sim: fire direction off the body median 0.17
+  rad, 90% 0.34, 4 of 967 fireballs over 0.8 (was 128 of 720 after fix 1 alone). A path point is recorded every tick while it
+  draws breath and breathes. **Viewer**: the replay has no headings, so while it breathes the body is turned to the way it faced,
+  worked out from the fireballs (each one's direction less its share of the sweep: `faceOf` in `dragonRig`), blended in over the
+  wind-up and out after; the path's direction is now taken across 4 ticks of path (`pathDir`) and across 3 blocks for each
+  station of its back (hanging in the air it moves under a block a tick and the curve's tangent shook). Strength on the same 16
+  seeds × 4 titans as the old build: fire damage 185k → **192k** a battle, creatures live 52 → 49 s, enemy kept .57 → .58, wins 2
+  → 3: as before. Bench identical (149:59, 241,640, 4.25 MB); `test-designer` passes. Seen in headless Chrome: a breath on the
+  way in and one swung into from circling (neck in line with the body, sweeping the stream).
 
 **Shipyards build 3 ships, bounty 8–16% (owner, 14 Dec 2026: "i like the infinite scaling battles but what would be a good way to slow down the curve? our game will probably end by day 20 but 37 billion credits would be too much for the server to handle"; then "ok i think its fine make the 3 ships, bounty 8–16% live")**, **live 14 Dec 2026**. `SHIPS_PER_BUILD` 5 → 3, `BOUNTY_MIN/EVEN/MAX` 0.10/0.15/0.20 → 0.08/0.12/0.16 (`src/shared/economy.js`); pirates' kill bounty follows BOUNTY_MAX (16%). Battle-log bounty text now reads the constants (`world.js`, was a hard-coded "10–20%"). Tutorial, panels and designer read the constants. Version 3.0 patch notes: Bounty line reworded, new Shipyards line. Applies to the running game at once (every built shipyard makes 3 from its next build).
 Why: `tools/sim-war.mjs` (4 players, 20 days, seed 1, stand-in battles, ~4,000 cr a bot ship) found the **bounty loop** (destroyed ships → bounty → shipyards that build forever) makes battle size compound: typical / biggest player battle on day 20, friends logging in daily (`--login 24`): now 3.6B / 5.5B cr (~900k / 1.4M ships); 3 ships 1.2B / 2.7B; 8–16% 2.2B / 4.4B; **both 580M / 1.6B (~145k / 390k ships)**; no bounty 157M / 401M; bounty capped at 6 h of income per battle 271M / 819M. Bots spending hourly (`--login 1`, his 3600× test): now 30B / 63B; both 2.1B / 3.0B. One 120-day run (now): a winner holding all 63 worlds on day 53. Admirals unaffected by 3 ships (close battles within 1.5×: 82% → 73–82%, no shipyard worlds lost, busy ~90%). Server limit: ~100k ships in one battle on 24 GB (SHIP_BYTES 170 KB). So even with both, day-20 biggest battles exceed it; **offered and not built**: a 6-hour-of-income bounty cap per battle, and fighting battles over ~50k ships at reduced scale. Payback in credits (told the owner): shipyard via bounty ~20 h now → ~42 h; merchant shipyard ~10 h on a good route (compounds fastest; owner: "trade is fine i think and can be countered by pirates"); domes and vats 30 h. sim-war's stand-ins don't trade, so real games may grow faster.

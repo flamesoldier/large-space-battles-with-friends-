@@ -3,7 +3,7 @@
 // Per-frame CPU work is filling one Float32Array, with viewport culling and a
 // level-of-detail switch that draws a whole ship as one quad when blocks are < ~1px.
 
-import { BT, HORROR_MOUTHS, HORROR_MOUTH_R, horrorMouthAngle } from '../shared/blocks.js';
+import { BT, DRAGON, HORROR_MOUTHS, HORROR_MOUTH_R, horrorMouthAngle } from '../shared/blocks.js';
 import { hash01 } from '../shared/rng.js';
 import { lowerBound, fighterAt, creatureAt, creatureDist, creatureTimeAt, FIGHTER_POST } from './model.js';
 import { riftParticle, RIFT_W } from '../shared/rift.js';
@@ -2083,14 +2083,46 @@ export class Renderer {
     const F = m.fighter, R = this._dg || (this._dg = dgNewRig()), o = R.o, o2 = R.o2;
     if (!creatureAt(F, f, t, o)) return null;
     const ph = F.fid[f] * 1.7, tl = t > F.tB[f] ? F.tB[f] : t, dist = creatureDist(F, f, tl);
-    let a;
-    if (Math.hypot(o.vx, o.vy) > 0.25) a = Math.atan2(o.vy, o.vx);
-    else if (dist > 3 && creatureAt(F, f, creatureTimeAt(F, f, dist - 3), o2) && Math.hypot(o.x - o2.x, o.y - o2.y) > 0.5) a = Math.atan2(o.y - o2.y, o.x - o2.x);
-    else a = Math.hypot(o.vx, o.vy) > 1e-5 ? Math.atan2(o.vy, o.vx) : ph;
-    const cx = o.x + ox, cy = o.y + oy, ca = Math.cos(a), sa = Math.sin(a);
-    const headAt = (tt) => (creatureAt(F, f, tt, o2) && Math.hypot(o2.vx, o2.vy) > 0.25 ? Math.atan2(o2.vy, o2.vx) : a);
+    // The way its path runs at a time: across 4 ticks of it, not the curve's own tangent (hanging in the air it moves under a block a
+    // tick, and recorded positions are rounded: the tangent there shook); barely moving at all, back along the path it came by.
+    const pathDir = (tt, fb) => {
+      creatureAt(F, f, tt - 2, o2);
+      const x1 = o2.x, y1 = o2.y;
+      creatureAt(F, f, tt + 2, o2);
+      if (Math.hypot(o2.x - x1, o2.y - y1) > 0.8) return Math.atan2(o2.y - y1, o2.x - x1);
+      const d = creatureDist(F, f, Math.min(tt, F.tB[f]));
+      if (d > 3) { creatureAt(F, f, tt, o2); const x2 = o2.x, y2 = o2.y; creatureAt(F, f, creatureTimeAt(F, f, d - 3), o2); if (Math.hypot(x2 - o2.x, y2 - o2.y) > 0.5) return Math.atan2(y2 - o2.y, x2 - o2.x); }
+      return fb;
+    };
+    let a = pathDir(tl, Math.hypot(o.vx, o.vy) > 1e-5 ? Math.atan2(o.vy, o.vx) : ph);
+    const cx = o.x + ox, cy = o.y + oy, cx0 = o.x, cy0 = o.y, aPath = a;
+    const headAt = (tt) => pathDir(tt, aPath);
     const aF = headAt(tl + 3), aP = headAt(tl - 3), cl = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
     const bank = cl(wrapA(aF - aP) * 1.3, -1, 1), look = cl(wrapA(aF - a), -0.6, 0.6);
+    // While it breathes its body faces its mark (the sim holds it there even when a hull or another body shoves it about, which
+    // turns its path but not the dragon: 14 Dec 2026, "can it turn to face a ship a bit more before it fires"). The replay has no
+    // headings, but it has the fireballs: the n-th of a breath leaves at the way it faces plus its place in the sweep across the
+    // cone, so the way it faced is that fireball's direction less its share of the sweep. Blended in over the wind-up, out after.
+    const S = m.fire, B = R.B, p0 = R.p0, p1 = R.p1, has = !!S && m.breathAt(f, t, DG.inT, DG.outT, B);
+    const fAng = (k) => { const i = F.brI[k]; return Math.atan2(S.vy[i], S.vx[i]); };
+    let way = 0, fresh = false;
+    if (has) {
+      const i0 = F.brI[B.k0];
+      creatureAt(F, f, S.t0[i0], o2);
+      fresh = Math.hypot(S.x[i0] - o2.x, S.y[i0] - o2.y) >= 3; // false: a replay from before its second round (fireballs left its middle, any way)
+      if (B.k1 > B.k0) way = wrapA(fAng(B.k1) - fAng(B.k0)) > 0 ? 1 : -1;
+    }
+    const faceOf = (k) => fAng(k) - way * DRAGON.cone * (((k - B.k0 + 0.5) / DRAGON.count) * 2 - 1);
+    if (has && fresh) {
+      if (t < B.t0) a += wrapA(faceOf(B.k0) - a) * sm01(1 - (B.t0 - t) / DG.inT);
+      else if (t <= B.t1) {
+        let k = B.k0;
+        while (k < B.k1 && S.t0[F.brI[k + 1]] <= t) k++;
+        a = faceOf(k);
+        if (k < B.k1) { const tk = S.t0[F.brI[k]], tn = S.t0[F.brI[k + 1]]; if (tn > tk) a += wrapA(faceOf(k + 1) - a) * ((t - tk) / (tn - tk)); }
+      } else a += wrapA(faceOf(B.k1) - a) * (1 - sm01((t - B.t1) / DG.outT));
+    }
+    const ca = Math.cos(a), sa = Math.sin(a);
     R.K = K; R.a = a; R.cx = cx; R.cy = cy; R.q = q; R.lite = lite; R.ph = ph; R.born = born;
     // its back and tail, along the path it has flown
     creatureAt(F, f, F.tA[f], o2);
@@ -2099,12 +2131,17 @@ export class Renderer {
     // Each station takes its direction from the path where the dragon's middle was that far back, but its back can only bend so
     // much from one station to the next (its trunk stiffly, its tail freely): on a tight turn in the air it swings round like a
     // body, the tail curling after it, instead of folding up along its own track.
-    let ta = a, cd = a, px = o.x, py = o.y;
+    let ta = a, cd = a, px = cx0, py = cy0;
     for (let j = 0; j < n; j++) {
       const s = DG.st[j], d = dist - s * K;
       let hid = 0;
       if (j > 0) {
-        if (d >= 0) { creatureAt(F, f, creatureTimeAt(F, f, d), o2); if (Math.hypot(o2.vx, o2.vy) > 0.25) ta = Math.atan2(o2.vy, o2.vx); }
+        if (d >= 0) { // the path's direction there, across 3 blocks of it
+          creatureAt(F, f, creatureTimeAt(F, f, Math.max(0, d - 1.5)), o2);
+          const x1 = o2.x, y1 = o2.y;
+          creatureAt(F, f, creatureTimeAt(F, f, Math.min(dist, d + 1.5)), o2);
+          if (Math.hypot(o2.x - x1, o2.y - y1) > 0.4) ta = Math.atan2(o2.y - y1, o2.x - x1);
+        }
         else { ta = s0a; hid = 1; } // not out of its gate yet
         const lim = j <= 4 ? 0.12 : 0.34, step = (s - DG.st[j - 1]) * K;
         cd += cl(wrapA(ta - cd), -lim, lim);
@@ -2117,20 +2154,17 @@ export class Renderer {
     const restDir = look * 0.9 + 0.07 * Math.sin(t * 0.19 + ph);
     let mlx = Math.cos(look * 0.55) * DG.head + Math.cos(restDir) * DG.skull, mly = Math.sin(look * 0.55) * DG.head + Math.sin(restDir) * DG.skull, dir = restDir;
     let jaw = 0, hv = 0, heat = 0, flame = 0, wu = 0, smoke = 0;
-    const S = m.fire, B = R.B, p0 = R.p0, p1 = R.p1;
-    if (S && m.breathAt(f, t, DG.inT, DG.outT, B)) {
+    if (has) {
       const at = (k, out) => { // fireball k of the breath: where it left the jaws and which way, in the dragon's frame at that moment
         const i = F.brI[k];
         creatureAt(F, f, S.t0[i], o2);
-        const a2 = Math.hypot(o2.vx, o2.vy) > 0.25 ? Math.atan2(o2.vy, o2.vx) : a, dx = S.x[i] - o2.x, dy = S.y[i] - o2.y, len = Math.hypot(dx, dy);
+        const a2 = fresh ? faceOf(k) : Math.hypot(o2.vx, o2.vy) > 0.25 ? Math.atan2(o2.vy, o2.vx) : aPath, dx = S.x[i] - o2.x, dy = S.y[i] - o2.y, len = Math.hypot(dx, dy);
         out.d = wrapA(Math.atan2(S.vy[i], S.vx[i]) - a2);
-        const an = len < 3 ? cl(out.d, -1.2, 1.2) : Math.atan2(dy, dx) - a2, ln = len < 3 ? 9 : len; // replays from before: fireballs left its middle
+        const an = len < 3 ? cl(out.d, -0.9, 0.9) : Math.atan2(dy, dx) - a2, ln = len < 3 ? 9 : len; // replays from before: fireballs left its middle
         out.x = Math.cos(an) * ln; out.y = Math.sin(an) * ln;
       };
       if (t < B.t0) { // drawing breath: the head back and to the side the sweep starts from, then thrust out
         at(B.k0, p0);
-        let way = 0;
-        if (B.k1 > B.k0) { at(B.k1, p1); way = wrapA(p1.d - p0.d) > 0 ? 1 : -1; }
         wu = 1 - (B.t0 - t) / DG.inT;
         const e = sm01(wu), back = wu < 0.8 ? sm01(wu / 0.8) : 1 - sm01((wu - 0.8) / 0.2), tw = -way * 0.3 * back, ct = Math.cos(tw), st = Math.sin(tw), sh = 1 - 0.32 * back;
         const bx = (p0.x * ct - p0.y * st) * sh, by = (p0.x * st + p0.y * ct) * sh;
@@ -2242,25 +2276,12 @@ export class Renderer {
     const g = this.glow, sol = this.solid, K = R.K, lite = R.lite, n = DG.st.length, q = R.q, ph = R.ph;
     const ca = Math.cos(R.a), sa = Math.sin(R.a);
     const loc = (fw, lf) => [R.cx + (ca * fw - sa * lf) * K, R.cy + (sa * fw + ca * lf) * K];
-    const limb = (p, q2, r0, tp, col) => sol.push((p[0] + q2[0]) / 2, (p[1] + q2[1]) / 2, Math.atan2(q2[1] - p[1], q2[0] - p[0]), Math.hypot(q2[0] - p[0], q2[1] - p[1]) / 2 + r0, r0, 8.7, par(col, tp));
     const talon = (px, py, ang, len, wd, hook, col) => sol.push(px + Math.cos(ang) * len * 0.46, py + Math.sin(ang) * len * 0.46, ang, len * 0.5, wd, 8.8, par(col, hook));
     const hide = (ax, ay, bx, by, r, heat) => sol.push((ax + bx) / 2, (ay + by) / 2, Math.atan2(by - ay, bx - ax), Math.hypot(bx - ax, by - ay) / 2 + r * 0.85, r, 3.6, par(C.dgScale, heat));
     g.push(R.cx, R.cy, 0, 16 * K, 16 * K, 1, alpha2(C.dgGlow, (0.1 + 0.3 * Math.min(1, K / die - 1) + 0.1 * R.heat) * die));
     this.dragonWing(R, 1); this.dragonWing(R, -1);
     const pulse = 0.5 + 0.5 * Math.sin(t * 0.33 + ph);
-    if (!lite) for (const sd of [1, -1]) { // its legs: forelegs tucked back in flight, reaching forward with talons spread while it hangs in the air; hind legs trailing
-      const hv = Math.max(R.hv, q), sp = loc(0.9, sd * 1.5), kn = loc(-0.7 + 1.3 * hv, sd * (2.55 + 0.6 * hv)), ft = loc(0.7 + 2.3 * hv, sd * (2.8 + 0.7 * hv));
-      limb(sp, kn, 0.5 * K, 0.75, C.dgLimb); limb(kn, ft, 0.38 * K, 0.6, C.dgDark);
-      const fa = Math.atan2(ft[1] - kn[1], ft[0] - kn[0]);
-      for (let c = -1; c <= 1; c++) talon(ft[0], ft[1], fa + c * (0.3 + 0.35 * hv), 0.8 * K, 0.22 * K, 0.5 - c * 0.2, C.dgHorn);
-      if (!R.hid[5]) {
-        const j = 4, tc = Math.cos(R.sa[j]), ts = Math.sin(R.sa[j]), hx = R.sx[j], hy = R.sy[j];
-        const hl = (fw, lf) => [hx + (tc * fw - ts * lf) * K, hy + (ts * fw + tc * lf) * K];
-        const kn2 = hl(0.5, sd * 2.0), ft2 = hl(-2.0, sd * 1.75);
-        limb(hl(0.4, sd * 0.8), kn2, 0.52 * K, 0.75, C.dgLimb); limb(kn2, ft2, 0.38 * K, 0.6, C.dgDark);
-        for (let c = -1; c <= 1; c++) talon(ft2[0], ft2[1], R.sa[j] + Math.PI + c * 0.3, 0.75 * K, 0.2 * K, 0.5 - c * 0.2, C.dgHorn);
-      }
-    }
+    // No legs (owner, 14 Dec 2026: "i don't think it needs its front and back legs"): wings, body, neck and tail only.
     // its tail (a blade at the end) and back, from the tip forward so each stretch of hide overlaps the one behind
     if (!R.hid[n - 1]) {
       const j = n - 1, bc = -Math.cos(R.sa[j]), bs = -Math.sin(R.sa[j]), x0 = R.sx[j], y0 = R.sy[j];

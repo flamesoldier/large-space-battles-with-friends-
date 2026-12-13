@@ -2348,10 +2348,19 @@ export class Battle {
     const Fi = this.Fi;
     if (!this.dragonAim(i)) return false;
     const tg = this._atg;
-    Fi.sv[i] = DRAGON.count; Fi.gc[i] = DRAGON.windup - DT / 2; Fi.at[i]++;
+    Fi.sv[i] = DRAGON.count; Fi.gc[i] = DRAGON.windup - DT / 2; Fi.at[i]++; Fi.cd[i] = 0; Fi.hd[i] = Math.atan2(Fi.vy[i], Fi.vx[i]);
     Fi.ft[i] = tg ? tg.id : -1; Fi.lx[i] = tg ? this._ax - tg.x : 0; Fi.ly[i] = tg ? this._ay - tg.y : 0;
     if ((this.now - Fi.t0[i]) % MISSILE_EVERY !== 0) this.fighterPoint(i, this.now); // where it swings round from
     return true;
+  }
+
+  /** Is dragon i, drawing breath, pointing within DRAGON.face of the spot it means to breathe at? (A fighter for a mark: yes, it just breathes.) */
+  dragonFacing(i) {
+    const Fi = this.Fi, tg = Fi.ft[i] >= 0 ? this.byId[Fi.ft[i]] : null;
+    if (!tg || tg.dead) return true;
+    let da = Math.atan2(tg.y + Fi.ly[i] - Fi.y[i], tg.x + Fi.lx[i] - Fi.x[i]) - Fi.hd[i];
+    da -= Math.round(da / (2 * Math.PI)) * 2 * Math.PI;
+    return Math.abs(da) <= DRAGON.face;
   }
 
   /**
@@ -2369,13 +2378,17 @@ export class Battle {
       if (!this.dragonAim(i)) return false;
       const t2 = this._atg;
       ax = this._ax; ay = this._ay; vx = this._avx; vy = this._avy;
+      if (Fi.sv[i] < D.count) { // its mark gone in the middle of a breath: it carries on at another only if that is in front of it (else the breath ends there)
+        let off = Math.atan2(ay - y, ax - x) - Fi.hd[i]; off -= Math.round(off / (2 * Math.PI)) * 2 * Math.PI;
+        if (Math.abs(off) > D.neck) return false;
+      }
       Fi.ft[i] = t2 ? t2.id : -1; if (t2) { Fi.lx[i] = ax - t2.x; Fi.ly[i] = ay - t2.y; }
     }
     const dist = Math.hypot(ax - x, ay - y), t = Math.min(dist / D.fire, 2), a0 = Math.atan2(ay + vy * t - y, ax + vx * t - x);
     const n = D.count - Fi.sv[i], way = Fi.at[i] & 1 ? 1 : -1;
     const ang = a0 + way * D.cone * ((n + 0.5) / D.count * 2 - 1) + (this.rng() - 0.5) * 0.08;
     // its jaws: the neck turns towards the mark as far as it can
-    const head = Math.atan2(Fi.vy[i], Fi.vx[i]);
+    const head = Fi.hd[i];
     let da = ang - head; da -= Math.round(da / (2 * Math.PI)) * 2 * Math.PI;
     const na = head + Math.max(-D.neck, Math.min(D.neck, da)), reach = Math.max(0, Math.min(D.mouth, dist - 4));
     const mx = x + Math.cos(na) * reach, my = y + Math.sin(na) * reach;
@@ -3309,6 +3322,7 @@ export class Battle {
       hor: new Uint8Array(cap), // 1: an interdimensional horror (8 Dec 2026), 2: an angel (11 Dec 2026), 0: a fighter
       ab: new Float32Array(cap), // a dragon or witch (12 Dec 2026): seconds until its fury / curse is ready (creatureBoon)
       at: new Int32Array(cap), // a dragon (14 Dec 2026): how many breaths it has begun (odd and even sweep opposite ways; its mark is in ft, lx, ly: dragonInhale). // a witch (13 Dec 2026): the ship whose hull she's holding on to while she strikes, as its id + 1 (0: none); her place on it is lx, ly (the taxi fields, which a creature never uses otherwise)
+      hd: new Float32Array(cap), // a dragon drawing breath or breathing: the way it faces (its velocity can be shoved about: steerFighter)
       gc: new Float32Array(cap), sv: new Uint8Array(cap), // sv: a witch's hex missiles left in the salvo she's firing (gc: her time to the next one) // an angel: seconds until she can give a white shield again
     };
   }
@@ -3490,7 +3504,7 @@ export class Battle {
       if (Fi.hor[i] === 4 && Fi.sv[i] > 0 && this.witchHold(i)) { this.fighterPoint(i, this.now); continue; } // a witch at a hull, striking: she leaps to it and holds on (every tick recorded: the leap stays sharp, and she rides the ship)
       if (Fi.ln[i] > 0) Fi.ln[i]--; else { this.steerFighter(i); if (Fi.hor[i]) this.horrorBody(i); else this.fighterWall(i); }
       Fi.x[i] += Fi.vx[i] * DT; Fi.y[i] += Fi.vy[i] * DT;
-      if ((this.now - Fi.t0[i]) % MISSILE_EVERY === 0) this.fighterPoint(i, this.now);
+      if ((this.now - Fi.t0[i]) % MISSILE_EVERY === 0 || (Fi.hor[i] === 3 && Fi.sv[i] > 0)) this.fighterPoint(i, this.now); // a dragon swinging round to breathe: every tick, so the replay has the turn as it was
     }
     const cnt = this._fCount;
     cnt.fill(0);
@@ -3523,8 +3537,12 @@ export class Battle {
       if (Fi.hor[i] === 3) { // a dragon (second round, 14 Dec 2026): it draws breath for DRAGON.windup s, then breathes DRAGON.count fireballs DRAGON.gap s apart
         if (Fi.sv[i] > 0) { // Fi.sv = fireballs left in this breath, Fi.gc = time to the next one (it hangs in the air facing its mark: steerFighter)
           if ((Fi.gc[i] -= DT) <= 0) {
+            const first = Fi.sv[i] === DRAGON.count;
+            // It faces its mark before it breathes (14 Dec 2026): still swinging round, it holds its fire up to DRAGON.wait s longer.
+            if (first && Fi.gc[i] > -DRAGON.wait && !this.dragonFacing(i)) continue;
+            if (first) Fi.cd[i] = Math.max(0, -Fi.gc[i]); // how long it waited: taken off the rest after this breath
             if (this.dragonBreath(i)) { Fi.sv[i]--; Fi.gc[i] = DRAGON.gap - DT / 2; } else Fi.sv[i] = 0;
-            if (!Fi.sv[i]) Fi.cd[i] = (DRAGON.cooldown - DRAGON.windup - DRAGON.count * DRAGON.gap) * (0.85 + 0.3 * this.rng());
+            if (!Fi.sv[i]) Fi.cd[i] = Math.max(0.4, (DRAGON.cooldown - DRAGON.windup - DRAGON.count * DRAGON.gap) * (0.85 + 0.3 * this.rng()) - Fi.cd[i]);
           }
         } else if ((Fi.cd[i] -= DT) <= 0 && !this.dragonInhale(i)) Fi.cd[i] = 0.2;
         continue;
@@ -3669,12 +3687,14 @@ export class Battle {
         Fi.target[i] = tg ? tg.id : -1;
       }
     }
-    const dir = Fi.rec[i] & 1 ? 1 : -1, cur = Math.atan2(Fi.vy[i], Fi.vx[i]);
+    // A dragon drawing breath or breathing steers by the heading it remembers (Fi.hd), not by the way it last moved: a shove off a
+    // hull or another body turned its velocity, and with it its "heading", away from its mark in the middle of a breath (14 Dec 2026).
+    const breathing = Fi.hor[i] === 3 && Fi.sv[i] > 0;
+    const dir = Fi.rec[i] & 1 ? 1 : -1, cur = breathing ? Fi.hd[i] : Math.atan2(Fi.vy[i], Fi.vx[i]);
     let want, speed = F.speed;
     const casting = Fi.hor[i] === 4 && Fi.sv[i] > 0; // a witch horror striking: she stops almost dead, facing her mark
     if (casting) speed *= WITCH.still;
-    const breathing = Fi.hor[i] === 3 && Fi.sv[i] > 0; // a dragon drawing breath or breathing: it hangs in the air, swung round to face its mark
-    if (breathing) speed *= DRAGON.hover;
+    if (breathing) speed *= DRAGON.hover; // it hangs in the air, swung round to face its mark
     if (prey >= 0) { // dogfight: chase the enemy fighter, leading it a little; out of gun range, afterburner
       // Where the prey was at the start of this tick: fighters earlier in the list have already moved, later ones not,
       // and steering by the newer position gave whichever side's fighters come later in the list the better aim.
@@ -3713,7 +3733,11 @@ export class Battle {
     if (o) {
       if (o.tiles || hor) { this.hullGap(o, x, y); want = Math.atan2(this._hny, this._hnx); } else want = Math.atan2(y - o.y, x - o.x);
     } else {
-      if (hor) { for (const s of HORROR_LOOK) if ((o = this.solidAt(x + Fi.vx[i] * s, y + Fi.vy[i] * s, bodyPad))) break; }
+      if (breathing) { // a dragon breathing keeps facing its mark: with a hull or wreck close ahead it all but stops (horrorBody still holds it off)
+        o = null;
+        const hx = Math.cos(cur) * speed, hy = Math.sin(cur) * speed;
+        if (this.solidAt(x + hx * 0.5, y + hy * 0.5, bodyPad) || this.solidAt(x + hx * 1.1, y + hy * 1.1, bodyPad)) speed *= 0.15;
+      } else if (hor) { for (const s of HORROR_LOOK) if ((o = this.solidAt(x + Fi.vx[i] * s, y + Fi.vy[i] * s, bodyPad))) break; }
       else o = this.solidAt(x + Fi.vx[i] * 0.3, y + Fi.vy[i] * 0.3, 3) || this.solidAt(x + Fi.vx[i] * 0.7, y + Fi.vy[i] * 0.7, 3);
       boost = 1.5;
       if (o && (o.tiles || hor)) {
@@ -3729,6 +3753,7 @@ export class Battle {
     let da = want - cur;
     da -= Math.round(da / (2 * Math.PI)) * 2 * Math.PI;
     const step = (o ? F.turn * boost : breathing ? F.turn * DRAGON.swing : F.turn) * DT, a = cur + Math.max(-step, Math.min(step, da));
+    if (breathing) Fi.hd[i] = a;
     Fi.vx[i] = Math.cos(a) * speed; Fi.vy[i] = Math.sin(a) * speed;
   }
 
