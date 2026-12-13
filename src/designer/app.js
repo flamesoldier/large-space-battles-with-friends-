@@ -1919,10 +1919,24 @@ function guideTick() {
     const b = $('use-design'), ok = !b.disabled;
     dGuide.set({ key: 'd-build', rect: () => rectOf(b), el: () => b, count: 'Basic tutorial · step 4 of 4', title: ok ? 'Build the shipyard' : 'Almost there',
       html: ok ? `<p><span class="g-done">Your ship is ready.</span> It costs <b>${fmt(info.cost)} cr</b> to make; a shipyard costs ${SHIPYARD_PRICE_MULT}× its ship, <b>${fmt(shipyardPriceAt(design, embed?.existing || 0))} cr</b>, and then builds <b>${SHIPS_PER_BUILD} of them every ${SHIPYARD_INTERVAL_MIN} minutes, for free, forever</b>.</p><p>${CL} <b>Build shipyard</b>.</p>`
-        : `<p>Something isn't right with the ship: check the red issues on the right (Undo puts things back), then ${CL.toLowerCase()} <b>Build shipyard</b>.</p>`, skip });
+        : buildBlockedWhy(CL, 'Build shipyard'), skip });
   }
   if (guideCells.length) dirty = true; // the glowing squares pulse
   dGuide.tick();
+}
+
+/**
+ * Why the build button is greyed out, for the tutorials' "Almost there" step (14 Dec 2026: the Defences tour sent players to
+ * an Aegis fortress they couldn't afford, then told them to fix red issues that weren't there, and they were stuck).
+ */
+function buildBlockedWhy(CL, label, redHint = '') {
+  const price = Number(String($('use-price').textContent).replace(/[^0-9]/g, '')), c = Math.floor(embed?.credits ?? 0);
+  const need = lockedIn(design);
+  if (need.length) return `<p>This design uses blocks you can't build yet (${escapeHtml(need.join(', '))}). Take those blocks off, or research them first.</p>`;
+  if ($('use-design').title === 'Fix the red issues first')
+    return `<p>Something isn't right yet: check the red issues on the right${redHint} (Undo puts things back), then ${CL.toLowerCase()} <b>${escapeHtml(label)}</b>.</p>`;
+  if (embed && price > c && $('use-design').title.startsWith('You have')) return `<p>This costs <b>${fmt(price)} cr</b> and you have <b>${fmt(c)} cr</b>, ${fmt(price - c)} short.</p><p>Make it smaller (take blocks off, or pick a smaller design from <b>Start from</b>) until the price on the button is no more than your credits, then ${CL.toLowerCase()} <b>${escapeHtml(label)}</b>. Or come back once you've earned more.</p>`;
+  return `<p>${escapeHtml($('use-design').title || 'It can\'t be built yet.')}</p>`;
 }
 
 // ------------------------------------------------------------ the feature tours' part here (12 Dec 2026)
@@ -1938,7 +1952,7 @@ function tourTick() {
   const b = $('use-design'), label = $('use-label').textContent;
   if (tStage === 0 && def) {
     tGuide.set({ key: 't-def', rect: () => rectOf($('template')), el: () => $('template'), count: `${name} · the Defence Designer`, title: 'Design a defence',
-      html: `<p>A defence is built block by block like a ship, but it <b>never moves</b>, so thrusters are greyed out. Its <b>front, the right-hand side here, always faces the enemy</b>: armour there, guns on the edges where they can fire.</p><p>For a quick start, open this <b>Start from</b> list: it has four ready-made <b>Aegis fortresses</b>, and your own defences.</p>`,
+      html: `<p>A defence is built block by block like a ship, but it <b>never moves</b>, so thrusters are greyed out. Its <b>front, the right-hand side here, always faces the enemy</b>: armour there, guns on the edges where they can fire.</p><p>For a quick start, open this <b>Start from</b> list: it has four ready-made <b>Aegis fortresses</b>, and your own defences. The Aegis fortresses are huge and cost far more than you start with, so a small defence of your own is the way to begin.</p>`,
       buttons: [{ label: 'Next', primary: true, go: () => { tStage = 1; } }], skip });
   } else if (tStage === 0) {
     const cargo = () => document.querySelector(`.blk[data-block="${BT.CARGO}"]`);
@@ -1949,7 +1963,7 @@ function tourTick() {
     const ok = !b.disabled && !b.hidden;
     tGuide.set({ key: `t-build-${ok}`, rect: () => rectOf(b), el: () => b, count: name, title: ok ? 'Build it' : 'Almost there',
       html: ok ? `<p>The price is on the button, and your credits are next to it.${def ? ' This builds one; once it\'s yours, order as many more as you like from the world\'s defence list.' : ''}</p><p>${CL} <b>${escapeHtml(label)}</b>.</p>`
-        : `<p>Something isn't right yet: check the red issues on the right${def ? '' : ' (a merchant ship needs a whole cargo hold or cloning vats unit and thrusters)'}, then ${CL.toLowerCase()} <b>${escapeHtml(label)}</b>.</p>`, skip });
+        : buildBlockedWhy(CL, label, def ? '' : ' (a merchant ship needs a whole cargo hold or cloning vats unit and thrusters)'), skip });
   }
   tGuide.tick();
 }
