@@ -1,5 +1,6 @@
 // Usage: node tools/sim-war.mjs [--players 4] [--worlds 15] [--days 10] [--seeds 1-6] [--yards 2] [--login 24]
 //                               [--spread 0.25] [--noise 0.12] [--micro 0] [--orders none] [--trace 0] [--json file]
+//                               [--designs 1] [--rps 0] [--counter 0]   (several designs a player, match-ups, counter-designs: see playGame)
 //
 // War games for the admirals (owner, 13 Dec 2026): whole galaxies played by stand-in players the way the owner's
 // friends play (log in every --login hours, spend everything on shipyards at their --yards shipyard worlds, never buy
@@ -28,6 +29,7 @@ import { packReplay } from '../src/shared/replayFormat.js';
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const NP = +arg('players', 4), WORLDS = +arg('worlds', 15), DAYS = +arg('days', 10), YARDS = +arg('yards', 2), LOGIN = +arg('login', 24);
 const REAL = +arg('real', 0); // --real 1: fight every battle in the real battle engine (slow: use --login 9999 --days 4 so fleets stay small)
+const DESIGNS = +arg('designs', 1), RPS = +arg('rps', 0), COUNTER = +arg('counter', 0);
 const SPREAD = +arg('spread', 0.25), NOISE = +arg('noise', 0.12), MICRO = arg('micro', '0'), TRACE = +arg('trace', 0), ORDERS = arg('orders', 'none');
 const seedArg = String(arg('seeds', '1-6')), SEEDS = seedArg.includes('-') ? (() => { const [a, b] = seedArg.split('-').map(Number); return Array.from({ length: b - a + 1 }, (_, i) => a + i); })() : seedArg.split(',').map(Number);
 const CLASSES = ['frigate', 'destroyer', 'cruiser'];
@@ -37,21 +39,48 @@ for (const kv of String(arg('opt', '')).split(',').filter(Boolean)) { const [k, 
 const gauss = (r) => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
 
 export function playGame(seed, opt = {}) {
-  const o = { players: NP, worlds: WORLDS, days: DAYS, yards: YARDS, login: LOGIN, spread: SPREAD, noise: NOISE, micro: MICRO, orders: ORDERS, trace: TRACE, real: REAL, ...opt };
+  const o = { players: NP, worlds: WORLDS, days: DAYS, yards: YARDS, login: LOGIN, spread: SPREAD, noise: NOISE, micro: MICRO, orders: ORDERS, trace: TRACE, real: REAL, designs: DESIGNS, rps: RPS, counter: COUNTER, ...opt };
   const w = W.createWorld({ players: Array.from({ length: o.players }, (_, i) => ({ name: `P${i}` })), seed, planetsPerPlayer: o.worlds });
   delete w.research; // everything open: this is about fleets, not the tech tree
   for (const pl of w.players) { pl.homeSet = true; pl.claimed = true; }
   const rnd = mulberry32(hash32(seed * 7919 + 13));
   // Hidden design quality (what a credit of this player's ships is really worth in a fight) and one design each.
   const quality = w.players.map(() => Math.exp(gauss(rnd) * o.spread));
-  const design = w.players.map((p, i) => ({ ...makeDesign(CLASSES[(i + seed) % CLASSES.length], seed * 100 + i), name: `${p.name} ship` }));
   if (o.q0) o.q0(quality);
+  // --designs N: each player builds N designs, each with its own hidden quality (round the player's) and a type 0/1/2;
+  // --rps m: a type beats the next one round (a design is worth e^m of its credits against a fleet of the type it beats,
+  // e^-m against the one that beats it); --counter d: from day d each player brings in a new design at a login, of the type
+  // that beats what the enemy that hurt them most fields, and goes on building only that.
+  const truth = new Map(); // design name → { q (log quality), type }
+  let made = 0;
+  const newDesign = (pid, type, tag = '') => {
+    const d = { ...makeDesign(CLASSES[(pid + seed + made) % CLASSES.length], seed * 100 + pid + 17 * made), name: `${w.players[pid].name} ship ${++made}${tag}` };
+    truth.set(d.name, { q: Math.log(quality[pid]) + (o.designs > 1 || tag ? gauss(rnd) * o.spread * 0.7 : 0), type: type ?? Math.floor(rnd() * 3) });
+    return d;
+  };
+  const designs = w.players.map((p, i) => Array.from({ length: Math.max(1, o.designs) }, () => newDesign(i)));
+  const design = designs.map((L) => L[0]);
+  const truthOf = (id) => truth.get(w.designs[id]?.name) || null;
+  const hurtBy = w.players.map(() => ({})), countered = w.players.map(() => false);
+  const beats = (a, b) => (a === b ? 0 : (a + 1) % 3 === b ? 1 : -1);
   const loginAt = w.players.map(() => Math.floor(rnd() * o.login) * HOUR_MS);
   const yardWorlds = (pid) => { // home first, then the player's worlds nearest home
     const H = w.planets[w.players[pid].home], mine = w.planets.filter((P) => P.owner === pid);
     const have = mine.filter((P) => P.yards.length).sort((a, b) => b.yards.length - a.yards.length);
     const rest = mine.filter((P) => !P.yards.length).sort((a, b) => Math.hypot(a.x - H.x, a.y - H.y) - Math.hypot(b.x - H.x, b.y - H.y));
     return [...have, ...rest].slice(0, Math.max(1, o.yards));
+  };
+  // A counter-design (--counter): once, from that day on, against whoever has hurt them most: a new design of the type that
+  // beats what that enemy fields; every shipyard is changed to it with Edit (what players do) and new ones build it.
+  const counter = (pid) => {
+    if (!o.counter || countered[pid] || w.players[pid].eliminated || w.clock < o.counter * 24 * HOUR_MS) return;
+    const worst = Object.entries(hurtBy[pid]).sort((a, b) => b[1] - a[1])[0];
+    if (!worst) return;
+    const types = [0, 0, 0];
+    for (const P of w.planets) for (const g of P.garrison) if (g.owner === +worst[0]) { const t = truthOf(g.design); if (t) types[t.type] += g.n * W.worthOf(w, g.design); }
+    const theirs = types.indexOf(Math.max(...types));
+    designs[pid] = [newDesign(pid, (theirs + 2) % 3, ' counter')]; design[pid] = designs[pid][0]; countered[pid] = true;
+    for (const P of w.planets) if (P.owner === pid) for (const y of [...P.yards]) W.editShipyard(w, pid, P.id, y.id, design[pid]);
   };
   const shop = (pid) => {
     const pl = w.players[pid];
@@ -66,7 +95,11 @@ export function playGame(seed, opt = {}) {
     ys.forEach((P, k) => {
       const want = Math.round(tot * (ys.length === 1 ? 1 : k === 0 ? 0.5 : 0.5 / (ys.length - 1))) - P.yards.length;
       let c = Math.max(0, Math.min(n, k === ys.length - 1 ? n : want));
-      while (c > 0) { const m = Math.min(c, 100); if (!W.buildShipyard(w, pid, P.id, design[pid], m).ok) break; c -= m; n -= m; }
+      const L = designs[pid];
+      for (let j = 0; j < L.length && c > 0; j++) {
+        let part = j === L.length - 1 ? c : Math.round(c / (L.length - j));
+        while (part > 0) { const m = Math.min(part, 100); if (!W.buildShipyard(w, pid, P.id, L[j], m).ok) { part = 0; c = 0; break; } part -= m; c -= m; n -= m; }
+      }
     });
   };
   const M = {
@@ -74,9 +107,20 @@ export function playGame(seed, opt = {}) {
     out: [], waitingShare: [], worldsByDay: [], destroyed: new Array(o.players).fill(0), lost: new Array(o.players).fill(0), winnerAt: null, disbands: 0, flipBacks: 0,
   };
   const bump = (m, k, v = 1) => { m[k] = (m[k] || 0) + v; };
+  // What a credit of this group is really worth against the other side: its design's hidden quality, and its type against theirs.
+  const eff = (B, g) => {
+    const t = g.flag !== undefined ? null : truthOf(g.design);
+    let k = t ? Math.exp(t.q) : g.owner === null || g.owner === undefined || g.flag !== undefined ? 1 : quality[g.owner] ?? 1;
+    if (t && o.rps) {
+      let adv = 0, tot = 0;
+      for (const h of B.groups) if (h.side !== g.side) { const u = truthOf(h.design), v = h.n * W.worthOf(w, h.design); tot += v; if (u) adv += v * beats(t.type, u.type); }
+      if (tot > 0) k *= Math.exp(o.rps * adv / tot);
+    }
+    return k;
+  };
   const str = (B, team) => { // true strength of a team
     let s = 0;
-    for (const g of B.groups) if (g.team === team) s += g.n * W.worthOf(w, g.design) * (g.owner === null || g.owner === undefined ? 1 : quality[g.owner] ?? 1) * Math.sqrt((g.dmgK || 1) * (g.hpK || 1));
+    for (const g of B.groups) if (g.team === team) s += g.n * W.worthOf(w, g.design) * eff(B, g) * Math.sqrt((g.dmgK || 1) * (g.hpK || 1));
     return s;
   };
   const resolve = (B) => {
@@ -91,12 +135,14 @@ export function playGame(seed, opt = {}) {
     const keepW = Math.sqrt(Math.max(0, 1 - r * r)), keepL = 0.1 * r;
     const routed = []; for (const t of teams) routed[t] = sideOf[t] !== top;
     const foes = (t) => teams.filter((u) => sideOf[u] !== sideOf[t]);
+    const mean = [0, 1].map((sd) => S[sd] / Math.max(1, B.groups.reduce((a, g) => a + (g.side === sd ? g.n * W.worthOf(w, g.design) * Math.sqrt((g.dmgK || 1) * (g.hpK || 1)) : 0), 0)));
     const groups = B.groups.map((g) => {
-      const keep = g.side === top ? keepW : keepL, x = g.n * keep;
+      const e = eff(B, g), rel = e / (mean[g.side] || 1); // the better designs of a fleet lose fewer and deal more
+      const keep = 1 - Math.min(1, (1 - (g.side === top ? keepW : keepL)) / Math.max(0.2, rel)), x = g.n * keep;
       const survived = g.flag !== undefined ? (g.side === top ? 1 : 0) : Math.min(g.n, Math.floor(x) + (r0() < x - Math.floor(x) ? 1 : 0));
       const killedBy = []; const fs = foes(g.team), fS = fs.reduce((s, u) => s + str(B, u), 0) || 1;
       for (const u of fs) killedBy[u] = (g.n - survived) * (str(B, u) / fS);
-      return { ...g, survived, killedBy, dealt: g.n * W.worthOf(w, g.design) };
+      return { ...g, survived, killedBy, dealt: g.n * W.worthOf(w, g.design) * e };
     });
     return { result: { attackerWon: top === 0, routed, seconds: 120 + 300 * r, groups }, S, V, r };
   };
@@ -104,6 +150,9 @@ export function playGame(seed, opt = {}) {
   // The real thing (--real): the battle engine decides, as on the server. True strength isn't known then, so closeness is
   // judged by the outcome: how much of its value the winning side had left.
   const resolveReal = (B) => {
+    // --real with --spread: each design's hidden quality is real here too: its ships deal and take that much more or less
+    // (the engine's own damage and health multipliers, the ones admirals' bonuses use), unknown to the council.
+    if (o.spread > 0 && o.designs > 0) for (const sh of B.ships) { const t = truth.get(B.designs[sh.design]?.name); if (t) { const m = Math.exp(t.q); sh.dmgK = (sh.dmgK || 1) * m; sh.hpK = (sh.hpK || 1) * m; } }
     const b = new Battle({ designs: B.designs, ships: B.ships, seed: B.seed, maxTime: B.maxTime, ...battleOptions(B) });
     while (!b.done) b.step();
     const result = readBattle(b, B), V = [0, 0], left = [0, 0];
@@ -170,7 +219,7 @@ export function playGame(seed, opt = {}) {
 
   const end = o.days * 24 * HOUR_MS;
   let nextHour = 0, nextDay = 0;
-  const flips = new Map();
+  const flips = new Map(), old = {};
   for (const pl of w.players) shop(pl.id);
   for (const A of Object.values(w.admirals)) A.custom = true;
   W.dispatchAll(w);
@@ -181,7 +230,7 @@ export function playGame(seed, opt = {}) {
       W.advanceTo(w, stop);
       if (stop === nextHour) {
         const h = Math.round(w.clock / HOUR_MS);
-        for (const pl of w.players) if ((w.clock - loginAt[pl.id]) % (o.login * HOUR_MS) === 0) { shop(pl.id); standing(pl.id); }
+        for (const pl of w.players) { if (o.login > 1000 || (w.clock - loginAt[pl.id]) % (o.login * HOUR_MS) === 0) counter(pl.id); if ((w.clock - loginAt[pl.id]) % (o.login * HOUR_MS) === 0) { shop(pl.id); standing(pl.id); } }
         micro();
         if (h % 2 === 0) sample();
         if (w.clock >= nextDay) { M.worldsByDay.push(w.players.map((p) => w.planets.filter((P) => P.owner === p.id).length)); nextDay += 24 * HOUR_MS; }
@@ -196,7 +245,18 @@ export function playGame(seed, opt = {}) {
     const P = ev.kind === 'siege' ? w.planets[ev.siege.planet] : null;
     const before = P ? { owner: P.owner, yards: P.yards.length, admHere: P.owner !== null && Object.values(w.admirals).some((A) => A.active && A.planet === P.id && A.owner === P.owner && A.at === P.id) } : null;
     if (o.pre) o.pre(w, ev, plan);
-    const ratedAt = new Proxy({}, { get: (_, k) => Math.exp(w.power?.[k] || 0) }); // the ratings before this battle taught anything
+    // What the council's ratings say about this battle before it teaches anything: each side's rated strength.
+    const ratedNow = (B) => {
+      const R = [0, 0], own = [new Set(), new Set()];
+      for (const g of B.groups) { R[g.side] += g.n * W.worthOf(w, g.design) * Math.sqrt((g.dmgK || 1) * (g.hpK || 1)) * (g.flag !== undefined ? 1 : W.designRate(w, g.design, g.owner)); own[g.side].add(g.owner); }
+      if (own[0].size === 1 && own[1].size === 1) R[0] *= Math.exp(W.versusOwners(w, [...own[0]][0], [...own[1]][0])); // (as the council counts it)
+      return R;
+    };
+    const rated = plan.kind === 'battle' ? ratedNow(plan.battle) : null;
+    const exact = plan.kind === 'battle' ? (() => { const B = plan.battle, own = [new Set(), new Set()]; for (const g of B.groups) own[g.side].add(g.owner); const foe = [own[1].size === 1 ? [...own[1]][0] : null, own[0].size === 1 ? [...own[0]][0] : null];
+      return [0, 1].map((sd) => B.groups.reduce((a, g) => a + (g.side === sd ? g.n * W.worthOf(w, g.design) * Math.sqrt((g.dmgK || 1) * (g.hpK || 1)) * (g.flag !== undefined ? 1 : W.designRate(w, g.design, g.owner) * Math.exp(W.versusPower(w, g.design, foe[sd]))) : 0), 0)); })() : null; // each design against this opponent, fleet by fleet
+    const flat = plan.kind === 'battle' ? [0, 1].map((sd) => plan.battle.groups.reduce((a, g) => a + (g.side === sd ? g.n * W.worthOf(w, g.design) * Math.sqrt((g.dmgK || 1) * (g.hpK || 1)) : 0), 0)) : null; // credits and known bonuses only
+    const perPl = plan.kind === 'battle' ? [0, 1].map((sd) => plan.battle.groups.reduce((a, g) => a + (g.side === sd ? g.n * W.worthOf(w, g.design) * Math.sqrt((g.dmgK || 1) * (g.hpK || 1)) * Math.exp(old[g.owner ?? 'm'] || 0) : 0), 0)) : null; // one rating a player (the first version)
     if (plan.kind === 'battle') { const x = o.real ? resolveReal(plan.battle) : resolve(plan.battle); res = x.result; info = x; }
     const dis0 = Object.values(w.admirals).filter((A) => !A.active).length;
     W.applyEvent(w, ev, plan, res);
@@ -210,8 +270,26 @@ export function playGame(seed, opt = {}) {
         const atk = [...new Set(B.groups.filter((g) => g.side === 0).map((g) => g.owner))], def = [...new Set(B.groups.filter((g) => g.side === 1).map((g) => g.owner))];
         const pvp = atk.some((x) => x !== null) && def.some((x) => x !== null);
         const fleetDef = B.groups.some((g) => g.side === 1 && !g.fixed && g.owner !== null);
-        M.battles.push({ t: w.clock / HOUR_MS, planet: P.id, name: P.name, pvp, V: info.V, S: info.S, taken, yards: before.yards, atk, def, owners: owners.length, fleetDef,
-          ...(info.left ? { left: info.left, bytes: info.bytes, seconds: info.seconds, ships: B.groups.reduce((a, g) => a + g.n, 0), rated: [0, 1].map((sd) => B.groups.filter((g) => g.side === sd).reduce((a, g) => a + g.n * W.worthOf(w, g.design) * Math.sqrt((g.dmgK || 1) * (g.hpK || 1)) * ratedAt[g.owner ?? 'm'], 0)) } : {}) });
+        M.battles.push({ t: w.clock / HOUR_MS, planet: P.id, name: P.name, pvp, V: info.V, S: info.S, taken, yards: before.yards, atk, def, owners: owners.length, fleetDef, rated, exact, flat, perPl, shown: (() => { // what the battle itself showed (square law, from each side's losses), bonuses taken out
+            const Vv = [0, 0], Ll = [0, 0];
+            for (const g of res.groups) if (g.flag === undefined) { const c = W.worthOf(w, g.design); Vv[g.side] += g.n * c; Ll[g.side] += (g.n - g.survived) * c; }
+            if (!(Vv[0] > 0 && Vv[1] > 0) || Ll[0] + Ll[1] <= 0) return null;
+            const h = [0, 1].map((i) => Ll[i] * (2 * Vv[i] - Ll[i]) / (Vv[i] * Vv[i]));
+            return { lr: 0.5 * Math.log((h[1] + 0.02) / (h[0] + 0.02)), small: Math.min(Vv[0], Vv[1]) }; // (strength ratio side 0 : side 1)
+          })(), won: res.attackerWon ? 0 : 1, mixed: new Set(B.groups.filter((g) => g.flag === undefined && g.owner !== null).map((g) => g.design)).size,
+          ...(info.left ? { left: info.left, bytes: info.bytes, seconds: info.seconds, ships: B.groups.reduce((a, g) => a + g.n, 0) } : {}) });
+        // the first version's learning (one rating a player), kept here only to compare what it would have predicted
+        if ((B.camps || 2) <= 2) {
+          const Vv = [0, 0], Ll = [0, 0], Kk = [0, 0];
+          for (const g of res.groups) if (g.flag === undefined) { const c = g.n * W.worthOf(w, g.design); Vv[g.side] += c; Ll[g.side] += (g.n - g.survived) * W.worthOf(w, g.design); Kk[g.side] += c * Math.sqrt((g.dmgK || 1) * (g.hpK || 1)) * Math.exp(old[g.owner ?? 'm'] || 0); }
+          if (Vv[0] > 0 && Vv[1] > 0 && Ll[0] + Ll[1] > 0) {
+            const h = [0, 1].map((i) => Ll[i] * (2 * Vv[i] - Ll[i]) / (Vv[i] * Vv[i]));
+            const err = Math.max(-0.7, Math.min(0.7, 0.5 * Math.log((h[1] + 0.02) / (h[0] + 0.02)) + Math.log(Vv[1] / Vv[0]) - Math.log((Kk[0] / Vv[0]) / (Kk[1] / Vv[1]))));
+            const wt = 0.5 * Math.min(1, Math.min(Vv[0], Vv[1]) / 30000) * Math.sqrt(Math.min(Vv[0], Vv[1]) / Math.max(Vv[0], Vv[1]));
+            for (const sd of [0, 1]) for (const ow of new Set(B.groups.filter((g) => g.side === sd).map((g) => g.owner ?? 'm'))) old[ow] = Math.max(-1.1, Math.min(1.1, (old[ow] || 0) + (sd ? -0.5 : 0.5) * wt * err));
+          }
+        }
+        if (pvp) for (const g of res.groups) if (g.owner !== null && g.flag === undefined) { const foe = (g.side ? atk : def).find((x) => x !== null); if (foe !== undefined) hurtBy[g.owner][foe] = (hurtBy[g.owner][foe] || 0) + (g.n - g.survived) * W.worthOf(w, g.design); };
         for (const g of res.groups) if (g.owner !== null && g.owner !== undefined && g.flag === undefined) {
           const c = (g.n - g.survived) * W.worthOf(w, g.design);
           M.lost[g.owner] += c;
@@ -241,6 +319,16 @@ export function summarize(runs) {
   const pvp = runs.flatMap((m) => m.battles.filter((b) => b.pvp));
   const q = (b, k) => Math.max(b[k][0], b[k][1]) / Math.max(1, Math.min(b[k][0], b[k][1]));
   const sR = pvp.map((b) => q(b, 'S')), vR = pvp.map((b) => q(b, 'V'));
+  // How well was each battle foreseen? |log(predicted ratio) − log(true ratio)| by credits alone, one rating a player, and the
+  // council's ratings (a design each + pairs of players); and how often the side rated stronger really was (true ratio over 1.15).
+  const lr = (x) => Math.log(Math.max(1, x[0]) / Math.max(1, x[1]));
+  const fore = (list, k) => { const e = list.filter((b) => b[k]).map((b) => Math.abs(lr(b[k]) - lr(b.S))); const clear = list.filter((b) => b[k] && Math.abs(lr(b.S)) > Math.log(1.15)); return { err: e.length ? +(e.reduce((a, b) => a + b, 0) / e.length).toFixed(3) : null, med: +med(e).toFixed(3), right: pct(clear.filter((b) => Math.sign(lr(b[k])) === Math.sign(lr(b.S))).length, clear.length) }; };
+  const outcome = (list, k) => { const L = list.filter((b) => b[k] && Math.abs(lr(b[k])) > Math.log(1.15)); return pct(L.filter((b) => (lr(b[k]) > 0 ? 0 : 1) === b.won).length, L.length); }; // the side rated clearly stronger won
+  // Against what each battle itself showed: the strength ratio its losses point to (clipped to 2:1 either way, as a rout says
+  // no more than that), battles of 30,000 cr a side and up.
+  const clip = (x) => Math.max(-0.7, Math.min(0.7, x));
+  const shownErr = (k) => { const L = pvp.filter((b) => b[k] && b.shown && b.shown.small >= 30000); const e = L.map((b) => Math.abs(clip(lr(b[k])) - clip(b.shown.lr))); return { err: e.length ? +(e.reduce((a, b) => a + b, 0) / e.length).toFixed(3) : null, n: L.length }; };
+  const late = pvp.filter((b) => b.t >= 48), mixed = pvp.filter((b) => b.mixed > 2);
   const idle = {}, idleV = {}; let samples = 0;
   for (const m of runs) { for (const [k, v] of Object.entries(m.idle)) idle[k] = (idle[k] || 0) + v; for (const [k, v] of Object.entries(m.idleV)) idleV[k] = (idleV[k] || 0) + v; samples++; }
   const tot = Object.values(idle).reduce((a, b) => a + b, 0), totV = Object.values(idleV).reduce((a, b) => a + b, 0);
@@ -259,6 +347,9 @@ export function summarize(runs) {
     galaxies: runs.length, days: +(sum('days') / runs.length).toFixed(1),
     pvpBattles: pvp.length, pvpPerGalaxyDay: +(pvp.length / sum('days')).toFixed(1),
     close125: pct(sR.filter((x) => x <= 1.25).length, sR.length), close15: pct(sR.filter((x) => x <= 1.5).length, sR.length), over3: pct(sR.filter((x) => x > 3).length, sR.length), medianTrue: +med(sR).toFixed(2),
+    foreseen: runs[0]?.battles[0]?.left ? undefined : { credits: fore(pvp, 'flat'), perPlayer: fore(pvp, 'perPl'), council: fore(pvp, 'rated'), exact: fore(pvp, 'exact'), councilAfterDay2: fore(late, 'rated'), councilMixedFleets: fore(mixed, 'rated') },
+    againstOutcome: { credits: shownErr('flat'), perPlayer: shownErr('perPl'), council: shownErr('rated') },
+    favouriteWon: { credits: outcome(pvp, 'flat'), perPlayer: outcome(pvp, 'perPl'), council: outcome(pvp, 'rated'), n: pvp.length },
     close15credits: pct(vR.filter((x) => x <= 1.5).length, vR.length), medianCredits: +med(vR).toFixed(2),
     defenderKeeps: pct(defWin, pvp.length),
     yardAttacked: sum('yardAttacked'), yardLost: sum('yardLost'), yardLostAway: sum('yardLostAway'), homeLost: sum('homeLost'),
@@ -277,7 +368,8 @@ export function summarize(runs) {
 if (process.argv[1]?.endsWith('sim-war.mjs')) {
   const t0 = performance.now(), runs = [];
   const REPLAYS = arg('replays'); // --replays dir (with --real): writes the typical (median winner-kept) player-vs-player battle's replay there
-  for (const s of SEEDS) { runs.push(playGame(s, REPLAYS ? { keepReplays: 900 } : {})); if (TRACE) console.log(`seed ${s}: ${runs.at(-1).battles.length} battles, out ${JSON.stringify(runs.at(-1).out)}, worlds ${JSON.stringify(runs.at(-1).final.map((f) => f.worlds))} militia ${runs.at(-1).militiaLeft}`); }
+  const dump = () => { if (arg('json')) writeFileSync(arg('json'), JSON.stringify(runs.map((m) => ({ ...m, world: undefined, battles: m.battles.map((b) => ({ ...b, bytes: undefined })) })))); }; // (after every galaxy: a long run that is cut short keeps what it has)
+  for (const s of SEEDS) { runs.push(playGame(s, REPLAYS ? { keepReplays: 900 } : {})); dump(); if (TRACE) console.log(`seed ${s}: ${runs.at(-1).battles.length} battles, out ${JSON.stringify(runs.at(-1).out)}, worlds ${JSON.stringify(runs.at(-1).final.map((f) => f.worlds))} militia ${runs.at(-1).militiaLeft}`); }
   const out = summarize(runs);
   if (MICRO !== '0') { // player 0 by hand against the rest
     out.micro = { p0Worlds: +(runs.reduce((s, m) => s + m.final[0].worlds, 0) / runs.length).toFixed(1), othersWorlds: +(runs.reduce((s, m) => s + m.final.slice(1).reduce((a, f) => a + f.worlds, 0) / (m.final.length - 1), 0) / runs.length).toFixed(1),

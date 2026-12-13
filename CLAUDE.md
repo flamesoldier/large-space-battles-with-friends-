@@ -50,8 +50,8 @@ control but at the same time I want a player that only logs in once a day to bui
 Players would not want to see their admirals doing nothing and would not want to lose ships or shipyard planets… don't worry about
 [defences or pirates built in response]… defenders should always have the advantage because if a defender wins both sides can keep
 playing… it still must be possible to take planets and make progress after all the game has to end at some point. We have already
-tried to do this but you are the smartest model yet to give it a go")**, on `v3-dev`, **not live** (waiting for the owner's answers
-to the questions below and his "make it live"). **Replaces the planner's scoring of 8 Dec and the 10 Dec rounds** (the 24-hour threat
+tried to do this but you are the smartest model yet to give it a go")**, on `v3-dev`, **not live** (his answers to the questions are below; waiting for his
+"make it live"). **Replaces the planner's scoring of 8 Dec and the 10 Dec rounds** (the 24-hour threat
 window, "stay and guard", the 12-hour slack); their entries below are history. Everything stays **secret** (8 Dec): players only see
 what a commander trying to win would say.
 - **Measured first, with a new tool kept in the repo: `tools/sim-war.mjs`** (the earlier `/tmp` harnesses were lost with their
@@ -69,12 +69,25 @@ what a commander trying to win would say.
 - **The rules** (`world.js` "3.0: the war council"; one `council(world)` picture shared by every admiral deciding at that moment:
   `units` (every admiral: where he is or will be, when he's free, true strength), `stand`, `coming`, `tier`, `reach(u)` / `raid(u)`
   travel times by heap Dijkstra `laneSearch`, cached per moment; `warPlan(world, A, P, all, foe, guard)` keeps its place and shape):
-  1. **True strength** (`src/world/power.js`, `world.power = { [player | 'm']: rating }`, absent = 0): after every two-sided battle
-     `notePower` (from `siegeEnds`) works out what each side's credits were worth against the other's (Lanchester: power₀ ÷ power₁ =
-     hurt₁·v₁² ÷ hurt₀·v₀², multiplier = √; admirals' known bonuses taken out; big even battles count most, `POWER_RATE` 0.5, one
-     battle moves a rating by at most ±0.35, ratings within ×⅓…×3) and the council multiplies every fleet's credits by its owner's
-     rating (`rate`). "Even" now means even in the fighting. Better designs still pay (they need fewer ships for a fight; the rest
-     take worlds) but less brutally: see the numbers.
+  1. **True strength, per ship design** (`src/world/power.js`; rebuilt the same day from one rating a player after the owner's
+     answer below: "as long as better designs can be reliably predicted as fleet mixtures and counter designs will usually be made
+     as a war progresses"). `world.power = { d: { designId: [rating, seen] }, o: { playerId | 'm': [average, seen] }, x: {
+     'designId|playerId': offset } }` (absent = par; ratings are logs of a strength multiplier, within ×⅓…×3). After every
+     two-sided battle `notePower(world, sides)` (from `siegeEnds`, one part per player and design: value, lost, damage dealt, the
+     admiral's known bonus; admirals' own ships left out) learns three things: (1) between the sides, what each side's credits
+     were worth against the other's (Lanchester: strength ratio = √(hurt₁ ÷ hurt₀), hurt = share of the square-law fleet lost),
+     against what the ratings expected; the surprise (at most `POWER_STEP` 0.7 a battle; big even battles count most,
+     `POWER_FULL` 30,000 cr) goes to each side's designs by their share of its value, **more to the side whose designs are less
+     well known**, a design's first battle moving it `POWER_FAST` 0.8 of the way and a well-known one `POWER_SLOW` 0.25; (2)
+     within a side, a design that dealt more damage for its price and lost a smaller share than its fleet-mates is rated up
+     against them (`POWER_WITHIN` 0.5), so the good and the poor design of one fleet come apart; (3) `POWER_PAIR` 0.3 of the
+     surprise also goes into that design **against that opposing player in particular** (`versusPower`, ±0.5: a counter-design is
+     good against the fleet it was built to beat, not against everyone). A design never seen starts at half its owner's average
+     (`POWER_PRIOR`). The council counts every stack and fleet as Σ ships × price × its design's rating (`rated`, `rate` in
+     `world.js`; admirals' own ships at par), and an enemy's strength as seen by an admiral is also × `versus` (the average of
+     that enemy's designs against his player, less his player's against that enemy, over everything each has in play:
+     `council().versus`). "Even" now means even in the fighting. Better designs still pay (they need fewer ships for a fight;
+     the rest take worlds) but less brutally: see the numbers.
   2. **Meet**: an attacker counts the enemy fleets that can be at a world in time for its battle (parked and free, or flying to a
      world of their side; their own lanes; before his arrival + the hold) as its defenders: `pickResponders` picks the best fit
      (nearest to attack × `PLAN_DEFEND`, not first come), unless even all of them would be thrown away (then none; shipyard worlds
@@ -137,10 +150,44 @@ what a commander trying to win would say.
   fought (kept under half) 15% → 30%. **All-bot galaxies** (a shipyard and an admiral on every world: no world has 10% of the
   shipyards, so none of the shipyard rules apply): about the same as live (within 1.5 47–51% vs 54%, more battles 388 vs 284 in 4 × 5
   days); 14 × 15 bots, 4 days of world rules 60 → 53 s.
-- **Asked** (AskUserQuestion, after building, nothing live): see the answers below when he gives them. My defaults until then:
-  wars longer and shipyards protected; even by true strength; too weak = gather; the leash instead of stay-and-guard.
-- Tests: `tools/test-world.mjs` "3.0: the war council" (what a battle teaches: rating up/down, settles at 1.25, bonus taken out,
-  skirmish counts little, one battle's cap, nothing lost = nothing learned; meet: attacks expecting the fleet, it comes, a fifth
+- **Asked** (AskUserQuestion, after building, nothing live), **his answers (13 Dec 2026)**: wars lasting longer (outer worlds
+  first, 12 hours' fair warning) = **"As long as the admirals are still moving attacking/defending and doing things shipyard
+  worlds not falling and players staying in for longer is great!"**; even by real strength or by credits = **"Better designs
+  should still win wars as that rewards players. But I think that's fine to judge by real strength as that just gives the player
+  with better designs more left over fleets to fight with so the better designs still wins wars and there is even fights, as
+  long as better designs can be reliably predicted as fleet mixtures and counter designs will usually be made as a war
+  progresses"**; a fleet too weak for anything in reach = **"Build up at home"** (offered: press the attack anyway); guarding =
+  **"Leave if back in time"** (the leash; offered: stay and guard). All four are what was built, except that strength was one
+  rating a player: rebuilt per design (rule 1) to meet his condition, and measured:
+- **Does it predict mixed fleets and counter-designs?** (`tools/sim-war.mjs` grew `--designs N` (N designs a player, each with
+  its own hidden quality and a type), `--rps m` (a type beats the next: a design is worth e^m of its credits against the type it
+  beats), `--counter d` (from day d each player brings in a new design against whoever hurt them most and changes every shipyard
+  to it with Edit); it reports how far each battle's predicted strength ratio was from the true one (mean |log|) and how often
+  the side rated stronger really was, for credits alone, one rating a player (the first version, kept in the tool to compare) and
+  the council's ratings.) **Stand-in battles**, 16 galaxies × 12 days: one design each: credits 0.24 / 81% right, a player 0.093
+  / 96%, council 0.097 / 97%; three designs each: 0.276 / 78%, 0.128 / 94%, **0.104 / 96%**; three designs with match-ups
+  (`--rps 0.3`): 0.317 / 76%, 0.227 / 87%, **0.169 / 92%**; with counter-designs from day 4 as well: 0.42 / 64%, 0.24 / 82%,
+  **0.214 / 86%** (battles there within 1.5 : 1 in true strength: 41% with ratings off → 67%). The battles' own luck (`--noise`
+  0.12 a side) is about 0.17, and a design meets each opponent only a handful of times in 12 days, so the match-up part is
+  limited by how many battles there are to learn from; learning rates were swept (slow 0.1–0.35, pair 0.3–0.6): flat. **Real
+  battles** (`--real 1 --designs 3 --login 9999 --counter 3`; with `--real` each design's hidden quality is now real too: its
+  ships get that damage and health multiplier in the engine): generated designs as they are (run before the hidden quality was made real; 16 galaxies × 14 days, 212 player battles): error
+  against what each battle showed (the strength ratio its losses point to), credits 0.170 → a player 0.136 → council 0.128; of
+  the 96 battles the council rated within 1.25 : 1 the winner kept 54% of its value (median) and **1 was a walkover** (winner
+  kept over 80%); all battles: median 63%, walkovers 20%, hard fought 29%. **Designs that really differ** (hidden quality
+  ×0.65…×1.5 in damage and health, 16 galaxies × 10 days, ~150 player battles; council planning by credits (`--opt power=0`) →
+  by its ratings): walkovers **48% → 32%**, winner kept (median) 79% → 66%; of the battles planned as within 1.25 : 1, walkovers
+  39% (27 of 70) → **16% (11 of 69)**, winner kept 73% → 57%; the side rated stronger won 90% of the time (credits alone would
+  have called 77%, one rating a player 85%); error against the outcome credits 0.31, a player 0.21, council 0.19. So: reliably
+  better than credits in every case measured, a clear step over one rating a player for mixed fleets and match-ups, a small
+  one elsewhere; about one "even" battle in six is still one-sided (told the owner). The same 16 galaxies × 12 days as below
+  with the final code: 643 player battles, within 1.5 : 1 79%, within 1.25 49%, over 3 : 1 5%, median 1.26, shipyard worlds
+  attacked 32 / lost 7, home worlds 2, nobody out, busy 90%, best / worst designer end with 20.6 / 9.7 worlds, K/D 1.22 / 0.58.
+- Tests: `tools/test-world.mjs` "3.0: the war council" (what a battle teaches: a design rated up/down, a first big battle teaches
+  most, settles at 1.25, the owner's average follows, an unseen design starts part-way to it, bonus taken out, skirmish counts
+  little, one battle's cap, nothing lost = nothing learned, two designs always side by side told apart by damage dealt and
+  losses and a fleet mostly of the good one counts for more, a new counter-design known after two battles while the proven
+  design it beat barely moves, three designs that beat each other in a circle each known against the others; meet: attacks expecting the fleet, it comes, a fifth
   his size stays out, five times his size he leaves the world, half the credits rated ×2 is an even fight; outer world before the
   shipyard world; fair warning: waits, defenders head home, sets off after 12 h; leash: stays with a threat next door, goes without;
   Defend order captures within reach, stays with an enemy next door; no attack at 5 : 1; a world he couldn't keep; attack order on

@@ -3252,25 +3252,55 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
 // admirals doing nothing and would not want to lose ships or shipyard planets").
 {
   const W = await import('../src/world/world.js');
-  const { notePower, powerOf, rateOf } = await import('../src/world/power.js');
-  // --- what a battle teaches about how good each side's ships are
+  const { notePower, powerOf, rateOf, designPower, designRate, versusPower, POWER_STEP } = await import('../src/world/power.js');
+  // --- what a battle teaches about how good each design is (ratings are per design: fleets are mixtures, and counter-designs appear)
   {
-    const w = { power: undefined };
-    // even credits, side 0 wins keeping 60%, side 1 is wiped out: side 0's ships are worth 1.25× side 1's (√(1 ÷ 0.64))
-    notePower(w, [{ parts: [{ o: 0, value: 100000, lost: 40000 }] }, { parts: [{ o: 1, value: 100000, lost: 100000 }] }]);
-    ok(powerOf(w, 0) > 0 && Math.abs(powerOf(w, 0) + powerOf(w, 1)) < 1e-9, `the winner of an even-priced battle is rated up, the loser down by the same (${rateOf(w, 0).toFixed(3)} / ${rateOf(w, 1).toFixed(3)})`);
-    for (let k = 0; k < 40; k++) notePower(w, [{ parts: [{ o: 0, value: 100000, lost: 40000 }] }, { parts: [{ o: 1, value: 100000, lost: 100000 }] }]);
-    ok(Math.abs(rateOf(w, 0) / rateOf(w, 1) - 1.25) < 0.03, `the same result again and again settles at what it shows: ${(rateOf(w, 0) / rateOf(w, 1)).toFixed(3)} (1.25)`);
+    const one = (o, d, value, lost, extra = {}) => ({ o, d, value, lost, ...extra });
+    const fight = (w, a, b) => notePower(w, [{ parts: a }, { parts: b }]);
+    const w = {};
+    fight(w, [one(0, 'a', 100000, 40000)], [one(1, 'b', 100000, 100000)]);
+    ok(designPower(w, 'a', 0) > 0 && Math.abs(designPower(w, 'a', 0) + designPower(w, 'b', 1)) < 1e-9, `the winner of an even-priced battle is rated up, the loser down by the same (${designRate(w, 'a', 0).toFixed(3)} / ${designRate(w, 'b', 1).toFixed(3)})`);
+    ok(designPower(w, 'a', 0) > 0.07, `a design's first big battle teaches most of what it showed (${designPower(w, 'a', 0).toFixed(3)})`);
+    for (let k = 0; k < 40; k++) fight(w, [one(0, 'a', 100000, 40000)], [one(1, 'b', 100000, 100000)]);
+    const shown = designRate(w, 'a', 0) / designRate(w, 'b', 1) * Math.exp(versusPower(w, 'a', 1) - versusPower(w, 'b', 0));
+    ok(Math.abs(shown - 1.25) < 0.03, `the same result again and again settles at what it shows: ${shown.toFixed(3)} (1.25)`);
+    ok(powerOf(w, 0) > 0 && powerOf(w, 1) < 0 && rateOf(w, 0) > 1, 'each player\'s average follows their designs');
+    ok(designPower(w, 'new', 0) > 0 && designPower(w, 'new', 0) < designPower(w, 'a', 0) && designPower(w, 'new', 7) === 0, 'a design never seen starts part-way to its owner\'s average; a new player\'s at par');
     const w2 = {};
-    notePower(w2, [{ parts: [{ o: 0, value: 100000, lost: 40000, k: 1.25 }] }, { parts: [{ o: 1, value: 100000, lost: 100000 }] }]);
-    ok(Math.abs(powerOf(w2, 0)) < 0.01, 'a win that the admiral\'s known bonus explains says nothing about the ships');
-    const w3 = {};
-    notePower(w3, [{ parts: [{ o: 0, value: 1000, lost: 400 }] }, { parts: [{ o: 1, value: 1000, lost: 1000 }] }]);
-    ok(Math.abs(powerOf(w3, 0)) < powerOf(w, 0) / 10 + 0.02 && powerOf(w3, 0) > 0, 'a skirmish counts for little');
+    fight(w2, [one(0, 'a', 100000, 40000, { k: 1.25 })], [one(1, 'b', 100000, 100000)]);
+    ok(Math.abs(designPower(w2, 'a', 0)) < 0.01, 'a win that the admiral\'s known bonus explains says nothing about the ships');
+    const w3 = {}, w3b = {};
+    fight(w3, [one(0, 'a', 1000, 400)], [one(1, 'b', 1000, 1000)]);
+    fight(w3b, [one(0, 'a', 100000, 40000)], [one(1, 'b', 100000, 100000)]);
+    ok(designPower(w3, 'a', 0) > 0 && designPower(w3, 'a', 0) < designPower(w3b, 'a', 0) / 10 + 0.02, 'a skirmish counts for little');
     const w4 = {};
-    notePower(w4, [{ parts: [{ o: 0, value: 100000, lost: 0 }] }, { parts: [{ o: null, value: 100000, lost: 100000 }] }]);
-    ok(powerOf(w4, 0) <= 0.36 && powerOf(w4, null) === -powerOf(w4, 0), 'one battle can only say so much; militia has a rating of its own');
-    ok(notePower({}, [{ parts: [{ o: 0, value: 5, lost: 0 }] }, { parts: [{ o: 1, value: 5, lost: 0 }] }]) === 0, 'a battle nobody lost anything in says nothing');
+    fight(w4, [one(0, 'a', 100000, 0)], [one(null, 'm', 100000, 100000)]);
+    ok(designPower(w4, 'a', 0) <= POWER_STEP / 2 + 1e-9 && designPower(w4, 'm', null) === -designPower(w4, 'a', 0) && powerOf(w4, null) < 0, 'one battle can only say so much; militia designs have ratings of their own');
+    ok(fight({}, [one(0, 'a', 5, 0)], [one(1, 'b', 5, 0)]) === 0, 'a battle nobody lost anything in says nothing');
+    // Mixtures: Ann fields a good design and a poor one. Fleets of both fight Bo's; the two come apart.
+    const w5 = {};
+    for (let k = 0; k < 12; k++) {
+      // (the good design deals three quarters of the damage and loses a fifth; the poor one loses everything)
+      fight(w5, [one(0, 'good', 50000, 10000, { dealt: 75 }), one(0, 'poor', 50000, 50000, { dealt: 25 })], [one(1, 'b', 100000, 80000, { dealt: 100 })]);
+    }
+    ok(designPower(w5, 'good', 0) - designPower(w5, 'poor', 0) > 0.3, `two designs that always fight side by side are told apart by what each did (${designRate(w5, 'good', 0).toFixed(2)} vs ${designRate(w5, 'poor', 0).toFixed(2)})`);
+    const mix = (g, p) => (g * designRate(w5, 'good', 0) + p * designRate(w5, 'poor', 0)) / (g + p);
+    ok(mix(9, 1) > mix(1, 9) * 1.25, 'so a fleet that is mostly the good design counts for more than one that is mostly the poor one');
+    // A counter-design: Bo brings in a new ship that beats Ann's proven one. Two battles are enough to know it.
+    const w6 = {};
+    for (let k = 0; k < 10; k++) fight(w6, [one(0, 'a', 100000, 50000)], [one(1, 'b', 100000, 100000)]);
+    const before = designPower(w6, 'a', 0);
+    for (let k = 0; k < 2; k++) fight(w6, [one(0, 'a', 100000, 100000)], [one(1, 'counter', 100000, 40000)]);
+    const pred = Math.log(designRate(w6, 'counter', 1) / designRate(w6, 'a', 0)) + versusPower(w6, 'counter', 0) - versusPower(w6, 'a', 1), truth = 0.5 * Math.log(1 / 0.64);
+    ok(Math.abs(pred - truth) < 0.1 && designPower(w6, 'counter', 1) > designPower(w6, 'b', 1) + 0.2, `a new counter-design is known after two battles (rated ${Math.exp(pred).toFixed(2)}× the ship it beat; the battles showed ${Math.exp(truth).toFixed(2)}×)`);
+    ok(before - designPower(w6, 'a', 0) < 0.1, 'while the proven design it beat is not thrown about by them');
+    // Match-ups: Ann's design beats Bo's, Bo's beats Cy's, Cy's beats Ann's. No single rating a design can say that; the
+    // correction for each design against each opponent does.
+    const w7 = {};
+    const win = (x, ox, y, oy) => fight(w7, [one(ox, x, 100000, 40000)], [one(oy, y, 100000, 100000)]);
+    for (let k = 0; k < 15; k++) { win('a', 0, 'b', 1); win('b', 1, 'c', 2); win('c', 2, 'a', 0); }
+    const says = (x, ox, y, oy) => designPower(w7, x, ox) - designPower(w7, y, oy) + versusPower(w7, x, oy) - versusPower(w7, y, ox);
+    ok(says('a', 0, 'b', 1) > 0.1 && says('b', 1, 'c', 2) > 0.1 && says('c', 2, 'a', 0) > 0.1 && versusPower(w7, 'a', 3) === 0, `three designs that beat each other in a circle: each match-up is known (${[says('a', 0, 'b', 1), says('b', 1, 'c', 2), says('c', 2, 'a', 0)].map((x) => Math.exp(x).toFixed(2)).join(', ')}; the battles showed 1.25)`);
   }
   // A chain of worlds along the lanes (each next to the one before and to no other world of the chain). Everything else is held by
   // two players at peace with Ann and Bo, so the chain is the whole war.
@@ -3312,7 +3342,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     const { w, ch } = setup(seed, 5); const [Ha, a1, X, b1, Hb] = ch;
     const A = adm(w, 0, Ha, a1, 40), B = adm(w, 1, Hb, b1, nB);
     w.planets[X].owner = 1;
-    if (power) w.power = { 1: Math.log(power) };
+    if (power) w.power = { d: { [w.planets[b1].garrison.find((g) => g.owner === 1).design]: [Math.log(power), 5] } }; // (battles have shown Bo's design fights that well)
     W.dispatchAll(w);
     return { A, B, X, Ha };
   });
