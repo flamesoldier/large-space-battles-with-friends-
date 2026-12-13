@@ -26,7 +26,7 @@ import {
   createWorld, advanceTo, dueEvent, planEvent, applyEvent, siegeAt, siegeParties, hostile, defendersAt, buildShipyard, editShipyard, quoteEdit, quoteShipyard,
   sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, nextHop, pinned, holdReason, previewFleet, shipsAt, incomeOf, allied, playerName, designOf, fleetValue, worthOf, countShips, fmtHours,
   sellValue, nextSaleAt, yardListValue, YARD_MS, HOLD_MS, upgradeWorld, yardIdle,
-  admiralOf, admiralsOf, admiralBonus, setAdmiralOrder, renameAdmiral, setFlagship, admiralWaits, admiralShips, waitingFor, admiralNextMove,
+  admiralOf, admiralsOf, admiralBonus, setAdmiralOrder, renameAdmiral, setFlagship, admiralWaits, admiralShips, waitingFor, admiralNextMove, attackOnHold,
   proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, proposalsFor, hasProposed, giveCredits,
   isOpenSeat, freeColors, renameDesign, setDesignOrders, renamePlanet, setLayout, layoutAt, saveBlueprint, deleteBlueprint, buildDefense, defenseProblem, cancelSale, jobsAt,
   worldIncome, buyBuildings, renameSpecies, setSpeciesPortrait, homeChoices, mayChooseHome, chooseHome, TRAITS, TRAIT_KEYS, traitOf, mayChooseTrait, chooseTrait,
@@ -50,7 +50,7 @@ import { endReport } from '../world/stats.js';
 import { endCardHTML, reportArt, savePicture, END_CARD_CSS } from './endCard.js';
 import { leaderboardHTML } from './leaderboard.js';
 import { economyHTML } from './economy.js';
-import { HOUR_MS, PLAYER_COLORS, CHOOSABLE_COLORS, NEUTRAL_COLOR, MIN_PLAYERS, MAX_PLAYERS, HYPERLANE_SPEEDUP, MIN_FLEET_SPEED, LOCK_HOURS } from '../world/rules.js';
+import { HOUR_MS, PLAYER_COLORS, CHOOSABLE_COLORS, NEUTRAL_COLOR, MIN_PLAYERS, MAX_PLAYERS, HYPERLANE_SPEEDUP, MIN_FLEET_SPEED, LOCK_HOURS, PLAN_NOTICE_HOURS } from '../world/rules.js';
 
 /* global __ONLINE__ */
 const ONLINE = typeof __ONLINE__ !== 'undefined' && __ONLINE__;
@@ -1041,13 +1041,15 @@ async function startRebel(planetId, key) {
 const ORDER_TEXT = (A) => {
   const o = A.order || {}, W = world.planets[o.to];
   if (A.recall) return `Coming home to ${esc(world.planets[A.planet].name)} to collect his ships`;
-  if (o.kind === 'attack') return `Attack ${esc(W?.name ?? '?')}`;
-  if (o.kind === 'defend') return `Defend ${esc(W?.name ?? '?')}`;
+  if (o.kind === 'attack') return `Attack ${esc(W?.name ?? '?')}${attackOnHold(world, A) ? ' <span class="hint">(it is held too strongly for his fleet for now: he fights elsewhere until he has the strength)</span>' : ''}`;
+  if (o.kind === 'defend') return `Defend ${esc(W?.name ?? '?')} <span class="hint">(he stays close enough to get back before an enemy fleet could attack it)</span>`;
   if (o.kind === 'player') return `Fight ${esc(playerName(world, o.to))}`;
   return 'His own choice';
 };
 // 3.0 war planner (owner, 8 Dec 2026): why he chose where he's going.
-const WHY_TEXT = { engage: 'to engage the enemy there', join: 'to attack with your other admirals', take: 'to capture it while no fleet defends it', support: 'to reinforce the battle there', press: 'to press the attack', defend: 'to defend its shipyards', gather: 'to collect the ships waiting at home' };
+// (13 Dec 2026, the war council: what a commander trying to win would say; never that he looks for even fights: owner)
+const WHY_TEXT = { engage: 'to engage the enemy there', join: 'to attack with your other admirals', take: 'to capture it while no fleet defends it', support: 'to reinforce the battle there', press: 'to press the attack', defend: 'to defend its shipyards', gather: 'to collect the ships waiting at home',
+  intercept: 'to cut off the enemy fleet near it', repel: 'to drive off the enemy fleet attacking it', cover: 'to stay within reach of the shipyards he protects' };
 function admiralPlanText(A) {
   const f = A.fleet !== null ? world.fleets.find((x) => x.id === A.fleet) : null;
   let target = null, why = null;
@@ -1067,7 +1069,7 @@ function admiralWhere(A) {
   const P = world.planets[A.at], why = admiralWaits(world, A);
   const at = A.at === A.planet ? 'At home' : `At ${esc(P.name)}`;
   const nb = P.yards.length ? Math.min(...P.yards.filter((y) => !yardIdle(y)).map((y) => y.next)) : Infinity;
-  const say = { home: `waiting for ships${nb < Infinity ? ` (next ${SHIPS_PER_BUILD * P.yards.length} in <span data-arrive="${nb}"></span>)` : ''}`, defend: 'defending it', pinned: 'an enemy fleet is on its way, so he stays to defend it', guard: 'an enemy fleet is heading here, so he stays to defend its shipyards', siege: 'waiting: the battle he\'d go to next starts before he could get there', nothing: 'no enemy left to go for' };
+  const say = { home: `waiting for ships${nb < Infinity ? ` (next ${SHIPS_PER_BUILD * P.yards.length} in <span data-arrive="${nb}"></span>)` : ''}`, defend: 'defending it: an enemy fleet is too near for him to go anywhere', pinned: 'an enemy fleet is on its way, so he stays to defend it', meet: 'an enemy fleet is heading here, so he stays to fight it', guard: 'an enemy fleet is close enough to attack these shipyards before he could get back, so he stays', muster: 'building up his fleet: every enemy in reach is too strong for him for now', intercept: 'waiting to cut off the enemy fleet next door', prepare: `preparing his attack on a shipyard world: he sets off within ${PLAN_NOTICE_HOURS} hours`, siege: 'waiting: the battle he\'d go to next starts before he could get there', nothing: 'no enemy left to go for' };
   return `${at}${why ? `, ${say[why]}` : ', leaving now'}`;
 }
 function admiralPanel(P) {
@@ -1101,7 +1103,7 @@ function admiralPanel(P) {
   if (own && !me().eliminated) {
     html += admiralOrderRows(A);
     html += `<div class="row"><button class="small go" data-act="adm-ship" data-adm="${A.id}" ${busy ? 'disabled' : ''} title="Design his ship: free, worth up to ${fmt(flagshipBudget(A.level))} cr at level ${A.level}">Redesign his ship…</button>${A.custom ? `<button class="small" data-act="adm-ready" data-adm="${A.id}" ${busy ? 'disabled' : ''} title="Go back to the ready-made ship for his level">Ready-made ship</button>` : ''}</div>`;
-    html += `<p class="hint">Every ship built here flies with him, one hyperlane at a time; new ones wait here until he comes back. He decides by himself where to go unless you give him orders, so you lose nothing by leaving him to it. If his ship is destroyed in a battle it teleports out: he never dies. If his fleet loses, he falls back home with what's left, collects the ships waiting there and sets off again. If this world falls and his fleet is then beaten, the fleet is gone; retake the world and build a shipyard to get him back. He goes up a level each time his fleet destroys ${fmt(200000)} cr, then twice as much again; each level doubles what his ship can be worth and adds ${pctOf(ADMIRAL_LEVEL_BONUS)} to his fleet's ship damage and health and to this world's income.</p>`;
+    html += `<p class="hint">Every ship built here flies with him, one hyperlane at a time; new ones wait here until he comes back. He decides by himself where to go unless you give him orders, and he keeps your shipyards safe first (he never goes further than he can get back from before an enemy fleet could attack them), so you lose nothing by leaving him to it. If his ship is destroyed in a battle it teleports out: he never dies. If his fleet loses, he falls back home with what's left, collects the ships waiting there and sets off again. If this world falls and his fleet is then beaten, the fleet is gone; retake the world and build a shipyard to get him back. He goes up a level each time his fleet destroys ${fmt(200000)} cr, then twice as much again; each level doubles what his ship can be worth and adds ${pctOf(ADMIRAL_LEVEL_BONUS)} to his fleet's ship damage and health and to this world's income.</p>`;
   }
   return html;
 }
@@ -1216,8 +1218,8 @@ function admiralOrderRows(A) {
     ? `<p class="hint pick">${CLICK} the world on the map Admiral ${esc(A.name)} should ${admPick.kind === 'attack' ? 'attack (an enemy or militia world)' : 'defend (yours or an ally\'s)'}. ${CLICK} empty space or press Esc to stop.</p>
        <div class="row"><button class="small" data-act="adm-pick-cancel">Cancel</button></div>`
     : `<div class="row"><button class="small${A.order?.kind === 'none' || !A.order ? ' go' : ''}" data-act="adm-order" data-adm="${A.id}" data-kind="none" ${busy ? 'disabled' : ''} title="He chooses his own targets: enemy fleets to engage, worlds to capture, your and your allies' worlds to defend, working with your other admirals">His own choice</button>
-       <button class="small${A.order?.kind === 'attack' ? ' go' : ''}" data-act="adm-pick" data-adm="${A.id}" data-kind="attack" ${busy ? 'disabled' : ''}>Attack…</button>
-       <button class="small${A.order?.kind === 'defend' ? ' go' : ''}" data-act="adm-pick" data-adm="${A.id}" data-kind="defend" ${busy ? 'disabled' : ''}>Defend…</button>
+       <button class="small${A.order?.kind === 'attack' ? ' go' : ''}" data-act="adm-pick" data-adm="${A.id}" data-kind="attack" ${busy ? 'disabled' : ''} title="He goes for the world you pick and captures what's in his way. He still thinks: he collects the ships waiting at home first if he needs them, defends your shipyards first if they're attacked, and if the world is held too strongly for him he fights elsewhere until he has the strength. Your other admirals help him">Attack…</button>
+       <button class="small${A.order?.kind === 'defend' ? ' go' : ''}" data-act="adm-pick" data-adm="${A.id}" data-kind="defend" ${busy ? 'disabled' : ''} title="He protects the world you pick: he fights and captures nearby, but never goes further than he can get back from before an enemy fleet could attack it">Defend…</button>
        ${A.at !== A.planet && world.planets[A.planet].owner === ui.me ? `<button class="small" data-act="adm-order" data-adm="${A.id}" data-kind="home" ${busy || A.recall ? 'disabled' : ''} title="He comes home now to collect the ships built at his home world while he was away, then carries on with his orders">Come home</button>` : ''}</div>
        ${foes.length ? `<label class="rally">Fight a player <select data-act="adm-foe" data-adm="${A.id}" ${busy ? 'disabled' : ''}><option value="">Choose…</option>${foes.map((q) => `<option value="${q.id}" ${A.order?.kind === 'player' && A.order.to === q.id ? 'selected' : ''}>${esc(q.name)}</option>`).join('')}</select></label>` : ''}`;
 }

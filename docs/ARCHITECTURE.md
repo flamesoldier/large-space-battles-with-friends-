@@ -286,3 +286,14 @@ In rough order:
    playing.
 6. If we ever need more headroom: port `battle.js` to Rust compiled to WebAssembly (typically
    5–10× faster), keeping the same replay format.
+
+## Admirals and the war council (galaxy, not the battle engine)
+
+Fleets on the galaxy map are led by admirals (`src/world/world.js`, "3.0: admirals"), one per world with shipyards, moving one
+hyperlane at a time and deciding again at every friendly world (`admiralRound` after every event). Where each goes is decided by
+the **war council** (`council`, `warPlan`, same file): one picture of the war shared by every player's admirals, so an attacker can
+count on which enemy fleets will come to meet him (`pickResponders`, `A.meet`), shipyard worlds are attacked last and with fair
+warning (`tier`, `fairWarning`, `A.notice`), admirals stay within reach of their own shipyards (the leash) and nobody throws a
+fleet away. Strengths are credits × a rating learned from battle results (`src/world/power.js`). Players must never be told the
+council aims at even battles (owner). `tools/sim-war.mjs` plays whole wars with stand-in or real battles and measures all of
+this; CLAUDE.md ("The war council", 13 Dec 2026) has the rules, the numbers and the owner's decisions.

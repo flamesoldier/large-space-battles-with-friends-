@@ -84,3 +84,8 @@ export const recolor = (c) => (typeof c === 'string' && RECOLOR[c.toLowerCase()]
 // 3.0 war planner (owner, 8 Dec 2026: "Loose, anything up to 1.5 : 1"): admirals with no orders look for fights no more
 // uneven than this, either way, counting the credits of every ship and defence there (warPlan in world.js).
 export const PLAN_FAIR = 1.5;
+
+// 3.0 war council (13 Dec 2026): fair warning. An attack on a world with a real share of its holder's shipyards sets off only
+// once the holder's fleets could be there for the battle, or this many game hours after it was decided, whichever is first,
+// so nobody loses their shipyards to a raid timed for when their fleet was away (fairWarning in world.js).
+export const PLAN_NOTICE_HOURS = 12;

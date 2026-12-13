@@ -37,8 +37,122 @@ goes live. This replaces the "every update adds an entry" rule in "Working on th
 until the owner replaces the game. The Version 3.0 patch notes entry got its date then; later 3.0 changes keep adding lines
 to it.
 
-**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is live, and so are permanent governments with a unit each: the Commonwealth's angel, the Liberation Front's dragon and the Purist Regime's witch (11 Dec 2026, below); horror pods (8 Dec 2026, below) are live; the horrors' second round (angel, dragon and witch as horrors, fragile units, no hits past intact blocks, 11 Dec 2026, below) and the witch's third, fourth and fifth rounds are live (11 Dec 2026); their detailed deaths (12 Dec 2026, below) are live; the coloured world panel sections, the rift hurting its own side and species traits (Warlords / Peaceful, 12 Dec 2026, below) are live; support units (the dragon's fury, the witch's curse, one creature's gift a ship, abilities every 30 s, 12 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; simpler trade (one resource made, three wanted) and one speed everywhere (galaxy map speed = battle speed, 11 Dec 2026, below) are live; shipyards first in the world panel, trade routes with no length limit and the clearer trade map (wanting worlds glow, rarity marks, 11 Dec 2026, below) are live; the trade screen overview behind the Trade button, ring / triangle / star rarity marks and matches shown on a planned route (12 Dec 2026, below) are live; the route planner's second round (Create a route, green Add and red Remove marks, no match arrows, every matched resource ticked, 12 Dec 2026, below) is live; an immigration system comes later (owner); the guided Basic tutorial (11 Dec 2026, below) and the glowing tours of defences, research, trade and pirates (12 Dec 2026, below) are live, and the Advanced tutorial comes later (owner will build it). Record the owner's decisions here as they are made, the way the
+**Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is live, and so are permanent governments with a unit each: the Commonwealth's angel, the Liberation Front's dragon and the Purist Regime's witch (11 Dec 2026, below); horror pods (8 Dec 2026, below) are live; the horrors' second round (angel, dragon and witch as horrors, fragile units, no hits past intact blocks, 11 Dec 2026, below) and the witch's third, fourth and fifth rounds are live (11 Dec 2026); their detailed deaths (12 Dec 2026, below) are live; the coloured world panel sections, the rift hurting its own side and species traits (Warlords / Peaceful, 12 Dec 2026, below) are live; support units (the dragon's fury, the witch's curse, one creature's gift a ship, abilities every 30 s, 12 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; the war council (13 Dec 2026, below: admirals of every player arrange even battles, shipyards protected, orders that think) is on `v3-dev`, not live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; simpler trade (one resource made, three wanted) and one speed everywhere (galaxy map speed = battle speed, 11 Dec 2026, below) are live; shipyards first in the world panel, trade routes with no length limit and the clearer trade map (wanting worlds glow, rarity marks, 11 Dec 2026, below) are live; the trade screen overview behind the Trade button, ring / triangle / star rarity marks and matches shown on a planned route (12 Dec 2026, below) are live; the route planner's second round (Create a route, green Add and red Remove marks, no match arrows, every matched resource ticked, 12 Dec 2026, below) is live; an immigration system comes later (owner); the guided Basic tutorial (11 Dec 2026, below) and the glowing tours of defences, research, trade and pirates (12 Dec 2026, below) are live, and the Advanced tutorial comes later (owner will build it). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
+
+**The war council: admirals of every player arrange even battles; shipyards protected; orders that think (owner, 13 Dec 2026: "I
+want admirals to work just as well as a person commanding them I want them to work together and fight smartly. My players will want
+them to protect their valuable shipyard planets and get good trades with enemy players and take planets. players want to win and
+that's important but more than that secretly they want to have close battles and good wars because that's what makes the game fun. So
+(secretly to the players) I want all players admirals to work together to get the most even battles and best wars. Even when one or
+both players command their admirals to do things. Change admiral commands to whatever you want for this to fit well, giving players
+control but at the same time I want a player that only logs in once a day to build shipyards to have a good chance of winning wars.
+Players would not want to see their admirals doing nothing and would not want to lose ships or shipyard planets… don't worry about
+[defences or pirates built in response]… defenders should always have the advantage because if a defender wins both sides can keep
+playing… it still must be possible to take planets and make progress after all the game has to end at some point. We have already
+tried to do this but you are the smartest model yet to give it a go")**, on `v3-dev`, **not live** (waiting for the owner's answers
+to the questions below and his "make it live"). **Replaces the planner's scoring of 8 Dec and the 10 Dec rounds** (the 24-hour threat
+window, "stay and guard", the 12-hour slack); their entries below are history. Everything stays **secret** (8 Dec): players only see
+what a commander trying to win would say.
+- **Measured first, with a new tool kept in the repo: `tools/sim-war.mjs`** (the earlier `/tmp` harnesses were lost with their
+  sessions; use and extend this one). Whole galaxies played the way the owner's friends play: log in once a day (`--login`), spend
+  everything on shipyards at 1–3 shipyard worlds (`--yards`; so 1–3 admirals each, not one per world like bots), never buy defences
+  in answer to an attack; stand-in battles where each player has a hidden design quality (`--spread` 0.25: credits alone don't decide
+  real battles) and luck (`--noise`); `--micro a` an always-online player 0 who orders raids on enemy shipyard worlds; `--orders
+  defend|attack|mixed` everyone gives standing orders; `--real 1` every battle fought in the real engine (`--replays dir` keeps the
+  typical one); `--opt leash=0,power=0…` switches parts of the council off (`PLAN_OPTIONS` in `world.js`). `planEvent(world, ev,
+  { lite: true })` skips placing every ship (stand-in battles of 100,000+ ships). **Found with it, live code, 16 galaxies × 12 days, 4
+  players, 2 shipyard worlds each**: fleets walked past each other (961 of 1,202 player worlds changed hands with no battle), 2.3
+  player-vs-player battles a galaxy-day, 51% within 1.5 : 1 in true strength (68% by credits: "even" on paper only), **103 shipyard
+  worlds lost (33 with their admiral away), 34 home worlds, 90 admiral fleets wiped out, 5 players knocked out by day 12**, admirals
+  sat on guard 20% of the time (27% of fleet value).
+- **The rules** (`world.js` "3.0: the war council"; one `council(world)` picture shared by every admiral deciding at that moment:
+  `units` (every admiral: where he is or will be, when he's free, true strength), `stand`, `coming`, `tier`, `reach(u)` / `raid(u)`
+  travel times by heap Dijkstra `laneSearch`, cached per moment; `warPlan(world, A, P, all, foe, guard)` keeps its place and shape):
+  1. **True strength** (`src/world/power.js`, `world.power = { [player | 'm']: rating }`, absent = 0): after every two-sided battle
+     `notePower` (from `siegeEnds`) works out what each side's credits were worth against the other's (Lanchester: power₀ ÷ power₁ =
+     hurt₁·v₁² ÷ hurt₀·v₀², multiplier = √; admirals' known bonuses taken out; big even battles count most, `POWER_RATE` 0.5, one
+     battle moves a rating by at most ±0.35, ratings within ×⅓…×3) and the council multiplies every fleet's credits by its owner's
+     rating (`rate`). "Even" now means even in the fighting. Better designs still pay (they need fewer ships for a fight; the rest
+     take worlds) but less brutally: see the numbers.
+  2. **Meet**: an attacker counts the enemy fleets that can be at a world in time for its battle (parked and free, or flying to a
+     world of their side; their own lanes; before his arrival + the hold) as its defenders: `pickResponders` picks the best fit
+     (nearest to attack × `PLAN_DEFEND`, not first come), unless even all of them would be thrown away (then none; shipyard worlds
+     tier 1+ always). He stores who he expects (`A.meet = { at, by: [admiral ids] }`, set in `admiralRound`), and they come:
+     `PLAN_NAMED` + `PLAN_MEET` put answering before anything they'd start themselves; others leave it to those named while they
+     can make it. So attacking an empty world next to an enemy fleet is how two fleets meet. **Intercept** (`PLAN_ICPT` 2.7): he
+     moves to a world of his side next to where a matched enemy fleet on the move is heading. **Repel** (2.6): a raid on his side's
+     world that he outmatches, in time. Defending in time is exact now (`battleAt` from the siege, his arrival + hold, or the
+     soonest enemy + hold).
+  3. **No fleet thrown away** (changes 8 Dec "unfair attacks can happen i don't want fleets sitting still"; asked, see below): a
+     target he'd be under 1 : 1.5 at, with no friends who could make it even, is dropped; with nothing else in reach he goes home
+     and gathers (`muster`). **A world he couldn't keep isn't taken** (`PLAN_RETAKE_HOURS` 12: its holder's fleets back there that
+     soon outmatch him): the weaker side gathers and fights instead of trading empty worlds. A friend already taking an empty world
+     isn't joined (1.3).
+  4. **Outer worlds first** (`PLAN_CORE` [0.1, 0.34]: `tier` 0 under 10% of its holder's shipyards by value, 1 from 10%, 2 from 34%):
+     a tier 1+ world isn't attacked while he could take a lesser world of that holder that no friend is already dealing with
+     (so with several admirals one takes the outer world and the next goes on: the owner's 8 Dec example still comes out c take, a
+     engage, b join, b engage). Not when ordered, when the battle there is on with his side in it, or when the war is decided (he
+     alone outmatches everything they have `PLAN_DECIDED` 3 times over).
+  5. **Fair warning** (`fairWarning`, `PLAN_NOTICE_HOURS` 12 in `rules.js`, `A.notice = { to, at }`): an attack on a tier 1+ world
+     (the council's own or ordered) sets off only once every fleet of the holder's side could be there for the battle, or 12 hours
+     after it was decided; the defenders see it from the moment it's decided (`coming`, with `late` = the latest it could arrive,
+     so they count themselves in time) and **defend it above everything** (`PLAN_DEFEND_YARDS` 2.45 → **4.8**, also an admiral's
+     own shipyard world whatever its share; worlds with a small share keep 2.45: `PLAN_DEFEND_SOME`; asked, see below). He waits as
+     `prepare`.
+  6. **The leash** (replaces "Stay and guard" and `PLAN_THREAT_HOURS`; asked, see below): an admiral whose home is tier 1+ goes no
+     further than he can get back from (there + its hold + back) before an enemy fleet that could beat what guards it
+     (`PLAN_LEASH_SHARE` 0.5 of it) could reach it fighting its way through (`raid`: 3 h a world in the way) + the hold. Only fleets
+     that may come count: the world is on their border with no lesser world of his player's there, or they've been sent (order, aim,
+     notice). Nothing allowed: home (`cover`), or stay (`guard`).
+  7. **Orders** (`admiralPlan`, `admiralRoute`, `attackOdds`, `attackOnHold`, `orderPlan`): **Attack** still thinks: his side's
+     shipyards first if attacked and in need of him (order kept), home for waiting ships first if too weak (`PLAN_GATHER`), his own
+     choice while the world is held too strongly even with friends' help (no suicide; the panel says so), fair warning for shipyard
+     worlds; the defenders see an attack order the moment it's given. **Defend** is no longer "sit there": he protects the world
+     (the leash to it, every enemy fleet counting), fighting and capturing within that reach; nothing allowed → he stays (`defend`).
+     Fight a player and Come home unchanged.
+  `why` values now: engage, join, take, support, press, defend, repel, intercept, gather, cover; `admiralWaits`: home, defend, meet,
+  guard, muster, intercept, prepare, pinned, siege, nothing. New admiral fields `meet`, `notice` (optional; no `upgradeWorld`
+  change), `world.power` (optional).
+- **Page**: `WHY_TEXT` (intercept "to cut off the enemy fleet near it", repel, cover), `admiralWhere` reasons (meet, guard, muster,
+  intercept, prepare), Orders row (Attack "… held too strongly for his fleet for now: he fights elsewhere until he has the strength",
+  Defend "he stays close enough to get back…"), Attack… / Defend… tooltips, admiral hint; tutorial admiral and orders pages; patch
+  notes Version 3.0: the Admirals "choose where to go" line rewritten as three (choosing, shipyards first, orders). Nothing says
+  admirals look for even fights.
+- **Measured, live → now** (same 16 galaxies × 12 days; `node tools/sim-war.mjs --seeds 1-16 --days 12`): player-vs-player battles
+  437 → **638** (2.3 → 3.3 a galaxy-day); within 1.5 : 1 in true strength 51% → **74%**, within 1.25 : 1 30% → 46%, over 3 : 1 14% →
+  7%, median 1.48 → 1.27; **shipyard worlds lost 103 → 13** (attacked 183 → 52), home worlds 34 → 5, admiral fleets wiped out 90 →
+  10, knocked out by day 12 5 → 0; admirals busy (flying, at a battle, falling back) 76% → 90% of the time, on guard 20% → 0%,
+  waiting to meet an enemy coming at them 6%; worlds taken with no battle 961 → 789, taken back within a day 278 → 254; kill-to-loss
+  of the best / worst designer in each galaxy 2.12 / 0.25 → 1.27 / 0.54, worlds they end with 22.6 / 6.0 → 17.6 / 11.9. One shipyard
+  world each: battles 170 → 256, within 1.5 55% → 79%, shipyard worlds lost 36 → 5; three: 639 → 951, 49% → 72%, 148 → 7. **An
+  always-online player ordering raids** (`--micro a`): live he ends with 17.3 worlds against the others' 13.3 and 105 shipyard
+  worlds are lost; now 12.1 against 15.1 and 28. **Everyone ordering**: Defend home: live 96% of admirals sit and nothing happens;
+  now 78% of battles within 1.5, 6% of time defending in place. Attack a random enemy shipyard world: within 1.5 17% → 42%, over 3 : 1
+  58% → 24%, shipyard worlds lost 268 → 123, knocked out 11 → 1. Mixed: 36% → 68%, 87 → 22. **25 days** (8 galaxies): live 8 knocked
+  out (the first on day 6) and 1 game won; now 4 knocked out (days 13, 15, 16, 21), nobody has won yet, the leader holds 29–50 of 61
+  worlds: **wars last longer and the first players go out later** (told the owner). **Real battles** (`--real 1 --login 9999 --days
+  7`, 5 galaxies, the real engine; measured before the last small changes): share of its value the winner kept, median 89% → 74%;
+  walkovers (winner kept over 80%) 65% → **27%** (41% with ratings off: learned strength is worth a third of the walkovers); hard
+  fought (kept under half) 15% → 30%. **All-bot galaxies** (a shipyard and an admiral on every world: no world has 10% of the
+  shipyards, so none of the shipyard rules apply): about the same as live (within 1.5 47–51% vs 54%, more battles 388 vs 284 in 4 × 5
+  days); 14 × 15 bots, 4 days of world rules 60 → 53 s.
+- **Asked** (AskUserQuestion, after building, nothing live): see the answers below when he gives them. My defaults until then:
+  wars longer and shipyards protected; even by true strength; too weak = gather; the leash instead of stay-and-guard.
+- Tests: `tools/test-world.mjs` "3.0: the war council" (what a battle teaches: rating up/down, settles at 1.25, bonus taken out,
+  skirmish counts little, one battle's cap, nothing lost = nothing learned; meet: attacks expecting the fleet, it comes, a fifth
+  his size stays out, five times his size he leaves the world, half the credits rated ×2 is an even fight; outer world before the
+  shipyard world; fair warning: waits, defenders head home, sets off after 12 h; leash: stays with a threat next door, goes without;
+  Defend order captures within reach, stays with an enemy next door; no attack at 5 : 1; a world he couldn't keep; attack order on
+  hold at 5 : 1, goes at 1 : 1, defends her shipyards first), the 8 Dec example (now c take, a engage, b join, b engage; the map
+  arrow test takes an outer world first), the 10 Dec "threat" test rewritten for fair warning. `npm test` passes (716,072 world
+  checks). No battle code changed (bench not needed). The page was built and loads in jsdom with a mid-war save with no errors; the
+  admiral panel texts were **not** clicked through in a browser (no map in jsdom). Replays sent (real battles from the war games):
+  `admirals-before.html` (live code's typical battle between players: 1.48M cr attack 0.50M), `admirals-after.html` (the council's
+  typical one: 164k attack 219k), `admirals-after-close.html` (one of its close quarter: 886k attack 921k, winner kept 46%).
+- **Found on the way, not fixed**: ready-made flagships of very high levels take minutes to generate (`makeFlagship` → `fitThrust`;
+  budgets double each level, so a level 12+ ship is tens of millions of credits of blocks): in a long game with huge battles an
+  admiral levelling up could freeze the server. Told the owner; `tools/sim-war.mjs` keeps admirals' ships at level 1 for that reason.
 
 **World panel in coloured sections; the Doomsday rift hurts its own side; species traits at the start (owner, 12 Dec 2026:
 "there is a lot of information on planets now, can each part be better separated so i can tell shipyards from defences and from
@@ -656,6 +770,8 @@ in merchant shipyard price if dearer, nothing back if cheaper; several shipyards
   412×915: Research window with a Doomsday pick, 5 shipyards dialog, merchant Edit dialog, fleet panel orders, Admiral here at Belora,
   pirate total 4 × 1,075 = 4,300; no page errors).
 
+*(History: the threat window, stay-and-guard and slack below were replaced by the war council's leash and fair warning, 13 Dec 2026, above.)*
+
 **Admirals defend shipyard worlds before taking empty ones (owner, 10 Dec 2026: "I was playing a pratice game against myself and my
 admirals were taking planets that had no enemies or shipyards whilst my shipyard planets got taken by the enemy I would like them to
 priorise fighting enemy fleets over taking planets")**, **live 10 Dec 2026** with both rounds below (owner: "make it live"). Changes the 8 Dec war planner's ranking, so asked first
@@ -1048,6 +1164,8 @@ holder's admiral and a returning one), for good, added to his level's; ~15% of n
   ships, defences, unled ships and a level-1 admiral's nothing; 30 h of stand-in battles: every battle with him tagged, nobody else, never
   without him; income: home tax 2,000 → 2,300 at level 4, royalties unchanged, none at level 1 or when inactive, a mint adds 20%;
   save/load).
+
+*(History: the scoring below was rebuilt as the war council, 13 Dec 2026, above; the owner's answers here (1.5 : 1, both, obey with the AI picking the timing, secret, map-only, defender's edge) still hold.)*
 
 **Admirals plan fair fights: the war planner (live 8 Dec 2026 with the second round below; owner, 8 Dec 2026: "for this game to be good i want players who are time poor to be
 able to log in once a day or maybe even less for 1 or 2 minutes and to be at no disadvantage to players who log in all the time. this
@@ -4592,6 +4710,7 @@ above under the galaxy and designer sections are the owner's balance agenda; ask
 changing a decision listed under "Decisions the owner has made".
 
 Known issues and loose ends (not yet fixed):
+- **Ready-made flagships of very high levels take minutes to generate** (13 Dec 2026, found by `tools/sim-war.mjs`): `makeFlagship(level)` builds a hull for a budget that doubles every level, so from about level 12 the one-off generation (`fitThrust` in `flagship.js`) could freeze the server when an admiral levels up in a very long game. Possible fix: cap the ready-made ship's size and put the rest of the budget into plating, or cap the level the ready-made ship grows to.
 - `tools/test-server.mjs` "the bot buys a shipyard by itself" failed once in 5 runs on 25 Nov 2026 (passed on rerun, also without the change being tested): timing-sensitive, not looked into.
 - **Late players** (26 Nov 2026): their world counts for victory like any other, so an isolated late player at war with everyone stops anyone winning until linked in. Battles with 11–18 players are untested with real battles (rule tests use stand-in battles).
 - **Open seats nobody takes** still have a home world with income and no defenders, so they are
