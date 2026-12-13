@@ -119,7 +119,7 @@ Galaxy
 - Tutorial tours open the designers on their own starter design, never the player's last one (14 Dec).
 - Bots earn double income. Tutorial: Basic starts on first login; the **Advanced tutorial is his to build**; an
   immigration system comes later.
-- World panel: shipyards first; every section folds and starts closed (open ones remembered per browser).
+- World panel: shipyards first; every section folds and starts closed (open ones remembered per browser); shipyards of one design share a folding box with Edit all (14 Dec).
 - Phones: every phone change sits inside the phone media queries (`PHONE` in `galaxy/app.js`); computers unchanged.
 
 ## Engineering rules learned the hard way

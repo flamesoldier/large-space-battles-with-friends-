@@ -1774,15 +1774,16 @@ function syncEmbedMode() {
     return;
   }
   if (embed.mode === 'edit') { // 3.0: change a shipyard to this design: pay the difference if dearer
-    const price = Math.max(0, shipyardPrice(design) - (embed.editFrom || 0));
+    const n = embed.editCount || 1, price = Math.max(0, shipyardPrice(design) - (embed.editFrom || 0)) * n; // editCount: Edit all (14 Dec 2026)
     const b = $('use-design');
     b.hidden = false;
-    $('use-label').textContent = 'Change shipyard';
+    $('use-label').textContent = n > 1 ? `Change ${fmt(n)} shipyards` : 'Change shipyard';
     numSlot($('use-price'), fmt(price));
     b.disabled = !info.ok || price > embed.credits;
     b.title = !info.ok ? 'Fix the red issues first' : price > embed.credits ? `You have ${fmt(embed.credits)} credits` : `The shipyard at ${embed.planet} builds this design instead, ready in 5 minutes`;
     $('yard').textContent = fmt(price);
-    $('yard-hint').textContent = `At ${embed.planet}: its shipyard for ${embed.editName} (${fmt(embed.editFrom)} cr) builds this one instead (${fmt(shipyardPrice(design))} cr). You pay the difference if it's dearer, nothing comes back if it's cheaper. It stops building for 5 minutes while it's changed.`;
+    if (n > 1) $('yard-hint').textContent = `At ${embed.planet}: all ${fmt(n)} of its shipyards for ${embed.editName} (${fmt(embed.editFrom)} cr each) build this one instead (${fmt(shipyardPrice(design))} cr each). You pay the difference for each if it's dearer, nothing comes back if it's cheaper. They stop building for 5 minutes while they're changed.`;
+    else $('yard-hint').textContent = `At ${embed.planet}: its shipyard for ${embed.editName} (${fmt(embed.editFrom)} cr) builds this one instead (${fmt(shipyardPrice(design))} cr). You pay the difference if it's dearer, nothing comes back if it's cheaper. It stops building for 5 minutes while it's changed.`;
     showCredits(price);
     return;
   }

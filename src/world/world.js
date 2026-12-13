@@ -346,6 +346,48 @@ export function editShipyard(world, pid, planetId, yardId, design) {
   return { ok: true, price: q.price, done: y.editAt };
 }
 
+/** The shipyards on world P that "Edit all" changes: those building `designId` right now (not being changed or sold). */
+export function editableYards(P, designId) { return P.yards.filter((y) => y.design === designId && y.editAt == null && y.sellAt == null); }
+
+/** What changing every editable `fromId` shipyard on P to `design` costs: { price, from, to, n } (from/to each). */
+export function quoteEditAll(world, P, fromId, design) {
+  const Y = editableYards(P, fromId);
+  if (!Y.length) return { price: 0, from: 0, to: shipyardPrice(design), n: 0 };
+  const q = quoteEdit(world, Y[0], design); // every yard of one design quotes the same
+  return { ...q, price: q.price * Y.length, n: Y.length };
+}
+
+/**
+ * Change every shipyard on one of your worlds that builds design `fromId` to `design` at once (owner, 14 Dec 2026:
+ * "sometimes I've built like 80 of one shipyard ... collapse and edit all at once"). All or nothing: one payment, one
+ * log line now and one when they're done. Returns { ok, error?, price, n, done }.
+ */
+export function editShipyards(world, pid, planetId, fromId, design) {
+  const p = world.planets[planetId], pl = world.players[pid];
+  if (!p || !pl || p.owner !== pid) return { ok: false, error: 'You don\'t hold that world.' };
+  const Y = editableYards(p, fromId);
+  if (!Y.length) return { ok: false, error: 'No shipyards of that design to change here.' };
+  if (design.cells?.some(isMerchantBlock)) return { ok: false, error: 'Cargo holds and cloning vats are for merchant ships.' };
+  const rp = researchProblem(world, pid, design);
+  if (rp) return { ok: false, error: rp };
+  let id;
+  try { id = registerDesign(world, pid, design); } catch (e) { return { ok: false, error: e.message }; }
+  if (id === fromId) return { ok: false, error: 'Those shipyards already build this design.' };
+  const q = quoteEdit(world, Y[0], design), price = q.price * Y.length;
+  if (pl.credits + 1e-6 < price) return { ok: false, error: `Needs ${Math.round(price).toLocaleString()} credits; you have ${Math.floor(pl.credits).toLocaleString()}.` };
+  pl.credits -= price;
+  noteSpend(world, pid, 'yardEdits', price);
+  const done = world.clock + EDIT_MS;
+  Y.forEach((y, k) => {
+    y.editAt = done;
+    // The first job logs for the whole group when they finish (n), the rest stay quiet.
+    world.jobs.push({ id: newId(world), kind: 'edit', planet: p.id, owner: pid, yard: y.id, design: id, list: q.to, price: q.price, done, ...(k ? { quiet: 1 } : { n: Y.length }) });
+  });
+  const n = Y.length, many = n > 1 ? `${n} ${world.designs[fromId].name} shipyards` : `the ${world.designs[fromId].name} shipyard`;
+  log(world, 'yard', `${pl.name} is changing ${many} at ${p.name} to ${world.designs[id].name}${price ? ` (${price.toLocaleString()} cr)` : ''}: ready in ${fmtHours(EDIT_HOURS)}.`, { planet: p.id, players: [pid] });
+  return { ok: true, price, n, done };
+}
+
 /** Stop selling a shipyard (2.0 saves only: sales started before 3.0): it starts building again. */
 export function cancelSale(world, pid, planetId, yardId) {
   const p = world.planets[planetId], pl = world.players[pid];
@@ -372,7 +414,7 @@ function finishJob(world, job) {
     y.design = job.design; y.list = job.list; y.paid += job.price;
     delete y.editAt;
     y.next = nextBuildAt(world, p, y); // joins the world's build clock (alone: a full interval)
-    log(world, 'yard', `${pl.name}'s shipyard at ${p.name} now builds ${world.designs[y.design].name} (was ${old}).`, { planet: p.id, players: [job.owner] });
+    if (!job.quiet) log(world, 'yard', `${pl.name}'s ${job.n > 1 ? `${job.n} shipyards` : 'shipyard'} at ${p.name} now ${job.n > 1 ? 'build' : 'builds'} ${world.designs[y.design].name} (was ${old}).`, { planet: p.id, players: [job.owner] });
   } else if (job.kind === 'sell') { // 2.0 saves: a sale started before 3.0
     const k = p.yards.findIndex((y) => y.id === job.yard);
     if (k < 0) return null;

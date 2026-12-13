@@ -20,7 +20,7 @@ import { gzip } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { availableParallelism, totalmem } from 'node:os';
 import {
-  advanceTo, dueEvent, planEvent, applyEvent, upgradeWorld, worthOf, sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, dispatchAll, buildShipyard, editShipyard, cancelSale, setAdmiralOrder, renameAdmiral, setFlagship, renameDesign, setDesignOrders, renamePlanet, setLayout, saveBlueprint, deleteBlueprint, buildDefense, giveCredits,
+  advanceTo, dueEvent, planEvent, applyEvent, upgradeWorld, worthOf, sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, dispatchAll, buildShipyard, editShipyard, editShipyards, cancelSale, setAdmiralOrder, renameAdmiral, setFlagship, renameDesign, setDesignOrders, renamePlanet, setLayout, saveBlueprint, deleteBlueprint, buildDefense, giveCredits,
   proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, dropRelation, buildMerchantYard, editMerchantYard, setRoute, playerName, claimPlayer, buyBuildings, chooseHome, renameSpecies, chooseTrait, chooseResearch, chooseGovernment, purgeSpecies, inciteRebellion,
   hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates,
 } from '../src/world/world.js';
@@ -640,6 +640,13 @@ export class Game {
         let design;
         try { design = decodeDesign(a.design); } catch (e) { return { ok: false, error: e.message }; }
         return editShipyard(W, pid, planet, a.yard, design);
+      }
+      case 'editall': { // 14 Dec 2026: change every shipyard of one design on a world at once { planet, from, design }
+        const planet = index(a.planet, nP);
+        if (planet === null || typeof a.from !== 'string') return { ok: false, error: 'No such shipyard.' };
+        let design;
+        try { design = decodeDesign(a.design); } catch (e) { return { ok: false, error: e.message }; }
+        return editShipyards(W, pid, planet, a.from, design);
       }
       case 'admiral': { // 3.0: an admiral's orders { admiral, order: { kind, to } }
         if (typeof a.admiral !== 'string') return { ok: false, error: 'No such admiral.' };

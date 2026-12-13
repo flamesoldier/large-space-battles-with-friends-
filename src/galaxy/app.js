@@ -23,7 +23,7 @@ import { Battle, DT } from '../sim/battle.js';
 import { packReplay } from '../shared/replayFormat.js';
 import { mulberry32 } from '../shared/rng.js';
 import {
-  createWorld, advanceTo, dueEvent, planEvent, applyEvent, siegeAt, siegeParties, hostile, defendersAt, buildShipyard, editShipyard, quoteEdit, quoteShipyard,
+  createWorld, advanceTo, dueEvent, planEvent, applyEvent, siegeAt, siegeParties, hostile, defendersAt, buildShipyard, editShipyard, editShipyards, quoteEditAll, editableYards, quoteEdit, quoteShipyard,
   sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, nextHop, pinned, holdReason, previewFleet, shipsAt, incomeOf, allied, playerName, designOf, fleetValue, worthOf, countShips, fmtHours,
   sellValue, nextSaleAt, yardListValue, YARD_MS, HOLD_MS, upgradeWorld, yardIdle,
   admiralOf, admiralsOf, admiralBonus, setAdmiralOrder, renameAdmiral, setFlagship, admiralWaits, admiralShips, waitingFor, admiralNextMove, attackOnHold,
@@ -864,8 +864,11 @@ function planetPanel(P) {
     part += `<h2>Shipyards (${P.yards.length}${P.yards.length ? ` · ${fmtCr(yardListValue(P))}` : ''})${mine ? `<button class="small go" data-act="yard" ${busy || me().eliminated ? 'disabled' : ''}>Build</button>` : ''}</h2>`;
     {
       if (!P.yards.length) part += `<p class="hint">None yet. A shipyard builds ${SHIPS_PER_BUILD} ships of its design every ${SHIPYARD_INTERVAL_MIN} min, for free, forever. All the shipyards on a world build at the same moment.${world.admirals ? ' Your first shipyard here brings this world an admiral to lead its ships.' : ''}</p>`;
-      if (mine && P.yards.length) part += `<p class="hint"><b>Edit</b> changes a shipyard to any other design, as often as you like: you pay the difference if the new one is dearer, and get nothing back if it's cheaper. It stops building for ${fmtHours(EDIT_HOURS)} while it's changed.</p>`;
-      for (const y of P.yards) {
+      if (mine && P.yards.length) part += `<p class="hint"><b>Edit</b> changes a shipyard to any other design, as often as you like (<b>Edit all</b> changes every one of a design at once): you pay the difference if the new one is dearer, and get nothing back if it's cheaper. It stops building for ${fmtHours(EDIT_HOURS)} while it's changed.</p>`;
+      // Shipyards of one design share a box that folds (owner, 14 Dec 2026: "sometimes I've built like 80 of one
+      // shipyard can you make shipyards of the same design a collapsible box too and add an edit all button"):
+      // folded it's one line with Edit all; opened it lists each one with its own Edit. Starts folded (remembered).
+      const yardRow = (y) => {
         const d = world.designs[y.design], selling = y.sellAt != null, editing = y.editAt != null;
         const job = editing ? jobsAt(world, P.id, 'edit').find((j) => j.yard === y.id) : null;
         const sellBtn = !mine ? ''
@@ -874,8 +877,20 @@ function planetPanel(P) {
         const status = selling ? `<span class="selling">selling: +${fmt(sellValue(y))} cr in <span data-arrive="${y.sellAt}"></span></span>`
           : editing ? `<span class="selling">changing to ${esc(world.designs[job?.design]?.name ?? '?')}: ready in <span data-arrive="${y.editAt}"></span></span>`
           : `next in <span data-next="${y.next}"></span>`;
-        part += `<div class="yard${selling || editing ? ' sold' : ''}"><b>${esc(d.name)}</b>${mine && d.owner === ui.me ? `<button class="small" data-act="rename" data-design="${esc(y.design)}" ${busy ? 'disabled' : ''} title="Rename this ship design (everywhere it appears)">Rename</button>` : ''}${sellBtn}
+        return `<div class="yard${selling || editing ? ' sold' : ''}"><b>${esc(d.name)}</b>${mine && d.owner === ui.me ? `<button class="small" data-act="rename" data-design="${esc(y.design)}" ${busy ? 'disabled' : ''} title="Rename this ship design (everywhere it appears)">Rename</button>` : ''}${sellBtn}
         <span>${esc(d.cls)} · ${status} · ${fmt(y.built)} built${mine ? ` · paid ${fmt(y.paid)}` : ''}</span></div>`;
+      };
+      const groups = new Map();
+      for (const y of P.yards) { if (!groups.has(y.design)) groups.set(y.design, []); groups.get(y.design).push(y); }
+      for (const [did, Y] of groups) {
+        if (Y.length === 1) { part += yardRow(Y[0]); continue; }
+        const d = world.designs[did], key = `yg:${P.id}:${did}`, open = !!ui.folds?.[key];
+        const free = Y.filter((y) => y.editAt == null && y.sellAt == null), changing = Y.length - free.length;
+        const nextAt = free.length ? free.reduce((a, y) => Math.min(a, y.next), Infinity) : null;
+        const built = Y.reduce((a, y) => a + y.built, 0), paid = Y.reduce((a, y) => a + y.paid, 0);
+        const all = mine ? `<button class="small" data-act="edit-all" data-design="${esc(did)}" ${busy || !free.length ? 'disabled' : ''} title="Change all ${free.length} of these shipyards to another design at once: pay the difference for each if it's dearer, nothing back if it's cheaper. Takes ${fmtHours(EDIT_HOURS)}.">Edit all</button>` : '';
+        part += `<div class="ygroup${open ? ' open' : ''}"><div class="yard"><b><button class="fold" data-act="fold" data-key="${key}" aria-expanded="${open}">${open ? '▾' : '▸'} ${esc(d.name)} ×${fmt(Y.length)}</button></b>${mine && d.owner === ui.me ? `<button class="small" data-act="rename" data-design="${esc(did)}" ${busy ? 'disabled' : ''} title="Rename this ship design (everywhere it appears)">Rename</button>` : ''}${all}
+        <span>${esc(d.cls)} · ${nextAt != null ? `next in <span data-next="${nextAt}"></span>` : 'all changing'}${changing ? ` · <span class="selling">${fmt(changing)} changing</span>` : ''} · ${fmt(built)} built${mine ? ` · paid ${fmt(paid)}` : ''}</span></div>${open ? `<div class="ylist">${Y.map(yardRow).join('')}</div>` : ''}</div>`;
       }
     }
   }
@@ -1360,6 +1375,7 @@ $('panel').addEventListener('click', (e) => {
   else if (act === 'incite') startRebel(sel.id, null);
   else if (act === 'fold') { const k = b.dataset.key; ui.folds = ui.folds || {}; if (ui.folds[k]) delete ui.folds[k]; else ui.folds[k] = 1; store.set(UI_KEY, ui); renderPanel(true); }
   else if (act === 'edit-yard') openYardDialog(sel.id, 'edit', b.dataset.yard);
+  else if (act === 'edit-all') openYardDialog(sel.id, 'editall', b.dataset.design);
   else if (act === 'adm-order') setAdmOrder(b.dataset.adm, { kind: b.dataset.kind });
   else if (act === 'adm-pick') { const A = world.admirals[b.dataset.adm]; admPick = { aid: A.id, kind: b.dataset.kind }; destPick = A.at ?? world.fleets.find((f) => f.id === A.fleet)?.legs.at(-1).to ?? A.planet; renderPanel(true); }
   else if (act === 'adm-pick-cancel') { admPick = null; destPick = null; renderPanel(true); }
@@ -1563,6 +1579,13 @@ async function editYard(planetId, yardId, design) {
   const r = await perform({ type: 'edit', planet: planetId, yard: yardId, design: encodeDesign(design) }, () => editShipyard(world, ui.me, planetId, yardId, design));
   if (!r.ok) { toast(r.error, true); return false; }
   toast(`The shipyard at ${world.planets[planetId].name} builds ${design.name} in ${fmtHours(EDIT_HOURS)}${r.price ? ` (${fmt(r.price)} cr paid)` : ''}.`);
+  save(); renderPanel(true); renderEvents(); updateTop();
+  return true;
+}
+async function editAllYards(planetId, fromId, design) { // 14 Dec 2026: every shipyard of one design at once
+  const r = await perform({ type: 'editall', planet: planetId, from: fromId, design: encodeDesign(design) }, () => editShipyards(world, ui.me, planetId, fromId, design));
+  if (!r.ok) { toast(r.error, true); return false; }
+  toast(`${fmt(r.n)} shipyards at ${world.planets[planetId].name} build ${design.name} in ${fmtHours(EDIT_HOURS)}${r.price ? ` (${fmt(r.price)} cr paid)` : ''}.`);
   save(); renderPanel(true); renderEvents(); updateTop();
   return true;
 }
@@ -1908,12 +1931,13 @@ function yardsQuote(P, design, n) {
  * shipyards wanted").
  */
 function openYardDialog(planetId, mode = yardMode, editId = yardEdit) {
-  yardPlanet = planetId; yardMode = mode; yardEdit = mode === 'edit' || mode === 'medit' ? editId : null;
-  const def = mode === 'defense', edit = mode === 'edit', medit = mode === 'medit', mer = mode === 'merchant' || medit;
+  yardPlanet = planetId; yardMode = mode; yardEdit = mode === 'edit' || mode === 'medit' || mode === 'editall' ? editId : null;
+  const eAll = mode === 'editall', def = mode === 'defense', edit = mode === 'edit' || eAll, medit = mode === 'medit', mer = mode === 'merchant' || medit;
   const P = world.planets[planetId], existing = yardListValue(P);
-  const EY = edit ? P.yards.find((y) => y.id === editId) : medit ? (P.myards || []).find((y) => y.id === editId) : null;
+  const AY = eAll ? editableYards(P, editId) : null; // Edit all (14 Dec 2026): the group's shipyards, quoted as one
+  const EY = eAll ? AY[0] : edit ? P.yards.find((y) => y.id === editId) : medit ? (P.myards || []).find((y) => y.id === editId) : null;
   if ((edit || medit) && !EY) return;
-  $('yard-title').textContent = medit ? `Change the ${world.designs[EY.design].name} merchant shipyard at ${P.name}` : mer ? `New merchant shipyards at ${P.name}` : def ? `New defences at ${P.name}` : edit ? `Change the ${world.designs[EY.design].name} shipyard at ${P.name}` : `New shipyards at ${P.name}`;
+  $('yard-title').textContent = medit ? `Change the ${world.designs[EY.design].name} merchant shipyard at ${P.name}` : mer ? `New merchant shipyards at ${P.name}` : def ? `New defences at ${P.name}` : eAll ? `Change all ${fmt(AY.length)} ${world.designs[EY.design].name} shipyards at ${P.name}` : edit ? `Change the ${world.designs[EY.design].name} shipyard at ${P.name}` : `New shipyards at ${P.name}`;
   $('yard-design').textContent = mer ? 'Design a new merchant ship…' : def ? 'Design a new defence…' : 'Design a new ship…';
   const counted = !edit && !medit;
   $('yard-count-row').hidden = !counted;
@@ -1927,6 +1951,8 @@ function openYardDialog(planetId, mode = yardMode, editId = yardEdit) {
     ? `A merchant shipyard costs ${MERCHANT_YARD_MULT}× the ship it makes and makes ${MERCHANT_SHIPS === 1 ? 'one' : MERCHANT_SHIPS} every ${MERCHANT_INTERVAL_MIN} min, which sail ${esc(P.name)}'s trade route and come back with credits (more merchant shipyards here make the fleet bigger; one route per world). Merchant ships carry Cargo holds and/or Cloning vats and need thrusters. Destroyed if the world falls. You have <b>${fmt(me().credits)}</b> credits.`
     : def
     ? `A defence is <b>${defenceReadyText(fmtHours)}</b> (paid now) and costs <b>${Math.round(DEFENSE_PRICE_SHARE * 100)}%</b> of its blocks' price, paid once. It can't have thrusters, never moves or turns (its front, the right-hand side in the designer, always faces the enemy) and never leaves ${esc(P.name)}. Destroyed is gone for good, and all of them, finished or not, are lost if the world falls. You have <b>${fmt(me().credits)}</b> credits.`
+    : eAll
+      ? `Pick the design all ${fmt(AY.length)} of these shipyards build instead. For each one you pay the difference in shipyard price if the new one is dearer (a shipyard costs ${SHIPYARD_PRICE_MULT}× the ship it builds) and get nothing back if it's cheaper. They stop building for <b>${fmtHours(EDIT_HOURS)}</b>, then build the new design. You have <b>${fmt(me().credits)}</b> credits.`
     : edit
       ? `Pick the design this shipyard builds instead. You pay the difference in shipyard price if the new one is dearer (a shipyard costs ${SHIPYARD_PRICE_MULT}× the ship it builds) and get nothing back if it's cheaper. It stops building for <b>${fmtHours(EDIT_HOURS)}</b>, then builds the new design. You have <b>${fmt(me().credits)}</b> credits.`
       : pct > 0
@@ -1969,24 +1995,24 @@ function openYardDialog(planetId, mode = yardMode, editId = yardEdit) {
   if (!items.length) list.innerHTML = `<p class="empty">No designs on your list. Press <b>${mer ? 'Design a new merchant ship…' : def ? 'Design a new defence…' : 'Design a new ship…'}</b> (its <b>Save</b> button keeps a design in your library, and it shows up here), or bring back ones you removed below.</p>`;
   for (const it of items) {
     const why = (def ? defenseProblem(it.design) : mer ? merchantProblem(it.design) : null) || notYet(it.design);
-    const q = def ? null : medit ? quoteMerchantEdit(world, EY, it.design) : mer ? { price: merchantYardPrice(it.design) * count } : edit ? quoteEdit(world, EY, it.design) : yardsQuote(P, it.design, count);
+    const q = def ? null : medit ? quoteMerchantEdit(world, EY, it.design) : mer ? { price: merchantYardPrice(it.design) * count } : eAll ? quoteEditAll(world, P, EY.design, it.design) : edit ? quoteEdit(world, EY, it.design) : yardsQuote(P, it.design, count);
     const price = def ? defensePrice(it.design) * count : q.price, afford = me().credits >= price;
     const same = (edit || medit) && world.designs[EY.design]?.name === it.design.name && world.designs[EY.design]?.data.cells === encodeDesign(it.design).cells;
     const row = document.createElement('div');
     row.className = why ? 'design locked' : 'design';
     const fav = prefs.fav.includes(it.key);
     const each = def ? defensePrice(it.design) : mer ? merchantYardPrice(it.design) : shipyardPrice(it.design);
-    const priceTxt = edit || medit ? (same ? `<span>${medit ? 'makes' : 'builds'} this now</span>` : `<span class="price">${q.price ? `${fmt(q.price)} cr` : 'free'}</span> <span>(${fmt(q.to)} vs ${fmt(q.from)} now)</span>`)
+    const priceTxt = edit || medit ? (same ? `<span>${medit ? 'makes' : 'builds'} this now</span>` : `<span class="price">${q.price ? `${fmt(q.price)} cr` : 'free'}</span> <span>(${eAll ? `${fmt(q.n)} × ` : ''}${fmt(q.to)} vs ${fmt(q.from)} now)</span>`)
       : `<span class="price">${fmt(price)} cr</span>${count > 1 ? ` <span>(${fmt(count)} × ${fmt(each)})</span>` : ''}${!def && !mer && q.surcharge ? ` <span>(list ${fmt(q.list)} + ${fmt(q.surcharge)})</span>` : ''}`;
     const info = def ? `${esc(it.design.cls)} · ${fmt(designCost(it.design))} cr of blocks · ${it.src}` : `${esc(it.design.cls)} · ${fmt(designCost(it.design))} cr a ship · ${it.src}`;
     row.innerHTML = `<canvas width="96" height="48"></canvas><div><b>${fav ? '★ ' : ''}${esc(it.design.name)}</b><span>${info}</span><br>${why ? `<span class="why">${esc(why)}</span>` : priceTxt}</div>
-      <div class="design-acts"><button class="small" data-k="fav" title="${fav ? 'Unstar' : 'Star: keep it at the top of this list'}">${fav ? '★' : '☆'}</button><button class="small" data-k="hide" title="Remove from this list (you can bring it back below)">✕</button><button class="go" data-k="build" ${afford && !why && !same ? '' : 'disabled'} title="${why ? esc(why) : afford ? '' : 'Not enough credits'}">${edit || medit ? 'Change' : count > 1 ? `Build ${fmt(count)}` : 'Build'}</button></div>`;
+      <div class="design-acts"><button class="small" data-k="fav" title="${fav ? 'Unstar' : 'Star: keep it at the top of this list'}">${fav ? '★' : '☆'}</button><button class="small" data-k="hide" title="Remove from this list (you can bring it back below)">✕</button><button class="go" data-k="build" ${afford && !why && !same ? '' : 'disabled'} title="${why ? esc(why) : afford ? '' : 'Not enough credits'}">${eAll ? `Change all ${fmt(AY.length)}` : edit || medit ? 'Change' : count > 1 ? `Build ${fmt(count)}` : 'Build'}</button></div>`;
     thumb(row.querySelector('canvas'), it.design);
     row.querySelector('[data-k=fav]').addEventListener('click', () => { toggleYardPref('fav', it.key); openYardDialog(planetId); });
     row.querySelector('[data-k=hide]').addEventListener('click', () => { toggleYardPref('hidden', it.key, true); openYardDialog(planetId); });
     row.querySelector('[data-k=build]').addEventListener('click', async (e) => {
       e.currentTarget.disabled = true;
-      const ok = medit ? await editMerchant(planetId, editId, it.design) : mer ? await buildMerchant(planetId, it.design, count) : def ? await buildDef(planetId, it.design, count) : edit ? await editYard(planetId, editId, it.design) : await build(planetId, it.design, count);
+      const ok = medit ? await editMerchant(planetId, editId, it.design) : mer ? await buildMerchant(planetId, it.design, count) : def ? await buildDef(planetId, it.design, count) : eAll ? await editAllYards(planetId, editId, it.design) : edit ? await editYard(planetId, editId, it.design) : await build(planetId, it.design, count);
       if (ok) $('yard-dlg').close(); else e.currentTarget.disabled = false;
     });
     list.append(row);
@@ -2086,6 +2112,7 @@ function designerInfo(withDesigns = false) {
     for (const b of lockedBlocks(world, ui.me)) locked[b] = lockName(b); // a research's name, or gov:<government> for a government's unit (11 Dec 2026)
     info.locked = locked;
   }
+  if (P && designerMode === 'editall') { const Y = editableYards(P, designerArg); if (Y.length) Object.assign(info, { mode: 'edit', editFrom: quoteEdit(world, Y[0], designOf(world, Y[0].design)).from, editName: world.designs[Y[0].design].name, editCount: Y.length }); }
   if (P && designerMode === 'edit') { const y = P.yards.find((x) => x.id === designerArg); if (y) Object.assign(info, { editFrom: quoteEdit(world, y, designOf(world, y.design)).from, editName: world.designs[y.design].name }); }
   if (P && designerMode === 'medit') { const y = (P.myards || []).find((x) => x.id === designerArg); if (y) Object.assign(info, { editFrom: quoteMerchantEdit(world, y, designOf(world, y.design)).from, editName: world.designs[y.design].name }); }
   if (P && designerMode === 'flagship') {
@@ -2105,6 +2132,8 @@ function openDesigner(planetId, mode = 'yard', arg = null) {
   designerFor = planetId; designerMode = mode; designerArg = arg;
   $('designer-for').textContent = mode === 'flagship'
     ? `Designing Admiral ${world.admirals[arg]?.name}'s ship: free, worth up to ${fmt(flagshipBudget(world.admirals[arg]?.level ?? 1))} cr. Nothing changes until you press Use as admiral's ship.`
+    : mode === 'editall'
+    ? `Designing a new ship for all ${fmt(editableYards(world.planets[planetId], arg).length)} ${world.designs[arg]?.name ?? ''} shipyards at ${world.planets[planetId].name}. Nothing is spent until you press Change shipyards.`
     : mode === 'edit'
     ? `Designing a new ship for the shipyard at ${world.planets[planetId].name}. Nothing is spent until you press Change shipyard.`
     : mode === 'sim'
@@ -2136,6 +2165,7 @@ addEventListener('message', (e) => {
     (designerMode === 'merchant' ? buildMerchant(designerFor, d, 1)
       : designerMode === 'medit' ? editMerchant(designerFor, designerArg, d)
       : designerMode === 'defense' ? buildDef(designerFor, d, Math.max(1, Math.floor(e.data.count) || 1))
+      : designerMode === 'editall' ? editAllYards(designerFor, designerArg, d)
       : designerMode === 'edit' ? editYard(designerFor, designerArg, d)
       : designerMode === 'flagship' ? setFlag(designerArg, d)
       : build(designerFor, d, 1)).then((ok) => { if (ok) closeDesigner(); });

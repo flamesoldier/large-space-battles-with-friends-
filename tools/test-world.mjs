@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { generateGalaxy } from '../src/world/galaxyGen.js';
 import { planRoute, fleetPosition, laneMap, laneSpeed, travelSpeed } from '../src/world/routes.js';
 import {
-  createWorld as createWorld0, advanceTo, runWorld, buildShipyard, editShipyard, quoteEdit, quoteShipyard, sendFleet, previewFleet,
+  createWorld as createWorld0, advanceTo, runWorld, buildShipyard, editShipyard, editShipyards, quoteEdit, quoteShipyard, sendFleet, previewFleet,
   shipsAt, incomeOf, allied, YARD_MS, HOLD_MS, designOf, upgradeWorld,
   proposeAlliance, acceptAlliance, breakAlliance, proposalsFor, dueEvent, siegeAt, renameDesign, renamePlanet,
   buildDefense, setLayout, saveBlueprint, deleteBlueprint, planEvent, applyEvent, registerDesign, jobsAt, setAdmiralOrder, renameAdmiral, setFlagship, admiralOf, admiralWaits, admiralShips, waitingFor, payBounties, payKillBounties, giveCredits, worthOf, fleetValue, stopFleet, setRally, rallyAll,
@@ -174,6 +174,16 @@ const resolve = (scen) => {
   runWorld(w, e2.done, resolve);
   ok(w.designs[r2.yard.design].name === 'Picket', 'and the yard builds it');
   ok(!editShipyard(w, 0, home, r2.yard.id, corv).ok, 'editing to the same design is refused');
+  { // Edit all (14 Dec 2026): every shipyard of one design on a world, paid and logged as one (on a copy of the world)
+    const w2 = structuredClone(w), P2 = w2.planets[home], from = (P2.yards[0].design = P2.yards[1].design), logs0 = w2.log.length;
+    w2.players[0].credits += 100000;
+    const c1 = w2.players[0].credits, ea = editShipyards(w2, 0, home, from, big);
+    ok(ea.ok && ea.n === 2 && Math.abs(w2.players[0].credits - (c1 - 2 * qUp.price)) < 1e-6 && P2.yards.every((y) => y.editAt === ea.done), 'Edit all changes both Picket yards for twice one edit');
+    ok(!editShipyards(w2, 0, home, from, big).ok, 'nothing left to Edit all while they change');
+    runWorld(w2, ea.done, resolve);
+    ok(P2.yards.every((y) => w2.designs[y.design].name === 'Bigger' && y.editAt === undefined) && !w2.jobs.length, 'then they all build the new design');
+    ok(w2.log.slice(logs0).filter((e) => /shipyard/.test(e.text) && /Bigger/.test(e.text)).length === 2, 'one log line when started and one when done');
+  }
   // The other yard kept building during those 5 hours: put its stack back to 10 for the fleet checks below.
   P.garrison.find((g) => g.owner === 0 && g.design === did).n = 10;
 
