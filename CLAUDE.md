@@ -115,7 +115,8 @@ Galaxy
   shipyards make 1 ship every 90 min at 3× its price; Build merchant shipyard is greyed out until the world has a
   route (13 Dec). Piracy is anonymous on screen only.
 - Shipyards build 3 ships every 90 min (14 Dec; slows army growth, battles must stay fightable by ~day 20).
-- Defences: no thrusters, 1/5 of block price, **front faces the enemy**, can be arranged and saved as blueprints.
+- Defences: no thrusters, 1/5 of block price, **built at once** (14 Dec), **front faces the enemy**, can be arranged and saved as blueprints.
+- Tutorial tours open the designers on their own starter design, never the player's last one (14 Dec).
 - Bots earn double income. Tutorial: Basic starts on first login; the **Advanced tutorial is his to build**; an
   immigration system comes later.
 - World panel: shipyards first; every section folds and starts closed (open ones remembered per browser).

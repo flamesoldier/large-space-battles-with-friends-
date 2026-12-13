@@ -72,7 +72,9 @@ export const SELL_GAP_HOURS = 12;
 // building and pays out when the time is up; defences are paid for up front and join the garrison
 // when they're finished. If the world falls first, both are lost.
 export const SELL_HOURS = 5 / 60;
-export const DEFENSE_BUILD_HOURS = 5 / 60;
+export const DEFENSE_BUILD_HOURS = 0; // 14 Dec 2026 (owner: "make defences get built immediately… 5 minutes was stupid anyway"); was 5 / 60
+/** Player text for how long a defence takes: "ready at once" or "ready in …" (fmt formats hours). */
+export const defenceReadyText = (fmt) => (DEFENSE_BUILD_HOURS > 0 ? `ready in ${fmt(DEFENSE_BUILD_HOURS)}` : 'ready at once');
 // 3.0 (owner, 7 Dec 2026): selling is replaced by Edit (change a shipyard to another design, pay the
 // difference if dearer, nothing back if cheaper, as often as you like), which takes 5 minutes.
 export const EDIT_HOURS = 5 / 60;

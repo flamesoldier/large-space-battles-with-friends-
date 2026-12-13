@@ -727,13 +727,17 @@ const resolve = (scen) => {
   ok(!buildDefense(w, A, bHome.id, fort, 1).ok, 'only on your own worlds');
   ok(!buildDefense(w, A, aHome.id, fort, 0).ok && !buildDefense(w, A, aHome.id, fort, 2.5).ok, 'whole numbers only');
   const r = buildDefense(w, A, aHome.id, fort, 12);
-  ok(r.ok && !shipsAt(aHome, A)[r.design] && jobsAt(w, aHome.id, 'defence').length === 1, `12 defences ordered, not there yet (${r.error})`);
+  if (DEFENSE_BUILD_HOURS > 0) {
+    ok(r.ok && !shipsAt(aHome, A)[r.design] && jobsAt(w, aHome.id, 'defence').length === 1, `12 defences ordered, not there yet (${r.error})`);
+    ok(r.done === w.clock + DEFENSE_BUILD_HOURS * HOUR_MS, 'they take DEFENSE_BUILD_HOURS');
+    runWorld(w, r.done - 1, resolve);
+    ok(!shipsAt(aHome, A)[r.design], 'still building just before the time is up');
+    runWorld(w, r.done, resolve);
+    ok(shipsAt(aHome, A)[r.design] === 12 && !w.jobs.length && /12 Bastion fort defences are ready/.test(w.log.at(-1).text), 'finished on time, into the garrison, logged');
+  } else { // 14 Dec 2026: built at once
+    ok(r.ok && shipsAt(aHome, A)[r.design] === 12 && !jobsAt(w, aHome.id, 'defence').length && /built 12 Bastion fort defences/.test(w.log.at(-1).text), `12 defences built at once, into the garrison, logged (${r.error})`);
+  }
   ok(Math.abs(w.players[A].credits - (c0 - 12 * defensePrice(fort))) < 1e-6, 'paid up front, at a fifth of the price');
-  ok(r.done === w.clock + DEFENSE_BUILD_HOURS * HOUR_MS, 'they take DEFENSE_BUILD_HOURS');
-  runWorld(w, r.done - 1, resolve);
-  ok(!shipsAt(aHome, A)[r.design], 'still building just before the time is up');
-  runWorld(w, r.done, resolve);
-  ok(shipsAt(aHome, A)[r.design] === 12 && !w.jobs.length && /12 Bastion fort defences are ready/.test(w.log.at(-1).text), 'finished on time, into the garrison, logged');
   ok(w.designs[r.design].fixed && w.designs[r.design].speed === 0 && w.designs[r.design].cost === defensePrice(fort), 'stored as a defence, valued at what it cost');
   const r3 = buildDefense(w, A, aHome.id, fort, 3);
   runWorld(w, r3.done, resolve);
@@ -901,6 +905,7 @@ for (const tiffVsFlame of [false, true]) {
   const yd = buildShipyard(w, 0, P.id, { ...makeDesign('corvette', 2), name: 'Gnat' });
   const sg = siegeAt(w, P.id)[0];
   ok(sg && yd.ok, 'siege on an empty world');
+  if (DEFENSE_BUILD_HOURS > 0) { // the defence-job part only matters while defences take time (instant since 14 Dec 2026)
   // Under attack: started with 10 minutes to go (2.0: 5-minute jobs), defences are ready in time.
   const early = buildDefense(w, 0, P.id, fort, 1);
   ok(early.ok && early.done === w.clock + DEFENSE_BUILD_HOURS * HOUR_MS, 'a defence order is ready DEFENSE_BUILD_HOURS later');
@@ -921,6 +926,7 @@ for (const tiffVsFlame of [false, true]) {
   runWorld(w, def.done + HOUR_MS, resolve);
   ok(Math.abs(w.players[0].credits - c1 - (inc1 * (w.clock - t1)) / HOUR_MS) < 1e-3 && credits > 0, 'no payout after the world fell');
   ok(!(shipsAt(P, 0)[def.design] > 0) && !(shipsAt(P, 1)[def.design] > 0), 'and no defences appear later');
+  }
   // Old saves have no jobs list.
   delete w.jobs; upgradeWorld(w);
   ok(Array.isArray(w.jobs) && !w.jobs.length, 'upgradeWorld adds an empty jobs list');

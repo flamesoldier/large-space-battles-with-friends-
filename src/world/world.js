@@ -421,6 +421,13 @@ export function buildDefense(world, pid, planetId, design, count = 1) {
   pl.credits -= price;
   noteSpend(world, pid, 'defences', price);
   const done = world.clock + DEFENSE_BUILD_MS;
+  if (DEFENSE_BUILD_MS <= 0) { // built at once (14 Dec 2026): straight into the garrison, no job
+    addShips(p, pid, id, count);
+    noteBuilt(world, pid, count, true);
+    settleHome(world, pid);
+    log(world, 'yard', `${pl.name} built ${count === 1 ? 'a' : count.toLocaleString()} ${world.designs[id].name} defence${count > 1 ? 's' : ''} at ${p.name} (${price.toLocaleString()} cr).`, { planet: p.id, players: [pid] });
+    return { ok: true, design: id, count, price, done };
+  }
   world.jobs.push({ id: newId(world), kind: 'defence', planet: p.id, owner: pid, design: id, count, price, done });
   settleHome(world, pid);
   log(world, 'yard', `${pl.name} started building ${count === 1 ? 'a' : count.toLocaleString()} ${world.designs[id].name} defence${count > 1 ? 's' : ''} at ${p.name} (${price.toLocaleString()} cr, ready in ${fmtHours(DEFENSE_BUILD_HOURS)}).`, { planet: p.id, players: [pid] });

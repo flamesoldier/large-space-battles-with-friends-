@@ -1728,7 +1728,7 @@ function syncEmbedMode() {
     b.title = !info.ok || thr ? 'Fix the red issues first' : price > embed.credits ? `You have ${fmt(embed.credits)} credits` : `Build one of these defences at ${embed.planet} (build more from the Build defences list)`;
     $('yard-label').textContent = 'Defence';
     $('yard').textContent = fmt(price);
-    $('yard-hint').textContent = `At ${embed.planet}: takes ${DEFENSE_BUILD_HOURS < 1 ? `${Math.round(DEFENSE_BUILD_HOURS * 60)} minutes` : `${DEFENSE_BUILD_HOURS} hours`} to build and costs ${Math.round(DEFENSE_PRICE_SHARE * 100)}% of the blocks' price. It never moves, and when it's destroyed it's gone.`;
+    $('yard-hint').textContent = `At ${embed.planet}: ${DEFENSE_BUILD_HOURS <= 0 ? 'built at once,' : `takes ${DEFENSE_BUILD_HOURS < 1 ? `${Math.round(DEFENSE_BUILD_HOURS * 60)} minutes` : `${DEFENSE_BUILD_HOURS} hours`} to build and`} costs ${Math.round(DEFENSE_PRICE_SHARE * 100)}% of the blocks' price. It never moves, and when it's destroyed it's gone.`;
     $('stance-row').hidden = true; $('stance-hint').hidden = true; $('stance-head').hidden = true;
     showCredits(price);
     return;
@@ -1822,7 +1822,9 @@ if (window.parent !== window) {
     if (tTour && !tGuide) {
       tGuide = makeGuide(); tStage = 0;
       // The Defences tour starts on a tiny defence anyone can afford (14 Dec 2026); Undo brings back what was there.
-      if (tTour === 'defences' && defenseMode()) { ed.load(tutorialDefence()); syncFields(); fit(); seenVersion = -1; refresh(true); syncEmbed(); }
+      // Every tour starts on its own design, not the last one you drew (14 Dec 2026, owner: "it loads in your design for all tutorials").
+      const start = tTour === 'defences' && defenseMode() ? tutorialDefence() : tTour === 'trade' && merchantMode() ? sampleMerchant() : null;
+      if (start) { ed.load(start); syncFields(); fit(); seenVersion = -1; refresh(true); syncEmbed(); }
     }
     else if (!e.data.tour && tGuide) stopTour();
   });

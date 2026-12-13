@@ -14,7 +14,7 @@
 import { replayPageParts } from './replayFile.js';
 import { BT, HORROR } from '../shared/blocks.js';
 import { decodeDesign, encodeDesign, analyzeDesign, designCost, STANCE_INFO, PLACE_INFO } from '../shared/shipStats.js';
-import { SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, SHIPYARD_CROWDING_VALUE, SHIPYARD_SELL_REFUND, crowdingMult, defensePrice, DEFENSE_PRICE_SHARE, MAX_DEFENSE_ORDER, MAX_SHIPYARD_ORDER, crowdingSurcharge, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS, EDIT_HOURS,
+import { SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, SHIPYARD_CROWDING_VALUE, SHIPYARD_SELL_REFUND, crowdingMult, defensePrice, defenceReadyText, DEFENSE_PRICE_SHARE, MAX_DEFENSE_ORDER, MAX_SHIPYARD_ORDER, crowdingSurcharge, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS, EDIT_HOURS,
   DOME_PRICE, VAT_PRICE, VAT_RATE, DOME_CAPACITY, AUTO_DOME_HOURS, POP_GROWTH, CITIZEN_TAX, CITIZEN_ROYALTY, BUILDING_PAYBACK_HOURS, REBEL_HOURS as GOV_REBEL_HOURS, COMMONWEALTH_SPECIES_BONUS } from '../shared/economy.js';
 import { speciesAt, popOf, housingOf, playerSpecies, citizenRateParts } from '../world/citizens.js';
 import { portraitHTML, shrinkPicture } from './species.js';
@@ -937,7 +937,7 @@ function planetPanel(P) {
       part += `<div class="row"><button class="small go" data-act="arrange" ${busy ? 'disabled' : ''} title="Place and turn each defence here, to build your own fortress, or load one of your blueprints">Arrange defences…</button></div>`;
       part += `<p class="hint">${lay ? `<b>Arranged by you:</b> ${fmt(placed)} of ${fmt(n)} stand where you put them${n > placed ? `; ${fmt(n - placed)} more stand in rows facing the attackers` : ''}${lay.spots.length > n ? `; ${fmt(lay.spots.length - n)} empty spot${lay.spots.length - n === 1 ? '' : 's'} wait for new defences of their design` : ''}.` : n ? 'Laid out automatically in rows facing each attacker. Arrange them to build your own fortress.' : 'No defences here yet. Load one of your blueprints to lay one out and build what it needs.'}</p>`;
     }
-    part += `<p class="hint">${n ? 'Listed with the ships above. ' : ''}Defences cost ${Math.round(DEFENSE_PRICE_SHARE * 100)}% of their blocks' price and take <b>${fmtHours(DEFENSE_BUILD_HOURS)}</b> to build, quick enough to build when an attack is coming. They never move and fight for this world. When one is destroyed it's gone, and they're all lost (finished or not) if the world falls.</p>`;
+    part += `<p class="hint">${n ? 'Listed with the ships above. ' : ''}Defences cost ${Math.round(DEFENSE_PRICE_SHARE * 100)}% of their blocks' price and are <b>${defenceReadyText(fmtHours)}</b>, quick enough to build when an attack is coming. They never move and fight for this world. When one is destroyed it's gone, and they're all lost (finished or not) if the world falls.</p>`;
     html += psec('defences', part);
   }
   html += psec('citizens', citizensPanel(P, mine));
@@ -1926,7 +1926,7 @@ function openYardDialog(planetId, mode = yardMode, editId = yardEdit) {
     : mer
     ? `A merchant shipyard costs ${MERCHANT_YARD_MULT}× the ship it makes and makes ${MERCHANT_SHIPS === 1 ? 'one' : MERCHANT_SHIPS} every ${MERCHANT_INTERVAL_MIN} min, which sail ${esc(P.name)}'s trade route and come back with credits (more merchant shipyards here make the fleet bigger; one route per world). Merchant ships carry Cargo holds and/or Cloning vats and need thrusters. Destroyed if the world falls. You have <b>${fmt(me().credits)}</b> credits.`
     : def
-    ? `A defence takes <b>${fmtHours(DEFENSE_BUILD_HOURS)}</b> to build (paid now) and costs <b>${Math.round(DEFENSE_PRICE_SHARE * 100)}%</b> of its blocks' price, paid once. It can't have thrusters, never moves or turns (its front, the right-hand side in the designer, always faces the enemy) and never leaves ${esc(P.name)}. Destroyed is gone for good, and all of them, finished or not, are lost if the world falls. You have <b>${fmt(me().credits)}</b> credits.`
+    ? `A defence is <b>${defenceReadyText(fmtHours)}</b> (paid now) and costs <b>${Math.round(DEFENSE_PRICE_SHARE * 100)}%</b> of its blocks' price, paid once. It can't have thrusters, never moves or turns (its front, the right-hand side in the designer, always faces the enemy) and never leaves ${esc(P.name)}. Destroyed is gone for good, and all of them, finished or not, are lost if the world falls. You have <b>${fmt(me().credits)}</b> credits.`
     : edit
       ? `Pick the design this shipyard builds instead. You pay the difference in shipyard price if the new one is dearer (a shipyard costs ${SHIPYARD_PRICE_MULT}× the ship it builds) and get nothing back if it's cheaper. It stops building for <b>${fmtHours(EDIT_HOURS)}</b>, then builds the new design. You have <b>${fmt(me().credits)}</b> credits.`
       : pct > 0
@@ -2052,7 +2052,7 @@ async function editMerchant(planetId, yardId, design) { // 10 Dec 2026: merchant
 async function buildDef(planetId, design, count) {
   const r = await perform({ type: 'defend', planet: planetId, design: encodeDesign(design), count }, () => buildDefense(world, ui.me, planetId, design, count));
   if (!r.ok) { toast(r.error, true); return false; }
-  toast(`${r.count === 1 ? 'Defence' : `${fmt(r.count)} defences`} ordered at ${world.planets[planetId].name} (${fmt(r.price)} cr): ready in ${fmtHours(DEFENSE_BUILD_HOURS)}.`);
+  toast(`${r.count === 1 ? 'Defence' : `${fmt(r.count)} defences`} ordered at ${world.planets[planetId].name} (${fmt(r.price)} cr): ${defenceReadyText(fmtHours)}.`);
   save(); renderPanel(true); renderEvents(); updateTop();
   return true;
 }
@@ -2950,7 +2950,7 @@ function tourTick() {
       }
     } else if (ordered && T.laySig != null && sigNow() !== T.laySig) {
       s = { key: 'def-done', count: `${TOUR_NAME.defences} · done`, title: 'Your world is defended',
-        html: `<p><span class="g-done">Arranged.</span> Your defence stands where you put it and fights every battle at ${esc(P.name)}, whether you're online or not.</p><p>Early on, spend most of your credits on <b>shipyards</b>. Build more defences (they take only <b>${fmtHours(DEFENSE_BUILD_HOURS)}</b>) when you see an attack coming, and use <b>blueprints</b> to lay out the same fortress at your other worlds.</p><p>Remember: defences fight only for their own world, and they're all lost if it falls.</p>`,
+        html: `<p><span class="g-done">Arranged.</span> Your defence stands where you put it and fights every battle at ${esc(P.name)}, whether you're online or not.</p><p>Early on, spend most of your credits on <b>shipyards</b>. Build more defences (they're <b>${defenceReadyText(fmtHours)}</b>) when you see an attack coming, and use <b>blueprints</b> to lay out the same fortress at your other worlds.</p><p>Remember: defences fight only for their own world, and they're all lost if it falls.</p>`,
         buttons: [{ label: 'Finish', primary: true, go: finish }] };
     } else if (ordered && job) {
       const row = () => document.querySelector('#panel .ps-defences .yard.building');

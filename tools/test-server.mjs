@@ -335,7 +335,9 @@ try {
   ok(!r.body.ok, 'defence counts must be whole numbers');
   r = await ann.act({ type: 'defend', planet: annHome, design: fort, count: 2 });
   const fortId = r.body.ok && Object.values(r.body.state.world.designs).find((d) => d.fixed)?.id;
-  ok(fortId && r.body.state.world.jobs.some((j) => j.kind === 'defence' && j.design === fortId && j.count === 2 && j.owner === 0 && j.planet === annHome), 'Ann orders 2 defences on her world');
+  const fortHere = r.body.ok && r.body.state.world.planets[annHome].garrison.some((g) => g.owner === 0 && g.design === fortId && g.n >= 2);
+  const fortJob = r.body.ok && r.body.state.world.jobs.some((j) => j.kind === 'defence' && j.design === fortId && j.count === 2 && j.owner === 0 && j.planet === annHome);
+  ok(fortId && (fortHere || fortJob), 'Ann orders 2 defences on her world (built at once since 14 Dec 2026)');
   // 2.0: nobody commands fleets; worlds get destinations.
   for (const order of [{ type: 'fleet', from: annHome, to: benHome, ships: { [after.planets[annHome].yards[0].design]: 1 } }, { type: 'stop', fleet: 1 }, { type: 'rally', planet: annHome, to: null }, { type: 'rallyAll', to: annHome }])
     ok(!(r = await ann.act(order)).body.ok && /by themselves/.test(r.body.error), `2.0: "${order.type}" orders are refused`);

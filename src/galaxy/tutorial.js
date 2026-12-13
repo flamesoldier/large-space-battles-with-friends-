@@ -5,7 +5,7 @@
 
 import {
   SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, DEFENSE_PRICE_SHARE,
-  EDIT_HOURS, DEFENSE_BUILD_HOURS, PLANET_INCOME_BASE,
+  EDIT_HOURS, DEFENSE_BUILD_HOURS, defenceReadyText, PLANET_INCOME_BASE,
   PLANET_INCOME_PER_LANE, STARTING_CREDITS, NEUTRAL_GARRISON_BASE, NEUTRAL_GARRISON_HOURS,
   HOME_CITIZENS, CITIZEN_TAX, CITIZEN_ROYALTY, DOME_CAPACITY, DOME_PRICE, VAT_PRICE, VAT_RATE, AUTO_DOME_HOURS, POP_GROWTH,
   BUILDING_PAYBACK_HOURS, BOUNTY_MIN, BOUNTY_EVEN, BOUNTY_MAX, BOUNTY_SPAN,
@@ -62,7 +62,7 @@ const ART = {
     ${[[100, 30], [95, 60], [105, 88]].map(([x, y]) => `<path d="M${x} ${y} l-12 -5 l0 10 z" fill="var(--azure)"/>`).join('')}${[[220, 40], [225, 72]].map(([x, y]) => `<path d="M${x} ${y} l12 -5 l0 10 z" fill="var(--ember)"/>`).join('')}
     ${label(160, 104, `battle in ${holdText}`, 'var(--warn)')}`),
   defence: W(`${world(270, 55, 14, MINE)}${[0, 1, 2].map((r) => [0, 1, 2, 3].map((c) => `<rect x="${215 - r * 26}" y="${14 + c * 24 + (r % 2) * 12}" width="14" height="10" fill="${r === 0 ? '#41597a' : '#5c7ea3'}" stroke="var(--azure)" stroke-width="1"/>`).join('')).join('')}
-    ${[[54, 35], [44, 65], [59, 90]].map(([x, y]) => `<path d="M${x} ${y} l-14 -5 l0 10 z" fill="var(--ember)"/>`).join('')}${label(80, 104, `ready in ${mins(DEFENSE_BUILD_HOURS)}`, 'var(--ink)')}`),
+    ${[[54, 35], [44, 65], [59, 90]].map(([x, y]) => `<path d="M${x} ${y} l-14 -5 l0 10 z" fill="var(--ember)"/>`).join('')}${label(80, 104, defenceReadyText(mins), 'var(--ink)')}`),
   allies: W(`${lane(70, 55, 160, 55)}${lane(160, 55, 250, 55)}${world(70, 55, 14, MINE)}${world(250, 55, 14, '#8fe04a')}${world(160, 55, 9, MILITIA)}
     ${label(70, 90, 'you', MINE)}${label(250, 90, 'your ally', '#8fe04a')}${label(160, 25, 'attack together', 'var(--ink)')}`),
   replays: W(`${[['#ffd35c', 'Legendary'], ['#e879f9', 'Epic'], ['#ff7a45', 'Huge'], ['#5aaeff', 'Large'], ['#5fd39a', 'Medium'], ['#8b98ad', 'Small']].map(([c, t], i) => `<rect x="${20 + (i % 3) * 100}" y="${22 + Math.floor(i / 3) * 40}" width="88" height="26" rx="4" fill="none" stroke="${c}" stroke-width="${i ? 1.5 : 3}"/>${label(64 + (i % 3) * 100, 39 + Math.floor(i / 3) * 40, t, c)}`).join('')}`),
@@ -150,7 +150,7 @@ export function tutorialPages(click = 'Click') {
     { title: 'Defences', art: ART.defence, html: `
       <p>See a big fleet coming? Build <b>defences</b>: guns that stay at the world and fight every battle there.</p>
       <ul><li>On your world's panel, press <b>Build</b> next to Defences, then <b>Design a new defence…</b> (a defence is a design with <b>no thrusters</b>).</li>
-      <li>They cost only ${pct(DEFENSE_PRICE_SHARE)} of their block price and are <b>ready in ${mins(DEFENSE_BUILD_HOURS)}</b>, so you can react to an attack.</li>
+      <li>They cost only ${pct(DEFENSE_PRICE_SHARE)} of their block price and are <b>${defenceReadyText(mins)}</b>, so you can react to an attack.</li>
       <li>They line up in rows in front of the world. A defence's nose (the right-hand side in the designer) always faces the attackers, so put your armour there.</li>
       <li>If the world falls, its defences are destroyed.</li></ul>` },
 
