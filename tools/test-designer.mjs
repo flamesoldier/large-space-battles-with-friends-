@@ -1411,40 +1411,12 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   {
     const bw = new Battle({ designs: [pod, fr], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0 }, { design: 1, team: 1, x: 600, y: 0, a: Math.PI }], seed: 3, maxTime: 30 });
     const e = bw.byId[0];
-    for (const wpn of e.weapons.filter((x) => !x.pod)) for (const c of wpn.cells || [wpn.cell]) bw.damageCell(e, c, 1e9);
+    for (const wpn of [...e.weapons]) for (const c of wpn.cells || [wpn.cell]) bw.damageCell(e, c, 1e9);
     bw.resolveDamage(); bw.step();
-    assert.ok(e.weapons.length && e.weapons.every((x) => x.pod) && armedShip(e) && bw.armed[0].includes(e), 'guns all gone, the pod ship is still in the fight');
+    assert.ok(!e.weapons.length && armedShip(e) && bw.armed[0].includes(e), 'guns all gone, the pod ship is still in the fight');
     bw.releasePod(e, e.pods[0]);
-    bw.resolveDamage(); bw.step();
-    assert.ok(!armedShip(e) && !e.weapons.length, 'once its pod has burst it is a disarmed hulk, its guns gone with it');
+    assert.ok(!armedShip(e), 'once its pod has burst it is a disarmed hulk');
     assert.ok(analyzeDesign({ ...pod, cells: pod.cells.map((t) => (isWeapon(t) && t !== BT.HORROR ? BT.ARMOR : t)) }).warnings.some((x) => x.startsWith('Only horror pods')), 'a pod-only design is not called weaponless');
-  }
-  // A pod's three guns (owner, 13 Dec 2026: "3 weapons each from a different third of the pod (a limited firing angle) so they can
-  // still fire at one ship the same but when surrounded they have even more dps"): each covers its own third of the circle (no
-  // overlap); a pod in the open fires one gun at enemies on one side and more when surrounded.
-  {
-    const bw = new Battle({ designs: [pod, fr], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0 }, { design: 1, team: 1, x: 600, y: 0, a: Math.PI }], seed: 3, maxTime: 1 });
-    const g = bw.byId[0].weapons.filter((x) => x.pod);
-    assert.equal(g.length, 3, 'three guns a pod');
-    assert.equal(g.reduce((n, x) => n + x.cells.length, 0), 100, 'the thirds share out the pod\'s 100 blocks');
-    assert.ok(!(g[0].sm0 & g[1].sm0) && !(g[0].sm1 & g[1].sm1) && !(g[1].sm0 & g[2].sm0) && !(g[1].sm1 & g[2].sm1) && !(g[0].sm0 & g[2].sm0) && !(g[0].sm1 & g[2].sm1), 'no two guns share a direction');
-    const PW = 16, PH = 12, pc = new Uint8Array(PW * PH);
-    for (let y = 0; y < PH; y++) { pc[y * PW] = BT.THRUSTER; pc[y * PW + 1] = BT.FRAME; pc[y * PW + 2] = BT.FRAME; }
-    for (let y = 1; y < 11; y++) { pc[y * PW + 3] = BT.FRAME; for (let x = 4; x < 14; x++) pc[y * PW + x] = BT.HORROR; }
-    pc[6 * PW + 1] = BT.HUB;
-    const boat = { name: 'pod boat', cls: 'frigate', w: PW, h: PH, cells: pc, hub: 6 * PW + 1, stance: 'line' };
-    assert.ok(analyzeDesign(boat).ok, 'a pod boat is valid');
-    const bolts = (ring) => {
-      const sh = [{ design: 0, team: 0, x: 0, y: 0, a: 0, fixed: true }];
-      for (let i = 0; i < 12; i++) { const a = ring ? (i / 12) * 2 * Math.PI : (i - 6) * 0.03; sh.push({ design: 1, team: 1, x: 220 * Math.cos(a), y: 220 * Math.sin(a), a: a + Math.PI, fixed: true }); }
-      const bb = new Battle({ designs: [boat, fr], ships: sh, seed: 1, maxTime: 40 });
-      for (const e of bb.byId) e.hp.fill(1e9);
-      let n = 0; const f = bb.firePod.bind(bb); bb.firePod = (...a) => { const r = f(...a); if (r) n++; return r; };
-      while (bb.step());
-      return n;
-    };
-    const one = bolts(false), all = bolts(true);
-    assert.ok(one >= 10 && one <= 16 && all >= one * 1.7, `one gun at enemies ahead, more when surrounded (${one} vs ${all} bolts in 40 s)`);
   }
   // The pod ship's hub is destroyed: the pod bursts (HORROR_POD.count projectiles, drawn as rift shots), one horror comes through on
   // the horrors' own side, and the burst hurts its own side's ship alongside it too.

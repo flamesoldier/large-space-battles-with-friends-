@@ -196,12 +196,11 @@ if (MAIN && args.includes('--replay-small')) {
   console.log(`${out}: lasers kept ${(1 - s.lost[0] / s.start[0]).toFixed(2)}, ${foe} kept ${(1 - s.lost[1] / s.start[1]).toFixed(2)}, ${Math.round(s.seconds)} s`);
 }
 
-// node tools/weapon-roles.mjs --replay-pods 0.4 1 out.bin [edge] : the horror-pod ships (cannon ship with a pod) against the mixed fleet
-// at that value ratio, as a packed replay; prints horrors let out and the score. `edge`: the pod on the hull's top edge (its guns
-// can see out), not buried in the middle.
+// node tools/weapon-roles.mjs --replay-pods 0.4 1 out.bin : the horror-pod ships (cannon ship with a pod) against the mixed fleet at
+// that value ratio, as a packed replay; prints horrors let out and the score.
 if (MAIN && args.includes('--replay-pods')) {
-  const [ratio, sd, out, where] = args.slice(args.indexOf('--replay-pods') + 1);
-  const podShip = gunship([[BT.CANNON, 2400]], { stance: 'line', inside: [[BT.HORROR, ...(where === 'edge' ? [25, 0] : [15, 10])]], name: 'Pod ship' });
+  const [ratio, sd, out] = args.slice(args.indexOf('--replay-pods') + 1);
+  const podShip = gunship([[BT.CANNON, 2400]], { stance: 'line', inside: [[BT.HORROR, 15, 10]], name: 'Pod ship' });
   const r = fight(fleetOf(podShip), TARGETS.mixed(Number(sd)), Number(sd), { ratio: Number(ratio) });
   const rep = r.b.toReplay();
   writeFileSync(out, packReplay(rep.meta, rep.cols));
