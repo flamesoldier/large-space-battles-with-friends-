@@ -938,10 +938,17 @@ function resChip(key, extra = '') {
   if (!R) return '';
   return `<span class="res-chip ${R.tier}${extra}" title="${esc(R.name)}: ${TIER_NAME[R.tier]}, worth +${fmt(resourceValue(key))} cr a cargo hold for each world on a route that wants it">${esc(R.name)}</span>`;
 }
+/** Why Build merchant shipyard is greyed out on your world P, or '' (owner, 13 Dec 2026: greyed until the world has a trade route, saying why on hover). */
+function mbuildWhy(P) {
+  if (!hasTech(world, ui.me, 'merchant')) return 'Not researched yet: research Merchant shipyards first (Research button).';
+  if (!world.routes?.[P.id]) return `Create a trade route for ${P.name} first (Create a route on the trade map…): merchant ships need a route to sail.`;
+  return '';
+}
 function tradePanel(P, mine) {
   if (!tradeOn(world)) return '';
   const g = goodsAt(world, P.id), Y = P.myards || [];
-  let html = `<h2>Trade${mine ? `<button class="small go" data-act="mbuild" ${busy || me().eliminated || !hasTech(world, ui.me, 'merchant') ? 'disabled' : ''} title="${hasTech(world, ui.me, 'merchant') ? '' : 'Not researched yet: research Merchant shipyards first (Research button). '}A merchant shipyard (${MERCHANT_YARD_MULT}× its ship's price) makes ${MERCHANT_SHIPS === 1 ? 'a merchant ship' : `${MERCHANT_SHIPS} merchant ships`} every ${MERCHANT_INTERVAL_MIN} min that sail this world's trade route; armed ones fight off pirates">Build merchant shipyard</button>` : ''}</h2>`;
+  const mWhy = mine ? mbuildWhy(P) : '';
+  let html = `<h2>Trade${mine ? `<button class="small go" data-act="mbuild" ${busy || me().eliminated ? 'disabled' : ''} ${mWhy ? 'aria-disabled="true"' : ''} title="${mWhy ? `${esc(mWhy)} ` : ''}A merchant shipyard (${MERCHANT_YARD_MULT}× its ship's price) makes ${MERCHANT_SHIPS === 1 ? 'a merchant ship' : `${MERCHANT_SHIPS} merchant ships`} every ${MERCHANT_INTERVAL_MIN} min that sail this world's trade route; armed ones fight off pirates">Build merchant shipyard</button>` : ''}</h2>`;
   html += `<dl class="kv"><dt>Makes</dt><dd>${g.m.map((k) => resChip(k)).join(' ') || '—'}</dd><dt>Wants</dt><dd>${g.w.map((k) => resChip(k)).join(' ') || '—'}</dd></dl>`;
   if (mine) {
     for (const y of Y) { const d = world.designs[y.design]; html += `<div class="yard"><b>${esc(d?.name ?? '?')}</b><button class="small" data-act="edit-myard" data-yard="${y.id}" ${busy || me().eliminated ? 'disabled' : ''} title="Change this merchant shipyard to another merchant ship: pay the difference if it's dearer, nothing back if it's cheaper. The next merchants to set off are the new ship.">Edit</button><span>merchant · ${fmt(d?.cargo || 0)} cargo hold${d?.cargo === 1 ? '' : 's'}${d?.clones ? ` · ${fmt(d.clones)} cloning vat${d.clones === 1 ? '' : 's'}` : ''} a ship · ${fmt(y.built)} sailed · paid ${fmt(y.paid)}</span></div>`; }
@@ -1326,7 +1333,7 @@ $('panel').addEventListener('click', (e) => {
   if (act === 'goto') { const P = world.planets[Number(b.dataset.planet)]; cam.x = P.x; cam.y = P.y; cam.zoom = Math.max(cam.zoom, 1.6); select({ kind: 'planet', id: P.id }); }
   else if (act === 'fleet') select({ kind: 'fleet', id: Number(b.dataset.fleet) });
   else if (act === 'yard') { $('yard-count').value = 1; openYardDialog(sel.id, 'yard'); }
-  else if (act === 'mbuild') { $('yard-count').value = 1; openYardDialog(sel.id, 'merchant'); }
+  else if (act === 'mbuild') { const why = mbuildWhy(world.planets[sel.id]); if (why) toast(why, true); else { $('yard-count').value = 1; openYardDialog(sel.id, 'merchant'); } }
   else if (act === 'edit-myard') openYardDialog(sel.id, 'medit', b.dataset.yard);
   else if (act === 'trade-map') openTradeMap(sel.id);
   else if (act === 'pirates') openPirates(Number(b.dataset.planet));
@@ -2983,16 +2990,17 @@ function tourTick() {
     } else {
       const routeHome = Object.entries(world.routes || {}).find(([, R]) => R.owner === ui.me)?.[0];
       const P = world.planets[T.home ?? routeHome] || home;
-      const researched = hasTech(world, ui.me, 'merchant');
+      const researched = hasTech(world, ui.me, 'merchant'), routedHere = !!world.routes?.[P.id];
       if (isOpen('yard-dlg')) {
         s = { key: 'tr-design', rect: () => rectOf($('yard-design')), el: () => $('yard-design'), count: n(6, 6), title: 'Its merchant ship',
           html: `<p>A merchant shipyard costs <b>${MERCHANT_YARD_MULT}× its ship's price</b> and makes ${MERCHANT_SHIPS === 1 ? 'one merchant ship' : `${MERCHANT_SHIPS} merchant ships`} every ${MERCHANT_INTERVAL_MIN} minutes. Merchant ships carry <b>cargo holds</b> (credits) and/or <b>cloning vats</b> (your citizens at every stop), and need thrusters.</p><p>Pick one of your merchant ships, or ${CLICK.toLowerCase()} <b>Design a new merchant ship…</b></p>` };
       } else if (selMine?.id === P.id) {
         const b = () => document.querySelector('#panel [data-act="mbuild"]');
-        s = { key: `tr-mbuild-${researched}`, rect: () => rectOf(b()), el: b, count: n(6, 6), title: 'Build a merchant shipyard',
-          html: researched ? `<p>Here in ${esc(P.name)}'s Trade section you see what it makes and wants, its route and what each trip brings home.</p><p>${CLICK} <b>Build merchant shipyard</b>.</p>`
+        s = { key: `tr-mbuild-${researched}-${routedHere}`, rect: () => rectOf(b()), el: b, count: n(6, 6), title: 'Build a merchant shipyard',
+          html: !routedHere ? `<p>Here in ${esc(P.name)}'s Trade section you see what it makes and wants.</p><p><b>Build merchant shipyard</b> opens once ${esc(P.name)} has a <b>trade route</b>: merchant ships need one to sail. Create it on the trade map (<b>Create a route on the trade map…</b>), then come back here and build one.</p>`
+            : researched ? `<p>Here in ${esc(P.name)}'s Trade section you see what it makes and wants, its route and what each trip brings home.</p><p>${CLICK} <b>Build merchant shipyard</b>.</p>`
             : `<p>Here in ${esc(P.name)}'s Trade section you see what it makes and wants, its route and what each trip brings home.</p><p><b>Build merchant shipyard</b> opens once you've researched <b>Merchant shipyards</b> (Research button, economy side). Then come back here and build one, and its ships set off on the route.</p>`,
-          buttons: researched ? [] : [{ label: 'Finish', primary: true, go: finish }] };
+          buttons: researched && routedHere ? [] : [{ label: 'Finish', primary: true, go: finish }] };
       } else s = tourPickWorld(n(5, 6), P, `Merchant ships sail ${P.name}'s route from a merchant shipyard on ${P.name}.`);
     }
   } else if (T.kind === 'pirates') {

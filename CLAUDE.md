@@ -111,7 +111,8 @@ Galaxy
 - Economy: citizens pay tax + royalties; biosphere domes, cloning vats; empty worlds stay empty; dynamic bounty
   10–20% by worlds ratio, paid for what each player destroys; species traits (Warlords / Peaceful) chosen once.
 - Trade: each world makes one resource and wants three (common/uncommon/rare); no route length cap; merchant
-  shipyards make 1 ship every 90 min at 3× its price. Piracy is anonymous on screen only.
+  shipyards make 1 ship every 90 min at 3× its price; Build merchant shipyard is greyed out until the world has a
+  route (13 Dec). Piracy is anonymous on screen only.
 - Defences: no thrusters, 1/5 of block price, **front faces the enemy**, can be arranged and saved as blueprints.
 - Bots earn double income. Tutorial: Basic starts on first login; the **Advanced tutorial is his to build**; an
   immigration system comes later.
