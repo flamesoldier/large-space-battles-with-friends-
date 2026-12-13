@@ -3,6 +3,12 @@
 Short on purpose (owner, 13 Dec 2026: the old 600 KB file cost ~150k tokens every session). This file holds
 the rules and the decisions that still stand. **The full history** (every decision with the owner's words, what
 changed, measurements, replays sent) is in **`docs/HISTORY.md`**: grep it when you need the why or an old number.
+
+**Keep this file small (owner, 13 Dec 2026: "make sure future chats know to keep it small or push old notes to
+history whatever helps keep usage down").** It is re-read on every request, so every line costs tokens all session.
+Stay under ~15 KB: only rules, standing decisions (one line each) and where things are. Measurements, quotes, code
+details of a change and anything superseded go to `docs/HISTORY.md`, never here. When this file grows, move the
+oldest detail into HISTORY.md. Don't read HISTORY.md whole (600+ KB): grep it for what you need.
 How the battle engine works: `docs/ARCHITECTURE.md`. The online game and Railway: `docs/SERVER.md`.
 
 ## The owner and how to work with him
