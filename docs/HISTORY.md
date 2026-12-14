@@ -50,7 +50,7 @@ to it.
 sides mashing into one another i feel like if ships really penetrated into each others formation that would be really cool or even better start dog
 fighting or anything that is visually appealing its what i designed flankers, raiders and charge to do but none of it works that well i even increased
 health of ships by 3 times and speed by 1.5 times… cool battles are my number 1 priority with ships fighting well for the player as number 2 so if enemy
-ships have to move out of the way of attacking ships that's completely fine")**, on `v3-dev`, **not live**. (B was first built off and waiting for his answer; he said go the same day, see the last points.)
+ships have to move out of the way of attacking ships that's completely fine")**, **live 14 Dec 2026** (B was first built off and waiting for his answer; he said go the same day, see the last points).
 - **What was wrong (measured, `tools/melee.mjs`, new; real start layout from `makeBattleScenario`, generated designs with chosen stances; scenarios
   `mixed` small close-in ships + line + artillery, `heavy` close-in stances on cruisers/battleships too, `closein`, `line`).** Path plots of the old
   movement: everything flies straight in and stops in one band down the middle. By 40–60 s both fleets (700 deep at the start) have squeezed into
@@ -121,7 +121,9 @@ ships have to move out of the way of attacking ships that's completely fine")**,
   **not re-run yet**. Test fleets, mix 40–120 s: `heavy` 0.38, `mixed` 0.35, `line` 0.24, `closein` 0.38. Bench 1,000 v 1,000 12.7 s. Tried and
   dropped: **ranks** (a ship closing to its distance slows behind whoever is in its way): no change on Selenar Prime (gap 16–26 either way) and it
   slowed ships threading their own defences (the maze test, 7 of 8). Tests: `test-designer` (maze, make-way and "the melee" pass), `test-world`.
-  Replay sent: `Selenar-Prime-refought-NEW`, picture `Selenar-Prime-old-vs-new` (whole battle, centre, wing, close up at 180 s). Not live.
+  Replay sent: `Selenar-Prime-refought-NEW`, picture `Selenar-Prime-old-vs-new` (whole battle, centre, wing, close up at 180 s).
+- **Live 14 Dec 2026** (owner, on the Selenar Prime replay: "wow thats so good! well done! make it live"): `v3-dev` fast-forwarded onto `main`
+  after `npm test`. Weapon roles still to be re-measured under the new movement.
 - Replays sent: `battle-1-BEFORE`, `battle-2-A-new-flankers-raiders-charge`, `battle-3-B-front-line-moves-too` (`heavy` ×1.5, seed 1),
   `frontline-only-1-BEFORE`, `frontline-only-2-B` (`line` ×1.5), and a picture of all four at 75 s.
 
