@@ -162,7 +162,11 @@ export function outerThrust(cells, w, h, hp = null, mark = null) {
 // - The hub's jets give every direction at least what a ship with no thrusters had (2.5 on the map), and every ship at least its
 //   old no-thruster turn rate. Inertial dampers: slowing down along a direction never takes longer than MOVE.damp of its forward
 //   engines' acceleration would, so ships without nose thrusters still stop and come out of a skid, just more slowly.
-export const MOVE = { turnK: 9, damp: 0.5, gimbal: 0.5 };
+// Soft turn cap (owner, 15 Dec 2026: "getting ships to max turn rate seems very easy could we make this harder to do and maybe even
+// increase max turn rate"): the raw rate (turnK × torque ÷ I) goes through turnCap × tanh(raw ÷ turnCap) instead of a hard 2.5. Slow
+// ships are unchanged (tanh is straight near 0); each extra thruster helps less near the top; 90% of the new top needs ~2× the turning
+// thrust that reached the old cap. turnCap 3.5 = 301°/s in battle (was 2.5 = 215°/s). tools/turn-rate.mjs measures it.
+export const MOVE = { turnK: 9, damp: 0.5, gimbal: 0.5, turnCap: 3.5 };
 /**
  * Thrust by direction for a hull (live blocks only when `hp` is given): { all, fwd, back, up, down (thrust pushing toward −x … ),
  * tp, tn (torque available to turn toward +y / −y), mass, I (moment of inertia about the centre of mass, in blocks), cx, cy }.
@@ -214,7 +218,7 @@ export function moveStats(info, w) {
   const tr = (T) => Math.max(2.5, Math.min(22, (30 * T) / m));
   const ag = (v) => Math.max(0.25, Math.min(2, v / 8)) * S;
   const hubTurn = Math.max(0.05, Math.min(2.5, (1.6 * 2.5) / w));
-  const tn = (q) => Math.max(hubTurn, Math.min(2.5, (MOVE.turnK * q) / info.I)) * S;
+  const C = MOVE.turnCap, tn = (q) => Math.max(hubTurn, C * Math.tanh((MOVE.turnK * q) / info.I / C)) * S;
   const f = tr(info.fwd), b = tr(info.back), u = tr(info.up), d = tr(info.down);
   const turnP = tn(info.tp), turnN = tn(info.tn);
   return {

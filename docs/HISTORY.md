@@ -14,6 +14,18 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Soft turn-rate cap (owner, 15 Dec 2026: "getting ships to max turn rate seems very easy could we make this harder to do and maybe
+even increase max turn rate")**, not live. Measured first (`tools/turn-rate.mjs`, new): with the hard cap (raw turnK × torque ÷ I,
+capped at 2.5 = 215°/s) every generated corvette sat on the cap (raw 2.75–7.7, median 4.7), and 4 corner thrusters put a frigate there;
+destroyers and up never got near (cruiser 0.55, battleship 0.2). My default, told to him: `moveStats` (`blocks.js`, shared by sim and
+designer) now gives `MOVE.turnCap` × tanh(raw ÷ turnCap) with **turnCap 3.5 (301°/s)**: near-straight for slow ships (destroyer
+64 → 63°/s, cruiser and up unchanged), corvette median 215 → 262°/s (best 294), frigate median 157 → 144, frigate + 4 corner
+thrusters 215 → 190; 90% of the top takes ~2.1× the turning thrust that used to reach the cap. Other options shown (turnCap 3: top 258;
+4: top 344). Designer turn-rate tooltip and patch notes Ships line. Replays sent: "Turn rate BEFORE / AFTER" (300 vs 300, seed 1:
+400 s → 242 s, both routs). `test-designer` now fails one Umbra check (an appendage tip snaps 17 blocks in 0.2 s at t 378 as she reaches
+for a hull): an old edge case in `renderer.js` witchRig `swing()` (its branch flip at d·sd > 0.5 mid-reach), reached because the test
+battle now plays differently; passes on the old numbers. Not fixed yet.
+
 **Version 2.0 is finished** (owner, 5 Dec 2026: "my friends and i have just finished playing version 2
 of the game it was great fun… now it's back to testing and improving the game and making version 3").
 Its code is frozen on **`v2.0-stable` (commit 7ddd91c, the last live 2.0 build): never change that
