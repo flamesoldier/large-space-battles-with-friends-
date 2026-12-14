@@ -96,7 +96,8 @@ Battles and weapons
   (never angel/dragon/witch in player text); their units are fragile (killing the unit tears the
   creature back); **no strike reaches past an intact block**; the witch has no hat, no back legs, no violet glow when
   attacking, holds onto hulls with two bony appendages; the Inferno horror has no legs and faces its mark before it breathes
-  (its neck never bends far). Pod horrors: green, three mouths each firing over its third,
+  (its neck never bends far). The Aurora horror hangs in the air facing her mark and strikes in combos of three (cut, backhand,
+  thrust; 14 Dec), kept as strong in a battle as before. Pod horrors: green, three mouths each firing over its third,
   hostile to everyone, immune to interdimensional damage; horror worlds sit like militia.
 - Support abilities every 30 s, reach 800, one creature gift per ship, the angel never tops a shield up.
 - **Never regenerate the Aegis fortresses for price changes** (their prices just follow).

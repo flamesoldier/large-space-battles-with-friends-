@@ -49,8 +49,9 @@ to it.
 **The Aurora horror (angel), second round: a real figure with jointed wings, a three-stroke combo facing her mark, a shield pose, a
 new death (owner, 14 Dec 2026: "dimension aurora horror has probably my favorite design she looks really good, but can you make
 improvements to her animations, looks and death animation. feel free to change the mechanics of how she moves and attacks to fit")**,
-on `v3-dev`, **not live** (waiting for "make it live"). Replays sent: `aurora-horror-before.html` (3 angel titans, seed 3, the old
-build) and `aurora-horror-after.html` (the same set-up). Nothing asked (he gave leave to change how she moves and attacks). **Kept,
+**live 14 Dec 2026** (owner, after `aurora-horror-after.html`: "wow so amazing! make it live"; `npm test` passed, `v3-dev`
+fast-forwarded onto `main`). Replays sent: `aurora-horror-before.html` (3 angel titans, seed 3, the old build) and
+`aurora-horror-after.html` (the same set-up). Nothing asked (he gave leave to change how she moves and attacks). **Kept,
 because he settled them**: white and gold, feathered wings, a robe, a halo, a sword (11 Dec); each stroke a straight lance like a
 laser, landing on the first block in its way (11 Dec); 44,000 hit points, range 24, splash 5; the white shield every 30 s within
 800; **what she does to enemy ships in a battle** (12 Dec, "support first": see Measured).
@@ -108,7 +109,7 @@ laser, landing on the first block in its way (11 Dec); 44,000 hit points, range 
   `info` also lists shields given and "torn back". Seen in headless Chrome at zoom 1.2–26: flight, a wingbeat, a turn, arrival,
   all three strokes, a shield, death start to end, an old replay in the new viewer; no page errors.
 - **Texts**: designer tooltip (`app.js`: "3 strokes of 1,000 every 3 s"), `shipStats.js` AURORA HORROR warning, patch notes (her
-  unit line and her death in the horrors line). `CLAUDE.md` unchanged (no new standing decision until he has seen it).
+  unit line and her death in the horrors line). `CLAUDE.md`: one line once he had seen it and said make it live (the combo, facing her mark).
 
 **Late-game battles and the galaxy while they are worked out (owner, 14 Dec 2026: "battles late game take a long time to calculate and use a
 lot of memory and freeze up the galaxy. I've been told its a better idea to make it more efficient rather than use my extra spare cpu's as with
