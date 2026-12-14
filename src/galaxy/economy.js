@@ -18,7 +18,7 @@ export const MONEY_LABEL = {
   yardEdits: ['Changing shipyards', 'Changing what a shipyard builds (Edit)'],
   merchant: ['Merchant shipyards', 'New merchant shipyards and changes to them'],
   defences: ['Defences', 'Defences ordered for your worlds'],
-  domes: ['Biosphere domes', 'Biosphere domes you bought (the free one every 6 hours isn\'t counted)'],
+  domes: ['Biosphere domes', 'Biosphere domes you bought (the free one every 18 hours isn\'t counted)'],
   vats: ['Cloning vats', 'Cloning vats you bought'],
   pirates: ['Hiring pirates', 'Pirate ships you hired'],
   giftsOut: ['Gifts to other players', 'Credits you sent to other players'],

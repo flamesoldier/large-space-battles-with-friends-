@@ -118,8 +118,8 @@ Galaxy
   declares war; Liberation: births ×2, "take up arms" never declares war). Each unlocks its unit.
 - Research tree gates blocks; players may pick any item (the way there is researched first). Militia and ready-made
   admiral ships are exempt; pirates can be hired from any design.
-- Economy: citizens pay tax + royalties; biosphere domes, cloning vats; empty worlds stay empty; dynamic bounty
-  8–16% by worlds ratio, paid for what each player destroys; species traits (Warlords / Peaceful) chosen once.
+- Economy: citizens pay tax + royalties; biosphere domes, cloning vats (pay back in 40 h; a free dome every 18 h); empty worlds stay empty;
+  dynamic bounty 5–15% (10% even, pirates 15%) by worlds ratio, paid for what each player destroys; species traits (Warlords / Peaceful) chosen once.
 - Trade: each world makes one resource and wants three (common/uncommon/rare); no route length cap; merchant
   shipyards make 1 ship every 90 min at 3× its price; Build merchant shipyard is greyed out until the world has a
   route (13 Dec). Piracy is anonymous on screen only.

@@ -15,7 +15,7 @@ import {
 } from '../src/world/world.js';
 import { citizenRates } from '../src/world/citizens.js';
 import { popOf, housingOf, playerSpecies, nativeSpecies, POP_STEP_MS } from '../src/world/citizens.js';
-import { HOME_CITIZENS, DOME_CAPACITY, DOME_PRICE, VAT_PRICE, VAT_RATE, bountyRate, BOUNTY_MIN, BOUNTY_EVEN, BOUNTY_MAX, planetIncome } from '../src/shared/economy.js';
+import { HOME_CITIZENS, DOME_CAPACITY, DOME_PRICE, VAT_PRICE, VAT_RATE, bountyRate, BOUNTY_MIN, BOUNTY_EVEN, BOUNTY_MAX, planetIncome, BUILDING_PAYBACK_HOURS, AUTO_DOME_HOURS } from '../src/shared/economy.js';
 import { writeFileSync } from 'node:fs';
 import { packReplay } from '../src/shared/replayFormat.js';
 import { endReport } from '../src/world/stats.js';
@@ -2236,8 +2236,8 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   let t = 0;
   while (t < 30 * HOUR_MS) { t = Math.min(30 * HOUR_MS, t + Math.floor(r() * 0.37 * HOUR_MS)); advanceTo(w2, t); }
   ok(JSON.stringify(w1.citizens) === JSON.stringify(w2.citizens) && Math.abs(w1.players[0].credits - w2.players[0].credits) < 1e-3, 'one 30-hour jump and hundreds of small steps give the same citizens and credits');
-  ok(w1.citizens[H.id].d === CH.d + 5, `a dome goes up by itself every 6 hours (${CH.d} → ${w1.citizens[H.id].d} in 30 h)`);
-  const g1 = JSON.parse(JSON.stringify(w)); advanceTo(g1, 6 * HOUR_MS); const p6 = popOf(g1.citizens[H.id]); advanceTo(g1, 7 * HOUR_MS);
+  ok(w1.citizens[H.id].d === CH.d + Math.floor(30 / AUTO_DOME_HOURS), `a dome goes up by itself every ${AUTO_DOME_HOURS} hours (${CH.d} → ${w1.citizens[H.id].d} in 30 h)`);
+  const g1 = JSON.parse(JSON.stringify(w)); advanceTo(g1, AUTO_DOME_HOURS * HOUR_MS); const p6 = popOf(g1.citizens[H.id]); advanceTo(g1, (AUTO_DOME_HOURS + 1) * HOUR_MS);
   const grew = popOf(g1.citizens[H.id]) - p6, room6 = housingOf(g1.citizens[H.id]) - p6;
   ok(Math.abs(grew - room6 * 0.01) < 0.05, `1% of the empty housing fills each hour (${grew.toFixed(2)} of ${room6.toFixed(0)} empty)`);
 
@@ -2276,18 +2276,18 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     const n = CY.p[playerSpecies(0)] || 0;
     ok(Object.keys(CY.p).length === 1 && n > 3 * VAT_RATE - 0.5, `only Ann's species came, from the vat and then by growth (${n.toFixed(1)} in 3 h)`);
   }
-  // Payback: a dome filled with your own species earns its price in about 30 hours (and a vat too).
+  // Payback: a dome filled with your own species earns its price in about BUILDING_PAYBACK_HOURS hours (and a vat too).
   const p5 = JSON.parse(JSON.stringify(w)), q5 = JSON.parse(JSON.stringify(w));
   q5.citizens[H.id].d += 1; // q5 has one more dome than p5 from the start (Ann's home)
-  advanceTo(p5, 30 * HOUR_MS); advanceTo(q5, 30 * HOUR_MS);
+  advanceTo(p5, BUILDING_PAYBACK_HOURS * HOUR_MS); advanceTo(q5, BUILDING_PAYBACK_HOURS * HOUR_MS);
   const gain = q5.players[0].credits - p5.players[0].credits;
-  ok(Math.abs(gain - DOME_PRICE) / DOME_PRICE < 0.06, `a dome pays for itself in 30 h (${gain.toFixed(0)} of ${DOME_PRICE} cr)`);
+  ok(Math.abs(gain - DOME_PRICE) / DOME_PRICE < 0.06, `a dome pays for itself in ${BUILDING_PAYBACK_HOURS} h (${gain.toFixed(0)} of ${DOME_PRICE} cr)`);
   const v5 = JSON.parse(JSON.stringify(w)), u5 = JSON.parse(JSON.stringify(w));
   for (const x of [v5, u5]) x.citizens[H.id].d += 10; // room for the vat's citizens
   v5.citizens[H.id].v = 1;
-  advanceTo(v5, 30 * HOUR_MS); advanceTo(u5, 30 * HOUR_MS);
+  advanceTo(v5, BUILDING_PAYBACK_HOURS * HOUR_MS); advanceTo(u5, BUILDING_PAYBACK_HOURS * HOUR_MS);
   const vg = v5.players[0].credits - u5.players[0].credits;
-  ok(Math.abs(vg - VAT_PRICE) / VAT_PRICE < 0.08, `a cloning vat pays for itself in 30 h with room to fill (${vg.toFixed(0)} of ${VAT_PRICE} cr)`);
+  ok(Math.abs(vg - VAT_PRICE) / VAT_PRICE < 0.08, `a cloning vat pays for itself in ${BUILDING_PAYBACK_HOURS} h with room to fill (${vg.toFixed(0)} of ${VAT_PRICE} cr)`);
 
   // A captured world loses its vats, keeps its domes and citizens (who still pay their own player).
   {
@@ -2307,12 +2307,12 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     ok(e && /2 cloning vats destroyed/.test(e.text), `the log says so: "${e?.text.slice(0, 90)}…"`);
     ok(incomeOf(c, 1) >= 1900, `Bo still gets royalties from his citizens there (${Math.round(incomeOf(c, 1))} cr/h)`);
     const bt = c.log.find((x) => x.battle && /Bounty/.test(x.text));
-    ok(bt && /8–16% of what each destroyed, by worlds held/.test(bt.text), 'the battle log names the 3.0 bounty');
+    ok(bt && /5–15% of what each destroyed, by worlds held/.test(bt.text), 'the battle log names the 3.0 bounty');
   }
 
   // Bounty by worlds held, killer compared with victim.
   ok(bountyRate(1, 1) === BOUNTY_EVEN && bountyRate(5, 10) === bountyRate(25, 50) && bountyRate(10, 5) === bountyRate(50, 25), `only the ratio matters (5 v 10 = 25 v 50 = ${bountyRate(5, 10)})`);
-  ok(bountyRate(4, 1) === BOUNTY_MIN && bountyRate(40, 1) === BOUNTY_MIN && bountyRate(1, 4) === BOUNTY_MAX && bountyRate(1, 40) === BOUNTY_MAX, 'from 10% (4× as many worlds or more) to 20% (4× fewer or less)');
+  ok(bountyRate(4, 1) === BOUNTY_MIN && bountyRate(40, 1) === BOUNTY_MIN && bountyRate(1, 4) === BOUNTY_MAX && bountyRate(1, 40) === BOUNTY_MAX, 'from 5% (4× as many worlds or more) to 15% (4× fewer or less)');
   {
     const b = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 43 });
     const free = b.planets.filter((P) => P.owner === null);

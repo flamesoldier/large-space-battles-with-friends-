@@ -114,7 +114,7 @@ export const HOME_CITIZENS = 2000;
 // Each housing dome houses this many citizens. Other worlds start with planetIncome(lanes) citizens of their own
 // species (owner chose "lanes still count": a 3-lane world pays its holder 420 cr/h as before) and enough domes for them.
 export const DOME_CAPACITY = 100;
-export const AUTO_DOME_HOURS = 6;
+export const AUTO_DOME_HOURS = 18; // 14 Dec 2026 (owner): every 18 h (was 6)
 // Natural growth: this share of the empty housing fills each hour, at the ratio of species already there.
 export const POP_GROWTH = 0.01;
 // 3.0 governments, second version (owner, 11 Dec 2026: "Commonwealth could get a bonus to admirals(fleet attack,defence and
@@ -144,14 +144,14 @@ export const VAT_RATE = 5;
 export const POP_STEP_HOURS = 0.1;
 // Housing domes and cloning vats are priced to pay for themselves in this many hours when the new citizens are the
 // buyer's own species on the buyer's world (tax + royalty). Change this one number to make both dearer or cheaper.
-export const BUILDING_PAYBACK_HOURS = 30;
+export const BUILDING_PAYBACK_HOURS = 40; // 14 Dec 2026 (owner chose 40 h, was 30: dome 1,410 cr, vat 6,930 cr)
 const OWN = CITIZEN_TAX + CITIZEN_ROYALTY;
 const K = -Math.log(1 - POP_GROWTH); // continuous fill rate per hour
 // A dome adds DOME_CAPACITY empty housing; after h hours it holds cap × (1 − e^(−Kh)) more citizens, so it has earned
-// OWN × cap × (h − (1 − e^(−Kh)) / K). Rounded to 10 cr. 820 cr at 30 h.
+// OWN × cap × (h − (1 − e^(−Kh)) / K). Rounded to 10 cr. 1,410 cr at 40 h (820 at 30 h).
 export const DOME_PRICE = Math.round((OWN * DOME_CAPACITY * (BUILDING_PAYBACK_HOURS - (1 - Math.exp(-K * BUILDING_PAYBACK_HOURS)) / K)) / 10) * 10;
 // A vat adds VAT_RATE citizens an hour, but they take housing natural growth would have filled (K of it an hour), so
-// after h hours it has earned about OWN × rate × (h²/2 − K h³/6). Rounded to 10 cr. 4,050 cr at 30 h (8,100 when it made 10 an hour).
+// after h hours it has earned about OWN × rate × (h²/2 − K h³/6). Rounded to 10 cr. 6,930 cr at 40 h (4,050 at 30 h).
 const T = BUILDING_PAYBACK_HOURS;
 export const VAT_PRICE = Math.round((OWN * VAT_RATE * (T * T / 2 - (K * T * T * T) / 6)) / 10) * 10;
 // Most domes or vats one order can buy (a guard against typos).
@@ -162,10 +162,11 @@ export const MAX_BUILDING_ORDER = 100;
 // a 50 planet player"; chose "compare to the victim"). The share of what a player destroys that they're paid is set by
 // their worlds ÷ the victim's worlds: equal → BOUNTY_EVEN; BOUNTY_SPAN times as many or more → BOUNTY_MIN; BOUNTY_SPAN
 // times fewer or less → BOUNTY_MAX; in between on a log scale, so only the ratio matters. Militia counts as 1 world.
-// 14 Dec 2026 (owner, with 3 ships a build): 8–16% (was 10–20%).
-export const BOUNTY_MIN = 0.08;
-export const BOUNTY_EVEN = 0.12;
-export const BOUNTY_MAX = 0.16;
+// 14 Dec 2026 (owner, with 3 ships a build): 8–16% (was 10–20%). Later on 14 Dec (owner: "curve the exponential increase
+// of income… a shipyard to pay itself back in 50 hours"): 5–15%, 10% even, 15% for pirates.
+export const BOUNTY_MIN = 0.05;
+export const BOUNTY_EVEN = 0.1;
+export const BOUNTY_MAX = 0.15;
 export const BOUNTY_SPAN = 4;
 export function bountyRate(killerWorlds, victimWorlds) {
   const r = Math.max(1, killerWorlds) / Math.max(1, victimWorlds);
