@@ -50,7 +50,7 @@ to it.
 admiral is there an option to make that the default design for all new level 3 admirals for that player?…"; then, same day, after a
 first version that only changed admirals reaching the level: "use this ship as the default design for level n all level n admiral ships
 using the default design are changed to the new ship and all new admirals becoming level n are changed aswell but level n ships already
-customised by the player stay as they are")**, on `v3-dev`, **not live**.
+customised by the player stay as they are")**, **live 15 Dec 2026** (owner: "Nice work , make it live").
 - Before: a redesigned ship stayed as it was when the admiral levelled up (only the ready-made ship grew).
 - Now: an admiral with a redesigned ship has **Use this ship as the default design for level N** on their world panel. Pressing it:
   that admiral, and every one of the player's level N admirals on the ready-made ship or on the old default, change to it; level N
