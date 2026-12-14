@@ -49,7 +49,8 @@ to it.
 **Late-game battles and the galaxy while they are worked out (owner, 14 Dec 2026: "battles late game take a long time to calculate and use a
 lot of memory and freeze up the galaxy. I've been told its a better idea to make it more efficient rather than use my extra spare cpu's as with
 the current railway plan i have 24 but use them if you can… make the late games battles compute faster and the galaxy to run smoother whilst the
-battles are calculated and reduce the memory required to watch the battles")**, on `v3-dev`, **not live yet**. Asked what the freeze looks like:
+battles are calculated and reduce the memory required to watch the battles")**, **live 14 Dec 2026** (owner: "modest improvements but all good
+work though, make it live": `v3-dev` fast-forwarded onto `main`). Asked what the freeze looks like:
 "The page freezes I can still make orders and the game still progresses thanks to earlier fixes but each time a battle ends the galaxy jumps
 forward it's hard to tell if the galaxy has caught up or not either"; watching battles: "Nothing has crashed yet… concentrate on the other issues
 and we will deal with this later" (**viewer memory: not touched, his call**); a real battle to measure on: none given, "All battles with 10-20
