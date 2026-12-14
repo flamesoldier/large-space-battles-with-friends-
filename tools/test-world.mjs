@@ -2177,19 +2177,29 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(!setFlagship(w4, 1, A4.id, mine).ok, 'only his player redesigns it');
   ok(setFlagship(w4, 0, A4.id, mine).ok && w4.designs[A4.ship].name === 'My flagship' && A4.custom, 'a player\'s own design');
   ok(setFlagship(w4, 0, A4.id, null).ok && !A4.custom && worthOf(w4, A4.ship) <= flagshipBudget(A4.level), 'and back to the ready-made one');
-  // A player's own ship for every admiral reaching a level (owner, 15 Dec 2026).
+  // A default design for a level (owner, 15 Dec 2026): ready-made and default ships of that level change, hand-customised ones stay.
   {
     const wd = JSON.parse(JSON.stringify(w4)), Ad = wd.admirals[A4.id];
-    ok(!setFlagshipDefault(wd, 0, Ad.id, true).ok, 'level default: only from a redesigned ship');
+    ok(!setFlagshipDefault(wd, 0, Ad.id, true).ok, 'default design: only from a redesigned ship');
+    const free = wd.planets.filter((p) => p.owner === null && !p.horror).slice(0, 3);
+    const more = free.map((P, k) => { P.owner = 0; P.garrison = []; buildShipyard(wd, 0, P.id, { ...makeDesign('frigate', 4), name: 'Picket' }); return admiralOf(wd, P); });
+    const [Bready, Bhand, Bnew] = more;
+    for (const B of [Bready, Bhand]) grantAdmiral(wd, B, levelFor(0).need);
+    const hand = { ...makeDesign('destroyer', 5), name: 'Hand made' };
+    ok(Bready.level === 2 && Bhand.level === 2 && setFlagship(wd, 0, Bhand.id, hand).ok, 'two more level 2 admirals, one redesigned by hand');
+    const handShip = Bhand.ship;
     setFlagship(wd, 0, Ad.id, mine);
-    ok(!setFlagshipDefault(wd, 1, Ad.id, true).ok && setFlagshipDefault(wd, 0, Ad.id, true).ok && defaultShip(wd, 0, 2) === Ad.ship && defaultShip(wd, 1, 2) === null, 'level default: set by his player only, for his level');
-    const P2 = wd.planets.find((p) => p.owner === null && !p.horror) ?? wd.planets.find((p) => p.id !== h4);
-    P2.owner = 0; P2.garrison = [];
-    buildShipyard(wd, 0, P2.id, { ...makeDesign('frigate', 4), name: 'Picket' });
-    const An = admiralOf(wd, P2);
-    ok(An && An.level === 1 && !An.custom, 'a new admiral still gets the ready-made level 1 ship (no level 1 default)');
-    grantAdmiral(wd, An, levelFor(0).need);
-    ok(An.level === 2 && An.ship === Ad.ship && An.custom, 'reaching level 2, an admiral gets the player\'s level 2 ship');
+    const r = setFlagshipDefault(wd, 0, Ad.id, true);
+    ok(!setFlagshipDefault(wd, 1, Ad.id, true).ok && r.ok && defaultShip(wd, 0, 2) === Ad.ship && defaultShip(wd, 1, 2) === null, 'default design: set by his player only, for his level');
+    ok(Bready.ship === Ad.ship && Bready.dflt && Bhand.ship === handShip && !Bhand.dflt && r.n === 1, 'level 2 admirals on the ready-made ship change to it, hand-made ships stay');
+    const mine2 = { ...makeDesign('cruiser', 7), name: 'Better flagship' };
+    setFlagship(wd, 0, Ad.id, mine2); setFlagshipDefault(wd, 0, Ad.id, true);
+    ok(Bready.ship === Ad.ship && wd.designs[Bready.ship].name === 'Better flagship' && Bhand.ship === handShip, 'a new default replaces the old default everywhere, hand-made ships still stay');
+    ok(Bnew.level === 1 && !Bnew.custom, 'a level 1 admiral is untouched');
+    grantAdmiral(wd, Bnew, levelFor(0).need);
+    ok(Bnew.level === 2 && Bnew.ship === Ad.ship && Bnew.dflt, 'reaching level 2, an admiral gets the default design');
+    grantAdmiral(wd, Bready, levelFor(1).need + levelFor(levelFor(0).need).need);
+    ok(Bready.level === 3 && !Bready.custom && !Bready.dflt, 'at level 3 (no default there) a default ship grows into the ready-made one');
     ok(setFlagshipDefault(wd, 0, Ad.id, false).ok && defaultShip(wd, 0, 2) === null && !wd.flagshipDefaults[0], 'and it can be turned off');
   }
 

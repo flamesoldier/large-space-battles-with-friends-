@@ -1186,7 +1186,7 @@ function admiralPanel(P) {
       <dt>Bonuses</dt><dd>${(() => { const b = admiralBonus(world, A), B = BOONS[world.planets[A.planet].boon]; const t = bonusText(b), cw = commonwealthBonus(world, A);
         const inc = [B ? `<span style="color:${B.color}">${B.name}</span>` : '', cw.add > 0 ? `Commonwealth +${pctOf(cw.add)} for ${cw.species} species at home` : ''].filter(Boolean).join(', ');
         return `${t || 'none yet'}${inc ? ` <span class="hint">(incl. ${inc})</span>` : ''}<br><span class="hint">Damage and health: only the ships with the admiral, in the admiral's battles. Income: ${esc(world.planets[A.planet].name)}'s tax. Level ${A.level + 1}: +${pctOf(ADMIRAL_LEVEL_BONUS)} more of each.${govOf(world, A.owner) === 'commonwealth' ? ` Commonwealth: +${pctOf(COMMONWEALTH_SPECIES_BONUS)} more of each for every species past the first living on ${esc(world.planets[A.planet].name)}.` : ''}</span>`; })()}</dd>
-      <dt>Admiral's ship</dt><dd>${esc(D?.name ?? '?')} <span class="hint">(${fmt(worthOf(world, A.ship))} of ${fmt(flagshipBudget(A.level))} cr${A.custom ? '' : ', ready-made'})</span></dd>
+      <dt>Admiral's ship</dt><dd>${esc(D?.name ?? '?')} <span class="hint">(${fmt(worthOf(world, A.ship))} of ${fmt(flagshipBudget(A.level))} cr${A.dflt ? `, your level ${A.level} default` : A.custom ? '' : ', ready-made'})</span></dd>
       <dt>Ships with the admiral</dt><dd>${countShips(ships) ? forceText(countShips(ships), fleetValue(world, ships)) : 'no ships'}</dd>
       ${countShips(wait) ? `<dt>Waiting at home</dt><dd>${forceText(countShips(wait), fleetValue(world, wait))}</dd>` : ''}
     </dl>`;
@@ -1196,8 +1196,8 @@ function admiralPanel(P) {
     html += admiralOrderRows(A);
     html += `<div class="row"><button class="small go" data-act="adm-ship" data-adm="${A.id}" ${busy ? 'disabled' : ''} title="Design the admiral's ship: free, worth up to ${fmt(flagshipBudget(A.level))} cr at level ${A.level}">Redesign the admiral's ship…</button>${A.custom ? `<button class="small" data-act="adm-ready" data-adm="${A.id}" ${busy ? 'disabled' : ''} title="Go back to the ready-made ship for the admiral's level">Ready-made ship</button>` : ''}</div>`;
     { const dfl = defaultShip(world, A.owner, A.level); // 15 Dec 2026: a player's own ship for every admiral reaching a level
-      if (A.custom && dfl !== A.ship) html += `<div class="row"><button class="small" data-act="adm-dflt" data-adm="${A.id}" ${busy ? 'disabled' : ''} title="Every admiral of yours who reaches level ${A.level} from now on (and new admirals, at level 1) gets this ship">Use this ship for all level ${A.level} admirals</button></div>`;
-      if (dfl) html += `<p class="hint">Admirals of yours reaching level ${A.level} get ${esc(world.designs[dfl].name)}. <button class="small" data-act="adm-nodflt" data-adm="${A.id}" ${busy ? 'disabled' : ''}>Stop</button></p>`; }
+      if (A.custom && dfl !== A.ship) html += `<div class="row"><button class="small" data-act="adm-dflt" data-adm="${A.id}" ${busy ? 'disabled' : ''} title="Your level ${A.level} admirals on the ready-made ship or the old default change to this ship, and so does every admiral reaching level ${A.level} from now on${A.level === 1 ? ' (and new admirals)' : ''}. Ships you redesigned by hand stay as they are.">Use this ship as the default design for level ${A.level}</button></div>`;
+      if (dfl) html += `<p class="hint">Default design for level ${A.level}: ${esc(world.designs[dfl].name)}. <button class="small" data-act="adm-nodflt" data-adm="${A.id}" ${busy ? 'disabled' : ''}>Stop</button></p>`; }
     html += `<p class="hint">Every ship built here flies with the admiral, one hyperlane at a time; new ones wait here until the admiral comes back. The admiral decides where to go unless you give orders, and keeps your shipyards safe first (never going further than they can get back from before an enemy fleet could attack them), so you lose nothing by leaving it to them. If the admiral's ship is destroyed in a battle it teleports out: admirals never die. If the fleet loses, it falls back home with what's left, collects the ships waiting there and sets off again. If this world falls and the fleet is then beaten, the fleet is gone; retake the world and build a shipyard to bring the admiral back. The admiral goes up a level each time the fleet destroys ${fmt(200000)} cr, then twice as much again; each level doubles what the admiral's ship can be worth and adds ${pctOf(ADMIRAL_LEVEL_BONUS)} to the fleet's ship damage and health and to this world's income.</p>`;
   }
   return html;
@@ -1638,7 +1638,7 @@ async function setFlagDefault(aid, on) {
   const r = await perform({ type: 'flagshipDefault', admiral: aid, on }, () => setFlagshipDefault(world, ui.me, aid, on));
   if (!r.ok) { toast(r.error, true); return; }
   const A = world.admirals[aid];
-  toast(on ? `Every admiral of yours reaching level ${A.level} will command the ${world.designs[A.ship].name}.` : `Admirals reaching level ${A.level} get the ready-made ship again.`);
+  toast(on ? `${world.designs[A.ship].name} is your default design for level ${A.level}${r.n ? ` (${r.n} more admiral${r.n > 1 ? 's' : ''} changed to it)` : ''}.` : `Level ${A.level} has no default design now: admirals reaching it get the ready-made ship.`);
   save(); renderPanel(true); renderEvents();
 }
 
