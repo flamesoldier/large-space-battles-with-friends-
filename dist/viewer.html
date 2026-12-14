@@ -660,7 +660,7 @@ vec3 hullBlock(int code, vec2 p) {
   }
   else if (type == 14 && var >= 11000) { // Dimension Umbra Horror's summoning mirror (redrawn 14 Dec 2026): a tall oval of dark violet glass
     // in a beaded silver frame edged with thorns, a crown on its crest, gems at its sides and a teardrop below, on an ebony back
-    // with a faint damask. In the glass: violet mist turning slowly, a fine pentagram in a ring of runes, a crescent moon, and a
+    // with a faint damask. In the glass: violet mist turning slowly, her sigil (a rune, no pentagram: 15 Dec 2026) in a ring of runes, a crescent moon, and a
     // sheen of light sliding across now and then. It glows brighter while the battle is young (she stepped out of it); once it is
     // destroyed its glass is shattered.
     int pv = var - 11000;
@@ -710,11 +710,14 @@ vec3 hullBlock(int code, vec2 p) {
     // the glass: deep violet, paler towards the top left where it catches the light
     vec3 gAlb = vec3(0.1, 0.05, 0.16) + vec3(0.12, 0.08, 0.16) * smoothstep(0.9, -0.6, eq.x + eq.y) * 0.6;
     float sigR = length(q);
-    float star = 0.0;
-    for (int k = 0; k < 5; k++) { // a pentagram: lines joining every second point of a pentagon (a point at the crest)
-      float a0 = -1.5708 + float(k) * 2.5133, a1 = a0 + 2.5133;
-      star = max(star, 1.0 - smoothstep(0.0025, 0.006, hzSeg(q, vec2(cos(a0), sin(a0)) * 0.2, vec2(cos(a1), sin(a1)) * 0.2)));
-    }
+    // her sigil (15 Dec 2026, owner: "a rune of some sort but not a pentagram"): a stem with a bar at each end, through a diamond,
+    // under a crescent bowl, with three dots round it
+    float star = 1.0 - smoothstep(0.0025, 0.006, hzSeg(q, vec2(0.0, -0.17), vec2(0.0, 0.17)));
+    star = max(star, 1.0 - smoothstep(0.0025, 0.006, hzSeg(vec2(aq.x, aq.y), vec2(0.0, 0.17), vec2(0.035, 0.17))));
+    star = max(star, 1.0 - smoothstep(0.0025, 0.006, hzSeg(aq, vec2(0.0, 0.1), vec2(0.06, 0.0))));
+    vec2 bq = q - vec2(0.0, -0.2);
+    star = max(star, (1.0 - smoothstep(0.0025, 0.006, abs(length(bq) - 0.15))) * step(0.04, bq.y));
+    for (int k = 0; k < 3; k++) { float a0 = 1.5708 + float(k - 1) * 2.1; star = max(star, 1.0 - smoothstep(0.008, 0.013, length(q - vec2(cos(a0), sin(a0)) * 0.15))); }
     float circ = (1.0 - smoothstep(0.0025, 0.006, abs(sigR - 0.212))) + (1.0 - smoothstep(0.002, 0.005, abs(sigR - 0.252)));
     float sRunes = hzRune(sigR, ang, 0.219, 0.245, 26.0, 7.0);
     vec2 mq = q - vec2(0.0, -0.305);

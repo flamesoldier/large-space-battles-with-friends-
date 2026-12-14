@@ -408,7 +408,7 @@ function draw() {
   if (info) {
     const ox = design.x0, oy = design.y0;
     const visible = (x0, y0, x1, y1) => x1 + ox >= vx0 && x0 + ox <= vx1 && y1 + oy >= vy0 && y0 + oy <= vy1;
-    for (const w of [...info.weapons, ...info.gens.map((gr) => ({ group: gr })), ...(info.podGroups || []).map((gr) => ({ group: gr })), ...(info.merch || []).map((gr) => ({ group: gr }))]) {
+    for (const w of [...info.weapons, ...info.gens.map((gr) => ({ group: gr })), ...(info.podGroups || []).map((gr) => ({ group: gr })), ...(info.summonGroups || []).map((gr) => ({ group: gr })), ...(info.merch || []).map((gr) => ({ group: gr }))]) {
       if (!w.group) continue;
       const gr = w.group;
       if (!visible(gr.x0, gr.y0, gr.x1, gr.y1)) continue;
@@ -837,8 +837,8 @@ function dragonUnit(x, y, ww, hh) {
 }
 
 /** Dimension Umbra Horror's summoning mirror (redrawn 14 Dec 2026), drawn like the viewer's: an oval of dark violet glass in a beaded
- * silver frame edged with thorns, a crown on its crest, gems at its sides and a teardrop below; in the glass violet mist, a fine
- * pentagram in a ring of runes and a crescent moon. */
+ * silver frame edged with thorns, a crown on its crest, gems at its sides and a teardrop below; in the glass violet mist, her sigil
+ * (a stem through a diamond under a crescent bowl; no pentagram, 15 Dec 2026) in a ring of runes, and a crescent moon. */
 function witchUnit(x, y, ww, hh) {
   const cx = x + ww / 2, cy = y + hh / 2, R = Math.min(ww, hh), TAU = Math.PI * 2, rx = R * 0.33, ry = R * 0.385;
   g.fillStyle = '#7d7590'; g.fillRect(x, y, ww, hh);
@@ -860,9 +860,13 @@ function witchUnit(x, y, ww, hh) {
   g.globalAlpha = 0.35; g.strokeStyle = '#a45cff'; g.lineWidth = R * 0.05;
   for (const [a0, r0] of [[0.4, 0.28], [2.6, 0.2], [4.4, 0.3]]) { g.beginPath(); g.arc(cx, cy, R * r0, a0, a0 + 1.6); g.stroke(); }
   g.globalAlpha = 1; g.restore();
-  g.strokeStyle = '#d58cff'; g.lineWidth = Math.max(1, R * 0.008); g.beginPath();
-  for (let k = 0; k <= 5; k++) { const a = -Math.PI / 2 + k * Math.PI * 0.8; const px = cx + Math.cos(a) * R * 0.2, py = cy + Math.sin(a) * R * 0.2; k ? g.lineTo(px, py) : g.moveTo(px, py); }
-  g.stroke();
+  g.strokeStyle = '#d58cff'; g.lineWidth = Math.max(1, R * 0.008); g.beginPath(); // her sigil (15 Dec 2026, not a pentagram): a stem with bars at its ends through a diamond, under a crescent bowl, three dots
+  g.moveTo(cx, cy - R * 0.17); g.lineTo(cx, cy + R * 0.17);
+  for (const e of [-1, 1]) { g.moveTo(cx - R * 0.035, cy + e * R * 0.17); g.lineTo(cx + R * 0.035, cy + e * R * 0.17); }
+  g.moveTo(cx, cy - R * 0.1); g.lineTo(cx + R * 0.06, cy); g.lineTo(cx, cy + R * 0.1); g.lineTo(cx - R * 0.06, cy); g.closePath();
+  g.stroke(); g.beginPath(); g.arc(cx, cy - R * 0.2, R * 0.15, Math.PI * 0.18, Math.PI * 0.82); g.stroke();
+  g.fillStyle = '#d58cff';
+  for (const a of [Math.PI * 0.5, Math.PI * 0.5 + 2.1, Math.PI * 0.5 - 2.1]) { g.beginPath(); g.arc(cx + Math.cos(a) * R * 0.15, cy + Math.sin(a) * R * 0.15, R * 0.012, 0, Math.PI * 2); g.fill(); }
   g.beginPath(); g.arc(cx, cy, R * 0.212, 0, TAU); g.stroke();
   g.lineWidth = Math.max(1, R * 0.005); g.beginPath(); g.arc(cx, cy, R * 0.252, 0, TAU); g.stroke();
   g.fillStyle = '#d58cff';

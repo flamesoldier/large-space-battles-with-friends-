@@ -228,6 +228,7 @@ export function analyzeDesign(d) {
 
   return {
     shield, shieldRegen, gens, pods, angels, dragons, witches, podGroups: groups.filter((g) => g.type === BT.HORROR), // horror pods (8 Dec 2026)
+    summonGroups: groups.filter((g) => g.type === BT.ANGEL || g.type === BT.DRAGON || g.type === BT.WITCH), // the horrors' summoning units, so the designer draws them (15 Dec 2026: they showed as plain blocks)
     merch: groups.filter((g) => isMerchantBlock(g.type)), cargo: groups.filter((g) => g.type === BT.CARGO && g.ok).length, clones: groups.filter((g) => g.type === BT.CLONE && g.ok).length, // trade: whole merchant units
     blocks, cost, mass, hp, thrust, thrOut, thrIn, maxSpeed, travelSpeed, turn, turnDeg: (turn * 180) / Math.PI, move: mob, thrustBy: ti,
     hullClass: cls, byType, weapons, fire, dps, alpha,
