@@ -60,7 +60,7 @@ export const PATCH_NOTES = [
       "Weapons: flak can't hurt a ship whose shield is up (its fragments are too light to get through), and flak cannons stop wasting bursts on them, so shields are the answer to enemy flak.",
       "Weapons: point defence does 45 damage a burst (was 30) to missiles, fighters and ships.",
       "Weapons: lasers never miss fighters any more (they used to miss a third of the time).",
-      "Weapons: a laser beam now stops at the first interdimensional horror it hits (it used to go straight through and hurt every horror behind it as well, so one beam could do several times its damage).",
+      "Weapons: laser beams and plasma bolts now stop at the first horror they hit (pod horrors and the Aurora, Inferno and Umbra horrors) and do their full damage to it. They used to go straight through, and plasma did only 2,500 to a horror.",
       "Battles: fighters launched from a fortress or a giant ship no longer fly straight out the back through everything behind it: they turn for the enemy as soon as they're clear of the hull, and they go round a big hull of their own side in their way instead of sliding along it or getting stuck between its arms.",
       "Weapons: missiles and guided missiles fly at 66, twice the battle speed of the fastest ships, so nothing can outrun them, but they have 90 health instead of 150, so point defence shoots more of them down.",
       "Weapons: cannons fire every 3 seconds instead of every 9, and cost 300 instead of 120.",

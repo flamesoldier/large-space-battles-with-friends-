@@ -3285,12 +3285,13 @@ export class Battle {
    */
   // A horror stops a laser beam (owner, 14 Dec 2026: "it looked like lasers penetrated through the horrors which would of hurt the ones behind
   // it making each laser do 1000-5000 damage instead of 1000"): the first enemy horror on the line (hor 1) takes what is left of the beam
-  // after any hull in front of it, and the beam ends there. Fighters are still burnt out all along it (up to where it ends).
+  // after any hull in front of it, and the beam ends there. Since 14 Dec 2026 the Aurora, Inferno and Umbra horrors too (owner: "laserbeams
+  // should do there full damage and not go through them"; they were burnt all along the beam, which went on through). Fighters are still burnt out all along it (up to where it ends).
   fireLaser(e, x0, y0, ax, ay, W) {
     this.dmgBy = e.team;
     const dx = ax - x0, dy = ay - y0, d = Math.hypot(dx, dy) || 1;
     let x1 = x0 + (dx / d) * W.range, y1 = y0 + (dy / d) * W.range;
-    const hj = this.hN && this.fFoe[e.team] ? this.horrorOnSegment(x0, y0, x1, y1, e.team) : -1;
+    const hj = (this.hN || this.aN || this.dN || this.wN) && this.fFoe[e.team] ? this.horrorOnSegment(x0, y0, x1, y1, e.team) : -1;
     if (hj >= 0) { x1 = x0 + (x1 - x0) * this._ft; y1 = y0 + (y1 - y0) * this._ft; } // the beam goes no further than the horror
     let sx = x0, sy = y0, budget = W.damage * e.dmgK, last = null, ex = x1, ey = y1, hitH = false;
     for (let guard = 0; guard < 48; guard++) {
@@ -3313,7 +3314,7 @@ export class Battle {
     // empty space at a fixed world point. (It used to be pinned to the shooter there, so the far
     // end swung round with the shooter's turn: lasers looked as if they retargeted wildly.)
     // Enemy fighters on the beam's path are burnt out of the sky (a 400-damage beam kills any).
-    if (this.fFoe[e.team]) this.fightersOnSegment(x0, y0, ex, ey, (j) => { if (this.Fi.hor[j] !== 1 && this.fighterFoe(j, e.team)) this.hurtFighter(j, W.damage * e.dmgK); }); // a horror only by the beam's end (above)
+    if (this.fFoe[e.team]) this.fightersOnSegment(x0, y0, ex, ey, (j) => { if (!this.Fi.hor[j] && this.fighterFoe(j, e.team)) this.hurtFighter(j, W.damage * e.dmgK); }); // a horror only by the beam's end (above)
     this.recBeam(x0, y0, ex, ey, e.team, 0, last || hitH ? 1 : 0, e, budget <= 0 && last ? last : null);
     return true;
   }
@@ -3488,11 +3489,23 @@ export class Battle {
           continue;
         }
       } else if (kind === K_PLASMA) {
-        // A plasma bolt burns every fighter it passes, friend or foe, like everything else.
-        if (this.fobjs.length) this.fightersOnSegment(x0, y0, x1, y1, (j) => { if (this.Fi.hor[j]) { if (this.fighterFoe(j, P.team[i])) this.hurtFighter(j, (this.Fi.hor[j] === 4 ? WITCH : this.Fi.hor[j] === 3 ? DRAGON : this.Fi.hor[j] === 2 ? ANGEL : HORROR).plasma * this.kOf(P.owner[i])); } else this.Fi.hp[j] = 0; });
-        if (this.plasmaStep(i, x0, y0, x1, y1)) {
-          this.shotEnd(rec, this.now - 1 + this.hitT, 1);
+        // A plasma bolt burns every fighter it passes, friend or foe, like everything else. Since 14 Dec 2026 it stops at the first enemy horror
+        // (pod, Aurora, Inferno or Umbra) and spends all that's left of it there (owner: "laserbeams should do there full damage and not go through
+        // them same with plasma"; before, a horror took a flat `plasma` (2,500) and the bolt flew on).
+        const hj = (this.hN || this.aN || this.dN || this.wN) && this.fFoe[P.team[i]] ? this.horrorOnSegment(x0, y0, x1, y1, P.team[i]) : -1, ht = hj >= 0 ? this._ft : 1;
+        const ex = x0 + (x1 - x0) * ht, ey = y0 + (y1 - y0) * ht;
+        if (this.fobjs.length) this.fightersOnSegment(x0, y0, ex, ey, (j) => { if (!this.Fi.hor[j]) this.Fi.hp[j] = 0; });
+        if (this.plasmaStep(i, x0, y0, ex, ey)) {
+          this.shotEnd(rec, this.now - 1 + ht * this.hitT, 1);
           this.recExplosion(this._ax, this._ay, 5); // 5: the spent bolt's final blast
+          this.removeProjectile(i--);
+          continue;
+        }
+        if (hj >= 0) {
+          this.dmgBy = P.team[i]; this.dmgW = P.wtype[i]; this.dmgSrc = P.owner[i];
+          this.hurtFighter(hj, P.dmg[i]);
+          this.shotEnd(rec, this.now - 1 + ht, 1);
+          this.recExplosion(ex, ey, 5);
           this.removeProjectile(i--);
           continue;
         }
@@ -4426,15 +4439,17 @@ export class Battle {
   }
 
   /** First enemy horror (hor 1) whose body the segment passes through, or -1; sets _ft (where along the segment, 0-1). */
-  horrorOnSegment(x0, y0, x1, y1, team) {
-    const Fi = this.Fi, R = HORROR.r, sdx = x1 - x0, sdy = y1 - y0, len2 = sdx * sdx + sdy * sdy || 1e-9;
+  horrorOnSegment(x0, y0, x1, y1, team) { // any horror since 14 Dec 2026 (pod horrors and the Aurora, Inferno and Umbra horrors), each by its own size
+    const Fi = this.Fi, R = Math.max(HORROR.r, ANGEL.r, DRAGON.r, WITCH.r), sdx = x1 - x0, sdy = y1 - y0, len2 = sdx * sdx + sdy * sdy || 1e-9;
     let best = -1, bt = 2;
     this.fgrid.queryBox(Math.min(x0, x1) - R, Math.min(y0, y1) - R, Math.max(x0, x1) + R, Math.max(y0, y1) + R, (o) => {
       const j = o.i;
-      if (Fi.hor[j] !== 1 || Fi.hp[j] <= 0 || !this.fighterFoe(j, team)) return;
+      const h = Fi.hor[j];
+      if (!h || Fi.hp[j] <= 0 || !this.fighterFoe(j, team)) return;
+      const r = (h === 4 ? WITCH : h === 3 ? DRAGON : h === 2 ? ANGEL : HORROR).r;
       let t = ((Fi.x[j] - x0) * sdx + (Fi.y[j] - y0) * sdy) / len2;
       t = t < 0 ? 0 : t > 1 ? 1 : t;
-      if (t < bt && (x0 + sdx * t - Fi.x[j]) ** 2 + (y0 + sdy * t - Fi.y[j]) ** 2 <= R * R) { bt = t; best = j; }
+      if (t < bt && (x0 + sdx * t - Fi.x[j]) ** 2 + (y0 + sdy * t - Fi.y[j]) ** 2 <= r * r) { bt = t; best = j; }
     });
     this._ft = bt;
     return best;

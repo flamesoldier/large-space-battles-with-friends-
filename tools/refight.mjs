@@ -5,7 +5,10 @@
 // thrusters), admirals' bonuses (left out) or the battle's seed, so the old movement is fought again too as the baseline.
 //
 //   node tools/refight.mjs <replay page .html | packed replay> out.bin [--old] [--hold] [--stance "paladin=line,machine gun=flank"]
-//        [--seed 1] [--time 900] [--list]
+//        [--seed 1] [--time 900] [--list] [--horrors angel|dragon|witch --hside 0 --hcount 20]
+//   --horrors (owner, 14 Dec 2026: "make 20 ships that sit at the back with a horror block covered in 2 layers of armour and see how much
+//   they change the battle result"): adds hcount still ships (a hub and a 20×20 summoning unit inside two layers of armour, no thrusters,
+//   no guns) in a row behind side hside's rearmost ships. Nothing else changes.
 //   --stance: design name (any part of it, any case) = charge | flank | raid | line | standoff | skirmish
 //   then: node tools/replay-page.mjs --file out.bin page.html "Title"
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -47,6 +50,26 @@ for (const [key, n] of [...count].sort((p, q) => p[0].split('|')[0] - q[0].split
   const [t, di] = key.split('|'), d = designs[di];
   console.log(`  side ${t} ×${String(n).padStart(5)}  ${String(d.name).padEnd(30)} ${STANCES[d.stance]?.label || d.stance}${d.stance !== meta.designs[di].stance ? ` (was ${STANCES[meta.designs[di].stance]?.label})` : ''}${still[di] ? ' (defence)' : ''}`);
 }
+const hz = flag('--horrors', null);
+if (hz) {
+  const U = { angel: BT.ANGEL, dragon: BT.DRAGON, witch: BT.WITCH }[hz];
+  if (!U) throw new Error('--horrors angel | dragon | witch');
+  const side = Number(flag('--hside', 0)), n = Number(flag('--hcount', 20)), W = 24, H = 24, cells = new Uint8Array(W * H).fill(BT.ARMOR);
+  for (let y = 2; y < 22; y++) for (let x = 2; x < 22; x++) cells[y * W + x] = U;
+  const hub = 0; cells[hub] = BT.HUB; // a corner of the outer layer
+  designs.push({ name: `${hz} carrier`, cls: 'cruiser', stance: 'standoff', w: W, h: H, hub, cells });
+  const di = designs.length - 1, mine = ships.filter((s) => s.team === side), foe = ships.filter((s) => s.team !== side);
+  const c = (l) => l.reduce((a, s) => [a[0] + s.x / l.length, a[1] + s.y / l.length], [0, 0]), [mx, my] = c(mine), [fx, fy] = c(foe);
+  const L = Math.hypot(fx - mx, fy - my), ux = (fx - mx) / L, uy = (fy - my) / L; // towards the enemy
+  let back = Infinity, lo = Infinity, hi = -Infinity;
+  for (const s of mine) { const f = (s.x - mx) * ux + (s.y - my) * uy, a = -(s.x - mx) * uy + (s.y - my) * ux; back = Math.min(back, f); lo = Math.min(lo, a); hi = Math.max(hi, a); }
+  const gap = Math.max(40, (hi - lo) / n);
+  for (let k = 0; k < n; k++) {
+    const a = (k - (n - 1) / 2) * gap, f = back - 60;
+    ships.push({ design: di, team: side, x: mx + ux * f - uy * a, y: my + uy * f + ux * a, a: Math.atan2(uy, ux), fixed: true });
+  }
+  console.log(`+${n} ${hz} carriers on side ${side}, ${-back + 60 | 0} blocks behind its middle, ${gap | 0} apart`);
+}
 if (args.includes('--list')) process.exit(0);
 
 const b = new Battle({ designs, ships, seed: Number(flag('--seed', 1)), maxTime: Number(flag('--time', 900)), teams: meta.teams || 2 });
@@ -60,5 +83,8 @@ while (b.step()) {
   console.log(`${String(b.tick / 10).padStart(5)} ${m.mix.toFixed(2).padStart(5)} ${m.in.toFixed(2).padStart(5)} ${m.past.toFixed(2).padStart(5)} ${m.gap.toFixed(0).padStart(5)} ${m.speed.toFixed(2).padStart(5)}  ${m.alive.join(':')}   (${((performance.now() - t0) / 1000).toFixed(0)} s)`);
   if (b.tick >= 600) { sm += m.mix; si += m.in; sp += m.past; n++; }
 }
-console.log(`mean from 60 s: mix ${(sm / (n || 1)).toFixed(2)}  in ${(si / (n || 1)).toFixed(2)}  past ${(sp / (n || 1)).toFixed(2)};  ${(b.tick / 10).toFixed(0)} s battle (${b.endReason}), survivors ${b.teamAlive.join(' : ')}, value still armed ${[0, 1].map((t) => (100 * b.armedWorth[t] / b.teamStartWorth[t]).toFixed(0) + '%').join(' : ')}, ${((performance.now() - t0) / 1000).toFixed(0)} s compute`);
+console.log(`mean from 60 s: mix ${(sm / (n || 1)).toFixed(2)}  in ${(si / (n || 1)).toFixed(2)}  past ${(sp / (n || 1)).toFixed(2)};  ${(b.tick / 10).toFixed(0)} s battle (${b.endReason}), survivors ${b.teamAlive.join(' : ')}, value still armed ${[0, 1].map((t) => (100 * b.armedWorth[t] / b.teamStartWorth[t]).toFixed(0) + '%').join(' : ')} (${[0, 1].map((t) => Math.round(b.armedWorth[t] / 1000) + 'k of ' + Math.round(b.teamStartWorth[t] / 1000) + 'k').join(' : ')}), ${((performance.now() - t0) / 1000).toFixed(0)} s compute`);
+if (hz) { const U = { angel: BT.ANGEL, dragon: BT.DRAGON, witch: BT.WITCH }[hz], side = Number(flag('--hside', 0)), N = 24; // W_TYPES
+  const sp = { angel: b.aSpawned, dragon: b.dSpawned, witch: b.wSpawned }[hz], left = { angel: b.aN, dragon: b.dN, witch: b.wN }[hz];
+  console.log(`${hz}: ${Math.round(b.wStat[(side * N + U) * 3] / 1000)}k damage to enemy ships, ${Math.round(b.wStat[(side * N + U) * 3 + 1] / 1000)}k to fighters/horrors; ${sp} summoned, ${left} still there at the end`); }
 if (out) { const rep = b.toReplay(); if (meta.colors) rep.meta.colors = meta.colors; writeFileSync(out, packReplay(rep.meta, rep.cols)); console.log('replay →', out); }
