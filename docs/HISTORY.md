@@ -85,6 +85,23 @@ ships have to move out of the way of attacking ships that's completely fine")**,
   rule on for everybody nobody is disadvantaged, but Front line gets weaker next to Artillery). Bench 1,000 v 1,000: 12.2 → 13.2 s compute, replay
   4.25 → 4.07 MB (bench uses its own layout). Tests: `tools/test-designer.mjs` "the melee"; `tools/replay-shots.mjs` got `cam:seconds,zoom,x,y`.
 - **Tried and dropped the same day:** Front line circling its target at 80% speed instead of 30% (mix 0.24 → 0.27, lines stayed lines).
+- **On a real battle B does much less (owner, same day, uploading his replay page "Battle of Selenar Prime", 5,370 ships: "this is a real battle
+  from one of my games that had very low levels of mixing. you can change the stances of the ships around. try it with your new movement changes B
+  switched on").** New tool **`tools/refight.mjs`**: reads a replay page (or packed replay), rebuilds the designs and every ship's starting place and
+  fights it again with `--old` / `--line` and `--stance "name=stance,…"` (a replay doesn't keep the seed, admirals' bonuses or which ships were
+  defences: no thrusters = defence). His fleet: 448 missile + 42 laser frigates and 664 "Tanky Paladin" battleships on Artillery, 775 "machine gun
+  lasers" destroyers on Front line out on the two wings, 293 raiders; Bot 1: 1,668 Front line, 1,149 flankers, 90 Artillery, 223 forts. Measured
+  (`mix` over every 10th ship, mean from 60 s): **old 0.06** (he wins, as in the real one: 142 : 593 armed at 580 s); **B, his stances 0.15** (peak
+  0.22; mean speed 0.25–0.3 → 0.7–0.9 of top, median hull gap 10–13 → 16–23), **but the Bot wins** (42% : 19% of value still armed: its fleet is
+  mostly Front line, his mostly Artillery); B + Paladins Front line + machine guns Flanker 0.14 (54 : 19), + Paladins Charge + machine guns Flanker
+  0.14 (52 : 18), + Paladins Raider 0.15 (55 : 19); old movement with the first of those stance sets 0.10. So stances barely move it. **Why: crowding.**
+  ~2,500 ships a side press to within gun range of one 7,000-block front and stand hull to hull (median gap 10 blocks) in a solid wall ten ranks
+  deep; nothing can pass through it. The 250–370-ship test battles had room (gap 30+), which is why B looked far better there: **movement must be
+  tested at real size** (thousands a side). Tried and dropped: **"one-way streets"** (Front line right through the enemy in columns, back along the
+  enemy's columns, so each column carries both sides one way): test fleets mix 0.35 → 0.42 (`heavy`), 0.22 → 0.27 (`line`), but on Selenar Prime
+  0.04 and the battle dragged to 726 s with the Bot's columns shuttling past what was left. Not built yet, the likely real fix: ships that find no
+  room at the front hold back in ranks and feed in as it opens (fight in depth), so the front never packs solid. Replay sent:
+  `Selenar-Prime-refought-B`, picture `Selenar-Prime-old-vs-B`.
 - Replays sent: `battle-1-BEFORE`, `battle-2-A-new-flankers-raiders-charge`, `battle-3-B-front-line-moves-too` (`heavy` ×1.5, seed 1),
   `frontline-only-1-BEFORE`, `frontline-only-2-B` (`line` ×1.5), and a picture of all four at 75 s.
 

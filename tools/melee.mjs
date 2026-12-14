@@ -56,15 +56,16 @@ const CLOSE = new Set(['charge', 'flank', 'raid']);
 const median = (a) => { if (!a.length) return 0; a.sort((x, y) => x - y); return a[a.length >> 1]; };
 
 /** One sample of the measures above from a running Battle. */
-export function measure(b, prev) {
+export function measure(b, prev, cap = Infinity) {
   const A = b.armed.map((l) => l.filter((e) => !e.fixed));
   const all = A[0].concat(A[1]);
   if (!A[0].length || !A[1].length) return null;
+  const every = Math.max(1, Math.ceil(all.length / cap)); // huge battles: mix / gap / speed from every n-th ship
   const cx = [0, 1].map((t) => A[t].reduce((s, e) => s + e.x, 0) / A[t].length), cy = [0, 1].map((t) => A[t].reduce((s, e) => s + e.y, 0) / A[t].length);
   let mixS = 0, mixN = 0, mixC = 0, mixCN = 0, sp = 0, spN = 0, turn = 0, turnN = 0;
   const gaps = [];
-  for (const e of all) {
-    const d = [];
+  for (let q = 0; q < all.length; q += every) {
+    const e = all[q], d = [];
     for (const o of all) if (o !== e) d.push([(o.x - e.x) ** 2 + (o.y - e.y) ** 2, o]);
     d.sort((p, q) => p[0] - q[0]);
     const k = Math.min(6, d.length);

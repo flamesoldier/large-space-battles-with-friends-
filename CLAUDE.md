@@ -84,7 +84,8 @@ Battles and weapons
   Missiles about twice the fastest ship. The "dance" movement exists but is **off** (he didn't like it).
 - Close-in stances (14 Dec, `MELEE` in battle.js): Flankers on the ends sweep round the wing, Raiders run right through and back, Charge dogfights
   enemy close-in ships first; all fly wide arcs, form columns and go in with the main body. **Front line still holds** (his 22 Nov choice); "Front
-  line on the move" is built but off (`MELEE.line`) until he says. Measure movement changes with `tools/melee.mjs`.
+  line on the move" is built but off (`MELEE.line`) until he says. Measure movement changes with `tools/melee.mjs` **and at real size**
+  (thousands a side: `tools/refight.mjs` re-fights a replay page he uploads; small test battles hid the crowding that makes real ones a wall).
 - Thrusters push only from the outside of the hull; placement decides movement (forward/back/sideways/turn).
 - Debris stays solid, hittable and clearly visible all battle; wrecks split when shot through.
 - Stances (Front line, Artillery, Skirmisher, Charge, Flanker, Raider) and Start positions, changeable for ships in
