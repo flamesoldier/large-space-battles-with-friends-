@@ -58,7 +58,7 @@ dependencies but esbuild, WebGL2 viewer.
 - `src/galaxy/`: the page (`dist/play.html` online, `dist/galaxy.html` offline hot-seat for testing). `server/`:
   game.mjs (clock, lock, battle workers, battles fought ahead in parallel), server.mjs, worldSync.mjs (deltas).
 - Tools kept in the repo (use and extend them; `/tmp` scripts are lost between sessions): `tools/weapon-roles.mjs`
-  (weapon roles), `tools/sim-war.mjs` (whole galaxies of admirals), `tools/horror-battle.mjs`,
+  (weapon roles), `tools/sim-war.mjs` (whole galaxies of admirals), `tools/horror-battle.mjs`, `tools/horror-value.mjs` (a horror unit's true credit value),
   `tools/replay-shots.mjs` (headless Chrome screenshots: `/usr/bin/google-chrome`, Playwright in
   `/opt/npm-tools/node_modules`), `tools/sim-galaxy.mjs`, `tools/replay-page.mjs`, `tools/fortress-gen/`, `tools/melee.mjs` (how far the sides get in among each other),
   `tools/bot-game.mjs` (a bot game on the real server code: time per game day, the server thread's longest stall).

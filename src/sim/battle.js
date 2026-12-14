@@ -379,6 +379,7 @@ export class Battle {
     this.stampGen = 1;
     this.queue = new Int32Array(8192);
     this.initProjectiles(8192);
+    this.earlyShots = false; this.earlyRec = new Set(); // replay records of shots fired by fighters and creatures (updateFighters): they move the tick they're fired (shotEnd)
     this.fUid = 0; // fighters' ids for hunting (an index can change when a fighter is removed)
     this.initFighters(256);
     this.fRoutes = []; // fighter bay routes out of their ships: { e, pts } (see bayExit)
@@ -751,7 +752,7 @@ export class Battle {
     this.grid.build(this.ents);
     this.buildTeamGrids();
 
-    this.updateFighters();
+    this.earlyShots = true; this.updateFighters(); this.earlyShots = false; // shots fired here move this same tick (see shotEnd)
     this.updateProjectiles();
     this.buildMissileGrid();
     const n = this.ents.length;
@@ -2182,6 +2183,7 @@ export class Battle {
     const i = P.n++;
     P.x[i] = x; P.y[i] = y; P.vx[i] = vx; P.vy[i] = vy; P.life[i] = life; P.kind[i] = kind; P.wtype[i] = wtype;
     P.owner[i] = owner; P.team[i] = team; P.target[i] = target; P.dmg[i] = dmg; P.hp[i] = hp; P.rec[i] = rec; P.t0[i] = this.now;
+    if (this.earlyShots && rec >= 0) this.earlyRec.add(rec);
     P.over[i] = 0; P.pass[i] = 0;
   }
 
@@ -4495,9 +4497,14 @@ export class Battle {
   /** hit: 0 expired, 1 hit something, 2 shot down by point defence. */
   shotEnd(rec, t1, hit) {
     const R = this.R;
+    // A shot fired by a fighter or creature (updateFighters: a dragon's fireball, a horror's bolt…) moves in the tick it's fired, from where
+    // the replay draws it at shotT0, so its flight is counted from a tick earlier (owner, 14 Dec 2026: fireballs went through a ship that
+    // was too close. A fireball that hit in its first tick had a flight below 0, which wrapped round to ~6,550 s, so the viewer drew it
+    // flying on through the hull; the rest were drawn stopping one tick (~9 blocks) short of where they burst). meta.earlyShots says so.
+    const t0 = R.shotT0.a[rec] - (this.earlyRec.size && this.earlyRec.delete(rec) ? 1 : 0);
     // Auto gun bullets (kind 7) are stored in 0.001 s (owner, 24 Nov 2026: bullets meant to be very fast; at 0.01 s a
     // 1,000-block/s bullet's end point was up to 5 blocks off); meta.autoFlightMs tells the viewer. Up to 65 s.
-    R.shotFlight.set(rec, Math.min(65535, Math.round((t1 - R.shotT0.a[rec]) * (R.shotKind.a[rec] === 7 ? 100 : 10))));
+    R.shotFlight.set(rec, Math.min(65535, Math.max(0, Math.round((t1 - t0) * (R.shotKind.a[rec] === 7 ? 100 : 10)))));
     R.shotHit.set(rec, hit);
   }
   recExplosion(x, y, size) {
@@ -5359,7 +5366,7 @@ export class Battle {
     const meta = {
       version: 1, friendlyFire: this.friendlyFire, trackTotal: total, evQ: this.evQ, dt: DT, trackEvery: TRACK_EVERY, shoveEvery: SHOVE_EVERY, velQ: VEL_Q, missileEvery: MISSILE_EVERY, posQ: POS_Q, angQ: ANG_Q,
       ticks: this.tick, shipCount: S, chunkCount: this.byId.length - S,
-      autoFlightMs: 1, shotSpeed: [WEAPON[BT.CANNON].speed, WEAPON[BT.MISSILE].speed, WEAPON[BT.LANCE].speed, WEAPON[BT.GUIDED].speed, FIGHTER.speed, WEAPON[BT.FLAK].speed, WEAPON[BT.FLAK].fragSpeed, WEAPON[BT.AUTO].speed, RIFT_W.speed, HORROR.speed, ANGEL.speed, DRAGON.speed, DRAGON.fire, WITCH.speed, WITCH.hex], fighterSpeed: FIGHTER.speed, rift: { radius: RIFT_W.radius, orbit: RIFT_W.orbit, swirl: RIFT_W.swirl },
+      autoFlightMs: 1, earlyShots: 1, shotSpeed: [WEAPON[BT.CANNON].speed, WEAPON[BT.MISSILE].speed, WEAPON[BT.LANCE].speed, WEAPON[BT.GUIDED].speed, FIGHTER.speed, WEAPON[BT.FLAK].speed, WEAPON[BT.FLAK].fragSpeed, WEAPON[BT.AUTO].speed, RIFT_W.speed, HORROR.speed, ANGEL.speed, DRAGON.speed, DRAGON.fire, WITCH.speed, WITCH.hex], fighterSpeed: FIGHTER.speed, rift: { radius: RIFT_W.radius, orbit: RIFT_W.orbit, swirl: RIFT_W.swirl },
       designs: this.designs.map((d) => ({ name: d.name, cls: d.cls, stance: d.stance, w: d.w, h: d.h, hub: d.hub, cells: Array.from(d.cells) })),
       survivors: [...this.teamAlive], teams: this.nT,
       ...(this.teleports.length ? { teleports: this.teleports } : {}),
