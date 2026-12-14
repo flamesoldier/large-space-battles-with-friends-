@@ -49,7 +49,7 @@ export const PATCH_NOTES = [
       "Rebellions: purged or incited citizens rise up as a fleet worth 72 hours of their payments and fight for the world after 3 hours; winners keep it. Purging another player's species declares war; taking up arms doesn't.",
       "Starting out: 40,000 credits (was 20,000), and you can move to any unsettled starting world before building. A Basic tutorial starts on your first login, and Tutorial at the top has short glowing tours for defences, research, trade and pirates. The starter ship can now be built straight away.",
       "Screens: a world's panel starts with its shipyards, and each part is its own coloured box that folds (closed at first; the game remembers which you open).",
-      "Phones: every screen sits behind one Menu button, the panel under the map folds away, buttons are thumb-sized, and holding a finger shows the help a mouse gets by hovering. The designers have an All blocks list, a magnifier, and Undo/Redo on the grid. Nothing changes on a computer.",
+      "Phones: every screen sits behind one Menu button, the panel under the map folds away, buttons are thumb-sized, and holding a finger shows the help a mouse gets by hovering. The designers have an All blocks list, a magnifier, and Undo/Redo on the grid; under the tools you can turn the magnifier off, and with Empty space moves on a finger that starts away from the ship moves the view instead of building. Nothing changes on a computer.",
     ],
   },
   {

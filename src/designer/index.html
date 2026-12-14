@@ -292,6 +292,11 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
   .blk { min-height: 42px; }
   .tools { grid-column: 1 / -1; overflow: visible; }
   .tools .row { display: contents; }
+  .tools { flex-wrap: wrap; row-gap: 6px; }
+  .tools .touch-opts { display: flex; flex: 1 0 100%; gap: 6px; }
+  .tools .touch-opts button { min-height: 40px; }
+  .tools .touch-opts button[aria-pressed="true"]::after { content: ": on"; }
+  .tools .touch-opts button[aria-pressed="false"]::after { content: ": off"; }
   .tools .row button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 2px; font-size: 13px; letter-spacing: 0; text-transform: none; }
   #undo, #redo, #fitbtn { display: none; }
   main { position: relative; }
@@ -366,6 +371,10 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
       <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
       <button id="redo" title="Redo (Ctrl+Shift+Z)">Redo</button>
       <button id="fitbtn" title="Fit the ship in view">Fit</button>
+    </div>
+    <div class="row touch-opts phone-only" role="group" aria-label="Touch options">
+      <button id="loupe-opt" title="Magnifier: while one finger draws, a circle above it shows the squares under it">Magnifier</button>
+      <button id="emptypan-opt" title="Drag empty space to move: a finger that starts on empty space away from the ship moves the view; starting on or next to the ship still builds">Empty space moves</button>
     </div>
     </div>
     <h2>Controls</h2>

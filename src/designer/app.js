@@ -221,6 +221,11 @@ function setPalOpen(open) {
   if (open) { $('palette').scrollTop = 0; $('app').classList.remove('show-stats'); $('stats-btn').setAttribute('aria-pressed', 'false'); }
 }
 $('pal-more').addEventListener('click', () => setPalOpen(!$('app').classList.contains('pal-open')));
+// Phones (15 Dec 2026, owner): toggles for the magnifier, and for "empty space moves": a finger that starts on
+// empty space away from the ship moves the view (like the Hand tool); starting on or next to the ship builds.
+let loupeOn = store.get('lsb.designer.loupe', true), emptyPan = store.get('lsb.designer.emptypan', true);
+toggle('loupe-opt', () => loupeOn, (v) => { loupeOn = v; store.set('lsb.designer.loupe', v); });
+toggle('emptypan-opt', () => emptyPan, (v) => { emptyPan = v; store.set('lsb.designer.emptypan', v); });
 installHoldTip(document, (el) => !!el.closest('#app.pal-open #blocks'));
 
 function syncFields() { $('name').value = ed.name; $('stance').value = ed.stance; $('place').value = ed.place; dirty = true; }
@@ -1061,6 +1066,20 @@ function strokeTo(x, y, type) {
   last = [x, y];
 }
 
+/** Would a block (or unit) put down at (x, y) be on or next to the ship? An empty grid counts as yes, so the first block goes down. */
+function touchesShip(x, y, type) {
+  if (!info || info.blocks < 1) return true;
+  const n = MULTIBLOCK[type] ? MULTIBLOCK[type].size : 1;
+  const [x0, y0] = n > 1 ? ShipEditor.stampOrigin(x, y, type) : [x, y];
+  const near = (ay) => {
+    for (let cy = ay - 1; cy <= ay + n; cy++) for (let cx = x0 - 1; cx <= x0 + n; cx++) {
+      const corner = (cx < x0 || cx >= x0 + n) && (cy < ay || cy >= ay + n);
+      if (!corner && cx >= 0 && cy >= 0 && cx < ed.w && cy < ed.h && ed.get(cx, cy)) return true;
+    }
+    return false;
+  };
+  return near(y0) || (ed.mirror && near(ed.mirrorY(y0 + n - 1) - (n - 1)));
+}
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
@@ -1073,6 +1092,11 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   if (e.button === 1 || spaceDown || (tool === 'pan' && e.button === 0)) { panning = true; canvas.style.cursor = 'grabbing'; return; }
   const [x, y] = toCell(e.clientX, e.clientY);
+  if (e.pointerType === 'touch' && emptyPan && tool === 'pencil' && !touchesShip(x, y, block)) {
+    panning = true; loupe = null;
+    if (!store.get('lsb.designer.emptypanhint', false)) { store.set('lsb.designer.emptypanhint', true); toast('Empty space moves the view: start on or next to the ship to build. Turn it off under the tools.', 6000); }
+    return;
+  }
   if (e.button === 2 && tool === 'pan' && ed.get(x, y)) {
     // With the Hand tool, right-clicking the ship goes back to building (it doesn't erase).
     setTool('pencil'); if (block === null) setBlock(BT.ARMOR);
@@ -1100,7 +1124,7 @@ canvas.addEventListener('pointerdown', (e) => {
     if (!ed.fill(x, y, type)) { ed.cancelStep(); toast(ed.get(x, y) ? 'Nothing to fill there.' : 'Fill only works inside a closed outline.'); }
     drag = null;
   }
-  if (e.pointerType === 'touch' && drag) loupe = { x: e.clientX, y: e.clientY };
+  if (e.pointerType === 'touch' && drag && loupeOn) loupe = { x: e.clientX, y: e.clientY };
   dirty = true;
 });
 canvas.addEventListener('pointermove', (e) => {
