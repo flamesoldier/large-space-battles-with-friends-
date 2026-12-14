@@ -30,7 +30,8 @@ export class Net {
   gameNow() {
     if (!this.state) return 0;
     const dt = Math.min(90000, performance.now() - this.received);
-    return this.state.gameNow + dt * this.state.speed;
+    // limit: a fast game's clock waits there while a battle is worked out (server HOLD_MS)
+    return Math.min(this.state.limit ?? Infinity, this.state.gameNow + dt * this.state.speed);
   }
 
   async login(password) {

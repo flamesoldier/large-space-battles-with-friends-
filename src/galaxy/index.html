@@ -485,6 +485,7 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
 .swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .swatches button { width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 2px solid transparent; box-shadow: inset 0 0 0 2px rgba(0,0,0,0.35); }
 .swatches button[aria-checked="true"] { border-color: var(--signal); box-shadow: 0 0 0 2px var(--void), 0 0 0 4px var(--signal); }
+#behind { font-family: var(--mono); font-size: 11.5px; color: var(--warn); border: 1px solid var(--warn); padding: 3px 7px; border-radius: 3px; white-space: nowrap; }
 #net { font-family: var(--mono); font-size: 11.5px; color: var(--bad); border: 1px solid var(--bad); padding: 3px 7px; border-radius: 3px; }
 
 @media (max-width: 1500px) { .brand span { display: none; } .top { gap: 8px 12px; } }
@@ -657,6 +658,7 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
     <button id="combat-btn" title="Every battle and captured world, with replays">Combat log<span class="badge" id="combat-badge" hidden>0</span></button>
     <button id="lb-btn" title="Every player's worlds, ships, kills, deaths, credits and more, ranked">Leaderboards</button>
     <button id="econ-btn" title="Where your credits came from and what you spent them on">Economy</button>
+    <span id="behind" hidden role="status" title="The server is working out a battle. Everything due since it began (arrivals, other battles, your admirals' next moves) happens as soon as it is done, in order. Your orders still go through."></span>
     <span id="net" hidden role="status">Reconnecting…</span>
     <button id="new-btn">New game</button>
     <button id="logout-btn" hidden title="Log out of this browser">Log out</button>

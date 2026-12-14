@@ -17,7 +17,6 @@ import { Worker } from 'node:worker_threads';
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync, existsSync, readdirSync, statSync, statfsSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzip } from 'node:zlib';
-import { createHash } from 'node:crypto';
 import { availableParallelism, totalmem } from 'node:os';
 import {
   advanceTo, dueEvent, planEvent, applyEvent, upgradeWorld, worthOf, sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, dispatchAll, buildShipyard, editShipyard, editShipyards, cancelSale, setAdmiralOrder, renameAdmiral, setFlagship, renameDesign, setDesignOrders, renamePlanet, setLayout, saveBlueprint, deleteBlueprint, buildDefense, giveCredits,
@@ -29,9 +28,11 @@ import { writeJsonAtomic } from './accounts.mjs';
 import { WorldSync } from './worldSync.mjs';
 import { battleRecord, snapshotRecord } from '../src/world/balance.js';
 import { HOUR_MS } from '../src/world/rules.js';
+import { battleKey } from './lookAhead.mjs';
 
 const WORKER = new URL('./battleWorker.mjs', import.meta.url);
 const BALANCE_WORKER = new URL('./balanceWorker.mjs', import.meta.url);
+const AHEAD_WORKER = new URL('./aheadWorker.mjs', import.meta.url);
 
 // Disk (owner, 15 Nov 2026: the Railway volume filled up with replays, every save failed with ENOSPC
 // and players saw "Server error." on every order). The oldest replays are deleted whenever free space
@@ -87,26 +88,18 @@ const AHEAD_WORKERS = Number.isInteger(Number(process.env.LSB_BATTLE_WORKERS)) &
 const SHIP_BYTES = 170e3, WORKER_BYTES = 200e6, MAIN_BYTES = 800e6, MEM_SHARE = 0.85;
 const battleBytes = (ships) => ships * SHIP_BYTES + WORKER_BYTES;
 const AHEAD_MS = 3 * 60e3, AHEAD_EVENTS = 400, AHEAD_EVERY = 15e3;
-export function battleKey(B) {
-  // Designs' blocks are hashed as bytes: as JSON a giant ship's grid is megabytes of text for every key (13 Dec 2026).
-  const h = createHash('sha1').update(JSON.stringify({ ...B, designs: null }));
-  for (const d of B.designs || []) {
-    const { cells, ...rest } = d || {};
-    h.update(JSON.stringify(rest));
-    if (ArrayBuffer.isView(cells)) h.update(Buffer.from(cells.buffer, cells.byteOffset, cells.byteLength)); else h.update(JSON.stringify(cells ?? null));
-  }
-  return h.digest('hex');
-}
-
-/** A quick stand-in result for a battle still being fought (only for looking ahead): the side worth most wins. */
-function guessBattle(world, B) {
-  const val = {};
-  for (const g of B.groups) { const t = g.team ?? g.side; val[t] = (val[t] || 0) + g.n * (world.designs[g.design] ? worthOf(world, g.design) : 0); }
-  const teams = Object.keys(val).map(Number).sort((a, b) => val[b] - val[a] || a - b);
-  const top = teams[0], rest = teams.slice(1).reduce((x, t) => x + val[t], 0), keep = val[top] > 0 ? Math.max(0, 1 - rest / val[top]) : 0;
-  return { attackerWon: false, routed: [], seconds: 60,
-    groups: B.groups.map((g) => ({ ...g, survived: (g.team ?? g.side) === top ? Math.floor(g.n * keep) : 0 })) };
-}
+// Catching up on many events at once (after a long battle, a jump ahead, a fast game; owner, 14 Dec 2026): players are
+// told and the game saved at most every TELL_MS instead of after every event (a battle's result at once), and every
+// BREATH_MS the server stops to answer whoever is waiting, so its pages don't hang while the world's rules run.
+const TELL_MS = 250, BREATH_MS = 40;
+// Faster than real time (the admin page's 60× to 3600×) the clock no longer runs away from the world (owner, same
+// day: a bot game at 3600× "gets to a point where there is too many battles and it looks permanently frozen and
+// can't keep up"): it never gets more than HOLD_MS of real time ahead of what has happened, so a fast game runs as
+// fast as its battles allow and owes nothing afterwards. At 1× nothing changes: real time is real time.
+const HOLD_MS = 2000;
+// Players are shown "catching up" when the world is this far behind the clock (game ms; a tick's worth is normal).
+const behindFrom = (speed) => 30e3 + 2500 * speed;
+export { battleKey };
 
 /** Whole number in [0, n), or null. Request bodies are untrusted, so everything is checked. */
 const index = (v, n) => (Number.isInteger(v) && v >= 0 && v < n ? v : null);
@@ -154,7 +147,10 @@ export class Game {
     this.jobs = new Map(); // battle key → { key, B, ships, worker, promise, out, ahead, onProgress }
     this.ahead = { started: 0, used: 0, wasted: 0, workers: aheadWorkers, cpus: CPUS, memoryGB: Math.round(memory / 1e8) / 10, most: 0 }; // battles fought ahead (admin page)
     this.memory = memory;
+    this.look = { worker: null, busy: false, again: null, asked: null, id: 0 }; // the look-ahead thread (lookAhead)
     this.replayWrites = new Set(); // replays being compressed and written (storeReplay)
+    this.jumpTo = 0; // game time a jump ahead asked for (holdClock)
+    this.wasBehind = false; // players were told the world is catching up (behind)
     this.stopped = false; // shutting down: stop processing events
     this.retired = false; // replaced by a new game: never write to disk again
   }
@@ -171,6 +167,7 @@ export class Game {
   jump(ms) {
     return this.locked(async () => {
       this.anchor = { wall: this.anchor.wall, clock: this.anchor.clock + ms };
+      this.jumpTo = this.gameNow(); // asked for: holdClock never takes it back
       await this.catchUp();
       await this.replaysWritten();
       this.save(); this.changed();
@@ -184,6 +181,21 @@ export class Game {
   }
 
   gameNow(wall = Date.now()) { return this.anchor.clock + (wall - this.anchor.wall) * this.speed; }
+
+  /** The game time the clock may not pass while the world stands where it is (fast games only, see HOLD_MS). */
+  clockLimit() { return this.speed > 1 ? Math.max(this.world.clock + this.speed * HOLD_MS, this.jumpTo) : Infinity; }
+
+  /** A fast game's clock waits for the world (HOLD_MS). */
+  holdClock() {
+    const now = Date.now(), limit = this.clockLimit();
+    if (this.gameNow(now) > limit) this.anchor = { wall: now, clock: limit };
+  }
+
+  /** How far the world is behind the clock, in game ms, when that is worth telling the players (else 0). */
+  behind(now = Date.now()) {
+    const lag = Math.min(this.gameNow(now), this.clockLimit()) - this.world.clock;
+    return lag > behindFrom(this.speed) ? Math.round(lag) : 0;
+  }
 
   /** Runs fn with the world to itself. Everything that changes the world goes through here. */
   locked(fn) {
@@ -299,8 +311,10 @@ export class Game {
 
   /** Bring the world up to now: income, shipyards, fleet arrivals, sieges and battles, in order. Call under the lock. */
   async catchUp() {
+    this.holdClock();
     const target = this.gameNow();
-    let n = 0, dirty = false;
+    let n = 0, dirty = false, told = performance.now(), breath = told;
+    const tell = () => { this.save(); this.changed(); dirty = false; told = performance.now(); };
     for (let guard = 0; guard < 2000 && !this.stopped; guard++) {
       const ev = dueEvent(this.world, target);
       if (!ev) break;
@@ -308,7 +322,9 @@ export class Game {
       let plan = planEvent(this.world, ev);
       let result = null, replay = null;
       while (plan.kind === 'battle') {
+        if (dirty) tell(); // everyone sees the world as it stands while the battle is fought
         replay = await this.fight(plan.battle, ev, plan);
+        breath = performance.now();
         if (!replay) { this.save(); return n; } // the worker failed: try again on the next tick
         if (!replay.acted) break;
         // Players' orders went through while it was fought (actDuringBattle): plan it again on the world as it is
@@ -329,14 +345,21 @@ export class Game {
       this.snapshotIfDue();
       if (entry) this.log(`[${new Date().toISOString()}] ${entry.text}`);
       n++;
-      // Tell everyone after each event, so a long string of battles shows up as it happens
-      // (bot turns, every 10 game minutes, are saved once at the end instead).
-      if (ev.kind === 'bots') dirty = true; else { this.save(); this.changed(); dirty = false; }
+      // Tell everyone as it happens, so a long string of battles shows up one by one: a battle's result at once,
+      // other events at most every TELL_MS (see there; one event in a tick is told at the end, as before).
+      dirty = true;
+      const now = performance.now();
+      if (entry?.battle || now - told >= TELL_MS) tell();
+      if (now - breath >= BREATH_MS) { await new Promise((r) => setImmediate(r)); breath = performance.now(); }
     }
-    if (dirty) { this.save(); this.changed(); }
+    if (dirty) tell();
     this.snapshotIfDue(); // hours with no events still get their snapshot
     // New ships leaving for a rally point change the world: tell everyone.
     if (advanceTo(this.world, Math.max(this.world.clock, target))) { this.save(); this.changed(); }
+    // Caught up after being behind: the players' "catching up" note goes away.
+    const lag = this.behind() > 0;
+    if (this.wasBehind && !lag) this.changed(false);
+    this.wasBehind = lag;
     return n;
   }
 
@@ -374,54 +397,69 @@ export class Game {
   }
 
   /** Stop every battle fought ahead (shutting down, or the game was replaced). */
-  dropAhead() { for (const job of [...this.jobs.values()]) this.dropJob(job); }
+  dropAhead() {
+    for (const job of [...this.jobs.values()]) this.dropJob(job);
+    const L = this.look, w = L.worker;
+    L.worker = null; L.busy = false; L.again = null; L.asked = null;
+    if (w) w.terminate().catch(() => {});
+  }
 
   /**
-   * Look ahead from the battle the world is waiting for (ev, plan): run a copy of the world on, with that battle
-   * given a guessed result, and start the battles it reaches in spare workers. Battles started earlier that the
-   * copy no longer reaches (the world changed) are stopped. Never changes the real world.
+   * Look ahead from the battle the world is waiting for (ev, plan): a copy of the world is run on, with that battle
+   * given a guessed result, and the battles it reaches start in spare workers. Battles started earlier that the
+   * copy no longer reaches (the world changed) are stopped. Never changes the real world. The copy is run in a
+   * thread of its own (aheadWorker.mjs, 14 Dec 2026), so the answer comes a moment later (lookedAhead); asked again
+   * meanwhile, it looks once more when that answer is in.
    */
   lookAhead(ev, plan, keep) {
     if (!this.ahead.workers || this.stopped) return;
-    const want = new Set([keep]), found = [];
+    const L = this.look;
+    if (L.busy) { L.again = { ev, plan, keep }; return; }
     try {
-      const horizon = this.gameNow() + this.speed * AHEAD_MS;
-      const c = structuredClone({ world: this.world, ev, plan }); // ev and plan point into the copy
-      const W = c.world;
-      let cev = c.ev, cplan = c.plan;
-      for (let n = 0; n < AHEAD_EVENTS; n++) {
-        if (n) {
-          cev = dueEvent(W, horizon);
-          if (!cev) break;
-          advanceTo(W, cev.at);
-          cplan = planEvent(W, cev);
-        }
-        let res = null;
-        if (cplan.kind === 'battle') {
-          res = guessBattle(W, cplan.battle);
-          if (n) {
-            const key = battleKey(cplan.battle);
-            if (!want.has(key)) { want.add(key); found.push({ key, B: cplan.battle }); }
-            if (found.length >= this.ahead.workers * 3) break;
-          }
-        }
-        applyEvent(W, cev, cplan, res);
+      if (!L.worker) {
+        const w = L.worker = new Worker(AHEAD_WORKER);
+        w.unref(); // never what keeps the server (or a test) running
+        w.on('message', (m) => { if (L.worker === w) this.lookedAhead(m); });
+        const lost = (why) => { if (L.worker !== w) return; L.worker = null; L.busy = false; L.again = null; this.log(`Looking ahead failed (battles are still fought one by one): ${why}`); };
+        w.on('error', (err) => lost(err?.stack || err));
+        w.on('exit', (code) => lost(`its worker stopped (${code})`));
       }
+      L.busy = true; L.again = null;
+      L.asked = { id: ++L.id, keep, worldVersion: this.worldVersion };
+      // ev and plan point into the world, and go in the same message so they point into the worker's copy
+      L.worker.postMessage({ id: L.id, world: this.world, ev, plan, opts: { keep, horizon: this.gameNow() + this.speed * AHEAD_MS, maxEvents: AHEAD_EVENTS, maxFound: this.ahead.workers * 3 } });
     } catch (e) {
+      L.busy = false;
       this.log(`Looking ahead failed (battles are still fought one by one): ${e?.stack || e}`);
     }
-    for (const job of [...this.jobs.values()]) if (!want.has(job.key)) this.dropJob(job);
-    // Start the ones found, in the order they come, while workers and memory allow (every battle still being
-    // worked out counts, the one the world waits for too).
-    const room = this.memory * MEM_SHARE - MAIN_BYTES;
-    for (const { key, B } of found) {
-      if (this.jobs.has(key)) continue;
-      const busy = [...this.jobs.values()].filter((j) => j.worker);
-      if (busy.filter((j) => j.ahead).length >= this.ahead.workers) break;
-      if (busy.reduce((x, j) => x + battleBytes(j.ships), 0) + battleBytes(B.ships.length) > room) continue;
-      this.startJob(B, key, true);
-      this.ahead.most = Math.max(this.ahead.most, busy.length + 1);
+  }
+
+  /** The look-ahead's answer: start the battles it found, stop the ones no longer due. */
+  lookedAhead(m) {
+    const L = this.look, asked = L.asked, F = this.fighting, again = L.again;
+    if (!asked || m.id !== asked.id) return;
+    L.busy = false; L.again = null;
+    if (m.error) this.log(`Looking ahead failed (battles are still fought one by one): ${m.error}`);
+    // Only while the world still waits for that battle, unchanged: an order that went through meanwhile asked for
+    // another look (below), and a battle that's over has started its own.
+    const current = !this.stopped && F && F.key === asked.keep && F.job.out === undefined;
+    if (current && asked.worldVersion === this.worldVersion) {
+      const want = new Set(m.want);
+      for (const job of [...this.jobs.values()]) if (!want.has(job.key)) this.dropJob(job);
+      // Start the ones found, in the order they come, while workers and memory allow (every battle still being
+      // worked out counts, the one the world waits for too).
+      const room = this.memory * MEM_SHARE - MAIN_BYTES;
+      for (const { key, B } of m.found) {
+        if (this.jobs.has(key)) continue;
+        const busy = [...this.jobs.values()].filter((j) => j.worker);
+        if (busy.filter((j) => j.ahead).length >= this.ahead.workers) break;
+        if (busy.reduce((x, j) => x + battleBytes(j.ships), 0) + battleBytes(B.ships.length) > room) continue;
+        this.startJob(B, key, true);
+        this.ahead.most = Math.max(this.ahead.most, busy.length + 1);
+      }
     }
+    const F2 = this.fighting;
+    if (again && F2 && F2.key === again.keep && F2.job.out === undefined) this.lookAhead(again.ev, again.plan, again.keep);
   }
 
   /** Resolve a battle: one fought ahead with exactly this scenario, else in a worker now. Returns { result, bytes, computeMs } or null if it failed. */
@@ -454,6 +492,7 @@ export class Game {
     if (timer) clearInterval(timer);
     job.onProgress = null; job.used = true;
     this.jobs.delete(key);
+    this.holdClock(); // a fast game doesn't owe the time the battle took
     this.status = null; this.changed(false);
     if (!out || out.error) {
       this.failures++;
@@ -791,6 +830,11 @@ export class Game {
       gameNow: this.gameNow(now), speed: this.speed,
       status: this.status, rc: this.replayVer,
     };
+    // While the world waits for a battle: how far behind the clock it is (the page says it is catching up) and, in
+    // a fast game, where the clock stops until it's over (the page's own clock stops there too).
+    const lag = this.behind(now);
+    if (lag) { s.behind = lag; this.wasBehind = true; }
+    if (this.fighting && this.speed > 1) s.limit = this.clockLimit();
     if (haveReplays !== this.replayVer) s.replays = [...this.replays];
     // As before, the world goes only when its version moved on since the client's copy (the page runs
     // the clock forward itself in between); `wv` is then the id of the layout sent.

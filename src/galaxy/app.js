@@ -3630,6 +3630,10 @@ function applyServerState(s) {
     if (!first) { if (move) refreshPreview(); afterEvent(); }
   }
   showServerBattle(s.status?.battle);
+  // The world is behind the clock while a long battle is worked out, then catches up in a burst (owner, 14 Dec 2026:
+  // "each time a battle ends the galaxy jumps forward it's hard to tell if the galaxy has caught up or not").
+  $('behind').hidden = !s.behind;
+  if (s.behind) $('behind').textContent = `Catching up · ${inText(s.behind)} behind`;
   if (world && isOpenSeat(world, ui.me)) openClaim(); else { if ($('claim').open) $('claim').close(); maybeOfferStart(); }
 }
 
