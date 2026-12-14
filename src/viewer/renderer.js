@@ -3101,9 +3101,11 @@ export class Renderer {
       const swing = (bx, by, w) => {
         const a0 = Math.atan2(ty - ry, tx - rx), r0 = Math.hypot(tx - rx, ty - ry), r1 = Math.hypot(bx - rx, by - ry);
         let d = wrapA(Math.atan2(by - ry, bx - rx) - a0);
-        if (d * sd > 0.5) d -= sd * 2 * Math.PI;
-        const an = a0 + d * w, r = r0 + (r1 - r0) * w;
-        tx = rx + Math.cos(an) * r; ty = ry + Math.sin(an) * r;
+        // Near the angle where the way round flips (d·sd = 0.5) the two ways are blended (15 Dec 2026: a hard flip made the tip snap
+        // ~17 blocks for a frame as she reached for a hull).
+        const ds = d * sd, k = ds <= 0.2 ? 0 : ds >= 0.8 ? 1 : sm01((ds - 0.2) / 0.6), r = r0 + (r1 - r0) * w;
+        const an1 = a0 + d * w, an2 = a0 + (d - sd * 2 * Math.PI) * w;
+        tx = rx + (Math.cos(an1) * (1 - k) + Math.cos(an2) * k) * r; ty = ry + (Math.sin(an1) * (1 - k) + Math.sin(an2) * k) * r;
       };
       const gn = m.gripsAt(f, t + 5.5, a ? 0 : 1, gl);
       if (gn > 0) {
