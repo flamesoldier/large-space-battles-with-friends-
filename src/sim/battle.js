@@ -102,6 +102,7 @@ const WITCH_SPREAD = [-2.4, 2.4, -1.2, 1.2, 0]; // blocks to the side of straigh
 // with none about it goes for ships as before.
 const FIGHTER_HUNT = 400, FIGHTER_NEAR = 80, FIGHTER_SAMPLE = 16, FIGHTER_LOOK = 20, FIGHTER_IDLE = 15;
 const FIGHTER_BURN = 1.3; // a fighter chasing an enemy fighter out of its gun range flies this much faster (catches up, then dogfights)
+const DETOUR_M = 30; // blocks round a big hull's grid in which a fighter with that hull in its way heads for a corner of it (fighterDetour, 14 Dec 2026)
 const FIGHTER_BEND = 30; // circling: blocks off the wanted distance from the hull at which a fighter turns fully in or out (1 Dec 2026)
 // Spacing between ships (see Battle.spacing): hull gap they try to keep, how hard it bends
 // their heading and slides them sideways, and how often it's refreshed.
@@ -1982,6 +1983,27 @@ export class Battle {
       if (y < th - 1) { if (x < tw - 1 && O[i + tw + 1] + R2 < v) v = O[i + tw + 1] + R2; if (x > 0 && O[i + tw - 1] + R2 < v) v = O[i + tw - 1] + R2; }
       O[i] = v;
     }
+    // The way out of the grid (14 Dec 2026, fighterDetour): steps over open squares from each open square to the grid's edge (diagonal
+    // only where both squares beside it are open, so it never squeezes between two corners). Closed-in squares stay at 1e9.
+    if (!e.xdist || e.xdist.length !== n) { e.xdist = new Float32Array(n); e.xq = new Int32Array(n); }
+    const X = e.xdist, Q = e.xq;
+    let qh = 0, qt = 0;
+    for (let i = 0; i < n; i++) {
+      const x = i % tw, y = (i / tw) | 0;
+      if (!T[i] && (x === 0 || y === 0 || x === tw - 1 || y === th - 1)) { X[i] = 0; Q[qt++] = i; } else X[i] = 1e9;
+    }
+    while (qh < qt) {
+      const i = Q[qh++], x = i % tw, y = (i / tw) | 0, v = X[i];
+      for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+        if (!ox && !oy) continue;
+        const nx = x + ox, ny = y + oy;
+        if (nx < 0 || ny < 0 || nx >= tw || ny >= th) continue;
+        const j = ny * tw + nx;
+        if (T[j] || X[j] < 1e9) continue;
+        if (ox && oy && (T[y * tw + nx] || T[ny * tw + x])) continue;
+        X[j] = v + (ox && oy ? R2 : 1); Q[qt++] = j;
+      }
+    }
     e.tdirty = false; e.tdistT = this.now;
   }
 
@@ -3259,6 +3281,10 @@ export class Battle {
    * false) if a friendly ship is first in line, so a slow-recharging shot isn't wasted.
    * Sweeps from hit to hit rather than scanning the whole line, since the budget is small.
    */
+  // LASER_NO_HORROR (owner, 14 Dec 2026: "at about 2 minutes in this fight a bunch of horrors spawn but then almost immediately die for no
+  // reason"): lasers never hurt an interdimensional horror (hor 1), neither picking one to shoot at (fireAtFighter) nor burning one their beam
+  // crosses. A rift opening inside a big fleet put its horrors in reach of hundreds of idle lasers (1,000 a beam, never missing): they died in
+  // 2-12 s, 93% of it to lasers. Angels, dragons and witches are hit by lasers as before.
   fireLaser(e, x0, y0, ax, ay, W) {
     this.dmgBy = e.team;
     const dx = ax - x0, dy = ay - y0, d = Math.hypot(dx, dy) || 1;
@@ -3283,7 +3309,7 @@ export class Battle {
     // empty space at a fixed world point. (It used to be pinned to the shooter there, so the far
     // end swung round with the shooter's turn: lasers looked as if they retargeted wildly.)
     // Enemy fighters on the beam's path are burnt out of the sky (a 400-damage beam kills any).
-    if (this.fFoe[e.team]) this.fightersOnSegment(x0, y0, ex, ey, (j) => { if (this.fighterFoe(j, e.team)) this.hurtFighter(j, W.damage * e.dmgK); });
+    if (this.fFoe[e.team]) this.fightersOnSegment(x0, y0, ex, ey, (j) => { if (this.Fi.hor[j] !== 1 && this.fighterFoe(j, e.team)) this.hurtFighter(j, W.damage * e.dmgK); }); // never a horror (LASER_NO_HORROR)
     this.recBeam(x0, y0, ex, ey, e.team, 0, last ? 1 : 0, e, budget <= 0 && last ? last : null);
     return true;
   }
@@ -3776,7 +3802,15 @@ export class Battle {
     }
     // Along the middle of the open slice: that's the line the arc check proved is clear.
     const ang = binAngle(k) + e.a;
-    const ln = Math.ceil((e.radius + Math.hypot(w.lx, w.ly)) / (FIGHTER.speed * DT)) + 1;
+    // Flying straight until clear of its own ship. A big hull (fortress, giant): only until out of its grid along that line, not
+    // its whole radius again (14 Dec 2026: fighters from an Aegis's back bays flew straight backwards ~26 s, through ships behind).
+    let reach = e.radius + Math.hypot(w.lx, w.ly);
+    if (e.tiles) {
+      const la = binAngle(k), cx = Math.cos(la), cy = Math.sin(la), hw = e.w / 2, hh = e.h / 2;
+      const tx = cx > 1e-9 ? (hw - w.lx) / cx : cx < -1e-9 ? (-hw - w.lx) / cx : Infinity, ty = cy > 1e-9 ? (hh - w.ly) / cy : cy < -1e-9 ? (-hh - w.ly) / cy : Infinity;
+      reach = Math.min(reach, Math.max(0, Math.min(tx, ty)) + 4);
+    }
+    const ln = Math.ceil(reach / (FIGHTER.speed * DT)) + 1;
     this.addFighter(wx, wy, ang, e.team, tg.id, ln, e.id);
     return true;
   }
@@ -3942,6 +3976,91 @@ export class Battle {
     Fi.vx[i] = vx; Fi.vy[i] = vy;
   }
 
+  /**
+   * A fighter on its way to (ax, ay) with a big hull (tile map: a fortress, a giant; not tg) in the way (owner, 14 Dec 2026: "friendly
+   * fighters get slid along the aegis fortress instead of heading to the enemy"): sliding along a wall the way it was going trapped
+   * them in the pockets between a fortress's arms, and some stopped dead in a corner. Only while the straight line on is blocked by
+   * the hull's squares: inside its grid it takes the way out (xdist, buildTileDist); just outside (DETOUR_M) it heads for the corner of
+   * the grid that takes it round on the shorter side. The world heading, or NaN (nothing in the way); _dtr = the hull.
+   */
+  fighterDetour(x, y, ax, ay, tg) {
+    let best = NaN;
+    this._dtr = null;
+    this.grid.queryBox(x - 1, y - 1, x + 1, y + 1, (o) => {
+      if (best === best || o.dead || !o.tiles || o === tg) return;
+      const hw = o.w / 2, hh = o.h / 2, M = DETOUR_M;
+      const dx = x - o.x, dy = y - o.y, lx = dx * o.c + dy * o.s, ly = -dx * o.s + dy * o.c;
+      if (Math.abs(lx) > hw + M || Math.abs(ly) > hh + M) return;
+      const ex = ax - o.x, ey = ay - o.y, tx = ex * o.c + ey * o.s, ty = -ex * o.s + ey * o.c;
+      if (!this.tilesOnLine(o, lx, ly, tx, ty)) return;
+      let la = NaN;
+      if (Math.abs(lx) < hw && Math.abs(ly) < hh) { // in the grid: one square nearer the way out
+        if (!o.tdist || (o.tdirty && this.now - o.tdistT >= 10)) this.buildTileDist(o);
+        const X = o.xdist, T = o.tiles, tw = o.tw, th = o.th, gx = lx + hw, gy = ly + hh, cx = Math.floor(gx / TILE), cy = Math.floor(gy / TILE);
+        if (cx < 0 || cy < 0 || cx >= tw || cy >= th) return;
+        const v0 = X[cy * tw + cx];
+        if (v0 >= 1e9) return; // on a hull square or closed in: the usual steering
+        if (v0 === 0) { // on the edge: straight out
+          const m = Math.min(gx, o.w - gx, gy, o.h - gy);
+          la = m === gx ? Math.PI : m === o.w - gx ? 0 : m === gy ? -Math.PI / 2 : Math.PI / 2;
+        } else {
+          let bv = v0, bx = 0, by = 0;
+          for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+            const nx = cx + ox, ny = cy + oy;
+            if ((!ox && !oy) || nx < 0 || ny < 0 || nx >= tw || ny >= th) continue;
+            if (ox && oy && (T[cy * tw + nx] || T[ny * tw + cx])) continue;
+            const v = X[ny * tw + nx];
+            if (v < bv) { bv = v; bx = nx; by = ny; }
+          }
+          if (bv >= v0) return;
+          la = Math.atan2((by + 0.5) * TILE - gy, (bx + 0.5) * TILE - gx);
+        }
+      } else { // just outside: the corner (half the margin out) that makes the way round shortest, not one it is already at
+        const kx = hw + M / 2, ky = hh + M / 2;
+        let bd = Infinity;
+        for (let q = 0; q < 4; q++) {
+          const qx = q & 1 ? kx : -kx, qy = q & 2 ? ky : -ky, d0 = Math.hypot(qx - lx, qy - ly);
+          if (d0 < 8 || this.segHitsBox(lx, ly, qx, qy, hw, hh)) continue;
+          const d = d0 + Math.hypot(tx - qx, ty - qy);
+          if (d < bd) { bd = d; la = Math.atan2(qy - ly, qx - lx); }
+        }
+        if (la !== la) return;
+      }
+      best = la + Math.atan2(o.s, o.c);
+      this._dtr = o;
+    });
+    return best;
+  }
+
+  /** Does the line from (x0, y0) to (x1, y1), in o's frame (blocks from its middle), cross a square of o's that holds blocks? */
+  tilesOnLine(o, x0, y0, x1, y1) {
+    const hw = o.w / 2, hh = o.h / 2, dx = x1 - x0, dy = y1 - y0;
+    let t0 = 0, t1 = 1; // the part of the line inside the grid (Liang-Barsky)
+    for (const [p, q] of [[-dx, x0 + hw], [dx, hw - x0], [-dy, y0 + hh], [dy, hh - y0]]) {
+      if (p === 0) { if (q < 0) return false; continue; }
+      const r = q / p;
+      if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
+    }
+    const len = Math.hypot(dx, dy) || 1, T = o.tiles, tw = o.tw, th = o.th;
+    for (let d = Math.max(t0 * len, TILE); d <= t1 * len; d += TILE / 2) { // from a square ahead: its own square may hold the wall it slides along
+      const tx = Math.floor((x0 + (dx * d) / len + hw) / TILE), ty = Math.floor((y0 + (dy * d) / len + hh) / TILE);
+      if (tx >= 0 && ty >= 0 && tx < tw && ty < th && T[ty * tw + tx]) return true;
+    }
+    return false;
+  }
+
+  /** Does the segment cross the inside of the box |x| < hw, |y| < hh? */
+  segHitsBox(x0, y0, x1, y1, hw, hh) {
+    const dx = x1 - x0, dy = y1 - y0;
+    let t0 = 0, t1 = 1;
+    for (const [p, q] of [[-dx, x0 + hw], [dx, hw - x0], [-dy, y0 + hh], [dy, hh - y0]]) {
+      if (p === 0) { if (q <= 0) return false; continue; }
+      const r = q / p;
+      if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
+    }
+    return t1 - t0 > 1e-6;
+  }
+
   /** A tile-map (big) hull with a live block within a block of (x, y), or null. */
   bigBlockNear(x, y) {
     let hit = null;
@@ -4009,7 +4128,7 @@ export class Battle {
     // hull or another body turned its velocity, and with it its "heading", away from its mark in the middle of a breath (14 Dec 2026).
     const breathing = (Fi.hor[i] === 3 || Fi.hor[i] === 2) && Fi.sv[i] > 0; // an angel horror in a combo hangs in the air facing her mark the same way (14 Dec 2026)
     const dir = Fi.rec[i] & 1 ? 1 : -1, cur = breathing ? Fi.hd[i] : Math.atan2(Fi.vy[i], Fi.vx[i]);
-    let want, speed = F.speed;
+    let want, speed = F.speed, detour = null;
     const casting = Fi.hor[i] === 4 && Fi.sv[i] > 0; // a witch horror striking: she stops almost dead, facing her mark
     if (casting) speed *= WITCH.still;
     if (breathing) speed *= F.hover; // it hangs in the air, swung round to face its mark
@@ -4029,9 +4148,14 @@ export class Battle {
       if (hor) this.lastClosing = this.now; // a horror or angel coming for a ship keeps the battle going
       if (g > F.orbit + 40) { // on the way in: lead the target a little
         const d = Math.hypot(tg.x - x, tg.y - y), t = Math.min(d / F.speed, 2);
-        want = tg.tiles && g > 0 // a big hull: head for its nearest real block, not its (maybe hollow) middle
+        const big = tg.tiles && g > 0; // a big hull: head for its nearest real block, not its (maybe hollow) middle
+        want = big
           ? Math.atan2(-this._hny * g + tg.vy * t, -this._hnx * g + tg.vx * t)
           : Math.atan2(tg.y + tg.vy * t - y, tg.x + tg.vx * t - x);
+        if (!hor) { // another big hull in the way: round it, not along it (fighterDetour)
+          const ax = big ? x - this._hnx * g : tg.x, ay = big ? y - this._hny * g : tg.y, dw = this.fighterDetour(x, y, ax, ay, tg);
+          if (dw === dw) { want = dw; detour = this._dtr; }
+        }
       } else { // circling: along the hull, bent in or out to hold `orbit` blocks off it
         want = Math.atan2(-this._hny, -this._hnx) + dir * (Math.PI / 2 - Math.max(-0.7, Math.min(0.7, (g - F.orbit) / FIGHTER_BEND)));
       }
@@ -4061,7 +4185,8 @@ export class Battle {
       if (o && (o.tiles || hor)) {
         // Slide along the hull the way it's already going, angled a little away from it.
         this.hullGap(o, x, y);
-        const nx = this._hnx, ny = this._hny, s = -ny * Fi.vx[i] + nx * Fi.vy[i] >= 0 ? 1 : -1;
+        // Going round a big hull (fighterDetour): slide the way the detour heads, not the way it happens to be going.
+        const nx = this._hnx, ny = this._hny, s = (o === detour ? -ny * Math.cos(want) + nx * Math.sin(want) : -ny * Fi.vx[i] + nx * Fi.vy[i]) >= 0 ? 1 : -1;
         want = Math.atan2(s * nx + 0.6 * ny, -s * ny + 0.6 * nx);
       } else if (o) {
         const side = (x - o.x) * Fi.vy[i] - (y - o.y) * Fi.vx[i] >= 0 ? 1 : -1;
@@ -4253,13 +4378,13 @@ export class Battle {
    * Nearest enemy fighter (of `team`) within r of (x, y), or -1. With a ship and weapon given,
    * only fighters that weapon can bear on.
    */
-  nearestFighter(x, y, r, team, e = null, w = null) {
+  nearestFighter(x, y, r, team, e = null, w = null, noHorror = false) {
     if (!this.fFoe[team]) return -1;
     const Fi = this.Fi;
     let best = -1, bd = r * r;
     this.fgrid.queryBox(x - r, y - r, x + r, y + r, (o) => {
       const j = o.i;
-      if (Fi.hp[j] <= 0 || !this.fighterFoe(j, team)) return;
+      if (Fi.hp[j] <= 0 || (noHorror && Fi.hor[j] === 1) || !this.fighterFoe(j, team)) return;
       const d = (Fi.x[j] - x) ** 2 + (Fi.y[j] - y) ** 2;
       if (d >= bd || (e && !this.bears(e, w, x, y, Fi.x[j], Fi.y[j]))) return;
       bd = d; best = j;
@@ -4270,7 +4395,7 @@ export class Battle {
   /** Cannons and lasers with no enemy ship in reach shoot at an enemy fighter. False if none. */
   fireAtFighter(e, w, wx, wy, W) {
     if (!this.fFoe[e.team] || (W.kind !== 'shell' && W.kind !== 'laser')) return false;
-    const j = this.nearestFighter(wx, wy, W.range, e.team, e, w);
+    const j = this.nearestFighter(wx, wy, W.range, e.team, e, w, W.kind === 'laser');
     if (j < 0) return false;
     const Fi = this.Fi, fx = Fi.x[j], fy = Fi.y[j];
     if (W.kind === 'laser') {
