@@ -60,7 +60,7 @@ dependencies but esbuild, WebGL2 viewer.
 - Tools kept in the repo (use and extend them; `/tmp` scripts are lost between sessions): `tools/weapon-roles.mjs`
   (weapon roles), `tools/sim-war.mjs` (whole galaxies of admirals), `tools/horror-battle.mjs`,
   `tools/replay-shots.mjs` (headless Chrome screenshots: `/usr/bin/google-chrome`, Playwright in
-  `/opt/npm-tools/node_modules`), `tools/sim-galaxy.mjs`, `tools/replay-page.mjs`, `tools/fortress-gen/`.
+  `/opt/npm-tools/node_modules`), `tools/sim-galaxy.mjs`, `tools/replay-page.mjs`, `tools/fortress-gen/`, `tools/melee.mjs` (how far the sides get in among each other).
 
 ## Decisions that stand (his; ask before changing)
 
@@ -82,6 +82,9 @@ Battles and weapons
   closing, 15-minute limit. **No "mutual exhaustion" rule.**
 - Block health ×3 and battle speed ×1.5 (`BLOCK_HP_MULT`, `BATTLE_SPEED_MULT`); **galaxy map speed = battle speed**.
   Missiles about twice the fastest ship. The "dance" movement exists but is **off** (he didn't like it).
+- Close-in stances (14 Dec, `MELEE` in battle.js): Flankers on the ends sweep round the wing, Raiders run right through and back, Charge dogfights
+  enemy close-in ships first; all fly wide arcs, form columns and go in with the main body. **Front line still holds** (his 22 Nov choice); "Front
+  line on the move" is built but off (`MELEE.line`) until he says. Measure movement changes with `tools/melee.mjs`.
 - Thrusters push only from the outside of the hull; placement decides movement (forward/back/sideways/turn).
 - Debris stays solid, hittable and clearly visible all battle; wrecks split when shot through.
 - Stances (Front line, Artillery, Skirmisher, Charge, Flanker, Raider) and Start positions, changeable for ships in

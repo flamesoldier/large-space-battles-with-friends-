@@ -17,9 +17,9 @@ export const STANCE_INFO = {
   standoff: { label: 'Artillery', hint: 'Moves up to 60% of its longest weapon\'s range (a Doomsday Rift Engine counts as 900), then holds there, turned so its guns face the enemy. If enemies get very close it backs away slowly, still facing them.' },
   skirmish: { label: 'Skirmisher', hint: 'Keeps at 60% of its longest weapon\'s range like Artillery (a Doomsday Rift Engine counts as 900), but when enemies close in it turns and runs to open the range again (kiting). Its guns only fire while they still face the enemy, so put some guns on the back or sides.' },
   line: { label: 'Front line', hint: 'Moves up to 45% of its main gun range, where all its guns reach, then holds the front, turned so its guns face the enemy.' },
-  flank: { label: 'Flanker', hint: 'Charges through the enemy line to their biggest ship and circles it close in at full speed. Point defence shreds hulls up close.' },
-  raid: { label: 'Raider', hint: 'Attack runs: flies straight through the enemy at full speed skimming a big ship, out the far side, turns and comes back.' },
-  charge: { label: 'Charge', hint: 'Dives straight at the nearest enemy to point blank. For small, fast, cheap ships.' },
+  flank: { label: 'Flanker', hint: 'Flankers out toward the ends of your line sweep round the enemy\'s wing and fall on their back row from behind; the ones in the middle go straight through the enemy line. Then each circles the big ship it picked, close in at full speed. Point defence shreds hulls up close.' },
+  raid: { label: 'Raider', hint: 'Attack runs: closes up into a column with your other close-in ships, flies right through the whole enemy formation at full speed skimming a big ship, out the far side, turns wide and comes back through.' },
+  charge: { label: 'Charge', hint: 'Dives in and dogfights: it goes for enemy Charge ships, Flankers and Raiders near it first and gets on their tail; with none about it makes point-blank passes on ships deep in the enemy formation. For small, fast, cheap ships.' },
 };
 
 // Where a ship or defence starts a battle within its own side (owner, Nov 2026: more strategy).

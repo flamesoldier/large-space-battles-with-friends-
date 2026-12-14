@@ -3,7 +3,9 @@
 // designs survive crop, save and load unchanged.
 import assert from 'node:assert/strict';
 import { makeDesign, CLASSES } from '../src/shared/designs.js';
-import { NAV, DANCE, Battle, armedShip } from '../src/sim/battle.js';
+import { NAV, DANCE, MELEE, Battle, armedShip } from '../src/sim/battle.js';
+import { meleeScenario, measure } from './melee.mjs';
+import { battleOptions } from '../src/world/battleSetup.js';
 import { BT, BLOCKS, MULTIBLOCK, SHIELD, WEAPON, RIFT_POP, HORROR, HORROR_POD, HORROR_MOUTH_R, horrorMouthAngle, ANGEL, DRAGON, WITCH, SUPPORT, SUMMON_BREAK, isWeapon, shieldRegen, shieldCap } from '../src/shared/blocks.js';
 import { riftParticle, riftSpeedStep } from '../src/shared/rift.js';
 import { analyzeDesign, cropDesign, encodeDesign, decodeDesign, weaponFacing } from '../src/shared/shipStats.js';
@@ -944,6 +946,35 @@ DANCE.on = false;
   assert.ok(reached > 0 && reached < 100, `and reaches it through both lines (${reached} s)`);
   assert.ok(out > 120, `the raider carries on ${out.toFixed(0)} blocks past its target before turning`);
   console.log(`  flankers/raiders: flanker reaches the ship at the back in ${reached} s, raider runs out ${out.toFixed(0)} blocks`);
+  // The melee (owner, 14 Dec 2026: "if ships really penetrated into each others formation… or even better start dog
+  // fighting"): in a real-layout battle with close-in stances on ships of every size, flankers out on the wings go round
+  // the enemy's wing, raiders come out the far side of the whole formation, Charge ships take on enemy close-in ships; and
+  // with Front line on the move as well (MELEE.line) far more ships are in among the enemy than with the old movement.
+  {
+    const run = (on, line) => {
+      MELEE.on = on; MELEE.line = line;
+      const scen = meleeScenario('heavy', 1), bb = new Battle({ designs: scen.designs, ships: scen.ships, seed: scen.seed, maxTime: 900, ...battleOptions(scen) });
+      let round = 0, through = 0, dog = 0, inS = 0, n = 0;
+      const seen = new Set();
+      while (bb.step() && bb.tick <= 1000) {
+        for (const l of bb.armed) for (const e of l) {
+          if (e.fixed || seen.has(e.id)) continue;
+          if ((e.stance === 'flank' && e.runPhase === 2) || (e.stance === 'raid' && e.runPhase === 2)) { seen.add(e.id); if (e.stance === 'flank') round++; else through++; }
+          else if (e.stance === 'charge' && e.goal && e.goal.closeIn) { seen.add(e.id); dog++; }
+        }
+        if (bb.tick >= 400 && bb.tick % 100 === 0) { const m = measure(bb, null); if (m) { inS += m.in; n++; } }
+      }
+      return { round, through, dog, in: inS / n };
+    };
+    const old = run(false, false), A = run(true, false), B = run(true, true);
+    MELEE.on = true; MELEE.line = false;
+    assert.ok(A.round >= 8, `flankers go round the enemy's wing (${A.round})`);
+    assert.ok(A.through >= 8, `raiders come out the far side of the formation (${A.through})`);
+    assert.ok(A.dog >= 10, `Charge ships dogfight enemy close-in ships (${A.dog})`);
+    assert.ok(old.round === 0 && old.through === 0, 'the old movement did neither of the first two');
+    assert.ok(B.in > old.in * 1.3 && B.in > A.in * 1.3, `with Front line on the move far more ships are in among the enemy (${old.in.toFixed(2)} old, ${A.in.toFixed(2)}, ${B.in.toFixed(2)})`);
+    console.log(`  the melee: ${A.round} flankers round the wing, ${A.through} raiders out the far side, ${A.dog} Charge ships dogfighting; ships in among the enemy 40-100 s: ${old.in.toFixed(2)} old, ${A.in.toFixed(2)} new, ${B.in.toFixed(2)} with Front line on the move`);
+  }
   // Enemy ships make way too (owner, 22 Nov 2026: "enemy ships can cooperate… to make the battle look good"): an enemy
   // cruiser right across a charging corvette's path is asked to slide aside; the one it is going for is not.
   {

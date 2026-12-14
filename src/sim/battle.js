@@ -149,7 +149,7 @@ const LANCE_SPEED = WEAPON[BT.LANCE].speed;
 // Shrapnel against plating (owner, 15 Nov 2026): frame, armour and heavy armour take only this share of its damage.
 const FRAG_VS = WEAPON[BT.FLAK].vs;
 // e.mv slots (3.0 thruster placement, 9 Dec 2026): reverse / sideways speeds, turn rate each way, per-tick blend factors each way.
-const MV_BACK = 0, MV_UP = 1, MV_DOWN = 2, MV_TP = 3, MV_TN = 4, MV_KF = 5, MV_KB = 6, MV_KU = 7, MV_KD = 8, MV_KSTOP = 9, MV_N = 10;
+const MV_BACK = 0, MV_UP = 1, MV_DOWN = 2, MV_TP = 3, MV_TN = 4, MV_KF = 5, MV_KB = 6, MV_KU = 7, MV_KD = 8, MV_KSTOP = 9, MV_HD = 10, MV_HDT = 11, MV_N = 12; // MV_HD / MV_HDT: a close-in ship's course and the tick it was set (see MELEE)
 const LANCE_COOK_SCALE = BLOCKS[BT.LANCE].hp / COOKOFF.refHp;
 const LANCE_ALLY_MARGIN = 0; // 0: ~1 in 3 shots hits an ally first, 4 enemies killed per ally (owner wants friendly fire); 5: almost never, but it holds fire far more
 const NONE = 0xffffffff; // 'no entity' in replay id columns
@@ -171,6 +171,34 @@ export const STANCES = {
   flank:    { label: 'Flanker',     range: close },                          // through the enemy line, circles their big ships
   raid:     { label: 'Raider',      range: close },                          // attack runs: straight through, out, turn, again
 };
+
+// The melee (owner, 14 Dec 2026: "big battles tend to be just 2 sides mashing into one another i feel like if ships really
+// penetrated into each others formation that would be really cool or even better start dog fighting… its what i designed
+// flankers, raiders and charge to do but none of it works that well… if enemy ships have to move out of the way of attacking
+// ships that's completely fine"). The three close-in stances each get their own way into the enemy formation (steerMelee):
+//   Flanker: the ones toward the ends of the line sweep round the enemy's wing and fall on its back row from behind;
+//            the ones in the middle go straight through as before. Then they circle the big ship they picked.
+//   Raider:  attack runs right through the enemy formation and out the far side, a wide turn, and back through again.
+//   Charge:  dives in and dogfights: it goes for enemy close-in ships near it first and gets on their tails (two ships
+//            hunting each other end up circling); with none about it makes point-blank passes on ships deep in the formation.
+// All of them fly wide arcs instead of turning on the spot (their course turns no tighter than a circle of MELEE_ARC +
+// MELEE_ARC_R × their radius blocks, so passes, loops and circles can be seen), keep their speed up (the hull only turns its
+// guns away from the way it's going when its thrusters can still carry it that way), and what they're going for is measured
+// against the enemy formation as it stood (each side's `fU` axis and spread, teamStats).
+// MELEE.team is for tests: only that side uses it (new against old on the same fleets).
+export const MELEE = { on: true, team: -1, line: false, lineTeam: -1 };
+const lineMoves = (e) => MELEE.line && MELEE.on && e.stance === 'line' && !e.fixed && !e.still && (MELEE.team < 0 || MELEE.team === e.team) && (MELEE.lineTeam < 0 || MELEE.lineTeam === e.team);
+const MELEE_ARC = 20, MELEE_ARC_R = 1.5;
+const FLANK_WING = 1.8, FLANK_WIDE = 220, FLANK_ROUND = 0.75; // the wing is this many spreads off the enemy's middle, the sweep passes this far outside it; flankers further out than FLANK_ROUND spreads go round
+const RAID_FAR = 1.3, RAID_CLEAR = 150; // a raider is through when it's this many spreads (+ blocks) past the enemy's middle
+const DOG_REACH = 200, DOG_TAIL = 12; // Charge: an enemy close-in ship this near is fought first; it steers for a point this far (plus both hulls) behind it
+// Spearheads: on the way in, raiders, Charge ships and the flankers going through close up into columns LANE_W apart
+// (each side's columns between the other's, so they pass each other and hit the enemy's main body, not each other), and
+// pick what they go for in their own column. They keep station just ahead of their own main body (everything that
+// isn't close-in) until it is about to open fire (its front within CHARGE_GO of the enemy's), then all go in together.
+const LANE_W = 450, LANE_PULL = 150, CHARGE_GO = 400, CHARGE_LEAD = 40, CHARGE_NEAR = 300;
+const LINE_PASS = 0.7, LINE_OUT = 120; // Front line on the move: it passes at this share of its distance, and runs this far past
+const FACE_KEEP = 0.7; // strafing: the hull turns off its course only if its thrusters still give this share of its speed that way
 
 // Every weapon object gets its line-of-fire fields up front (one object shape, see makeEntity).
 const arcFields = () => ({ popped: false, sq: 0, wv: 0, ft: -1, route: -1, rtT: 0, omni: false, buried: false, m0: 0, m1: 0, ox: 0, oy: 0, bx0: 1, by0: 1, bx1: 0, by1: 0, blk: null });
@@ -300,6 +328,8 @@ export class Battle {
     this.foeCx = new Array(nT).fill(0); // centre of each side's armed enemies
     this.danceInit = false; this.midX = 0; this.midY = 0; // the dance: partners given out yet; middle of every armed ship
     this._dDes = 0; this._dFace = null; this._dK = 1; this._dFar = false; // danceSteer's answers
+    this.bodyFront = new Float64Array(nT); this.bodyV = new Float64Array(nT); this.meleeGo = new Uint8Array(nT); this.mid0 = null; this._mk = 1; // each side's main body (see LANE_W): how far forward its front is, how fast it advances, has it gone in; the middle of the battle at the start
+    this.fUx = new Float64Array(nT); this.fUy = new Float64Array(nT); this.fDep = new Float64Array(nT); this.fLat = new Float64Array(nT); // the enemy formation as each side sees it: the way to it (unit), its spread along and across that (see MELEE)
     this.ownCx = new Array(nT).fill(0); this.ownCy = new Array(nT).fill(0); // centre of each side's own armed ships (flankers' and raiders' goals, see pickGoal)
     this.foeCy = new Array(nT).fill(0);
     this.foeArmed = [];
@@ -804,7 +834,7 @@ export class Battle {
     let ax = 0, ay = 0, an = 0;
     for (let t = 0; t < nT; t++) for (const e of this.armed[t]) { e.dancers = 0; ax += e.x; ay += e.y; an++; }
     for (let t = 0; t < nT; t++) for (const e of this.armed[t]) if (e.partner && !e.partner.dead) e.partner.dancers++;
-    if (an) { this.midX = ax / an; this.midY = ay / an; }
+    if (an) { this.midX = ax / an; this.midY = ay / an; if (!this.mid0) this.mid0 = [this.midX, this.midY]; }
     // Each side's enemies: one list (the other side's, with two sides) and their centre.
     for (let t = 0; t < nT; t++) {
       const foes = this.foes[t];
@@ -815,6 +845,36 @@ export class Battle {
       if (pool.length) { this.foeCx[t] = x / pool.length; this.foeCy[t] = y / pool.length; }
       const m = this.armed[t].length;
       if (m) { this.ownCx[t] = sx[t] / m; this.ownCy[t] = sy[t] / m; }
+      // The enemy formation (MELEE): which way it lies and how far it spreads along and across that. The way is set when
+      // the fleets are apart and only turns slowly, so it still means "their side" once the two are in among each other.
+      if (m && pool.length) {
+        const fx = this.foeCx[t], fy = this.foeCy[t];
+        let ux = fx - this.ownCx[t], uy = fy - this.ownCy[t];
+        const ul = Math.hypot(ux, uy), had = this.fUx[t] !== 0 || this.fUy[t] !== 0;
+        if (!had) { if (ul > 1) { this.fUx[t] = ux / ul; this.fUy[t] = uy / ul; } else { this.fUx[t] = t % 2 ? -1 : 1; } }
+        else if (ul > 300) { const k = 0.01; ux = this.fUx[t] + (ux / ul - this.fUx[t]) * k; uy = this.fUy[t] + (uy / ul - this.fUy[t]) * k; const l = Math.hypot(ux, uy) || 1; this.fUx[t] = ux / l; this.fUy[t] = uy / l; }
+        ux = this.fUx[t]; uy = this.fUy[t];
+        let sd = 0, sl = 0;
+        for (let k = 0; k < pool.length; k++) { const o = pool[k], px = o.x - fx, py = o.y - fy, d = px * ux + py * uy, l = py * ux - px * uy; sd += d * d; sl += l * l; }
+        this.fDep[t] = Math.sqrt(sd / pool.length); this.fLat[t] = Math.sqrt(sl / pool.length);
+        // Its own main body, and the moment its close-in ships go in (see LANE_W).
+        if (!this.meleeGo[t]) {
+          let n = 0, sp = 0, sp2 = 0, sv = 0, mob = 0;
+          for (const e of this.armed[t]) {
+            if (e.fixed || e.still) continue;
+            mob++;
+            if (e.closeIn) continue;
+            const p = e.x * ux + e.y * uy; n++; sp += p; sp2 += p * p; sv += e.vx * ux + e.vy * uy;
+          }
+          if (n < 3 || n < mob * 0.15) this.meleeGo[t] = 1; // no main body to wait for
+          else {
+            const mean = sp / n, front = mean + Math.sqrt(Math.max(0, sp2 / n - mean * mean));
+            this.bodyFront[t] = front; this.bodyV[t] = sv / n;
+            const foeFront = fx * ux + fy * uy - 1.2 * this.fDep[t];
+            if (foeFront - front < CHARGE_GO || (this.now > 100 && sv / n < 1.5) || this.now > 600) this.meleeGo[t] = 1;
+          }
+        }
+      }
     }
   }
 
@@ -859,7 +919,7 @@ export class Battle {
     const dp = DANCE.on && !e.fixed ? this.dancePartner(e) : null;
     if (dp) { // dancing: its partner goes first in its guns' list (steering is the dance's, not the stance's goal)
       if (!best.includes(dp)) { best.unshift(dp); if (best.length > maxT) best.pop(); }
-    } else if (e.stance === 'flank' || e.stance === 'raid' || e.stance === 'charge') {
+    } else if (e.stance === 'flank' || e.stance === 'raid' || e.stance === 'charge' || lineMoves(e)) {
       this.pickGoal(e);
       // Guns fire at the goal too (it goes first), as well as at whatever is nearest.
       const g = e.goal;
@@ -874,8 +934,19 @@ export class Battle {
    */
   pickGoal(e) {
     const g = e.goal, live = g && !g.dead && armedShip(g) && !this.routedTeams[g.team] && !this.fr[(e.team << 4) | g.team];
-    if (live && (e.stance === 'raid' || (g.x - e.x) ** 2 + (g.y - e.y) ** 2 < GOAL_REACH * GOAL_REACH)) return;
-    e.goal = null; e.runPhase = 0;
+    const melee = MELEE.on && (MELEE.team < 0 || MELEE.team === e.team);
+    if (melee) {
+      // Charge dogfights: an enemy close-in ship near it comes before the ship it was diving for.
+      if (live && e.stance === 'charge' && !g.closeIn) {
+        for (const o of e.targets) if (o.closeIn && !o.fixed && armedShip(o) && (o.x - e.x) ** 2 + (o.y - e.y) ** 2 < DOG_REACH * DOG_REACH) { e.goal = o; e.runPhase = 0; e.runT = 0; return; }
+      }
+      if (live && (e.stance === 'raid' || e.stance === 'flank' && e.runPhase < 2 || (g.x - e.x) ** 2 + (g.y - e.y) ** 2 < GOAL_REACH * GOAL_REACH)) return;
+      e.goal = null;
+      if (e.stance === 'charge' || e.stance === 'line') e.runPhase = 0; // (a raider's and a flanker's phase is where it is on its way: steerMelee's)
+    } else {
+      if (live && (e.stance === 'raid' || (g.x - e.x) ** 2 + (g.y - e.y) ** 2 < GOAL_REACH * GOAL_REACH)) return;
+      e.goal = null; e.runPhase = 0;
+    }
     let best = null, bs = -Infinity;
     const pool = this.foeArmed[e.team];
     // Which way is "deeper into the enemy": from our side's middle to theirs (owner, 22 Nov 2026: they're meant to go
@@ -884,9 +955,29 @@ export class Battle {
     let ux = fx - this.ownCx[t], uy = fy - this.ownCy[t];
     const ul = Math.hypot(ux, uy);
     if (ul > 1) { ux /= ul; uy /= ul; } else { ux = 0; uy = 0; }
+    // The melee: deeper is along the way the enemy lay (it doesn't flip once the fleets are in among each other); a raider
+    // on its way back through wants them the other way; a Charge ship stays with what's near it and likes a dogfight.
+    let near = 200, dog = 0;
+    const line = e.stance === 'line';
+    if (melee) {
+      ux = this.fUx[t]; uy = this.fUy[t];
+      if (e.stance === 'raid' && e.runPhase >= 2) { ux = -ux; uy = -uy; }
+      if (e.stance === 'charge') { near = 120; dog = 1.5; }
+      if (line) { near = 90; ux = 0; uy = 0; } // Front line on the move: what's in front of it, not what's deep
+    }
+    // Its column (see LANE_W): what it goes for lies ahead of it, not off to the side.
+    const rx = -this.fUy[t], ry = this.fUx[t], laneC = melee && this.mid0 ? this.laneOf(e, rx, ry) : 0, m0 = this.mid0;
     const score = (o) => {
       const d = Math.hypot(o.x - e.x, o.y - e.y);
       if (d > GOAL_REACH) return;
+      if (melee) {
+        if (line && (o.fixed || o.tiles)) return; // defences and giant hulls it fights the old way, holding its distance
+        const depth = (o.x - fx) * ux + (o.y - fy) * uy;
+        const off = m0 && e.stance !== 'flank' && e.stance !== 'line' ? Math.abs((o.x - m0[0]) * rx + (o.y - m0[1]) * ry - laneC) / LANE_PULL : 0;
+        const sc = Math.log(o.mass) - d / near + Math.max(-2, Math.min(3, depth / GOAL_DEPTH)) - HUNT_SPREAD * o.hunters / Math.max(1, o.radius / 10) + (o.closeIn && !o.fixed ? dog : 0) - (o.fixed ? 1 : 0) - (off < 3 ? off : 3);
+        if (sc > bs) { bs = sc; best = o; }
+        return;
+      }
       // Bigger is better, but not at any distance: 10x the mass is worth ~460 further away, and a ship GOAL_DEPTH
       // behind the enemy's middle counts like one 2.7x the mass, so they go for the big ships at the back.
       const depth = (o.x - fx) * ux + (o.y - fy) * uy;
@@ -1059,7 +1150,7 @@ export class Battle {
     let desired = Math.atan2(dy, dx);
     if (disarmed) desired += Math.PI; // crippled: run away from the enemy fleet
     const pr = e.prefRange;
-    let slow = false, hold = false, backX = 0, backY = 0, thread = false, face = null;
+    let slow = false, hold = false, backX = 0, backY = 0, thread = false, face = null, melee = false;
     let ward = e.stance === 'escort' && e.ward && !e.ward.dead ? e.ward : null;
     let wantK = 1;
     // Escorts break station to attack anything that gets within 250 of their ward.
@@ -1080,11 +1171,12 @@ export class Battle {
       const qx = sx - e.x, qy = sy - e.y, qd = Math.hypot(qx, qy);
       desired = qd > 6 ? Math.atan2(qy, qx) : Math.atan2(ey, ex);
       slow = qd < 25;
-    } else if (!disarmed && (e.stance === 'flank' || e.stance === 'raid' || (e.stance === 'charge' && e.goal && !e.goal.dead))) {
+    } else if (!disarmed && (e.stance === 'flank' || e.stance === 'raid' || ((e.stance === 'charge' || lineMoves(e)) && e.goal && !e.goal.dead))) {
       // Charge ships circle their goal point blank at full speed like flankers, instead of stopping beside it (owner,
       // 22 Nov 2026: "in a totally close-in… scenario ships should be going at full speed all the time unless slowing
       // down turning").
-      [desired, slow] = this.steerGoal(e, desired, pr);
+      if (MELEE.on && (MELEE.team < 0 || MELEE.team === e.team)) { desired = this.steerMelee(e, desired, pr); melee = true; wantK = this._mk; }
+      else [desired, slow] = this.steerGoal(e, desired, pr);
       thread = this._thread;
       // Flying past or circling its goal, it turns its guns on it and keeps going the way it was (owner, 22 Nov 2026:
       // "ships move past each other broadsiding each other"): the hull faces where most of its firepower bears on the
@@ -1141,7 +1233,23 @@ export class Battle {
       if (dot < 0) { sx -= dot * fx; sy -= dot * fy; }
       desired = Math.atan2(fy + sy * SPACING_TURN, fx + sx * SPACING_TURN);
     }
-    const mv = e.mv, da = wrapAngle((face !== null ? face : desired) - e.a), mt = (da > 0 ? mv[MV_TP] : mv[MV_TN]) * DT;
+    const mv = e.mv;
+    if (melee) {
+      // Wide arcs: its course turns no tighter than a circle it can be seen flying (never tighter than the hull can turn).
+      const R = MELEE_ARC + MELEE_ARC_R * e.radius, w = (e.maxSpeed / R) * DT;
+      let hd = this.now - mv[MV_HDT] > 3 ? (e.vx * e.vx + e.vy * e.vy > 1 ? Math.atan2(e.vy, e.vx) : e.a) : mv[MV_HD];
+      const dh = wrapAngle(desired - hd);
+      hd += dh > w ? w : dh < -w ? -w : dh;
+      mv[MV_HD] = hd; mv[MV_HDT] = this.now; desired = hd;
+      // Guns on its goal while it flies by, but never at the cost of its speed: turned that way, can its thrusters still
+      // carry it along its course? (Sideways and backwards are as fast as the thrusters facing that way make them.)
+      if (face !== null) {
+        const rel = desired - face, cf = Math.cos(rel), sf = Math.sin(rel);
+        const kf = cf >= 0 ? 1 : mv[MV_BACK] / (-cf * e.maxSpeed + 1e-9), kl = (sf >= 0 ? mv[MV_DOWN] : mv[MV_UP]) / (Math.abs(sf) * e.maxSpeed + 1e-9);
+        if ((kf < kl ? kf : kl) < FACE_KEEP) face = null;
+      }
+    }
+    const da = wrapAngle((face !== null ? face : desired) - e.a), mt = (da > 0 ? mv[MV_TP] : mv[MV_TN]) * DT;
     e.a = wrapAngle(e.a + (da > mt ? mt : da < -mt ? -mt : da));
     e.c = Math.cos(e.a); e.s = Math.sin(e.a);
     // Travelling one way while facing another (strafing past its goal): thrust along the way it's going.
@@ -1500,6 +1608,137 @@ export class Battle {
     const l = Math.hypot(sx, sy);
     if (l > 1) { sx /= l; sy /= l; }
     e.sepX = sx; e.sepY = sy;
+  }
+
+  /**
+   * The melee (see MELEE): where a close-in ship wants to go this tick. Sets this._thread (look for a way through the
+   * ships ahead). e.runPhase is where it is on its way:
+   *   flank  0 not decided, 1 out to the enemy's wing, 2 round behind their back row, 3 on its goal (circling)
+   *   raid   0 run in, 1 on through and out the far side, 2 run in from behind, 3 back through and out the near side
+   *   charge 0 run in / on its tail, 1 out past it (passes on ships that aren't dogfighting)
+   */
+  /** The middle of e's column (see LANE_W), as a distance along the line from the middle of the battle at its start. */
+  laneOf(e, rx, ry) {
+    const L = (e.x - this.mid0[0]) * rx + (e.y - this.mid0[1]) * ry, off = (e.team & 1) * 0.5;
+    return (Math.round(L / LANE_W - off) + off) * LANE_W;
+  }
+
+  /**
+   * On its way in, not yet at the enemy's front (see LANE_W): close up into its column and keep station ahead of the main
+   * body until it goes in (this._mk: the share of its speed it wants). Null when it has a fight on its hands already
+   * (an enemy within CHARGE_NEAR, or a Charge ship's dogfight).
+   */
+  laneIn(e, g) {
+    const t = e.team, ux = this.fUx[t], uy = this.fUy[t];
+    if (g && e.stance === 'charge' && g.closeIn && (g.x - e.x) ** 2 + (g.y - e.y) ** 2 < DOG_REACH * DOG_REACH) return null;
+    let near = Infinity;
+    for (const o of e.targets) { const d = (o.x - e.x) ** 2 + (o.y - e.y) ** 2; if (d < near) near = d; }
+    const close = near < CHARGE_NEAR * CHARGE_NEAR;
+    if (!this.meleeGo[t] && !close) {
+      const ahead = e.x * ux + e.y * uy - this.bodyFront[t], k = this.bodyV[t] / (e.maxSpeed + 1e-9) + (CHARGE_LEAD - ahead) / 100;
+      this._mk = k < 0.15 ? 0.15 : k > 1 ? 1 : k;
+    } else if (close) return null;
+    const rx = -uy, ry = ux, L = (e.x - this.mid0[0]) * rx + (e.y - this.mid0[1]) * ry;
+    let k = (this.laneOf(e, rx, ry) - L) / LANE_PULL;
+    k = (k > 1 ? 1 : k < -1 ? -1 : k) * 0.9;
+    return Math.atan2(uy + ry * k, ux + rx * k);
+  }
+
+  steerMelee(e, desired, pr) {
+    this._mk = 1;
+    const t = e.team, ux = this.fUx[t], uy = this.fUy[t], fx = this.foeCx[t], fy = this.foeCy[t];
+    const px = e.x - fx, py = e.y - fy, dep = px * ux + py * uy, lat = py * ux - px * uy; // how deep into the enemy formation, how far along it
+    const sd = this.fDep[t], sl = this.fLat[t];
+    this._thread = true;
+    e.runT += DT;
+    if (e.stance === 'line') {
+      // Front line on the move (MELEE.line): it sails past what it's fighting at its own distance, guns on it, carries on
+      // LINE_OUT past it, comes about and passes the next one.
+      const g = e.goal;
+      this._thread = false;
+      const dx = g.x - e.x, dy = g.y - e.y, dc = Math.hypot(dx, dy) || 1;
+      if (e.runPhase === 0) {
+        const side = g.radius * 0.7 + e.radius + pr * LINE_PASS;
+        const ax = g.x - (dy / dc) * side * e.orbit, ay = g.y + (dx / dc) * side * e.orbit;
+        const passed = dc < side * 1.5 + 20 && dx * e.vx + dy * e.vy < 0;
+        if (passed || e.runT > 60) { e.runPhase = 1; e.runA = Math.atan2(e.vy, e.vx); e.runT = 0; }
+        return Math.atan2(ay - e.y, ax - e.x);
+      }
+      if (dc > g.radius + pr * LINE_PASS + LINE_OUT + e.radius || e.runT > 25) { e.runPhase = 0; e.runT = 0; e.orbit = -e.orbit; e.goal = null; this.pickGoal(e); }
+      return e.runA;
+    }
+    if (e.stance === 'flank') {
+      if (e.runPhase === 0) { // round the wing, or straight through? The outer ones go round, by the side they're on.
+        e.runT = 0;
+        if (Math.abs(lat) > FLANK_ROUND * sl && sl > 60 && dep < -sd) { e.runPhase = 1; e.orbit = lat > 0 ? 1 : -1; }
+        else e.runPhase = 3;
+      }
+      if (e.runPhase < 3) {
+        const side = e.orbit, wing = FLANK_WING * sl + FLANK_WIDE + e.radius, back = sd * 1.3 + 80;
+        // 1: out to a point off the wing, level with their front; 2: on to one behind their back row, then in.
+        const wd = e.runPhase === 1 ? -sd : back, wl = side * (e.runPhase === 1 ? wing : wing * 0.8);
+        const dd = wd - dep, dl = wl - lat;
+        if (e.runPhase === 1 && (dep > -sd - 40 || dd * dd + dl * dl < 70 * 70)) { e.runPhase = 2; e.runT = 0; }
+        else if (e.runPhase === 2 && (dep > back - 50 || e.runT > 60)) { e.runPhase = 3; e.runT = 0; e.goal = null; this.pickGoal(e); }
+        if (e.runPhase < 3) return Math.atan2(dd * uy + dl * ux, dd * ux - dl * uy);
+      }
+      const g = e.goal;
+      if (!e.runA && dep < -(sd * 1.2 + 60)) { const h = this.laneIn(e, null); if (h !== null) return h; } // going through: in with the spearheads
+      e.runA = 1; // (a flanker's runA: it has reached the enemy)
+      if (!g || g.dead) return desired;
+      const dx = g.x - e.x, dy = g.y - e.y, dc = Math.hypot(dx, dy) || 1, to = Math.atan2(dy, dx);
+      const d = (g.tiles ? this.gapTo(e, g) : dc - g.radius * 0.8) - e.radius * 0.5;
+      // It circles wide enough for the arc it flies (a tight circle would have it spiralling in and out).
+      const want = Math.max(pr, (MELEE_ARC + MELEE_ARC_R * e.radius) * 0.9);
+      if (d > want * 1.8) return to;
+      this._thread = false;
+      const k = Math.max(-1, Math.min(1, (d - want) / want));
+      return to + e.orbit * (Math.PI / 2 - 0.9 * k);
+    }
+    const g = e.goal;
+    if (e.runPhase === 0 && dep < -(sd * 1.2 + 60)) { const h = this.laneIn(e, g); if (h !== null) return h; }
+    if (!g || g.dead) return desired;
+    const dx = g.x - e.x, dy = g.y - e.y, dc = Math.hypot(dx, dy) || 1, to = Math.atan2(dy, dx);
+    if (e.stance === 'raid') {
+      const dir = e.runPhase >= 2 ? -1 : 1; // out through their formation, or back through it
+      if ((e.runPhase & 1) === 0) { // run in, aiming beside the target so the pass skims its hull
+        const side = g.radius * 0.7 + e.radius + pr * 0.5;
+        const ax = g.x - (dy / dc) * side * e.orbit, ay = g.y + (dx / dc) * side * e.orbit;
+        const passed = dc < g.radius + e.radius + pr * 1.5 + 20 && dx * e.vx + dy * e.vy < 0;
+        if (passed || e.runT > 30) { e.runPhase |= 1; e.runA = Math.atan2(e.vy + dir * uy * e.maxSpeed, e.vx + dir * ux * e.maxSpeed); e.runT = 0; }
+        return Math.atan2(ay - e.y, ax - e.x);
+      }
+      // On through and out the far side of the whole formation (not just past the target), then round for the next run.
+      const lim = Math.max(8, Math.min(30, (2 * RAID_FAR * sd + 2 * RAID_CLEAR) / (e.maxSpeed + 1)));
+      if (dir * dep > RAID_FAR * sd + RAID_CLEAR || e.runT > lim) {
+        e.runPhase = (e.runPhase + 1) & 3; e.runT = 0; e.orbit = -e.orbit; e.goal = null;
+        this.pickGoal(e);
+        return e.runA;
+      }
+      return e.runA;
+    }
+    // Charge. A dogfight: get on its tail (a point behind it, the way it's flying), flat out.
+    const gs = Math.hypot(g.vx, g.vy);
+    if (g.closeIn && !g.fixed && gs > 0.3 * g.maxSpeed) {
+      const back = g.radius + e.radius + DOG_TAIL;
+      e.runPhase = 0;
+      if (dc < back * 0.6) return to + e.orbit * 0.9; // right on top of it: swing out
+      return Math.atan2(g.y - (g.vy / gs) * back - e.y, g.x - (g.vx / gs) * back - e.x);
+    }
+    // Anything else: point-blank strafing passes (CHARGE_SIDE off the hull, CHARGE_OUT out the far side, then the next one).
+    if (e.runPhase === 0) {
+      const side = g.radius * 0.7 + e.radius + CHARGE_SIDE;
+      const ax = g.x - (dy / dc) * side * e.orbit, ay = g.y + (dx / dc) * side * e.orbit;
+      const passed = dc < g.radius + e.radius + pr * 1.5 + 20 && dx * e.vx + dy * e.vy < 0;
+      if (passed || e.runT > 30) { e.runPhase = 1; e.runA = Math.atan2(e.vy, e.vx); e.runT = 0; }
+      return Math.atan2(ay - e.y, ax - e.x);
+    }
+    if (dc > g.radius + CHARGE_OUT + e.radius * 2 || e.runT > RAID_OUT_T) {
+      e.runPhase = 0; e.runT = 0; e.orbit = -e.orbit; e.goal = null;
+      this.pickGoal(e);
+      return e.runA;
+    }
+    return e.runA;
   }
 
   /**

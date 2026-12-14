@@ -47,6 +47,9 @@ Each tick:
    within 250 of it; each big ship takes a limited number of escorts so they spread out).
    Ships ignore fleeing disarmed wrecks unless they are within 150.
    Ships that lose every weapon flee; ships that lose every engine crawl on hub thrusters.
+   Since 14 Dec 2026 the close-in stances (Charge, Flanker, Raider) steer by `steerMelee()` (see the `MELEE` comment in
+   `battle.js`): wide arcs, columns on the way in, flankers round the wing, raiders right through and back, Charge
+   dogfighting; `tools/melee.mjs` measures how far the two sides get in among each other.
 2. **Broadphase rebuild.** A uniform 32-unit grid is rebuilt from scratch with a counting sort:
    two passes over the entities, no allocation, no hash maps.
 3. **Projectiles.** Each kinetic round or missile sweeps a segment for this tick. The grid gives
