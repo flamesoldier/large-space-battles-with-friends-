@@ -26,7 +26,7 @@ import {
   createWorld, advanceTo, dueEvent, planEvent, applyEvent, siegeAt, siegeParties, hostile, defendersAt, buildShipyard, editShipyard, editShipyards, quoteEditAll, editableYards, quoteEdit, quoteShipyard,
   sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, nextHop, pinned, holdReason, previewFleet, shipsAt, incomeOf, allied, playerName, designOf, fleetValue, worthOf, countShips, fmtHours,
   sellValue, nextSaleAt, yardListValue, YARD_MS, HOLD_MS, upgradeWorld, yardIdle,
-  admiralOf, admiralsOf, admiralBonus, setAdmiralOrder, renameAdmiral, setFlagship, admiralWaits, admiralShips, waitingFor, admiralNextMove, attackOnHold,
+  admiralOf, admiralsOf, admiralBonus, setAdmiralOrder, renameAdmiral, setFlagship, setFlagshipDefault, defaultShip, admiralWaits, admiralShips, waitingFor, admiralNextMove, attackOnHold,
   proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, proposalsFor, hasProposed, giveCredits,
   isOpenSeat, freeColors, renameDesign, setDesignOrders, renamePlanet, setLayout, layoutAt, saveBlueprint, deleteBlueprint, buildDefense, defenseProblem, cancelSale, jobsAt,
   worldIncome, buyBuildings, renameSpecies, setSpeciesPortrait, homeChoices, mayChooseHome, chooseHome, TRAITS, TRAIT_KEYS, traitOf, mayChooseTrait, chooseTrait,
@@ -1195,6 +1195,9 @@ function admiralPanel(P) {
   if (own && !me().eliminated) {
     html += admiralOrderRows(A);
     html += `<div class="row"><button class="small go" data-act="adm-ship" data-adm="${A.id}" ${busy ? 'disabled' : ''} title="Design the admiral's ship: free, worth up to ${fmt(flagshipBudget(A.level))} cr at level ${A.level}">Redesign the admiral's ship…</button>${A.custom ? `<button class="small" data-act="adm-ready" data-adm="${A.id}" ${busy ? 'disabled' : ''} title="Go back to the ready-made ship for the admiral's level">Ready-made ship</button>` : ''}</div>`;
+    { const dfl = defaultShip(world, A.owner, A.level); // 15 Dec 2026: a player's own ship for every admiral reaching a level
+      if (A.custom && dfl !== A.ship) html += `<div class="row"><button class="small" data-act="adm-dflt" data-adm="${A.id}" ${busy ? 'disabled' : ''} title="Every admiral of yours who reaches level ${A.level} from now on (and new admirals, at level 1) gets this ship">Use this ship for all level ${A.level} admirals</button></div>`;
+      if (dfl) html += `<p class="hint">Admirals of yours reaching level ${A.level} get ${esc(world.designs[dfl].name)}. <button class="small" data-act="adm-nodflt" data-adm="${A.id}" ${busy ? 'disabled' : ''}>Stop</button></p>`; }
     html += `<p class="hint">Every ship built here flies with the admiral, one hyperlane at a time; new ones wait here until the admiral comes back. The admiral decides where to go unless you give orders, and keeps your shipyards safe first (never going further than they can get back from before an enemy fleet could attack them), so you lose nothing by leaving it to them. If the admiral's ship is destroyed in a battle it teleports out: admirals never die. If the fleet loses, it falls back home with what's left, collects the ships waiting there and sets off again. If this world falls and the fleet is then beaten, the fleet is gone; retake the world and build a shipyard to bring the admiral back. The admiral goes up a level each time the fleet destroys ${fmt(200000)} cr, then twice as much again; each level doubles what the admiral's ship can be worth and adds ${pctOf(ADMIRAL_LEVEL_BONUS)} to the fleet's ship damage and health and to this world's income.</p>`;
   }
   return html;
@@ -1437,6 +1440,7 @@ $('panel').addEventListener('click', (e) => {
   else if (act === 'adm-rename') openRename(null, null, b.dataset.adm);
   else if (act === 'adm-ship') openDesigner(sel.id, 'flagship', b.dataset.adm);
   else if (act === 'adm-ready') setFlag(b.dataset.adm, null);
+  else if (act === 'adm-dflt' || act === 'adm-nodflt') setFlagDefault(b.dataset.adm, act === 'adm-dflt');
   else if (act === 'unsell') keepYard(sel.id, b.dataset.yard);
   else if (act === 'stop-fleet') stopTrip(Number(b.dataset.fleet));
   else if (act === 'rally-all') rallyHere(sel.id, true);
@@ -1627,6 +1631,15 @@ async function setFlag(aid, design) {
   toast(`Admiral ${A.name} commands the ${world.designs[A.ship].name} from the next battle.`);
   save(); renderPanel(true); renderEvents();
   return true;
+}
+
+async function setFlagDefault(aid, on) {
+  if (busy) return;
+  const r = await perform({ type: 'flagshipDefault', admiral: aid, on }, () => setFlagshipDefault(world, ui.me, aid, on));
+  if (!r.ok) { toast(r.error, true); return; }
+  const A = world.admirals[aid];
+  toast(on ? `Every admiral of yours reaching level ${A.level} will command the ${world.designs[A.ship].name}.` : `Admirals reaching level ${A.level} get the ready-made ship again.`);
+  save(); renderPanel(true); renderEvents();
 }
 
 // ------------------------------------------------------------ shipyards

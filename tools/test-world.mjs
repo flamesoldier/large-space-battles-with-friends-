@@ -8,7 +8,7 @@ import {
   createWorld as createWorld0, advanceTo, runWorld, buildShipyard, editShipyard, editShipyards, quoteEdit, quoteShipyard, sendFleet, previewFleet,
   shipsAt, incomeOf, allied, YARD_MS, HOLD_MS, designOf, upgradeWorld,
   proposeAlliance, acceptAlliance, breakAlliance, proposalsFor, dueEvent, siegeAt, renameDesign, renamePlanet,
-  buildDefense, setLayout, saveBlueprint, deleteBlueprint, planEvent, applyEvent, registerDesign, jobsAt, setAdmiralOrder, renameAdmiral, setFlagship, admiralOf, admiralWaits, admiralShips, waitingFor, payBounties, payKillBounties, giveCredits, worthOf, fleetValue, stopFleet, setRally, rallyAll,
+  buildDefense, setLayout, saveBlueprint, deleteBlueprint, planEvent, applyEvent, registerDesign, jobsAt, setAdmiralOrder, renameAdmiral, setFlagship, setFlagshipDefault, defaultShip, grantAdmiral, admiralOf, admiralWaits, admiralShips, waitingFor, payBounties, payKillBounties, giveCredits, worthOf, fleetValue, stopFleet, setRally, rallyAll,
   checkWin, nextHop, isLocked, pinned, togetherDraw, setDesignOrders, dispatchAll, holdReason, addShips, setDestination, destinationAll, countShips, makeBot, fleetSpeed, retreatPlan, addLane, addLatePlayer, lateSpotProblem, MAX_SEATS,
   buyBuildings, renameSpecies, setSpeciesPortrait, homeChoices, mayChooseHome, chooseHome, worldIncome, warPlan, admiralNextMove,
   applyAdmiralBonuses, admiralBonus, admiralPower, BOON_SHARE,
@@ -2177,6 +2177,21 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(!setFlagship(w4, 1, A4.id, mine).ok, 'only his player redesigns it');
   ok(setFlagship(w4, 0, A4.id, mine).ok && w4.designs[A4.ship].name === 'My flagship' && A4.custom, 'a player\'s own design');
   ok(setFlagship(w4, 0, A4.id, null).ok && !A4.custom && worthOf(w4, A4.ship) <= flagshipBudget(A4.level), 'and back to the ready-made one');
+  // A player's own ship for every admiral reaching a level (owner, 15 Dec 2026).
+  {
+    const wd = JSON.parse(JSON.stringify(w4)), Ad = wd.admirals[A4.id];
+    ok(!setFlagshipDefault(wd, 0, Ad.id, true).ok, 'level default: only from a redesigned ship');
+    setFlagship(wd, 0, Ad.id, mine);
+    ok(!setFlagshipDefault(wd, 1, Ad.id, true).ok && setFlagshipDefault(wd, 0, Ad.id, true).ok && defaultShip(wd, 0, 2) === Ad.ship && defaultShip(wd, 1, 2) === null, 'level default: set by his player only, for his level');
+    const P2 = wd.planets.find((p) => p.owner === null && !p.horror) ?? wd.planets.find((p) => p.id !== h4);
+    P2.owner = 0; P2.garrison = [];
+    buildShipyard(wd, 0, P2.id, { ...makeDesign('frigate', 4), name: 'Picket' });
+    const An = admiralOf(wd, P2);
+    ok(An && An.level === 1 && !An.custom, 'a new admiral still gets the ready-made level 1 ship (no level 1 default)');
+    grantAdmiral(wd, An, levelFor(0).need);
+    ok(An.level === 2 && An.ship === Ad.ship && An.custom, 'reaching level 2, an admiral gets the player\'s level 2 ship');
+    ok(setFlagshipDefault(wd, 0, Ad.id, false).ok && defaultShip(wd, 0, 2) === null && !wd.flagshipDefaults[0], 'and it can be turned off');
+  }
 
   // A whole game with bots: every admiral is either parked or flying, every fleet has one, no ship belongs to nobody.
   for (const [seed, np] of [[5, 4], [9, 6]]) {

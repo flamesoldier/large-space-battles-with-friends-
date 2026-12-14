@@ -1518,7 +1518,8 @@ function ensureAdmiral(world, P, pid) {
   if (A?.active) return A;
   if (!A) {
     const id = `a${newId(world)}`;
-    A = { id, owner: pid, planet: P.id, name: admiralName(world), total: 0, level: 1, ship: readyShip(world, pid, 1), custom: false,
+    const dflt = defaultShip(world, pid, 1);
+    A = { id, owner: pid, planet: P.id, name: admiralName(world), total: 0, level: 1, ship: dflt ?? readyShip(world, pid, 1), custom: !!dflt,
       at: P.id, fleet: null, order: { kind: 'none' }, recall: false, active: true, since: world.clock };
     world.admirals[id] = A;
     log(world, 'admiral', `Admiral ${A.name} takes command of ${P.name}'s fleet (${playerName(world, pid)}).`, { planet: P.id, players: [pid], admiral: id });
@@ -2456,15 +2457,45 @@ export function setFlagship(world, pid, aid, design) {
   return { ok: true };
 }
 
-/** Credit an admiral with what his fleet destroyed; level him up (a ready-made ship grows with him). */
-function grantAdmiral(world, A, cr) {
+/**
+ * A player's own default admiral's ship for one level (owner, 15 Dec 2026: "make that the default design for all new level 3
+ * admirals for that player"). world.flagshipDefaults = { [pid]: { [level]: design id } }, kept at the top level of the world
+ * (egress). Admirals reaching that level, and new admirals for level 1, get it. Off again with on = false. Returns { ok, error? }.
+ */
+export function setFlagshipDefault(world, pid, aid, on) {
+  const { A, error } = ownAdmiral(world, pid, aid);
+  if (error) return { ok: false, error };
+  world.flagshipDefaults ??= {};
+  const mine = (world.flagshipDefaults[pid] ??= {});
+  if (!on) {
+    delete mine[A.level];
+    if (!Object.keys(mine).length) delete world.flagshipDefaults[pid];
+    return { ok: true };
+  }
+  if (!A.custom) return { ok: false, error: 'Redesign the admiral\'s ship first: the ready-made ship is already what new admirals get.' };
+  mine[A.level] = A.ship;
+  log(world, 'admiral', `${playerName(world, pid)} made ${world.designs[A.ship].name} the ship for every admiral of theirs reaching level ${A.level}.`, { planet: A.planet, players: [pid], admiral: A.id });
+  return { ok: true };
+}
+
+/** The player's default ship for a level, if they set one and it still fits that level's budget; else null. */
+export function defaultShip(world, pid, level) {
+  const id = world.flagshipDefaults?.[pid]?.[level];
+  const d = id != null ? world.designs[id] : null;
+  return d && d.owner === pid && worthOf(world, id) <= flagshipBudget(level) ? id : null;
+}
+
+/** Credit an admiral with what his fleet destroyed; level him up (a ready-made ship grows with him; a default for the level replaces his ship). */
+export function grantAdmiral(world, A, cr) {
   if (!(cr > 0)) return;
   A.total += cr;
   const L = levelFor(A.total).level;
   if (L <= A.level) return;
   A.level = L;
-  if (!A.custom) A.ship = readyShip(world, A.owner, L);
-  log(world, 'admiral', `Admiral ${A.name} reached level ${L}: the admiral's ship can now be worth ${flagshipBudget(L).toLocaleString()} cr${A.custom ? ' (redesign it to use it)' : ''}.`,
+  const dflt = defaultShip(world, A.owner, L);
+  if (dflt) { A.ship = dflt; A.custom = true; }
+  else if (!A.custom) A.ship = readyShip(world, A.owner, L);
+  log(world, 'admiral', `Admiral ${A.name} reached level ${L}: the admiral's ship can now be worth ${flagshipBudget(L).toLocaleString()} cr${dflt ? `; the admiral now commands your level ${L} ship, ${world.designs[dflt].name}` : A.custom ? ' (redesign it to use it)' : ''}.`,
     { planet: A.planet, players: [A.owner], admiral: A.id });
 }
 
