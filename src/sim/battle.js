@@ -3281,15 +3281,16 @@ export class Battle {
    * false) if a friendly ship is first in line, so a slow-recharging shot isn't wasted.
    * Sweeps from hit to hit rather than scanning the whole line, since the budget is small.
    */
-  // LASER_NO_HORROR (owner, 14 Dec 2026: "at about 2 minutes in this fight a bunch of horrors spawn but then almost immediately die for no
-  // reason"): lasers never hurt an interdimensional horror (hor 1), neither picking one to shoot at (fireAtFighter) nor burning one their beam
-  // crosses. A rift opening inside a big fleet put its horrors in reach of hundreds of idle lasers (1,000 a beam, never missing): they died in
-  // 2-12 s, 93% of it to lasers. Angels, dragons and witches are hit by lasers as before.
+  // A horror stops a laser beam (owner, 14 Dec 2026: "it looked like lasers penetrated through the horrors which would of hurt the ones behind
+  // it making each laser do 1000-5000 damage instead of 1000"): the first enemy horror on the line (hor 1) takes what is left of the beam
+  // after any hull in front of it, and the beam ends there. Fighters are still burnt out all along it (up to where it ends).
   fireLaser(e, x0, y0, ax, ay, W) {
     this.dmgBy = e.team;
     const dx = ax - x0, dy = ay - y0, d = Math.hypot(dx, dy) || 1;
-    const x1 = x0 + (dx / d) * W.range, y1 = y0 + (dy / d) * W.range;
-    let sx = x0, sy = y0, budget = W.damage * e.dmgK, last = null, ex = x1, ey = y1;
+    let x1 = x0 + (dx / d) * W.range, y1 = y0 + (dy / d) * W.range;
+    const hj = this.hN && this.fFoe[e.team] ? this.horrorOnSegment(x0, y0, x1, y1, e.team) : -1;
+    if (hj >= 0) { x1 = x0 + (x1 - x0) * this._ft; y1 = y0 + (y1 - y0) * this._ft; } // the beam goes no further than the horror
+    let sx = x0, sy = y0, budget = W.damage * e.dmgK, last = null, ex = x1, ey = y1, hitH = false;
     for (let guard = 0; guard < 48; guard++) {
       if (!this.sweep(sx, sy, x1, y1, e.id)) break;
       const o = this.hitE, cell = this.hitCell, t = this.hitT;
@@ -3305,12 +3306,13 @@ export class Battle {
       if (budget <= 0) { ex = hx; ey = hy; break; }
       sx = hx; sy = hy;
     }
+    if (hj >= 0 && budget > 0) { this.hurtFighter(hj, budget); budget = 0; hitH = true; } // nothing stopped it before the horror
     // The end sits on whatever stopped the beam; if it burned through everything, it ends in
     // empty space at a fixed world point. (It used to be pinned to the shooter there, so the far
     // end swung round with the shooter's turn: lasers looked as if they retargeted wildly.)
     // Enemy fighters on the beam's path are burnt out of the sky (a 400-damage beam kills any).
-    if (this.fFoe[e.team]) this.fightersOnSegment(x0, y0, ex, ey, (j) => { if (this.Fi.hor[j] !== 1 && this.fighterFoe(j, e.team)) this.hurtFighter(j, W.damage * e.dmgK); }); // never a horror (LASER_NO_HORROR)
-    this.recBeam(x0, y0, ex, ey, e.team, 0, last ? 1 : 0, e, budget <= 0 && last ? last : null);
+    if (this.fFoe[e.team]) this.fightersOnSegment(x0, y0, ex, ey, (j) => { if (this.Fi.hor[j] !== 1 && this.fighterFoe(j, e.team)) this.hurtFighter(j, W.damage * e.dmgK); }); // a horror only by the beam's end (above)
+    this.recBeam(x0, y0, ex, ey, e.team, 0, last || hitH ? 1 : 0, e, budget <= 0 && last ? last : null);
     return true;
   }
 
@@ -3977,17 +3979,17 @@ export class Battle {
   }
 
   /**
-   * A fighter on its way to (ax, ay) with a big hull (tile map: a fortress, a giant; not tg) in the way (owner, 14 Dec 2026: "friendly
+   * A fighter on its way to (ax, ay) with a big hull of its own side or an ally (tile map: a fortress, a giant; not tg) in the way (owner, 14 Dec 2026: "friendly
    * fighters get slid along the aegis fortress instead of heading to the enemy"): sliding along a wall the way it was going trapped
    * them in the pockets between a fortress's arms, and some stopped dead in a corner. Only while the straight line on is blocked by
    * the hull's squares: inside its grid it takes the way out (xdist, buildTileDist); just outside (DETOUR_M) it heads for the corner of
    * the grid that takes it round on the shorter side. The world heading, or NaN (nothing in the way); _dtr = the hull.
    */
-  fighterDetour(x, y, ax, ay, tg) {
+  fighterDetour(x, y, ax, ay, tg, team) {
     let best = NaN;
     this._dtr = null;
     this.grid.queryBox(x - 1, y - 1, x + 1, y + 1, (o) => {
-      if (best === best || o.dead || !o.tiles || o === tg) return;
+      if (best === best || o.dead || !o.tiles || o === tg || o.kind !== SHIP || (o.team !== team && !this.fr[(team << 4) | o.team])) return; // its own side's and allies' only (owner, 14 Dec 2026: enemy fighters already fly along an Aegis well)
       const hw = o.w / 2, hh = o.h / 2, M = DETOUR_M;
       const dx = x - o.x, dy = y - o.y, lx = dx * o.c + dy * o.s, ly = -dx * o.s + dy * o.c;
       if (Math.abs(lx) > hw + M || Math.abs(ly) > hh + M) return;
@@ -4153,7 +4155,7 @@ export class Battle {
           ? Math.atan2(-this._hny * g + tg.vy * t, -this._hnx * g + tg.vx * t)
           : Math.atan2(tg.y + tg.vy * t - y, tg.x + tg.vx * t - x);
         if (!hor) { // another big hull in the way: round it, not along it (fighterDetour)
-          const ax = big ? x - this._hnx * g : tg.x, ay = big ? y - this._hny * g : tg.y, dw = this.fighterDetour(x, y, ax, ay, tg);
+          const ax = big ? x - this._hnx * g : tg.x, ay = big ? y - this._hny * g : tg.y, dw = this.fighterDetour(x, y, ax, ay, tg, team);
           if (dw === dw) { want = dw; detour = this._dtr; }
         }
       } else { // circling: along the hull, bent in or out to hold `orbit` blocks off it
@@ -4378,13 +4380,13 @@ export class Battle {
    * Nearest enemy fighter (of `team`) within r of (x, y), or -1. With a ship and weapon given,
    * only fighters that weapon can bear on.
    */
-  nearestFighter(x, y, r, team, e = null, w = null, noHorror = false) {
+  nearestFighter(x, y, r, team, e = null, w = null) {
     if (!this.fFoe[team]) return -1;
     const Fi = this.Fi;
     let best = -1, bd = r * r;
     this.fgrid.queryBox(x - r, y - r, x + r, y + r, (o) => {
       const j = o.i;
-      if (Fi.hp[j] <= 0 || (noHorror && Fi.hor[j] === 1) || !this.fighterFoe(j, team)) return;
+      if (Fi.hp[j] <= 0 || !this.fighterFoe(j, team)) return;
       const d = (Fi.x[j] - x) ** 2 + (Fi.y[j] - y) ** 2;
       if (d >= bd || (e && !this.bears(e, w, x, y, Fi.x[j], Fi.y[j]))) return;
       bd = d; best = j;
@@ -4395,7 +4397,7 @@ export class Battle {
   /** Cannons and lasers with no enemy ship in reach shoot at an enemy fighter. False if none. */
   fireAtFighter(e, w, wx, wy, W) {
     if (!this.fFoe[e.team] || (W.kind !== 'shell' && W.kind !== 'laser')) return false;
-    const j = this.nearestFighter(wx, wy, W.range, e.team, e, w, W.kind === 'laser');
+    const j = this.nearestFighter(wx, wy, W.range, e.team, e, w);
     if (j < 0) return false;
     const Fi = this.Fi, fx = Fi.x[j], fy = Fi.y[j];
     if (W.kind === 'laser') {
@@ -4419,6 +4421,21 @@ export class Battle {
     }
     w.cd = W.auto ? Math.max(0, w.cd) + W.cooldown : W.cooldown * (0.85 + 0.3 * this.rng());
     return true;
+  }
+
+  /** First enemy horror (hor 1) whose body the segment passes through, or -1; sets _ft (where along the segment, 0-1). */
+  horrorOnSegment(x0, y0, x1, y1, team) {
+    const Fi = this.Fi, R = HORROR.r, sdx = x1 - x0, sdy = y1 - y0, len2 = sdx * sdx + sdy * sdy || 1e-9;
+    let best = -1, bt = 2;
+    this.fgrid.queryBox(Math.min(x0, x1) - R, Math.min(y0, y1) - R, Math.max(x0, x1) + R, Math.max(y0, y1) + R, (o) => {
+      const j = o.i;
+      if (Fi.hor[j] !== 1 || Fi.hp[j] <= 0 || !this.fighterFoe(j, team)) return;
+      let t = ((Fi.x[j] - x0) * sdx + (Fi.y[j] - y0) * sdy) / len2;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      if (t < bt && (x0 + sdx * t - Fi.x[j]) ** 2 + (y0 + sdy * t - Fi.y[j]) ** 2 <= R * R) { bt = t; best = j; }
+    });
+    this._ft = bt;
+    return best;
   }
 
   /** First enemy fighter the segment passes within FIGHTER_R of, before param tMax; sets _ft. */

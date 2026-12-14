@@ -99,7 +99,7 @@ Battles and weapons
   (its neck never bends far). The Aurora horror hangs in the air facing her mark and strikes in combos of three (cut, backhand,
   thrust; 14 Dec), kept as strong in a battle as before. Pod horrors: green, three mouths each firing over its third,
   hostile to everyone, immune to interdimensional damage; horror worlds sit like militia.
-- **Lasers never hurt horrors** (pod/rift horrors only; 14 Dec): they don't aim at them and beams pass through.
+- A laser beam **stops at the first horror** it hits (pod/rift horrors; 14 Dec). Fighters only route round their own side's big hulls.
 - Support abilities every 30 s, reach 800, one creature gift per ship, the angel never tops a shield up.
 - **Never regenerate the Aegis fortresses for price changes** (their prices just follow).
 

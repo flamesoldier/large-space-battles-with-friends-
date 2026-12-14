@@ -52,16 +52,19 @@ the aegis fortress instead of heading to the enemy and some fly directly backwar
 - Horrors: the 2-minute rift opened inside the 1,670-ship enemy fleet; its 5 horrors lived 0.8-6.5 s in the replay (60 s wave: 23-62 s).
   Re-fought (`/tmp` tally on `hurtFighter`): 93% of their damage was lasers (1,000 a beam, `fighterHit` 1), both lasers with no ship in reach
   picking the horror (`fireAtFighter`) and beams aimed at ships burning it on the way (`fightersOnSegment` in `fireLaser`). Only stopping the
-  passing beams: lived 3-18 s. **Now (LASER_NO_HORROR, battle.js above `fireLaser`): lasers never hurt a horror (hor 1)**: `nearestFighter(...,
-  noHorror)` for lasers, and the beam skips hor 1. Angels, dragons, witches unchanged. Re-fought: 2-minute wave lives 18-35 s (was 2-12 s),
-  60 s wave 46-113 s (was 35-77). Laser tooltip ends "Can't hurt horrors."; patch note under Weapons.
+  passing beams: lived 3-18 s. First tried: lasers never hurt horrors (2-minute wave 18-35 s). **Owner, same day, replaced that: "it was
+  lasers but that's fair the unfair part is it looked like lasers penetrated through the horrors which would of hurt the ones behind it making
+  each laser do 1000-5000 damage instead of 1000".** Now `fireLaser` stops at the first enemy horror on the line (`horrorOnSegment`): it takes
+  what's left after hulls in front, the beam ends there; lasers still aim at horrors; fighters still burnt along the beam. Angels, dragons,
+  witches unchanged. Re-fought: 2-minute wave 4-20 s (was 2-12 s).
 - Fighters: the Aegis IV Enhanced (999×626, star of arms) has 288 bays; back bays only open backwards and `launchFighter` flew them straight for
   (radius + bay offset) = ~26 s, through everything behind. Now a big hull (tiles) flies them only until out of its grid along that line + 4.
   Then on the way to a target, a fighter whose straight line on crosses the squares of another big hull (`tilesOnLine`) goes round it
   (`fighterDetour`): inside the grid it follows a new way-out field (`xdist`, BFS over open squares to the grid edge, built in `buildTileDist`);
   within `DETOUR_M` (30) outside it heads for the grid corner making the way round shortest; a wall slide then goes the detour's way. Re-fought
   150 s: share of fighter time inside their own fortress box with the target 120+ away 35% → 24%, worst fighter 72 s → 15 s; longest straight
-  run 27 s → 15 s. Replays sent: `selenar-prime-before.html` / `selenar-prime-after.html` (both re-fought with `tools/refight.mjs`, old / new code).
+  run 27 s → 15 s. Owner, same day: "make sure its only friendly fighters enemy fighters work well flying along an aegis fortress":
+  `fighterDetour` only for its own side's and allies' ships (enemy fighters at an Aegis steer as before). Replays sent: `selenar-prime-before.html` / `selenar-prime-after.html`, then `selenar-prime-after-2.html` (beam stops at a horror) (both re-fought with `tools/refight.mjs`, old / new code).
 
 **The Aurora horror (angel), second round: a real figure with jointed wings, a three-stroke combo facing her mark, a shield pose, a
 new death (owner, 14 Dec 2026: "dimension aurora horror has probably my favorite design she looks really good, but can you make
