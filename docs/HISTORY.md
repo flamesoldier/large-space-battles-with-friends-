@@ -48,7 +48,7 @@ to it.
 
 **Designer showed the summoning units as plain blocks; the Umbra mirror's pentagram replaced by a rune (owner, 15 Dec 2026: "on the
 designer I couldn't see the blocks visual when I placed it for instance I was placing an Umbra weapon and it was just a plain purple
-block… Can the purple one still be a rune of some sort but not a pentagram just incase I have religious players")**, not live yet.
+block… Can the purple one still be a rune of some sort but not a pentagram just incase I have religious players")**, **live 15 Dec 2026** (owner: "Great work, make it live"; `npm test` passed, `v3-dev` fast-forwarded onto `main`).
 - The bug (there since the units were added, 11 Dec): the designer draws a unit's picture only for groups `analyzeDesign` hands it
   (weapons, gens, `podGroups`, `merch`); the circle, gate and mirror were in none, so they were plain colour. `shipStats.js` now returns
   `summonGroups` (ANGEL / DRAGON / WITCH groups) and `designer/app.js` draws them. Checked: a 20×20 mirror gives `summonGroups [[23, true]]`;
@@ -58,7 +58,7 @@ block… Can the purple one still be a rune of some sort but not a pentagram jus
   `umbra-unit-after.html`.
 
 **The horrors' summoning units redrawn (owner, 14 Dec 2026: "the aurora horror, inferno horror and umbra horror creatures have all been
-updated but their weapon blocks haven't been updated in a while could you make them all look nicer and more detailed")**, not live yet
+updated but their weapon blocks haven't been updated in a while could you make them all look nicer and more detailed")**, **live 15 Dec 2026** (owner: "Great work, make it live"; `npm test` passed, `v3-dev` fast-forwarded onto `main`)
 (shown first). Looks only: no numbers, sizes, prices or battle behaviour changed; nothing asked (no decision of his covers the units'
 looks; themes and colours kept: pale stone and gold, obsidian and red, violet glass and silver).
 - Viewer (`src/viewer/renderer.js`, shader type 14 with var 9000+/10000+/11000+; new helpers `hzSeg` and `hzRune` after `dgN`: a ring of
