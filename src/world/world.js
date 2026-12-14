@@ -153,11 +153,19 @@ export function log(world, kind, text, extra = {}) {
   if (world.log.length > LOG_KEEP * 2) world.log.splice(0, world.log.length - LOG_KEEP * 2);
 }
 
+// The key of two players in world.relations ("a|b", lower id first). Asked millions of times a game day by the
+// admirals' planning, so the strings are made once (14 Dec 2026: building them was a sixth of the planning time).
+const REL_KEYS = [];
+function relKey(a, b) {
+  if (a > b) { const t = a; a = b; b = t; }
+  if (a >= 0 && b < 64 && (a | 0) === a && (b | 0) === b) return REL_KEYS[a * 64 + b] || (REL_KEYS[a * 64 + b] = `${a}|${b}`);
+  return a < b ? `${a}|${b}` : `${b}|${a}`;
+}
 /** Same player, or allied right now (see diplomacy below). Militia (null) has no allies. */
 export function allied(world, a, b) {
   if (a === null || b === null || a === undefined || b === undefined) return false;
   if (a === b) return true;
-  return world.relations?.[a < b ? `${a}|${b}` : `${b}|${a}`] === 'ally';
+  return world.relations?.[relKey(a, b)] === 'ally';
 }
 
 // Diplomacy levels (owner, 7 Dec 2026, with trade): Allied, Trading, Neutral, At war. Only players at war fight
@@ -169,7 +177,7 @@ export const RELATION_NAME = { war: 'At war', neutral: 'Neutral', trade: 'Tradin
 export function relationOf(world, a, b) {
   if (a === null || b === null || a === undefined || b === undefined) return 'war';
   if (a === b) return 'ally';
-  const r = world.relations?.[a < b ? `${a}|${b}` : `${b}|${a}`];
+  const r = world.relations?.[relKey(a, b)];
   return r === 'ally' || r === 'trade' || r === 'neutral' ? r : 'war';
 }
 /** At peace: neither allied nor at war (Trading or Neutral). Peaceful players never fight or fly through each other's worlds. */
@@ -622,9 +630,10 @@ export function advanceTo(world, t, { rally = true } = {}) {
       noteIncome(world, p.owner, earned);
       noteEarn(world, p.owner, 'tax', earned);
     }
-    const adm = world.admirals ? admiralOf(world, p)?.id : undefined; // 3.0: new ships fly with the world's admiral
+    let adm, admKnown = false; // 3.0: new ships fly with the world's admiral (looked up only when a shipyard has built: this runs every frame on the page)
     for (const y of p.yards) {
       if (y.next > t || yardIdle(y)) continue; // a shipyard being sold or changed has stopped building
+      if (!admKnown) { admKnown = true; adm = world.admirals ? admiralOf(world, p)?.id : undefined; }
       const k = (Math.floor((t - y.next) / YARD_MS) + 1) * SHIPS_PER_BUILD;
       addShips(p, p.owner, y.design, k, undefined, adm);
       y.next += (k / SHIPS_PER_BUILD) * YARD_MS; y.built += k;
@@ -1783,9 +1792,11 @@ const councilCache = new WeakMap();
 function council(world) {
   let own = 7;
   for (const P of world.planets) own = (own * 31 + (P.owner ?? -1) + 2) | 0;
-  const era = `${world.clock}|${own}`, key = `${era}|${world.nextId}|${world.fleets.length}|${world.sieges.length}`;
   let hit = councilCache.get(world);
-  if (hit && hit.key === key) return hit;
+  // (the same test as the key below, on numbers: asked for by every admiral's plan, the strings were most of its cost)
+  const kClock = world.clock, kNext = world.nextId, kFleets = world.fleets.length, kSieges = world.sieges.length;
+  if (hit && hit.kClock === kClock && hit.kOwn === own && hit.kNext === kNext && hit.kFleets === kFleets && hit.kSieges === kSieges) return hit;
+  const era = `${world.clock}|${own}`, key = `${era}|${world.nextId}|${world.fleets.length}|${world.sieges.length}`;
   const maps = hit && hit.era === era ? hit.maps : new Map(); // reach maps stay good while no time passes and no world changes hands
   const planets = world.planets, units = [], stand = new Map(), coming = new Map(), parked = [], appointed = new Map();
   const comp = new Map(), has = (o, d, cr) => { if (o === null || o === undefined || world.designs[d]?.flagship) return; let m = comp.get(o); if (!m) comp.set(o, (m = new Map())); m.set(d, (m.get(d) || 0) + cr); }; // what each player has in play, by design (credits)
@@ -1838,7 +1849,7 @@ function council(world) {
   const hours = (u, dist) => { const out = new Float64Array(dist.length), wait = Math.max(0, u.t0 - world.clock) / HOUR_MS; for (let i = 0; i < dist.length; i++) out[i] = wait + dist[i] / u.sp; return out; };
   const memo = (kind, u, make) => { const k = `${kind}|${u.A.id}|${u.node}|${u.t0}|${u.sp}`; let m = maps.get(k); if (!m) maps.set(k, (m = make())); return m; };
   const C = {
-    key, era, maps, units, stand, coming, parked, tier, yardV,
+    key, era, kClock, kOwn: own, kNext, kFleets, kSieges, maps, units, stand, coming, parked, tier, yardV,
     // along his side's lanes (he stops at the first world that isn't his side's)
     reach: (u) => memo('r', u, () => hours(u, laneSearch(world, u.node, (x) => allied(world, planets[x].owner, u.o), null, PLAN_REACH_HOURS * u.sp))),
     // fighting his way through: every world in the way that isn't his side's costs its battle's hold; never through peace

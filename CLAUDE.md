@@ -60,7 +60,8 @@ dependencies but esbuild, WebGL2 viewer.
 - Tools kept in the repo (use and extend them; `/tmp` scripts are lost between sessions): `tools/weapon-roles.mjs`
   (weapon roles), `tools/sim-war.mjs` (whole galaxies of admirals), `tools/horror-battle.mjs`,
   `tools/replay-shots.mjs` (headless Chrome screenshots: `/usr/bin/google-chrome`, Playwright in
-  `/opt/npm-tools/node_modules`), `tools/sim-galaxy.mjs`, `tools/replay-page.mjs`, `tools/fortress-gen/`, `tools/melee.mjs` (how far the sides get in among each other).
+  `/opt/npm-tools/node_modules`), `tools/sim-galaxy.mjs`, `tools/replay-page.mjs`, `tools/fortress-gen/`, `tools/melee.mjs` (how far the sides get in among each other),
+  `tools/bot-game.mjs` (a bot game on the real server code: time per game day, the server thread's longest stall).
 
 ## Decisions that stand (his; ask before changing)
 
@@ -139,6 +140,9 @@ Galaxy
 - Every server action takes the player from the session, never from the request.
 - Only what changed is sent to players (egress is billed): keep big per-world data at the top level of the world
   (e.g. `world.layouts`, `world.citizens`), not on planets.
+- The server's own thread answers the players: nothing heavy on it (battles, the look-ahead and replay compression run
+  in workers; `catchUp` breathes). Faster than 1× the clock waits for the world (`HOLD_MS`); at 1× it never does.
+- Compare battle compute side by side (old and new at the same time): one run after another varies ±5% here.
 - Battles depend only on their scenario (`battleKey`): that's what lets battles be fought ahead in parallel and orders
   go through during a battle. Don't add hidden state (e.g. ids from `world.nextId`) to a battle's seed.
 

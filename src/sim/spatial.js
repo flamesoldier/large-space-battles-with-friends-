@@ -17,6 +17,11 @@ export class SpatialGrid {
     this.start = new Int32Array(cells + 1);
     this.items = new Int32Array(4096);
     this.ents = null;
+    // Each entity's own box of cells as it was filed at the last build (by its place in `ents`), and a "seen" mark
+    // for callers that gather a region once and then ask which of several boxes each entity was filed in
+    // (Battle.lanceAim): the entity's own _gx0… can't say, the per-side grids overwrite them.
+    this.ex0 = new Int16Array(0); this.ex1 = new Int16Array(0); this.ey0 = new Int16Array(0); this.ey1 = new Int16Array(0);
+    this.mark = new Int32Array(0);
     this.bx0 = 0; this.bx1 = -1; this.by0 = 0; this.by1 = -1; // cells the last build covered (see build)
   }
 
@@ -32,11 +37,18 @@ export class SpatialGrid {
     const { count, start, n } = this;
     if (this.bx1 >= this.bx0) for (let y = this.by0; y <= this.by1; y++) count.fill(0, y * n + this.bx0, y * n + this.bx1 + 1);
     let total = 0, bx0 = n, bx1 = -1, by0 = n, by1 = -1;
+    if (this.mark.length < ents.length) {
+      const m = ents.length * 2;
+      this.ex0 = new Int16Array(m); this.ex1 = new Int16Array(m); this.ey0 = new Int16Array(m); this.ey1 = new Int16Array(m);
+      this.mark = new Int32Array(m);
+    }
+    const { ex0, ex1, ey0, ey1 } = this;
     for (let k = 0; k < ents.length; k++) {
       const e = ents[k];
       const r = e.radius + margin;
       const x0 = this.cx(e.x - r), x1 = this.cx(e.x + r), y0 = this.cx(e.y - r), y1 = this.cx(e.y + r);
       e._gx0 = x0; e._gx1 = x1; e._gy0 = y0; e._gy1 = y1;
+      ex0[k] = x0; ex1[k] = x1; ey0[k] = y0; ey1[k] = y1;
       if (x0 < bx0) bx0 = x0; if (x1 > bx1) bx1 = x1; if (y0 < by0) by0 = y0; if (y1 > by1) by1 = y1;
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) count[y * n + x]++;
       total += (x1 - x0 + 1) * (y1 - y0 + 1);

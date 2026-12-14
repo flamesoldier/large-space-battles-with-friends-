@@ -84,6 +84,10 @@ size of the group that's actually playing.
 one clock; players see it next to the clock), and **jump ahead** 30 min to 1 day at once
 (everything due on the way happens, battles included). Saved with the game, so it survives
 restarts; `LSB_SPEED` only sets the speed a new game starts at. Put it back to 1× for real play.
+Faster than 1× the game runs **as fast as its battles allow**: the clock never gets more than 2 real seconds ahead
+of what has actually happened (`HOLD_MS` in `server/game.mjs`), so while a battle is worked out a fast game waits
+for it instead of piling up days it could never catch up on (a 3600× bot game used to look frozen for good). At
+1× nothing waits: real time is real time, and time the server was down still counts.
 
 The **admin page** (`/admin`, needs `LSB_ADMIN_PASSWORD` set on the server): create the game,
 see the players, give one of them a new password (logs them out everywhere), or replace the game
@@ -171,6 +175,12 @@ its clock and everyone's sessions carry on across restarts, and time the server 
   (`src/world/`) as the hot-seat page. Game time is `anchor + (now − anchorWall) × speed`.
   Every change (the 1-second tick that processes arrivals, sieges and battles, and every player
   action) runs under one lock, in order. Each action first brings the world up to now.
+- The server's own thread only answers players and applies events. Everything heavy runs in other threads:
+  battles (`battleWorker.mjs`), the search for the battles due next (`aheadWorker.mjs`, `lookAhead.mjs`: it plays a
+  copy of the whole world forward, which took seconds at a time late in a game), compressing replays. Catching up
+  on many events stops every 40 ms to answer whoever is waiting and tells players at most 4 times a second. Players
+  see a "Catching up · N min behind" note while the world is behind the clock (`behind` in the state).
+  `node tools/bot-game.mjs` plays a whole bot game on this code and prints the server thread's longest stall.
 - Battles run in `server/battleWorker.mjs` (a worker thread) so the server keeps answering
   while one resolves. Meanwhile the world waits at the moment the battle started (as the page
   did) and every player sees a progress card. Players' orders sent meanwhile go through at once

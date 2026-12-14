@@ -41,4 +41,34 @@ ok(!par.logs.some((l) => /failed/i.test(l)), 'nothing failed');
 const tight = await run(3, 1.2e9);
 ok(tight.ahead.started === 0 && tight.world === one.world, `with too little memory nothing is fought ahead, same world (${tight.ahead.started})`);
 ok(par.ahead.most >= 2, `with room, the waited-for battle and battles ahead run at once (up to ${par.ahead.most})`);
+
+// 14 Dec 2026: a fast game's clock waits for the world, a real-time game's never does, and players are told when the
+// world is behind the clock.
+{
+  const dir = mkdtempSync(join(tmpdir(), 'lsb-clock-'));
+  Game.create(dir, structuredClone(world));
+  const g = new Game({ dir, speed: 3600, log: () => {}, aheadWorkers: 0 });
+  const late = (ms) => { g.anchor = { wall: g.anchor.wall - ms, clock: g.anchor.clock }; }; // as if a battle had just taken this long
+  late(60e3);
+  ok(g.gameNow() - g.world.clock > 50 * HOUR_MS, 'a minute at 3600× is 60 game hours on the clock');
+  g.holdClock();
+  ok(g.gameNow() - g.world.clock <= 3600 * 2000 + 3600 * 200, `a fast game's clock waits within 2 real seconds of the world (${((g.gameNow() - g.world.clock) / HOUR_MS).toFixed(2)} h)`);
+  ok(!g.snapshot(0, -1).behind, 'and its players are not told it is behind');
+  const before = g.world.clock;
+  await g.jump(3 * HOUR_MS);
+  ok(g.world.clock - before >= 3 * HOUR_MS, 'a jump ahead is still carried out in full at a fast speed');
+  g.setSpeed(1);
+  late(10 * 60e3);
+  g.holdClock();
+  const s = g.snapshot(0, -1);
+  ok(s.behind > 9.9 * 60e3 && s.behind < 11.5 * 60e3 && s.limit === undefined, `at 1× the clock never waits, and players are told the world is 10 minutes behind (${Math.round(s.behind / 1000)} s)`);
+  g.speed = 0; // (so nothing more falls due while it catches up)
+  g.anchor = { wall: Date.now(), clock: g.world.clock + 10 * 60e3 };
+  let told = 0; g.watchers.add(() => { told++; });
+  await g.locked(() => g.catchUp());
+  ok(g.behind() === 0 && !g.snapshot(0, -1).behind && told > 0, 'caught up: the note goes away and players are told');
+  g.dropAhead(); g.stopped = true;
+  await g.replaysWritten();
+  rmSync(dir, { recursive: true, force: true });
+}
 console.log(`test-ahead: ${checks} checks passed`);

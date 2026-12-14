@@ -151,6 +151,7 @@ const FRAG_VS = WEAPON[BT.FLAK].vs;
 // e.mv slots (3.0 thruster placement, 9 Dec 2026): reverse / sideways speeds, turn rate each way, per-tick blend factors each way.
 const MV_BACK = 0, MV_UP = 1, MV_DOWN = 2, MV_TP = 3, MV_TN = 4, MV_KF = 5, MV_KB = 6, MV_KU = 7, MV_KD = 8, MV_KSTOP = 9, MV_HD = 10, MV_HDT = 11, MV_N = 12; // MV_HD / MV_HDT: a close-in ship's course and the tick it was set (see MELEE)
 const LANCE_COOK_SCALE = BLOCKS[BT.LANCE].hp / COOKOFF.refHp;
+const LANCE_PAD = 20; // lanceCount: how far past a beam line's box ships are looked for
 const LANCE_ALLY_MARGIN = 0; // 0: ~1 in 3 shots hits an ally first, 4 enemies killed per ally (owner wants friendly fire); 5: almost never, but it holds fire far more
 const NONE = 0xffffffff; // 'no entity' in replay id columns
 
@@ -1509,24 +1510,35 @@ export class Battle {
    * kept in e.nbr until the next refresh. A superset of what spacing and collide need until then.
    */
   refreshNear(e) {
-    const near = this._near, R = e.radius + NEAR_MARGIN;
-    near.length = 0;
-    this.grid.queryBox(e.x - R, e.y - R, e.x + R, e.y + R, this._collect);
+    // The grid walked right here, each entity looked at once by its mark in the grid (not a callback into a list and a
+    // mark written on every entity): the same neighbours in the same order (14 Dec 2026, compute).
+    const R = e.radius + NEAR_MARGIN, ex = e.x, ey = e.y, g = this.grid, ents = g.ents;
     const out = e.nbr || (e.nbr = []);
-    out.length = 0;
-    for (let k = 0; k < near.length; k++) {
-      const o = near[k];
-      if (o === e || o.dead || o.retired) continue;
-      const rr = R + o.radius;
-      if ((o.x - e.x) ** 2 + (o.y - e.y) ** 2 < rr * rr) out.push(o);
+    let m = 0;
+    if (ents) {
+      const q = ++g.qid, n = g.n, start = g.start, count = g.count, items = g.items, mark = g.mark;
+      const x0 = g.cx(ex - R), x1 = g.cx(ex + R), y0 = g.cx(ey - R), y1 = g.cx(ey + R);
+      for (let y = y0; y <= y1; y++)
+        for (let x = x0; x <= x1; x++) {
+          const c = y * n + x, s = start[c], cnt = count[c];
+          for (let k = 0; k < cnt; k++) {
+            const i = items[s + k];
+            if (mark[i] === q) continue;
+            mark[i] = q;
+            const o = ents[i];
+            if (o === e || o.dead || o.retired) continue;
+            const rr = R + o.radius;
+            if ((o.x - ex) ** 2 + (o.y - ey) ** 2 < rr * rr) out[m++] = o;
+          }
+        }
     }
+    out.length = m;
     // Wrecks made last tick aren't in the grid yet (it was built before they broke off).
     for (const o of this.newChunks) {
       if (o.t0 !== this.now - 1 || o.dead) continue;
       const rr = R + o.radius;
       if ((o.x - e.x) ** 2 + (o.y - e.y) ** 2 < rr * rr) out.push(o);
     }
-    near.length = 0;
     e.nbrT = this.now; e.nbrX = e.x; e.nbrY = e.y;
   }
 
@@ -4607,9 +4619,40 @@ export class Battle {
         if ((x - wx) ** 2 + (y - wy) ** 2 <= r2 && this.bears(e, w, wx, wy, x, y)) cand.push(x, y);
       }
     }
+    // Every candidate line starts at this gun and most point the same way, so the ships anywhere near them are
+    // gathered from the grid ONCE (the box round all the lines) and each line is then counted against that short
+    // list: the same ships as walking the grid for every line (lanceCount says how), without visiting them up to
+    // twelve times over. In a 12,000-ship battle those walks were an eighth of all the compute (14 Dec 2026).
+    const g = this.grid, pad = LANCE_PAD, range = W.range;
+    let ux0 = Infinity, ux1 = -Infinity, uy0 = Infinity, uy1 = -Infinity;
+    for (let k = 0; k < cand.length; k += 2) {
+      const dx = cand[k] - wx, dy = cand[k + 1] - wy, d = Math.hypot(dx, dy) || 1;
+      const x1 = wx + (dx / d) * range, y1 = wy + (dy / d) * range;
+      if (x1 < ux0) ux0 = x1; if (x1 > ux1) ux1 = x1; if (y1 < uy0) uy0 = y1; if (y1 > uy1) uy1 = y1;
+    }
+    if (wx < ux0) ux0 = wx; if (wx > ux1) ux1 = wx; if (wy < uy0) uy0 = wy; if (wy > uy1) uy1 = wy;
+    const list = this._lanceList || (this._lanceList = []);
+    let ln = 0;
+    if (g.ents) {
+      const q = ++g.qid, n = g.n, mark = g.mark, ents = g.ents, items = g.items;
+      const gx0 = g.cx(ux0 - pad), gx1 = g.cx(ux1 + pad), gy0 = g.cx(uy0 - pad), gy1 = g.cx(uy1 + pad);
+      for (let cy = gy0; cy <= gy1; cy++)
+        for (let cx = gx0; cx <= gx1; cx++) {
+          const c = cy * n + cx, s = g.start[c], m = g.count[c];
+          for (let k = 0; k < m; k++) {
+            const i = items[s + k];
+            if (mark[i] === q) continue;
+            mark[i] = q;
+            const o = ents[i];
+            if (o.dead || o.retired || o === e || o.kind !== SHIP) continue;
+            list[ln++] = i;
+          }
+        }
+    }
+    list.length = ln;
     let best = -1, bestN = 0;
     for (let k = 0; k < cand.length; k += 2) {
-      const n = this.lanceCount(e, wx, wy, cand[k], cand[k + 1], W.range);
+      const n = this.lanceCount(e, wx, wy, cand[k], cand[k + 1], range, list);
       if (n > bestN) { bestN = n; best = k; }
     }
     if (best < 0) return false;
@@ -4617,53 +4660,74 @@ export class Battle {
     return true;
   }
 
-  /** Enemy ships whose hull circle the beam line crosses before the first friendly ship. */
-  lanceCount(e, x0, y0, ax, ay, range) {
+  /** One ship against a beam line (see lanceCount): an enemy the line cuts adds its place along it to ts, a friend in the way counts in _lAl / _lfT. */
+  lanceShip(e, o, x0, y0, x1, y1, sdx, sdy, len2, range, ts) {
+    const t = ((o.x - x0) * sdx + (o.y - y0) * sdy) / len2;
+    if (t < 0 || t > 1) return;
+    // Enemies count through the middle half of the hull (a graze doesn't cut anything in
+    // half); allies anywhere near the line count, with room for them to move into it while
+    // the bolt flies.
+    const d2 = (x0 + sdx * t - o.x) ** 2 + (y0 + sdy * t - o.y) ** 2;
+    if (this.fr[(e.team << 4) | o.team]) {
+      if (o.fixed || (o.still && o.vx * o.vx + o.vy * o.vy < 1)) {
+        // A friend that can't move (a defence, or a ship with no thrusters left that has
+        // come to a stop; one still drifting on its old momentum counts as moving) will never
+        // drift into the line, so only a bolt that really runs through its blocks counts
+        // (owner, Nov 2026: plasma defences in rows hardly fired). The bolt still hurts it.
+        const tb = this.raycast(o, x0, y0, x1, y1, 1);
+        if (tb >= 0) { this._lAl++; if (tb < this._lfT) this._lfT = tb; }
+        return;
+      }
+      // Moving friends: where it is now, or where it will be when the bolt gets there (owner,
+      // Nov 2026: bolts grazed friends flying into the line; friendly ships hit −85%).
+      const ra = o.radius + LANCE_ALLY_MARGIN;
+      let near = d2 <= ra * ra;
+      if (!near) {
+        const ft = (t * range) / LANCE_SPEED, qx = o.x + o.vx * ft, qy = o.y + o.vy * ft;
+        const tq = ((qx - x0) * sdx + (qy - y0) * sdy) / len2;
+        near = (x0 + sdx * tq - qx) ** 2 + (y0 + sdy * tq - qy) ** 2 <= ra * ra;
+      }
+      if (near) { this._lAl++; if (t < this._lfT) this._lfT = t; }
+    } else if (d2 <= o.radius * o.radius * 0.25) ts.push(t);
+  }
+
+  /**
+   * Enemy ships whose hull circle the beam line crosses before the first friendly ship. The ships looked at are the
+   * ones filed in the grid cells of the line's box (+ LANCE_PAD). `list` (lanceAim): places in grid.ents of ships
+   * already gathered from a bigger box; the ones filed in this line's box are picked out by the cells each was filed
+   * in (grid.ex0…), so the answer is the same as walking the box.
+   */
+  lanceCount(e, x0, y0, ax, ay, range, list = null) {
     const dx = ax - x0, dy = ay - y0, d = Math.hypot(dx, dy) || 1;
     const x1 = x0 + (dx / d) * range, y1 = y0 + (dy / d) * range;
-    const g = this.grid, q = ++g.qid, n = g.n, pad = 20; // pad: friends flying in from just off the line
+    const g = this.grid, n = g.n, pad = LANCE_PAD; // pad: friends flying in from just off the line
     const gx0 = g.cx(Math.min(x0, x1) - pad), gx1 = g.cx(Math.max(x0, x1) + pad), gy0 = g.cx(Math.min(y0, y1) - pad), gy1 = g.cx(Math.max(y0, y1) + pad);
     const sdx = x1 - x0, sdy = y1 - y0, len2 = sdx * sdx + sdy * sdy;
-    let friendT = 2, allies = 0;
     const ts = this._lanceTs || (this._lanceTs = []);
     ts.length = 0;
-    for (let cy = gy0; cy <= gy1; cy++)
-      for (let cx = gx0; cx <= gx1; cx++) {
-        const c = cy * n + cx, s = g.start[c], m = g.count[c];
-        for (let k = 0; k < m; k++) {
-          const o = g.ents[g.items[s + k]];
-          if (o._q === q) continue;
-          o._q = q;
-          if (o.dead || o.retired || o === e || o.kind !== SHIP) continue;
-          const t = ((o.x - x0) * sdx + (o.y - y0) * sdy) / len2;
-          if (t < 0 || t > 1) continue;
-          // Enemies count through the middle half of the hull (a graze doesn't cut anything in
-          // half); allies anywhere near the line count, with room for them to move into it while
-          // the bolt flies.
-          const d2 = (x0 + sdx * t - o.x) ** 2 + (y0 + sdy * t - o.y) ** 2;
-          if (this.fr[(e.team << 4) | o.team]) {
-            if (o.fixed || (o.still && o.vx * o.vx + o.vy * o.vy < 1)) {
-              // A friend that can't move (a defence, or a ship with no thrusters left that has
-              // come to a stop; one still drifting on its old momentum counts as moving) will never
-              // drift into the line, so only a bolt that really runs through its blocks counts
-              // (owner, Nov 2026: plasma defences in rows hardly fired). The bolt still hurts it.
-              const tb = this.raycast(o, x0, y0, x1, y1, 1);
-              if (tb >= 0) { allies++; if (tb < friendT) friendT = tb; }
-              continue;
-            }
-            // Moving friends: where it is now, or where it will be when the bolt gets there (owner,
-            // Nov 2026: bolts grazed friends flying into the line; friendly ships hit −85%).
-            const ra = o.radius + LANCE_ALLY_MARGIN;
-            let near = d2 <= ra * ra;
-            if (!near) {
-              const ft = (t * range) / LANCE_SPEED, qx = o.x + o.vx * ft, qy = o.y + o.vy * ft;
-              const tq = ((qx - x0) * sdx + (qy - y0) * sdy) / len2;
-              near = (x0 + sdx * tq - qx) ** 2 + (y0 + sdy * tq - qy) ** 2 <= ra * ra;
-            }
-            if (near) { allies++; if (t < friendT) friendT = t; }
-          } else if (d2 <= o.radius * o.radius * 0.25) ts.push(t);
-        }
+    this._lfT = 2; this._lAl = 0;
+    if (list) {
+      const ents = g.ents, ex0 = g.ex0, ex1 = g.ex1, ey0 = g.ey0, ey1 = g.ey1;
+      for (let k = 0; k < list.length; k++) {
+        const i = list[k];
+        if (ex1[i] < gx0 || ex0[i] > gx1 || ey1[i] < gy0 || ey0[i] > gy1) continue; // not filed in this line's box
+        this.lanceShip(e, ents[i], x0, y0, x1, y1, sdx, sdy, len2, range, ts);
       }
+    } else {
+      const q = ++g.qid;
+      for (let cy = gy0; cy <= gy1; cy++)
+        for (let cx = gx0; cx <= gx1; cx++) {
+          const c = cy * n + cx, s = g.start[c], m = g.count[c];
+          for (let k = 0; k < m; k++) {
+            const o = g.ents[g.items[s + k]];
+            if (o._q === q) continue;
+            o._q = q;
+            if (o.dead || o.retired || o === e || o.kind !== SHIP) continue;
+            this.lanceShip(e, o, x0, y0, x1, y1, sdx, sdy, len2, range, ts);
+          }
+        }
+    }
+    const friendT = this._lfT, allies = this._lAl;
     let first = 2;
     for (const t of ts) if (t < first) first = t;
     // The bolt carves through allies too: never a line with a friend first, and each ally on

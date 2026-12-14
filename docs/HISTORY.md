@@ -46,6 +46,56 @@ to it.
 **Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is live, and so are permanent governments with a unit each: the Commonwealth's angel, the Liberation Front's dragon and the Purist Regime's witch (11 Dec 2026, below); horror pods (8 Dec 2026, below) are live; the horrors' second round (angel, dragon and witch as horrors, fragile units, no hits past intact blocks, 11 Dec 2026, below) and the witch's third, fourth and fifth rounds are live (11 Dec 2026); their detailed deaths (12 Dec 2026, below) are live; the witch's sixth round (new look, movement, strikes and death; she leaps onto a hull and holds on with two long bony appendages while she strikes, 13 Dec 2026, below) is live; the coloured world panel sections, the rift hurting its own side and species traits (Warlords / Peaceful, 12 Dec 2026, below) are live; support units (the dragon's fury, the witch's curse, one creature's gift a ship, abilities every 30 s, 12 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; the war council (13 Dec 2026, below: admirals of every player arrange even battles, shipyards protected, orders that think, strength learned per ship design) is live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; simpler trade (one resource made, three wanted) and one speed everywhere (galaxy map speed = battle speed, 11 Dec 2026, below) are live; shipyards first in the world panel, trade routes with no length limit and the clearer trade map (wanting worlds glow, rarity marks, 11 Dec 2026, below) are live; the trade screen overview behind the Trade button, ring / triangle / star rarity marks and matches shown on a planned route (12 Dec 2026, below) are live; the route planner's second round (Create a route, green Add and red Remove marks, no match arrows, every matched resource ticked, 12 Dec 2026, below) is live; weapon roles (13 Dec 2026, below: every weapon's job and counter in its tooltip, lasers a huge slow shot, plasma every 5 s, point defence 135 cr, same damage to every block, shielded ships immune to flak, a horror pod counts as a weapon, the horror's three mouths) are live (13 Dec 2026, owner: "perfect this is great make it live and our the other changes earlier live"); an immigration system comes later (owner); the guided Basic tutorial (11 Dec 2026, below) and the glowing tours of defences, research, trade and pirates (12 Dec 2026, below) are live, and the Advanced tutorial comes later (owner will build it). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
+**Late-game battles and the galaxy while they are worked out (owner, 14 Dec 2026: "battles late game take a long time to calculate and use a
+lot of memory and freeze up the galaxy. I've been told its a better idea to make it more efficient rather than use my extra spare cpu's as with
+the current railway plan i have 24 but use them if you can… make the late games battles compute faster and the galaxy to run smoother whilst the
+battles are calculated and reduce the memory required to watch the battles")**, on `v3-dev`, **not live yet**. Asked what the freeze looks like:
+"The page freezes I can still make orders and the game still progresses thanks to earlier fixes but each time a battle ends the galaxy jumps
+forward it's hard to tell if the galaxy has caught up or not either"; watching battles: "Nothing has crashed yet… concentrate on the other issues
+and we will deal with this later" (**viewer memory: not touched, his call**); a real battle to measure on: none given, "All battles with 10-20
+thousands ships using all the new weapons take a decent time… if I play a bot game on 3600 speed usually it gets to a point where there is to
+many battles and it looks permantaly frozen and can't keep up… if the compute times for battles could be decrease enough I could do that and
+finish a bot game".
+- **Measured first** (new `tools/bot-game.mjs`: a whole bot game on the real `Game` class, a line per game day; 8 bots, 123 worlds, this
+  machine's 2 CPUs = 1 spare battle worker). Day 4: 34 battles, 28,642 ships (biggest 2,019), 238 s of battle workers, and the **server's own
+  thread stalled up to 3.6 s at a time**: `lookAhead` (battles fought ahead) cloned the world and played it forward up to 400 events, admirals
+  and all, on the thread that answers players, at the start of every battle and every 15 s of one (1.3–2.1 s each by day 5; it grows with
+  players and days). The world's own rules took ~12 s a game day by day 5 (the war council: `warPlan`, `laneSearch`, `council`), so at 3600×
+  (24 real s a game day) the clock ran away for good: battles alone needed 170+ s a game day here. Battles (bench, generated fleets, 244 s
+  fights): 5,400 ships 49–55 s, 12,000 ships 175–190 s (1.3× real time), 600 MB / 1.3 GB; the profile is flat (collide 9–12%, refreshNear
+  9–11%, lanceCount 8–12%, fire 7%, move 6%, grid build 4–6%) and gets worse with size because each ship's look at its neighbours waits on
+  memory, not arithmetic.
+- **Look-ahead in its own thread** (`server/lookAhead.mjs`: `battleKey`, `guessBattle`, `scanAhead`, moved out of `game.mjs`, which still
+  exports `battleKey`; `server/aheadWorker.mjs`; `Game.lookAhead` posts the world, `Game.lookedAhead` starts/stops jobs when the answer comes,
+  only while the world still waits for that battle and nobody's order changed it since (`worldVersion`); asked again meanwhile, it looks once
+  more). One unref'd worker for the game's life, stopped by `dropAhead`. Same day-5 hours: longest stall **2,075 → 166 ms**, a look-ahead costs
+  the server's thread 4–9 ms (posting the world), battles fought ahead as before (`test-ahead`: 22 of 23 used).
+- **Catching up breathes** (`Game.catchUp`): players are told and the game saved at most every `TELL_MS` 250 ms instead of after every event
+  (a battle's result at once, and everything before a battle starts), and every `BREATH_MS` 40 ms of events the loop yields so requests are
+  answered. Saves in those hours 90 → 14.
+- **A fast game's clock waits for the world** (`HOLD_MS` 2000, `Game.holdClock`, `clockLimit`; `jumpTo` so "jump ahead" is still carried out
+  in full): faster than 1× the clock never gets more than 2 real seconds ahead of what has happened, so 60×–3600× now mean "as fast as the
+  battles allow" and a bot game is never days behind. **At 1× nothing changes** (real time, downtime still counts). The state sends `limit`
+  while a fast game waits for a battle and `net.gameNow()` stops there. My default, not asked: told him.
+- **"Catching up · N min behind"** (`#behind` in the top bar, yellow; `Game.behind()` → `behind` in the state when the world is more than
+  30 game s + 2.5 ticks behind; a `changed(false)` when it has caught up): answers "hard to tell if the galaxy has caught up". Seen in headless
+  Chrome against a local server (jump ahead 24 h: "Catching up · 17 h 21 min behind", gone when done, no page errors).
+- **Battles, same results shot for shot** (`battle.js`, `spatial.js`): `lanceAim` gathers the ships near all its candidate lines from the grid
+  once and `lanceCount(…, list)` counts each line against that list, picking out the ships filed in that line's own box by the cells the grid
+  filed them in (`grid.ex0/ex1/ey0/ey1`, new, with `grid.mark`), instead of walking the grid for each of up to 12 lines (`lanceShip` = the
+  per-ship test, unchanged); `refreshNear` walks the grid itself with `grid.mark` (no callback, no list, no mark written on every entity).
+  Side by side (old and new at once): 5,400 ships 54.3 → 50.9 s and 56.7 → 53.1 s (**−6%**), 12,000 ships 190.9 → 171.0 s (**−10%**);
+  identical survivors, block deaths and replay size at 2,000 / 5,400 / 12,000 (110:59 249,165 4.24 MB; 316:226 661,476 13.80 MB; 825:586
+  1,383,865 38.74 MB). Tried and dropped: the hot fields first in `makeEntity` (no gain), `--max-semi-space-size` (no gain); a band of cells
+  along the beam instead of its box doesn't work (a 60 blocks/s bolt takes 10.8 s to cross its range, so friends 350 blocks away count).
+- **World rules, same world** (`world.js`): `relKey` (the "a|b" strings of `allied`/`relationOf` made once), `council`'s cache checked on
+  numbers before building its key strings, `advanceTo` looks the world's admiral up only when a shipyard has built (it ran for every world
+  every frame on the page too). 36 game hours of the day-5 game with stand-in battles: 18.4 → 17.1 s, identical world.
+- **Not done, told him**: no big win is left in the battle engine short of rewriting its hot loop (ARCHITECTURE "What's next" 6, WebAssembly);
+  the freeze at 1× is the world waiting for the battle, which only goes away if battles take game time (a rules change, his to decide);
+  viewer memory; a battle's memory on the server (93 KB a ship measured in the bench, counted at 170 KB by `SHIP_BYTES`).
+- Tests: `test-ahead` (+6: fast clock waits, jump in full, "behind" told and cleared), `npm test`. `dist/` rebuilt. Patch notes: Galaxy line.
+
 **The melee: fleets fight on the move (Flankers, Raiders and Charge reworked, then Front line too) (owner, 14 Dec 2026: "big battles tend to be just 2
 sides mashing into one another i feel like if ships really penetrated into each others formation that would be really cool or even better start dog
 fighting or anything that is visually appealing its what i designed flankers, raiders and charge to do but none of it works that well i even increased
