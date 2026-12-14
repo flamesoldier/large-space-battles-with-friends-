@@ -46,6 +46,70 @@ to it.
 **Plan for 3.0:** admirals (7 Dec 2026, below) are the first big galaxy change; research (7 Dec 2026, below) gates weapons and the economy; admiral level bonuses and strategic worlds (9 Dec 2026, below) are live. Citizens and species (7 Dec 2026, below) are the economy; trade and four diplomacy levels (7 Dec 2026, below) are in; piracy (7 Dec 2026, below) is live; governments and rebellions (7 Dec 2026, below) are live, their second version (Commonwealth admirals, Purist royalties, Liberation births, 11 Dec 2026, below) is live, and so are permanent governments with a unit each: the Commonwealth's angel, the Liberation Front's dragon and the Purist Regime's witch (11 Dec 2026, below); horror pods (8 Dec 2026, below) are live; the horrors' second round (angel, dragon and witch as horrors, fragile units, no hits past intact blocks, 11 Dec 2026, below) and the witch's third, fourth and fifth rounds are live (11 Dec 2026); their detailed deaths (12 Dec 2026, below) are live; the witch's sixth round (new look, movement, strikes and death; she leaps onto a hull and holds on with two long bony appendages while she strikes, 13 Dec 2026, below) is live; the coloured world panel sections, the rift hurting its own side and species traits (Warlords / Peaceful, 12 Dec 2026, below) are live; support units (the dragon's fury, the witch's curse, one creature's gift a ship, abilities every 30 s, 12 Dec 2026, below) are live; outside-only thrusters (8 Dec 2026, below) are live; thruster placement deciding movement (9 Dec 2026, below) is live; the admirals' war planner (8 Dec 2026, below) is live, defending shipyard worlds first and seeing attacks on them coming, gathering before fighting and fighting their way home (10 Dec 2026, below) are live; the war council (13 Dec 2026, below: admirals of every player arrange even battles, shipyards protected, orders that think, strength learned per ship design) is live; giant battles twice as fast (10 Dec 2026, below) is live; the ease-of-life round (pick any research, merchant shipyard Edit, pirate totals, shipyards by the number, admiral orders on his fleet, 10 Dec 2026, below) is live; trade balance (9 Dec 2026, below) is live; orders going through while a battle is worked out (10 Dec 2026, below) is live; every CPU for battles and background replay compression (10 Dec 2026, below) is live; simpler trade (one resource made, three wanted) and one speed everywhere (galaxy map speed = battle speed, 11 Dec 2026, below) are live; shipyards first in the world panel, trade routes with no length limit and the clearer trade map (wanting worlds glow, rarity marks, 11 Dec 2026, below) are live; the trade screen overview behind the Trade button, ring / triangle / star rarity marks and matches shown on a planned route (12 Dec 2026, below) are live; the route planner's second round (Create a route, green Add and red Remove marks, no match arrows, every matched resource ticked, 12 Dec 2026, below) is live; weapon roles (13 Dec 2026, below: every weapon's job and counter in its tooltip, lasers a huge slow shot, plasma every 5 s, point defence 135 cr, same damage to every block, shielded ships immune to flak, a horror pod counts as a weapon, the horror's three mouths) are live (13 Dec 2026, owner: "perfect this is great make it live and our the other changes earlier live"); an immigration system comes later (owner); the guided Basic tutorial (11 Dec 2026, below) and the glowing tours of defences, research, trade and pirates (12 Dec 2026, below) are live, and the Advanced tutorial comes later (owner will build it). Record the owner's decisions here as they are made, the way the
 2.0 section below does (his words, the rule, where it is in the code, what was measured, live or not).
 
+**The Aurora horror (angel), second round: a real figure with jointed wings, a three-stroke combo facing her mark, a shield pose, a
+new death (owner, 14 Dec 2026: "dimension aurora horror has probably my favorite design she looks really good, but can you make
+improvements to her animations, looks and death animation. feel free to change the mechanics of how she moves and attacks to fit")**,
+on `v3-dev`, **not live** (waiting for "make it live"). Replays sent: `aurora-horror-before.html` (3 angel titans, seed 3, the old
+build) and `aurora-horror-after.html` (the same set-up). Nothing asked (he gave leave to change how she moves and attacks). **Kept,
+because he settled them**: white and gold, feathered wings, a robe, a halo, a sword (11 Dec); each stroke a straight lance like a
+laser, landing on the first block in its way (11 Dec); 44,000 hit points, range 24, splash 5; the white shield every 30 s within
+800; **what she does to enemy ships in a battle** (12 Dec, "support first": see Measured).
+- **Looked first** (headless Chrome, `tools/replay-shots.mjs` with `HOR=2`): lovely wings, but they only swung at the tips; a body
+  the size of a dot with no arms; a thin stick for a sword, held at any angle to the stroke leaving it; her heading jumped at every
+  recorded point; she struck once a second in passing, usually sideways. Death: two rigid wings sliding apart, 18 feathers.
+- **Sim** (`blocks.js` `ANGEL`: new `combo` 3, `windup` 0.3, `gap` 0.4, `hover` 0.3, `swing` 2.5, `fan` 0.22, `face` 0.3, `wait`
+  0.6; `damage` 1,800 → **1,000**; `cooldown` 1 kept, now seconds a stroke; `battle.js` `angelGuard`, `angelFacing`, `angelSword(i,
+  off)`, the angel branch in `updateFighters`, `steerFighter` `breathing` now covers her too with `F.hover` / `F.swing`): in reach
+  she begins a **combo**: her mark is the nearest point of the hull she's at (offset from that ship's middle in `Fi.lx/ly`, the ship
+  in `Fi.ft`, as the dragon keeps its mark), she slows to 30% and swings round to face it at 2.5× her turn rate (steering by
+  `Fi.hd`), and after 0.3 s (up to 0.6 s more until she is within 0.3 rad) strikes three times 0.4 s apart: 0.22 rad to one side,
+  0.22 to the other, straight down the middle (`Fi.at` counts combos: odd and even open from opposite sides; `Fi.ab` is her stroke
+  timer, `Fi.gc` stays her shield timer). A cut that would pass the hull's end goes straight at the mark; a stroke that finds
+  nothing there tries the nearest stretch of hull up to three times before the combo ends. The rest after it makes the cycle
+  `cooldown` × strokes made (3 s), less any wait. A path point is recorded every tick of a combo.
+- **Measured** (`node tools/horror-battle.mjs angel --measure`, angel titans vs equal credits of destroyers / cruisers /
+  battleships). The combo at 1,800 a stroke was **much stronger**, not the same: 48 battles, her damage into enemy ships 84k → 142k a
+  battle, strikes 2,327 → 4,009, wins 11 → 15. Why (probe): flying past she had her target in reach 26% of her life and landed 0.21
+  strokes a second; hanging at the hull 33% and 0.33 (three strokes in the first second of every contact). Tried 1,800 with a 5.1 s
+  cycle (99k) and **1,000 with the 3 s cycle (84k)**: took the second, more to watch. Final build, 96 battles, old → new: **80k →
+  85k a battle**, enemy value kept .51 → .52, wins 23 → 17, lives 54 → 56 s, killed outright 214 → 218 of 384: **as strong as
+  before**. Told the owner; lever `ANGEL.damage`. Bench 1,000 v 1,000 identical (249,165 block deaths, 4.24 MB).
+- **Viewer, how she moves** (`model.js`: kind-7 beams put down to their angel (`F.gfS`, `F.gfI`, `graceAt`), `comboAt`, `COMBO_GAP`
+  6, `L.wk` 1–3 for her strokes; `renderer.js` `AU`, `AU_COL`, `auNewRig`, `auroraRig`, `auroraBody`, `drawAngel`). Stateless as
+  before. Path = `creatureAt`'s curve, heading by the dragon's `pathDir` rule. `up` 0…1 takes her from stretched out along her path
+  to upright in the air (head over shoulders, robe gathered and flared): in a combo, giving a shield, coming through, dying. Wings:
+  shoulder, wrist, tip (2.2 + 2.6 blocks); 10 primaries fanned from the hand (the fan closes as the wrist folds), 7 secondaries, 2
+  scapulars, 11 greater and 9 lesser coverts: 39 feathers a wing (was 17). Beat every 2 s, the hand 0.9 rad behind the arm and
+  folding on the way up; the inner wing folds in a turn; folded round her as she comes through, open in 1.2 s. Robe of five panels,
+  two gold ribbons and her hair trail towards where she was 4 blocks ago. Combo: from 4 ticks before the first stroke she pulls up
+  and turns to the way the thrust will go; the blade's angle and the hand's reach run through keys (wind-up 2.1 rad to one side at
+  −1.2 ticks, along the stroke's own line at the tick it lands, follow-through 1.5 rad past at +1.3; the thrust: hand drawn back,
+  then 2.3 out with both hands on the hilt), speeding up into each stroke and slowing out of it; a crescent of light where a cut
+  has passed; wings thrown back in the wind-up, snapped forward with the stroke. `drawAngelBeam`: the lance now leaves 6.6 out (the
+  blade's tip), the thrust's lance 1.6× as heavy. Shield: both wings to full span, free hand held out towards the ship with a ring
+  of light in it, halo flaring. Under about 40 px across she is drawn `lite` (no lesser coverts, ribbons, sleeves, rays). A lone
+  stroke (replays from before): a single cut in flight, the body half turning.
+- **Viewer, how she looks**: new shader shapes **4.1** (a feather: narrow root, broad vane, white shading to its own colour at the
+  tip, shaft and barbs; `par` = burned away from the tip with a line of fire), **4.2** (her blade: two bevels off a ridge; `par` =
+  heat), **4.3** (a robe panel: silk folds, a gold band above a scalloped hem; `par` = burned away from the hem), **4.40–4.49** (a
+  glow: the crescent a cut leaves, either way round). A gold belt, gold on her shoulders, sleeves widening to the wrist, hands, a
+  gold guard, grip and pommel, a circlet, the halo as two rings with eight turning rays. Palette `anTip2`, `anSkin`, `anGoldD`.
+- **Her death** (`drawAngelDeath`, `ANGEL_DEATH` 100 → **120** ticks; throes in `auroraRig` with q: wings flung wide and trembling,
+  the sword arm dropping): from the pose she died in (the same rig, frozen, drifting on by `deathFrame`). Flash, glint, pillar and
+  rings as before; robe, ribbons and hair burn away from their ends and the body melts into light (14 ticks); the halo breaks into
+  five arcs; the wings hold their shape, drifting apart, and shed every feather in a wave from the shoulders (tick 4) to the tips
+  (30), each with a flash as it lets go, thrown out up to 17 blocks, rocking, burning from its tip after 12–42 ticks; the sword
+  falls turning, its light guttering, and at tick 46 bursts into seven flashing splinters, the guard spinning off; a star at her
+  heart pulses slower and winks out with a glint at the end. Unmatched death: lights and a burst of 40 feathers. Torn back:
+  unchanged.
+- **Tests / tools**: `tools/test-designer.mjs` "angels" (three strokes of 1,000 every 3 s; combos 0.4 s apart fanned from one
+  mark; the viewer knows a combo before it begins and which shields she gave); the dragon's and witch's "than the angel" checks now
+  name her 1,800 of 12 Dec. Only that file run (it passes) plus the bench: owner asked for light testing. `tools/replay-shots.mjs`
+  `info` also lists shields given and "torn back". Seen in headless Chrome at zoom 1.2–26: flight, a wingbeat, a turn, arrival,
+  all three strokes, a shield, death start to end, an old replay in the new viewer; no page errors.
+- **Texts**: designer tooltip (`app.js`: "3 strokes of 1,000 every 3 s"), `shipStats.js` AURORA HORROR warning, patch notes (her
+  unit line and her death in the horrors line). `CLAUDE.md` unchanged (no new standing decision until he has seen it).
+
 **Late-game battles and the galaxy while they are worked out (owner, 14 Dec 2026: "battles late game take a long time to calculate and use a
 lot of memory and freeze up the galaxy. I've been told its a better idea to make it more efficient rather than use my extra spare cpu's as with
 the current railway plan i have 24 but use them if you can… make the late games battles compute faster and the galaxy to run smoother whilst the

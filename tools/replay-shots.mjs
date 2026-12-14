@@ -39,7 +39,7 @@ for (const spec of specs) {
     const name = `${prefix}-t${t}-z${zoom}${x || y ? `-x${x}y${y}` : ''}.png`;
     await sharp(await snap(t * 10, zoom, 0, { x, y })).toFile(name); console.log(name); continue;
   }
-  if (spec.startsWith('info')) { for (let wi = 0; wi < 8; wi++) { const p = await witchPos(0, wi).catch(() => null); if (!p || wi >= p.n) break; const st = await fr.evaluate(([wi, HOR]) => { const m = window.battleViewer.model, F = m.fighter, ws = []; for (let f = 0; f < F.n; f++) if (F.hor[f] === HOR) ws.push(f); const f = ws[wi], o = []; for (let k = F.atkS[f]; k < F.atkS[f + 1]; k++) o.push(m.laser.t[F.atkI[k]]); return o; }, [wi, HOR]); console.log('witch', wi, 'from', p.tA, 'to', p.tB, 'strikes', st.join(' ')); } continue; }
+  if (spec.startsWith('info')) { for (let wi = 0; wi < 8; wi++) { const p = await witchPos(0, wi).catch(() => null); if (!p || wi >= p.n) break; const st = await fr.evaluate(([wi, HOR]) => { const m = window.battleViewer.model, F = m.fighter, ws = []; for (let f = 0; f < F.n; f++) if (F.hor[f] === HOR) ws.push(f); const f = ws[wi], o = []; for (let k = F.atkS[f]; k < F.atkS[f + 1]; k++) o.push(m.laser.t[F.atkI[k]]); const sh = []; if (F.gfS) for (let k = F.gfS[f]; k < F.gfS[f + 1]; k++) sh.push(m.laser.t[F.gfI[k]]); return [o, sh, F.torn && F.torn[f] ? ' (torn back)' : '']; }, [wi, HOR]); console.log('creature', wi, 'from', p.tA, 'to', p.tB + st[2], 'strikes', st[0].join(' '), st[1].length ? 'shields ' + st[1].join(' ') : ''); } continue; }
   if (spec.startsWith('strip:')) {
     const [t0, t1, step, zoom, wi = 0, lockAt] = spec.slice(6).split(',').map(Number);
     const lock = lockAt >= 0 ? await witchPos(lockAt, wi) : null;

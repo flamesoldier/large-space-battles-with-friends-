@@ -1535,7 +1535,10 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   assert.ok(a.warnings.some((x) => x.startsWith('AURORA HORROR')), 'the designer says what it does');
   assert.equal(BLOCKS[BT.ANGEL].cost * 400, 5000, 'a summoning circle costs 5,000');
   assert.equal(ANGEL.hp, 2 * HORROR.hp, 'an angel has twice a horror\'s hit points');
-  assert.equal(ANGEL.damage / ANGEL.cooldown, HORROR.damage / HORROR.cooldown, 'and her sword does a horror\'s damage a second (halved 12 Dec 2026: support first)');
+  // Second round (14 Dec 2026): combos of three strokes. Hanging at the hull she lands far more of them than she did flying past, so a
+  // stroke does 1,000 (was 1,800): measured over 48 battles she does what she did before (tools/horror-battle.mjs angel --measure 48).
+  assert.ok(ANGEL.combo === 3 && ANGEL.cooldown === 1 && ANGEL.damage === 1000, 'three strokes of 1,000 every 3 s');
+  assert.ok(ANGEL.windup + (ANGEL.combo - 1) * ANGEL.gap < ANGEL.combo * ANGEL.cooldown - 1, 'a combo leaves her over a second of flying before the next');
   assert.equal(ANGEL.shield, shieldCap(1), "her white shield is one shield generator's pool");
   const broken = ang.cells.slice(); broken[(spot.y0 + 19) * ang.w + spot.x0 + 19] = BT.ARMOR;
   assert.ok(analyzeDesign({ ...ang, cells: broken }).errors.some((x) => x.startsWith("Dimension Aurora Horror's summoning")), 'a broken circle is refused');
@@ -1582,12 +1585,33 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   b2.damageCell = (e, cc, d, m) => { if (b2.dmgW === BT.ANGEL && e.kind === 0) { if (e.team === 0) ownHit += d; else foeHit += d; } dc(e, cc, d, m); };
   b2.run();
   assert.ok(foeHit > 0 && ownHit === 0, `her sword strikes the enemy (${Math.round(foeHit)}), not her own side`);
-  assert.ok(b2.toReplay().cols.lasKind.includes(6), 'sword strokes recorded (beam 6)');
+  const rep2 = b2.toReplay();
+  assert.ok(rep2.cols.lasKind.includes(6), 'sword strokes recorded (beam 6)');
+  { // her strokes come in combos: a cut, a backhand cut the other side of the thrust, the thrust between them; and she pulls up for them
+    const m2 = new ReplayModel(packReplay(rep2.meta, rep2.cols)), F = m2.fighter, L = m2.laser, f = [...F.hor].indexOf(2), B = {};
+    const ts = [], dir = [];
+    for (let k = F.atkS[f]; k < F.atkS[f + 1]; k++) { const i = F.atkI[k]; ts.push(L.t[i]); dir.push(Math.atan2(L.y1[i] - L.y0[i], L.x1[i] - L.x0[i])); }
+    let full = 0, between = 0, lone = 0;
+    const wrap = (x) => x - Math.round(x / (2 * Math.PI)) * 2 * Math.PI;
+    for (let k = 0; k < ts.length; k++) {
+      if (L.wk[F.atkI[F.atkS[f] + k]] !== 3) { if (L.wk[F.atkI[F.atkS[f] + k]] === 1 && (k + 1 === ts.length || ts[k + 1] - ts[k] > 6)) lone++; continue; }
+      full++;
+      assert.ok(Math.abs(ts[k] - ts[k - 1] - ANGEL.gap * 10) < 0.6 && Math.abs(ts[k - 1] - ts[k - 2] - ANGEL.gap * 10) < 0.6, 'strokes of a combo 0.4 s apart');
+      const d1 = wrap(dir[k - 2] - dir[k]), d2 = wrap(dir[k - 1] - dir[k]);
+      assert.ok(Math.abs(d1) < 0.7 && Math.abs(d2) < 0.7, `the strokes of a combo fan out from one mark (${d1.toFixed(2)}, ${d2.toFixed(2)})`);
+      if (d1 * d2 < 0) between++;
+      assert.ok(m2.comboAt(f, ts[k - 2] - 2, 4, 7, B) && F.atkI[B.k1] === F.atkI[F.atkS[f] + k] && B.k1 - B.k0 === 2, 'the viewer knows the combo before it begins');
+    }
+    assert.ok(full >= 8 && full * 3 >= ts.length * 0.8, `nearly all her strokes are in combos of three (${full} combos, ${ts.length} strokes, ${lone} alone)`);
+    assert.ok(between >= full * 0.4, `the thrust goes between the two cuts when the hull is wide enough there (${between} of ${full})`);
+    assert.ok(ts.length <= 60 / ANGEL.cooldown + 3, `never more than a stroke a second on average (${ts.length} in 60 s)`);
+    assert.ok(m2.graceAt(f, 1e9) === -1 || L.kind[m2.graceAt(f, 1e9)] === 7, 'the viewer knows which shields she gave');
+  }
   const m = new ReplayModel(packReplay(rep.meta, rep.cols));
   assert.ok(m.fighter && [...m.fighter.hor].includes(2) && m.meta.angel.spawned === 1, 'the viewer knows the angel');
   const W = m.whiteAt(m.ents[1], c.wsT[0] + 1, { v: 0, hit: 0, down: -1, given: -1 });
   assert.ok(W.v > 0.99 && W.given >= 0, `the viewer shows the white shield as it's given (${W.v})`);
-  console.log(`  angels: summoned at the circle, white shield ${ANGEL.shield} to the hardest-hit friend, sword ${Math.round(foeHit / 1000)}k into the enemy in a minute`);
+  console.log(`  angels: summoned at the circle, white shield ${ANGEL.shield} to the hardest-hit friend, combos of three strokes, sword ${Math.round(foeHit / 1000)}k into the enemy in a minute`);
 }
 
 // ---- The Liberation Front's red dragon (owner, 11 Dec 2026: "a red dragon from another dimension. It would shoot a cone of
@@ -1609,7 +1633,7 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   assert.ok(a.ok && a.dragons === 1 && !a.weapons.some((x) => x.type === BT.DRAGON) && a.warnings.some((x) => x.startsWith('INFERNO HORROR')), "a dragon's gate is a valid 20x20 unit, not a gun, with a warning");
   assert.equal(BLOCKS[BT.DRAGON].cost * 400, 7500, 'a gate costs 7,500');
   assert.equal(DRAGON.hp, 1.5 * ANGEL.hp, 'a dragon has 1.5× the angel\'s hit points');
-  assert.equal((DRAGON.count * DRAGON.damage) / DRAGON.cooldown, 1.5 * ANGEL.damage / ANGEL.cooldown, 'and 1.5× her damage a second');
+  assert.equal((DRAGON.count * DRAGON.damage) / DRAGON.cooldown, 1.5 * 1800, 'and 1.5× her damage a second (her 1,800 a second of 12 Dec 2026; since her second round she strikes 1,000 a stroke and lands far more of them: the same in a battle)');
   assert.equal(DRAGON.range, 80, 'range 80');
   const fr = makeDesign('frigate', 21);
   const b = new Battle({ designs: [drg, fr], ships: [{ design: 0, team: 0, x: -150, y: 0, a: 0 }, { design: 1, team: 0, x: -150, y: drg.h + 30, a: 0 }, { design: 1, team: 1, x: 150, y: 0, a: Math.PI, fixed: true }], seed: 7, maxTime: 60 });
@@ -1653,7 +1677,7 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   assert.ok(a.ok && a.witches === 1 && !a.weapons.some((x) => x.type === BT.WITCH) && a.warnings.some((x) => x.startsWith('UMBRA HORROR')), "a witch's mirror is a valid 20x20 unit, not a gun, with a warning");
   assert.equal(BLOCKS[BT.WITCH].cost * 400, BLOCKS[BT.ANGEL].cost * 400, "a mirror costs the angel's circle's price");
   assert.ok(WITCH.hp < ANGEL.hp && WITCH.speed > ANGEL.speed, 'fewer hit points than the angel, faster');
-  assert.ok((WITCH.burst * WITCH.damage) / (WITCH.windup + (WITCH.burst - 1) * WITCH.gap + WITCH.rest) > ANGEL.damage / ANGEL.cooldown && WITCH.burst === 5, 'more damage a second than the angel, in bursts of 5 (third round)');
+  assert.ok((WITCH.burst * WITCH.damage) / (WITCH.windup + (WITCH.burst - 1) * WITCH.gap + WITCH.rest) > 1800 && WITCH.burst === 5, 'more damage a second than the angel (her 1,800 of 12 Dec 2026), in bursts of 5 (third round)');
   const fr = makeDesign('frigate', 21);
   const b = new Battle({ designs: [wch, fr], ships: [{ design: 0, team: 0, x: -150, y: 0, a: 0 }, { design: 1, team: 0, x: -150, y: wch.h + 30, a: 0 }, { design: 1, team: 1, x: 150, y: 0, a: Math.PI, fixed: true }], seed: 7, maxTime: 60 });
   const Fi = b.Fi, di = [...Array(Fi.n).keys()].find((j) => Fi.hor[j] === 4);

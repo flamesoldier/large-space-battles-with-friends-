@@ -532,10 +532,14 @@ export class ReplayModel {
     // her the same way, in their own list: F.grS[f]..F.grS[f + 1] index F.grI, in time order (gripAt).
     const grip = new Int32Array(L.n).fill(-1);
     F.grS = new Uint32Array(F.n + 1);
+    // The light an angel horror shields a ship with (beam kind 7) is put down to her too (14 Dec 2026, her second round: she raises
+    // her hand to give it): F.gfS[f]..F.gfS[f + 1] index F.gfI, in time order (graceAt).
+    const gift = new Int32Array(L.n).fill(-1);
+    F.gfS = new Uint32Array(F.n + 1);
     for (let i = 0; i < L.n; i++) {
       const k = L.kind[i];
-      if (k !== 6 && k !== 8 && k !== 11) continue;
-      const hor = k === 6 ? 2 : 4, t = L.t[i];
+      if (k !== 6 && k !== 7 && k !== 8 && k !== 11) continue;
+      const hor = k === 6 || k === 7 ? 2 : 4, t = L.t[i];
       let best = 16, bf = -1;
       for (const f of who) {
         if (F.hor[f] !== hor || F.team[f] !== L.team[i] || t < F.tA[f] || t > F.tB[f]) continue;
@@ -544,8 +548,12 @@ export class ReplayModel {
         if (d2 < best) { best = d2; bf = f; }
       }
       if (bf >= 0 && k === 11) { grip[i] = bf; F.grS[bf + 1]++; }
+      else if (bf >= 0 && k === 7) { gift[i] = bf; F.gfS[bf + 1]++; }
       else if (bf >= 0) { owner[i] = bf; F.atkS[bf + 1]++; }
     }
+    for (let f = 0; f < F.n; f++) F.gfS[f + 1] += F.gfS[f];
+    F.gfI = new Uint32Array(F.gfS[F.n]);
+    { const fill = F.gfS.slice(0, F.n); for (let i = 0; i < L.n; i++) if (gift[i] >= 0) F.gfI[fill[gift[i]]++] = i; }
     for (let f = 0; f < F.n; f++) F.grS[f + 1] += F.grS[f];
     F.grI = new Uint32Array(F.grS[F.n]);
     { const fill = F.grS.slice(0, F.n); for (let i = 0; i < L.n; i++) if (grip[i] >= 0) F.grI[fill[grip[i]]++] = i; }
@@ -558,7 +566,7 @@ export class ReplayModel {
     // right) and the claw marks on the hull know which hand made them.
     L.wk = new Uint8Array(L.n);
     for (let f = 0; f < F.n; f++) for (let k = F.atkS[f], n = 0; k < F.atkS[f + 1]; k++) {
-      n = k > F.atkS[f] && L.t[F.atkI[k]] - L.t[F.atkI[k - 1]] <= BURST_GAP ? Math.min(250, n + 1) : 1;
+      n = k > F.atkS[f] && L.t[F.atkI[k]] - L.t[F.atkI[k - 1]] <= (F.hor[f] === 2 ? COMBO_GAP : BURST_GAP) ? Math.min(250, n + 1) : 1;
       L.wk[F.atkI[k]] = n;
     }
   }
@@ -687,6 +695,38 @@ export class ReplayModel {
       E.dF[i] = bf; E.dA[i] = Math.atan2(bvy, bvx); E.dVx[i] = bvx; E.dVy[i] = bvy;
       for (const j of tears) if (Math.abs(E.t[j] - t) < 0.11 && (E.x[j] - bx) ** 2 + (E.y[j] - by) ** 2 < 9) { E.torn[i] = 1; F.torn[bf] = 1; break; }
     }
+  }
+
+  /** The last white shield angel horror f gave at or before t (its beam index, kind 7), or -1. */
+  graceAt(f, t) {
+    const F = this.fighter;
+    if (!F || !F.gfS) return -1;
+    let lo = F.gfS[f], hi = F.gfS[f + 1] - 1;
+    if (hi < lo || this.laser.t[F.gfI[lo]] > t) return -1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (this.laser.t[F.gfI[mid]] <= t) lo = mid; else hi = mid - 1; }
+    return F.gfI[lo];
+  }
+
+  /**
+   * Angel horror f's combo around time t (14 Dec 2026, her second round): her strokes less than COMBO_GAP ticks apart are one combo.
+   * out.k0, out.k1 = the first and last stroke (indexes into F.atkI), out.t0, out.t1 their times; the combo is the one whose strokes
+   * are nearest t among those within `before` ticks ahead of t and `after` behind it. False if there is none.
+   */
+  comboAt(f, t, before, after, out) {
+    const F = this.fighter, L = this.laser;
+    if (!F || !F.atkS) return false;
+    const a = F.atkS[f], b = F.atkS[f + 1];
+    if (b <= a) return false;
+    let lo = a, hi = b - 1; // the last stroke at or before t + before
+    if (L.t[F.atkI[lo]] > t + before) return false;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (L.t[F.atkI[mid]] <= t + before) lo = mid; else hi = mid - 1; }
+    let k1 = lo, k0 = lo;
+    while (k0 > a && L.t[F.atkI[k0]] - L.t[F.atkI[k0 - 1]] <= COMBO_GAP) k0--;
+    while (k1 < b - 1 && L.t[F.atkI[k1 + 1]] - L.t[F.atkI[k1]] <= COMBO_GAP) k1++;
+    const t0 = L.t[F.atkI[k0]], t1 = L.t[F.atkI[k1]];
+    if (t > t1 + after) return false;
+    out.k0 = k0; out.k1 = k1; out.t0 = t0; out.t1 = t1;
+    return true;
   }
 
   /** The last strike by creature f at or before t (its beam index), or -1. Beams are recorded in time order. */
@@ -1071,6 +1111,7 @@ export const BREATH_GAP = 2.5;
 
 /** Strikes of one creature this close together (ticks) are one burst (a witch's come 3 apart; her bursts 15 or more). */
 export const BURST_GAP = 4.5;
+export const COMBO_GAP = 6; // ticks: an angel horror's strokes this close together are one combo (ANGEL.gap is 4; 14 Dec 2026)
 
 /** The last point of fighter f's path at or before t (0 … points − 1). */
 function fpFind(F, f, t) {

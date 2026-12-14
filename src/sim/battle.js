@@ -2566,10 +2566,21 @@ export class Battle {
    * blocks nearest where it lands like a cannon shell (never past an intact block: budgetBlast), else an enemy fighter or horror in
    * reach. Recorded as beam kind 6 (the viewer draws a straight lance of light). False if nothing is in reach.
    */
-  angelSword(i) {
+  angelSword(i, off = null) {
     const Fi = this.Fi, A = ANGEL, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i], r = A.range, k = this.kSummon(Fi.own[i]);
     this.dmgBy = team; this.dmgW = BT.ANGEL; this.dmgSrc = Fi.own[i];
-    if (this.strikeLine(i, r)) {
+    // A stroke of her combo (second round, 14 Dec 2026): along the way to her mark (Fi.ft, lx, ly: angelGuard), turned `off`; when
+    // nothing is there any more, at the nearest stretch of the hull she's at as before.
+    let hit = false;
+    const mk = off !== null && Fi.ft[i] >= 0 ? this.byId[Fi.ft[i]] : null;
+    if (mk && !mk.dead && mk.kind === SHIP && !this.fr[(team << 4) | mk.team]) {
+      const a0 = Math.atan2(mk.y + Fi.ly[i] - y, mk.x + Fi.lx[i] - x);
+      for (let tr = off === 0 ? 1 : 0; tr < 2 && !hit; tr++) { // a cut that would pass the hull's end by: straight at her mark instead
+        const a = a0 + (tr ? 0 : off), x1 = x + Math.cos(a) * r, y1 = y + Math.sin(a) * r;
+        if (this.sweep(x, y, x1, y1, -1)) { this._hx = x + (x1 - x) * this.hitT; this._hy = y + (y1 - y) * this.hitT; hit = true; }
+      }
+    }
+    if (hit || this.strikeLine(i, r) || (off !== null && (this.strikeLine(i, r) || this.strikeLine(i, r)))) { // in a combo: two more tries at the hull's nearest stretch, so a miss doesn't cut it short
       const o = this.hitE, hx = this._hx, hy = this._hy;
       if (this.canDamage(o, team) && (o.kind !== SHIP || !this.fr[(team << 4) | o.team])) this.budgetBlast(o, hx, hy, A.splash, A.damage * k);
       this.recBeam(x, y, hx, hy, team, 6, 1, null, o);
@@ -2580,6 +2591,36 @@ export class Battle {
     this.hurtFighter(j, A.damage * k);
     this.recBeam(x, y, Fi.x[j], Fi.y[j], team, 6, 1);
     return true;
+  }
+
+  /**
+   * An angel horror begins a combo (second round, 14 Dec 2026): Fi.sv = strokes to come, Fi.ab = the wind-up (then the time to the
+   * next stroke), Fi.at = which combo this is (odd and even open with a cut from opposite sides), Fi.hd = the way she faces. Her mark
+   * is the nearest point of the hull she's at, kept as an offset from that ship's middle in Fi.lx, Fi.ly with the ship in Fi.ft (the
+   * fields a dragon keeps its mark in), so she turns to face one spot; Fi.ft = -1 when it's a fighter. False if nothing is in reach.
+   */
+  angelGuard(i) {
+    const Fi = this.Fi, A = ANGEL, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i], r = A.range, tg = this.byId[Fi.target[i]];
+    let mk = null;
+    if (tg && !tg.dead && tg.kind === SHIP && !this.fr[(team << 4) | tg.team] && Math.hypot(tg.x - x, tg.y - y) - tg.radius <= r) {
+      const g = this.hullGap(tg, x, y);
+      if (g <= r - 1) { mk = tg; Fi.lx[i] = x - this._hnx * g - tg.x; Fi.ly[i] = y - this._hny * g - tg.y; }
+      else if (this.aimInRange(tg, x, y, r * r)) { mk = tg; Fi.lx[i] = this._ax - tg.x; Fi.ly[i] = this._ay - tg.y; }
+    }
+    if (!mk && this.nearestFighter(x, y, r, team) < 0) return false;
+    Fi.ft[i] = mk ? mk.id : -1;
+    Fi.sv[i] = A.combo; Fi.ab[i] = A.windup - DT / 2; Fi.at[i]++; Fi.cd[i] = 0; Fi.hd[i] = Math.atan2(Fi.vy[i], Fi.vx[i]);
+    if ((this.now - Fi.t0[i]) % MISSILE_EVERY !== 0) this.fighterPoint(i, this.now); // where she pulls up
+    return true;
+  }
+
+  /** Is angel horror i, sword raised, facing within ANGEL.face of her mark? (A fighter for a mark: yes, she just strikes.) */
+  angelFacing(i) {
+    const Fi = this.Fi, tg = Fi.ft[i] >= 0 ? this.byId[Fi.ft[i]] : null;
+    if (!tg || tg.dead) return true;
+    let da = Math.atan2(tg.y + Fi.ly[i] - Fi.y[i], tg.x + Fi.lx[i] - Fi.x[i]) - Fi.hd[i];
+    da -= Math.round(da / (2 * Math.PI)) * 2 * Math.PI;
+    return Math.abs(da) <= ANGEL.face;
   }
 
   /**
@@ -3766,7 +3807,7 @@ export class Battle {
       if (Fi.hor[i] === 4 && Fi.sv[i] > 0 && this.witchHold(i)) { this.fighterPoint(i, this.now); continue; } // a witch at a hull, striking: she leaps to it and holds on (every tick recorded: the leap stays sharp, and she rides the ship)
       if (Fi.ln[i] > 0) Fi.ln[i]--; else { this.steerFighter(i); if (Fi.hor[i]) this.horrorBody(i); else this.fighterWall(i); }
       Fi.x[i] += Fi.vx[i] * DT; Fi.y[i] += Fi.vy[i] * DT;
-      if ((this.now - Fi.t0[i]) % MISSILE_EVERY === 0 || (Fi.hor[i] === 3 && Fi.sv[i] > 0)) this.fighterPoint(i, this.now); // a dragon swinging round to breathe: every tick, so the replay has the turn as it was
+      if ((this.now - Fi.t0[i]) % MISSILE_EVERY === 0 || ((Fi.hor[i] === 3 || Fi.hor[i] === 2) && Fi.sv[i] > 0)) this.fighterPoint(i, this.now); // a dragon swinging round to breathe: every tick, so the replay has the turn as it was
     }
     const cnt = this._fCount;
     cnt.fill(0);
@@ -3810,10 +3851,25 @@ export class Battle {
         continue;
       }
       if (Fi.hor[i] === 1) { this.horrorMouths(i); continue; }
-      if (Fi.hor[i] === 2 && (Fi.gc[i] -= DT) <= 0) Fi.gc[i] = this.angelGrace(i) ? ANGEL.grace : 1; // her white shield, when it's ready and someone needs it
+      if (Fi.hor[i] === 2) { // an angel horror (second round, 14 Dec 2026): in reach she hangs in the air facing her mark and strikes ANGEL.combo times, ANGEL.gap s apart, then flies on
+        if ((Fi.gc[i] -= DT) <= 0) Fi.gc[i] = this.angelGrace(i) ? ANGEL.grace : 1; // her white shield, when it's ready and someone needs it
+        if (Fi.sv[i] > 0) { // Fi.sv = strokes left in this combo, Fi.ab = time to the next one (she hangs in the air: steerFighter)
+          if ((Fi.ab[i] -= DT) <= 0) {
+            const A = ANGEL, n = A.combo - Fi.sv[i];
+            if (n === 0 && Fi.ab[i] > -A.wait && !this.angelFacing(i)) continue; // still swinging round: she holds the stroke a little
+            if (n === 0) Fi.cd[i] = Math.max(0, -Fi.ab[i]); // how long she waited: taken off the rest after the combo
+            const way = Fi.at[i] & 1 ? 1 : -1, off = n === A.combo - 1 ? 0 : (n & 1 ? way : -way) * A.fan; // cut, backhand cut, thrust
+            if (this.angelSword(i, off)) { Fi.sv[i]--; Fi.ab[i] = A.gap - DT / 2; } else Fi.sv[i] = 0;
+            if (!Fi.sv[i]) { // the rest: the whole cycle is ANGEL.cooldown a stroke made, so her damage a second is what it was
+              const done = n + (Fi.ab[i] > 0 ? 1 : 0); // strokes that landed (Fi.ab was set again only by a stroke that did)
+              Fi.cd[i] = done ? Math.max(0.3, A.cooldown * done * (0.85 + 0.3 * this.rng()) - A.windup - (done - 1) * A.gap - Fi.cd[i]) : 0.2;
+            }
+          }
+        } else if ((Fi.cd[i] -= DT) <= 0 && !this.angelGuard(i)) Fi.cd[i] = 0.2;
+        continue;
+      }
       Fi.cd[i] -= DT;
       if (Fi.cd[i] > 0 || Fi.rt[i] >= 0) continue; // no shooting while still inside its carrier
-      if (Fi.hor[i] === 2) { Fi.cd[i] = this.angelSword(i) ? ANGEL.cooldown * (0.85 + 0.3 * this.rng()) : 0.2; continue; }
       Fi.cd[i] = this.fighterGun(i) ? FIGHTER.cooldown * (0.85 + 0.3 * this.rng()) : 0.2;
     }
   }
@@ -3951,12 +4007,12 @@ export class Battle {
     }
     // A dragon drawing breath or breathing steers by the heading it remembers (Fi.hd), not by the way it last moved: a shove off a
     // hull or another body turned its velocity, and with it its "heading", away from its mark in the middle of a breath (14 Dec 2026).
-    const breathing = Fi.hor[i] === 3 && Fi.sv[i] > 0;
+    const breathing = (Fi.hor[i] === 3 || Fi.hor[i] === 2) && Fi.sv[i] > 0; // an angel horror in a combo hangs in the air facing her mark the same way (14 Dec 2026)
     const dir = Fi.rec[i] & 1 ? 1 : -1, cur = breathing ? Fi.hd[i] : Math.atan2(Fi.vy[i], Fi.vx[i]);
     let want, speed = F.speed;
     const casting = Fi.hor[i] === 4 && Fi.sv[i] > 0; // a witch horror striking: she stops almost dead, facing her mark
     if (casting) speed *= WITCH.still;
-    if (breathing) speed *= DRAGON.hover; // it hangs in the air, swung round to face its mark
+    if (breathing) speed *= F.hover; // it hangs in the air, swung round to face its mark
     if (prey >= 0) { // dogfight: chase the enemy fighter, leading it a little; out of gun range, afterburner
       // Where the prey was at the start of this tick: fighters earlier in the list have already moved, later ones not,
       // and steering by the newer position gave whichever side's fighters come later in the list the better aim.
@@ -4014,7 +4070,7 @@ export class Battle {
     }
     let da = want - cur;
     da -= Math.round(da / (2 * Math.PI)) * 2 * Math.PI;
-    const step = (o ? F.turn * boost : breathing ? F.turn * DRAGON.swing : F.turn) * DT, a = cur + Math.max(-step, Math.min(step, da));
+    const step = (o ? F.turn * boost : breathing ? F.turn * F.swing : F.turn) * DT, a = cur + Math.max(-step, Math.min(step, da));
     if (breathing) Fi.hd[i] = a;
     Fi.vx[i] = Math.cos(a) * speed; Fi.vy[i] = Math.sin(a) * speed;
   }

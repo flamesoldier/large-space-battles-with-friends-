@@ -281,7 +281,14 @@ export const HORROR = { hp: 22000, speed: 20, turn: 1.5, r: 7, orbit: 60, range:
 // that took the most damage over about the last `hurtWin` s (not one still holding half a white shield or more) a white shield of
 // `shield`, one shield generator's pool, that never refills; a new one tops it up again. A white shield takes hits before
 // the ship's own shield. Speed, turning, reach and orbit are my guesses; `worth` is her value (balance data).
-export const ANGEL = { hp: 44000, speed: 28, turn: 2.2, r: 7, orbit: 10, range: 24, damage: 1800, splash: 5, cooldown: 1, plasma: 2500, worth: 10000, grace: 30, graceFirst: 5, aura: 800, hurtWin: 5, shield: 0 }; // shield: set below (shieldCap(1))
+export const ANGEL = { hp: 44000, speed: 28, turn: 2.2, r: 7, orbit: 10, range: 24, damage: 1000, splash: 5, cooldown: 1, plasma: 2500, worth: 10000, grace: 30, graceFirst: 5, aura: 800, hurtWin: 5, shield: 0, combo: 3, windup: 0.3, gap: 0.4, hover: 0.3, swing: 2.5, fan: 0.22, face: 0.3, wait: 0.6 }; // shield: set below (shieldCap(1))
+// Second round (owner, 14 Dec 2026: "feel free to change the mechanics of how she moves and attacks to fit"): she no longer strikes
+// in passing once a second. In reach she hangs in the air (`hover` of her speed), swings round to face her mark (`swing` × her turn
+// rate, up to `wait` s for being within `face` rad), and after `windup` s strikes `combo` times `gap` s apart: a cut `fan` rad to one
+// side, a backhand cut to the other, a thrust straight down the middle. Then she flies on. `cooldown` is still seconds a strike: the
+// rest after a combo makes the whole cycle combo × cooldown (3 s). Hanging at the hull she lands far more of her strokes than she
+// did flying past (measured, 48 battles: 2,327 strikes → 4,009), so `damage` went 1,800 → 1,000 a stroke: what she does to enemy ships
+// in a battle is what it was (84k → 84k), which is what the owner settled (12 Dec 2026: support first).
 // The red dragon (owner, 11 Dec 2026: "Next would be the liberation front. They get a red dragon from another dimension. It would
 // shoot a cone of fireballs at close range and has more health and damage than the angel"). Owner's answers (AskUserQuestion): its
 // gate (BT.DRAGON) 20×20 for 7,500 cr; "1.5× the angel" (66,000 hit points, ~5,400 damage a second); fireballs burn "Enemies only"
