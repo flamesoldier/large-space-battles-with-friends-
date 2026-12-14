@@ -129,7 +129,7 @@ Galaxy
 - Bots earn double income. Tutorial: Basic starts on first login; the **Advanced tutorial is his to build**; an
   immigration system comes later.
 - World panel: shipyards first; every section folds and starts closed (open ones remembered per browser); shipyards of one design share a folding box with Edit all (14 Dec).
-- Phones: every phone change sits inside the phone media queries (`PHONE` in `galaxy/app.js`); computers unchanged.
+- Phones: every phone change sits inside the phone media queries (`PHONE` in `galaxy/app.js`); computers unchanged. Screens live behind the Menu button, the panel folds, tooltips show on a held finger (14 Dec); check with `tools/phone-audit.mjs`.
 
 ## Engineering rules learned the hard way
 

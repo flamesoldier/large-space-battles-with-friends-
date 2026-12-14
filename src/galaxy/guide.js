@@ -40,7 +40,7 @@ const STYLE = `
 @media (max-width: 640px) { .lsb-guide .g-bubble { font-size: 13.5px; padding: 12px 13px 10px; } }
 `;
 
-export function makeGuide(doc = document) {
+export function makeGuide(doc = document, reveal = null) { // reveal(el): bring a step's target on screen first (phones: it may be behind the Menu or the folded panel)
   if (!doc.getElementById('lsb-guide-style')) {
     const s = doc.createElement('style'); s.id = 'lsb-guide-style'; s.textContent = STYLE; doc.head.append(s);
   }
@@ -115,6 +115,7 @@ export function makeGuide(doc = document) {
       host();
       const key = step.key + '|' + step.html + '|' + (step.buttons || []).map((b) => b.label).join();
       if (key !== shownKey) render();
+      if (reveal && step.el) { try { reveal(step.el()); } catch { /* not in the page */ } }
       let r = step.rect ? step.rect() : null;
       if (r && step.el && scrolled !== step.key) {
         scrolled = step.key;

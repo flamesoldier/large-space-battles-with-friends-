@@ -508,11 +508,6 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
   .brand, .pa, .top .grow { display: none; }
   .readout small { font-size: 9px; }
   .readout strong { font-size: 14px; }
-  /* the buttons: one row you can swipe sideways */
-  .topbtns { display: flex; gap: 6px; flex: 1 0 100%; overflow-x: auto; scrollbar-width: none; }
-  .topbtns::-webkit-scrollbar { display: none; }
-  .topbtns > * { flex: none; white-space: nowrap; }
-  .topbtns button { padding: 7px 10px; }
   #events-win { max-height: 30%; }
   /* 16 px stops iPhones zooming the page in when a field is tapped. */
   input[type=text], input[type=number], input[type=password], select { font-size: 16px; }
@@ -528,11 +523,74 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
   #replay-overlay iframe { flex: 1; height: auto; min-height: 0; }
   #replay-overlay > button { order: -1; position: static; transform: none; box-shadow: none; border-radius: 0; width: 100%; padding: 9px; padding-top: max(9px, env(safe-area-inset-top, 0px)); }
 }
+/* Phones, 14 Dec 2026 (owner: "a lot of my players use mobile... its very hard"; he chose "map too small or
+   cramped" and "can't find or reach things"). Computers never match this.
+   - The top bar is one row; every screen is behind one Menu button that opens a list saying what each does
+     (the buttons' own tooltips, which a phone can't hover).
+   - Buttons are thumb-sized.
+   - Upright phones: the panel under the map folds away (its bar, or a tap on empty space) and can be made taller. */
+.phone-only { display: none; }
+@media (max-width: 640px), (pointer: coarse) and (max-height: 500px) {
+  /* one row: you, credits over income, the time, Menu (the offline test page adds its speed buttons under it) */
+  #app.menu-open .top { z-index: 30; }
+  .top { position: relative; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; grid-template-rows: auto auto; align-items: center; gap: 0 12px; padding-inline: max(10px, env(safe-area-inset-left, 0px)) max(10px, env(safe-area-inset-right, 0px)); }
+  #me-pick { grid-column: 1; grid-row: 1 / 3; min-width: 0; }
+  #me { max-width: 84px; }
+  #me-name { display: none; }
+  .r-cr { grid-column: 2; grid-row: 1; }
+  .r-inc { grid-column: 2; grid-row: 2; }
+  .r-inc small { display: none; }
+  .r-time { grid-column: 3; grid-row: 1 / 3; }
+  #phone-status { grid-column: 4; grid-row: 1 / 3; }
+  #menu-btn { grid-column: 5; grid-row: 1 / 3; }
+  .top .speed { grid-column: 1 / -1; grid-row: 3; flex-wrap: nowrap; margin-top: 4px; }
+  #menu-btn { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; font-size: 13px; }
+  #menu-btn[aria-expanded="true"] { border-color: var(--azure); color: var(--azure); background: rgba(134,232,255,0.08); }
+  #menu-badge { min-width: 9px; width: 9px; height: 9px; padding: 0; border-radius: 50%; }
+  #phone-status:not([hidden]) { display: block; flex: none; font-size: 11px; color: var(--ember); max-width: 84px; line-height: 1.15; }
+  .topbtns { display: none; }
+  #app.menu-open .topbtns {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-content: start;
+    position: absolute; left: 0; right: 0; top: 100%; max-height: min(76vh, 76dvh); overflow-y: auto; overscroll-behavior: contain;
+    padding: 10px max(10px, env(safe-area-inset-right, 0px)) 14px max(10px, env(safe-area-inset-left, 0px));
+    background: var(--panel); border-bottom: 1px solid var(--line); box-shadow: 0 18px 40px rgba(0,0,0,0.6);
+  }
+  #app.menu-open .topbtns > button:not([hidden]) {
+    display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 3px; position: relative;
+    text-align: left; white-space: normal; padding: 10px 12px; min-height: 62px; font-size: 13.5px;
+  }
+  #app.menu-open .topbtns > button[title]::after {
+    content: attr(title); font: 400 12px/1.3 var(--display); letter-spacing: 0; text-transform: none; color: var(--dim);
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+  }
+  #app.menu-open .topbtns > button .badge { position: absolute; top: 8px; right: 8px; margin: 0; }
+  #app.menu-open .topbtns > button .rs-now { margin: 0; white-space: normal; text-align: left; }
+  #app.menu-open .topbtns > span:not([hidden]) { grid-column: 1 / -1; }
+  #app.menu-open::after { content: ''; position: fixed; inset: 0; z-index: 25; background: rgba(4,7,12,0.55); } /* a tap outside the menu only closes it */
+  /* thumb-sized buttons everywhere (a fingertip needs about 40 px) */
+  button, button.small { min-height: 40px; padding-inline: 12px; font-size: 12.5px; }
+  .speed button { min-height: 36px; padding-inline: 9px; }
+  .nav { gap: 6px; }
+  .nav button { min-width: 44px; min-height: 44px; }
+  #events-win header button.small { min-height: 34px; padding-inline: 9px; }
+  h2 .fold { display: inline-block; padding: 11px 0; min-width: 50%; }
+  .ygroup .yard .fold { padding: 10px 0; }
+}
+@media (max-width: 640px) {
+  #app { grid-template-rows: auto minmax(0, 1fr) 42vh; }
+  #app.sheet-tall { grid-template-rows: auto minmax(0, 1fr) 74vh; }
+  #app.sheet-min { grid-template-rows: auto minmax(0, 1fr) auto; }
+  #app.sheet-min #panel, #app.sheet-min #sheet-size { display: none; }
+  #sheet-bar { display: flex; gap: 6px; position: sticky; top: 0; z-index: 4; padding: 5px 8px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  #sheet-bar::before { content: ''; position: absolute; left: 50%; top: 2px; width: 36px; height: 3px; margin-left: -18px; border-radius: 2px; background: var(--line); }
+  #sheet-toggle { flex: 1; min-width: 0; text-align: left; text-transform: none; letter-spacing: 0.02em; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; border-color: transparent; }
+  #sheet-size { flex: none; }
+  #sheet-arrow { color: var(--azure); }
+}
 /* Phones on their side: map and panel side by side, as on a computer. */
 @media (pointer: coarse) and (max-height: 500px) and (min-width: 641px) {
   #app { grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "top top" "map side"; }
   aside { border-left: 1px solid var(--line); border-top: 0; padding-right: env(safe-area-inset-right, 0px); }
-  .topbtns { flex: 0 1 auto; min-width: 0; }
 }
 /* Full-screen map (owner, 11 Nov 2026): the top bar and side panel step aside and the map fills
    the screen; where the browser allows it, the page goes properly full screen too. */
@@ -640,12 +698,14 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
   <header class="top">
     <div class="brand"><b>Galaxy</b><span>Hold worlds, build shipyards, send fleets.</span></div>
     <label for="me" id="me-pick" title="Hot-seat: whose turn at the keyboard. Online, this is your login."><span class="pa">Playing as</span> <span class="swatch" id="me-swatch"></span><select id="me"></select><span id="me-name" hidden></span></label>
-    <div class="readout"><small>Credits</small><strong id="credits">0</strong></div>
-    <div class="readout"><small>Income</small><strong id="income">0</strong></div>
+    <div class="readout r-cr"><small>Credits</small><strong id="credits">0</strong></div>
+    <div class="readout r-inc"><small>Income</small><strong id="income">0</strong></div>
     <div class="grow"></div>
-    <div class="readout"><small>Galaxy time</small><strong id="clock">Day 1</strong></div>
+    <div class="readout r-time"><small>Galaxy time</small><strong id="clock">Day 1</strong></div>
     <div class="group speed" role="group" aria-label="Game speed" id="speed"></div>
-    <div class="topbtns">
+    <span id="phone-status" class="phone-only" role="status" hidden></span>
+    <button id="menu-btn" class="phone-only" aria-expanded="false" aria-controls="topbtns">Menu<span class="badge" id="menu-badge" hidden></span></button>
+    <div class="topbtns" id="topbtns">
     <button id="tut-btn" title="How to play: the guided Basic tutorial (build your first shipyard), glowing tours of defences, research, trade and pirates, or the Advanced tutorial (everything else)">Tutorial</button>
     <button id="research-btn" title="Your research: what you can build, and what you're researching next" hidden>Research<span class="rs-now" id="research-now"></span></button>
     <button id="sim-btn" title="Test any designs against each other in a practice battle. Nothing is spent.">Battle simulator</button>
@@ -702,6 +762,7 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
   </main>
 
   <aside>
+    <div id="sheet-bar" class="phone-only"><button id="sheet-toggle" aria-expanded="true" aria-controls="panel"><span id="sheet-arrow">▼</span> <span id="sheet-label">Hide</span></button><button id="sheet-size" aria-pressed="false">Taller</button></div>
     <div id="panel"></div>
   </aside>
 

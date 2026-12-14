@@ -17,6 +17,7 @@ import { makeGuide, rectOf } from '../galaxy/guide.js';
 import { TUT_W, TUT_H, TUT_HUB, TUT_LASERS, TUT_THRUSTERS, tutorialHull, tutorialDefence } from './tutorialShip.js';
 import { makeTestScenario, makeVersusScenario, summarise, DEFAULT_COPIES } from './testBattle.js';
 import { BATTLE_MAX_TIME } from '../world/rules.js';
+import { installHoldTip } from '../shared/holdTip.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Math.round(n).toLocaleString();
@@ -120,6 +121,7 @@ function setBlock(t) {
   if (isMerchantBlock(t) && !merchantMode()) { toast('Cargo holds and cloning vats are for merchant ships: build them from Merchant shipyards on your world.'); return; }
   block = t;
   if ((MULTIBLOCK[t] || t === BT.HUB || tool === 'pan') && tool !== 'pencil') setTool('pencil'); // picking a block leaves the Hand tool
+  if ($('app').classList.contains('pal-open')) setPalOpen(false);
   document.querySelectorAll('.blk').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.block) === t)));
   dirty = true;
 }
@@ -208,6 +210,18 @@ const syncArcs = toggle('arcs', () => showArcs, (v) => { showArcs = v; });
 $('undo').addEventListener('click', () => { ed.undo() && syncFields(); });
 $('redo').addEventListener('click', () => { ed.redo() && syncFields(); });
 $('fitbtn').addEventListener('click', fit);
+// Phones (14 Dec 2026): Undo / Redo sit on the grid, and All blocks opens the whole list with what each block does.
+const PHONE = matchMedia('(max-width: 640px), (pointer: coarse) and (max-height: 500px)');
+$('undo2').addEventListener('click', () => $('undo').click());
+$('redo2').addEventListener('click', () => $('redo').click());
+function setPalOpen(open) {
+  $('app').classList.toggle('pal-open', open);
+  $('pal-more').setAttribute('aria-expanded', String(open));
+  $('pal-more').textContent = open ? 'Back to the ship' : 'All blocks';
+  if (open) { $('palette').scrollTop = 0; $('app').classList.remove('show-stats'); $('stats-btn').setAttribute('aria-pressed', 'false'); }
+}
+$('pal-more').addEventListener('click', () => setPalOpen(!$('app').classList.contains('pal-open')));
+installHoldTip(document, (el) => !!el.closest('#app.pal-open #blocks'));
 
 function syncFields() { $('name').value = ed.name; $('stance').value = ed.stance; $('place').value = ed.place; dirty = true; }
 
@@ -458,6 +472,28 @@ function draw() {
     }
   }
   drawGuideCells();
+  if (loupe) drawLoupe();
+}
+
+// Phones (14 Dec 2026): a fingertip hides the squares it draws on, so while one finger is drawing a magnifier
+// above it (beside it near the top edge) shows what's under the finger, 2.4x. Never set by a mouse.
+let loupe = null; // { x, y } in client pixels
+function drawLoupe() {
+  const k = dpr(), r = canvas.getBoundingClientRect();
+  const fx = (loupe.x - r.left) * k, fy = (loupe.y - r.top) * k, R = 62 * k, src = R / 2.4;
+  let cx = fx, cy = fy - 104 * k;
+  if (cy - R < 4 * k) { cy = fy; cx = fx + (fx > canvas.width / 2 ? -1 : 1) * 118 * k; }
+  cx = Math.max(R + 4 * k, Math.min(canvas.width - R - 4 * k, cx)); cy = Math.max(R + 4 * k, Math.min(canvas.height - R - 4 * k, cy));
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+  g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.clip();
+  g.fillStyle = '#05080d'; g.fillRect(cx - R, cy - R, 2 * R, 2 * R);
+  g.imageSmoothingEnabled = false;
+  g.drawImage(canvas, fx - src, fy - src, 2 * src, 2 * src, cx - R, cy - R, 2 * R, 2 * R);
+  g.restore();
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+  g.lineWidth = 2 * k; g.strokeStyle = '#86e8ff'; g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.stroke();
+  g.lineWidth = 1 * k; g.strokeStyle = 'rgba(255,255,255,0.75)'; g.beginPath(); g.moveTo(cx - 7 * k, cy); g.lineTo(cx + 7 * k, cy); g.moveTo(cx, cy - 7 * k); g.lineTo(cx, cy + 7 * k); g.stroke();
+  g.restore();
 }
 
 // Minimap: the whole build area with the visible part outlined. Click or drag to jump.
@@ -907,7 +943,8 @@ function fit() {
   const w = has ? design.w : 24, h = has ? design.h : 16;
   cam.x = (has ? design.x0 : ed.w / 2 - 12) + w / 2;
   cam.y = (has ? design.y0 : ed.h / 2 - 8) + h / 2;
-  cam.zoom = Math.max(MIN_ZOOM, Math.min(40, Math.min((r.width - 90) / w, (r.height - 60) / h) * 0.9));
+  const [padW, padH] = PHONE.matches ? [20, 150] : [90, 60]; // phones: little to spare at the sides; zoom, overview and Undo along the bottom
+  cam.zoom = Math.max(MIN_ZOOM, Math.min(40, Math.min((r.width - padW) / w, (r.height - padH) / h) * 0.9));
   clampCam(); dirty = true;
 }
 
@@ -934,7 +971,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (pointers.size === 2) {
     // Second finger: this is a pan/zoom gesture, so undo any stroke the first finger started.
     if (drag && drag.started) ed.cancelStep();
-    drag = null; panning = true;
+    drag = null; panning = true; loupe = null;
     return;
   }
   if (e.button === 1 || spaceDown || (tool === 'pan' && e.button === 0)) { panning = true; canvas.style.cursor = 'grabbing'; return; }
@@ -966,10 +1003,12 @@ canvas.addEventListener('pointerdown', (e) => {
     if (!ed.fill(x, y, type)) { ed.cancelStep(); toast(ed.get(x, y) ? 'Nothing to fill there.' : 'Fill only works inside a closed outline.'); }
     drag = null;
   }
+  if (e.pointerType === 'touch' && drag) loupe = { x: e.clientX, y: e.clientY };
   dirty = true;
 });
 canvas.addEventListener('pointermove', (e) => {
   const p = pointers.get(e.pointerId);
+  if (loupe && !panning && e.pointerType === 'touch') { loupe.x = e.clientX; loupe.y = e.clientY; dirty = true; }
   if (panning && p) {
     if (pointers.size === 2) {
       // Two fingers: pan with the midpoint, zoom with the spread.
@@ -999,6 +1038,7 @@ canvas.addEventListener('pointermove', (e) => {
 });
 const endPointer = (e) => {
   pointers.delete(e.pointerId);
+  if (loupe) { loupe = null; dirty = true; }
   if (panning) { if (!pointers.size) { panning = false; canvas.style.cursor = tool === 'pan' || spaceDown ? 'grab' : ''; } return; }
   if (drag && tool === 'line' && !drag.started && hover) {
     drag.snap = e.shiftKey;
@@ -1039,9 +1079,9 @@ $('stats-btn').addEventListener('click', () => {
   const on = $('app').classList.toggle('show-stats');
   $('stats-btn').setAttribute('aria-pressed', String(on));
 });
-if (matchMedia('(pointer: coarse)').matches && !store.get('lsb.designer.touchhint.v1', false)) {
-  store.set('lsb.designer.touchhint.v1', true);
-  setTimeout(() => toast('One finger draws. Two fingers move and zoom. Pick Erase to remove blocks, and the Hand tool to tap a block and see what it does.', 9000), 600);
+if (matchMedia('(pointer: coarse)').matches && !store.get('lsb.designer.touchhint.v2', false)) {
+  store.set('lsb.designer.touchhint.v2', true);
+  setTimeout(() => toast('One finger draws (a magnifier shows the squares under it). Two fingers move and zoom. All blocks lists every block and what it does.', 9000), 600);
 }
 // The mouse wheel (and a trackpad pinch) zooms towards the cursor. Moving around is WASD /
 // arrow keys, the Hand tool, Space + drag, middle drag or the minimap.

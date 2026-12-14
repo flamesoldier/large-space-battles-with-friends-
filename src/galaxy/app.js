@@ -46,6 +46,7 @@ import { Net } from './net.js';
 import { PATCH_NOTES } from '../shared/patchNotes.js';
 import { tutorialPages } from './tutorial.js';
 import { makeGuide, rectOf } from './guide.js';
+import { installHoldTip } from '../shared/holdTip.js';
 import { endReport } from '../world/stats.js';
 import { endCardHTML, reportArt, savePicture, END_CARD_CSS } from './endCard.js';
 import { leaderboardHTML } from './leaderboard.js';
@@ -61,6 +62,7 @@ const fmt = (n) => Math.floor(n).toLocaleString();
 const TOUCH = matchMedia('(hover: none) and (pointer: coarse)').matches;
 const CLICK = TOUCH ? 'Tap' : 'Click';
 const PHONE = matchMedia('(max-width: 640px), (pointer: coarse) and (max-height: 500px)');
+const TOP = PHONE.matches ? 'in the Menu (top right)' : 'at the top'; // where the screens' buttons are, in tutorial text
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 // Same block colours as the designer, for design thumbnails.
@@ -738,8 +740,60 @@ function select(hit) {
   sel = hit;
   destPick = null;
   if (move && !(hit?.kind === 'planet' && hit.id === move.from)) move = null;
+  if (PHONE.matches) setSheet(!!hit); // phones: a world or fleet brings its panel up, empty space folds it away
   renderPanel(true);
 }
+
+// ------------------------------------------------------------ phones (14 Dec 2026)
+// Owner: "a lot of my players use mobile to play the game which is possible but its very hard". All of it sits
+// behind PHONE / the phone media queries in index.html; a computer never sees any of it.
+// 1. The panel under the map folds away: its bar, or a tap on empty space, hides it (the map gets the room);
+//    tapping a world or fleet brings it back; Taller gives it three quarters of the screen.
+function setSheet(open) {
+  const app = $('app');
+  if (app.classList.contains('sheet-min') !== open) return sheetLabel();
+  app.classList.toggle('sheet-min', !open);
+  sheetLabel();
+}
+function sheetLabel() {
+  const open = !$('app').classList.contains('sheet-min');
+  $('sheet-toggle').setAttribute('aria-expanded', String(open));
+  $('sheet-arrow').textContent = open ? '▼' : '▲';
+  let name = 'Your empire and the players';
+  if (world && sel?.kind === 'planet' && world.planets[sel.id]) name = world.planets[sel.id].name;
+  else if (world && sel?.kind === 'fleet') name = 'Fleet';
+  $('sheet-label').textContent = open ? 'Hide' : name;
+}
+$('sheet-toggle').addEventListener('click', () => setSheet($('app').classList.contains('sheet-min')));
+$('sheet-size').addEventListener('click', () => {
+  const tall = $('app').classList.toggle('sheet-tall');
+  $('sheet-size').textContent = tall ? 'Shorter' : 'Taller';
+  $('sheet-size').setAttribute('aria-pressed', String(tall));
+});
+// 2. Every screen is behind one Menu button: a list of them all, each with what it does (its tooltip).
+function setMenu(open) {
+  if ($('app').classList.contains('menu-open') === open) return;
+  $('app').classList.toggle('menu-open', open);
+  $('menu-btn').setAttribute('aria-expanded', String(open));
+  $('menu-btn').firstChild.nodeValue = open ? 'Close' : 'Menu';
+  if (open) $('topbtns').scrollTop = 0;
+}
+$('menu-btn').addEventListener('click', () => setMenu(!$('app').classList.contains('menu-open')));
+$('topbtns').addEventListener('click', (e) => { if (e.target.closest('button')) setMenu(false); });
+addEventListener('pointerdown', (e) => { if ($('app').classList.contains('menu-open') && !e.target.closest('.top')) setMenu(false); }, true);
+// The Menu button carries a dot while any screen inside has news, and the connection notes show beside it.
+{
+  const sync = () => {
+    $('menu-badge').hidden = !['notes-badge', 'dip-badge', 'combat-badge'].some((id) => !$(id).hidden);
+    const st = ['net', 'behind'].map((id) => $(id)).find((e) => !e.hidden);
+    $('phone-status').hidden = !st; $('phone-status').textContent = st ? st.textContent : '';
+  };
+  const mo = new MutationObserver(sync);
+  for (const id of ['notes-badge', 'dip-badge', 'combat-badge', 'net', 'behind']) mo.observe($(id), { attributes: true, childList: true, characterData: true, subtree: true });
+  sync();
+}
+// 3. A phone can't hover: holding a finger on anything that has a tooltip shows it (shared/holdTip.js).
+installHoldTip(document, (el) => !!el.closest('#app.menu-open #topbtns'));
 
 let panelSig = '', panelPress = false; // panelPress: a pointer is down on the panel (see its pointerdown listener)
 function renderPanel(force = false) {
@@ -754,6 +808,7 @@ function renderPanel(force = false) {
   if (sel?.kind === 'planet') panel.innerHTML = planetPanel(world.planets[sel.id]);
   else if (sel?.kind === 'fleet' && world.fleets.some((f) => f.id === sel.id)) panel.innerHTML = fleetPanel(world.fleets.find((f) => f.id === sel.id));
   else { sel = null; panel.innerHTML = overviewPanel(); }
+  sheetLabel();
   updateLive();
 }
 // What the panel shows, coarsely: rebuild only when it changes (timers update in place).
@@ -2817,7 +2872,7 @@ $('tut-dots').addEventListener('click', (e) => { const b = e.target.closest('[da
 // button), and from Tutorial → Basic tutorial any time. guide.js draws it; here the step is worked out every frame
 // from what's on screen, so a cancelled dialog or a step done out of order just moves the tour to the right place.
 // The ship designer (its own frame) shows its part of the tour: it's told with `guide: 'basic'` (designerInfo).
-const guide = makeGuide();
+const guide = makeGuide(document, (el) => { if (!el || !PHONE.matches) return; if (el.closest('#topbtns')) setMenu(true); else if (el.closest('aside')) setSheet(true); });
 let guideOn = false, guideStage = 'welcome', guideYards = 0, guideTried = false, guidePage = 0;
 const guideKey = () => `lsb.guide.basic.v1.${ONLINE ? 'online' : 'local'}.${world.seed}.${ui.me}`;
 const myYardCount = () => world.planets.reduce((a, p) => a + (p.owner === ui.me ? p.yards.length : 0), 0);
@@ -2829,7 +2884,7 @@ function startGuide() {
 function endGuide(how) {
   guideOn = false; guide.hide();
   store.set(guideKey(), how);
-  if (how === 'skipped') toast('Tutorial skipped. Tutorial → Basic tutorial starts it again any time.');
+  if (how === 'skipped') toast(`Tutorial skipped. ${PHONE.matches ? 'Menu → ' : ''}Tutorial → Basic tutorial starts it again any time.`);
 }
 /** The first time a player with no shipyards is here (after choosing a name and home world), start by itself. */
 function maybeAutoGuide() {
@@ -3011,7 +3066,7 @@ function tourTick() {
     if (moved && T.stage < 2) T.stage = 2;
     if (!isOpen('research')) {
       s = { key: 'rs-open', rect: () => rectOf($('research-btn')), el: () => $('research-btn'), count: n(1, 4), title: 'Research',
-        html: `<p><b>Research</b> unlocks new weapons and blocks for your designs, and new things for your economy: biosphere domes, cloning vats, merchant shipyards, pirates and your government.</p><p>It runs by itself all the time, even while you're away. The button shows what you're researching and how long is left.</p><p>${CLICK} <b>Research</b> at the top.</p>` };
+        html: `<p><b>Research</b> unlocks new weapons and blocks for your designs, and new things for your economy: biosphere domes, cloning vats, merchant shipyards, pirates and your government.</p><p>It runs by itself all the time, even while you're away. The button shows what you're researching and how long is left.</p><p>${CLICK} <b>Research</b> ${TOP}.</p>` };
     } else if (T.stage === 0) {
       const c = () => document.querySelector('#research-body .rs-root .rs-card.cur, #research-body .rs-lane .rs-card.cur') || document.querySelector('#research-body .rs-sum');
       s = { key: 'rs-cur', rect: () => rectOf(c()), el: c, count: n(2, 4), title: 'What you\'re researching',
@@ -3071,7 +3126,7 @@ function tourTick() {
           html: `<p>Let's give one of your worlds a trade route. ${CLICK} <b>${esc(P?.name ?? 'your world')}</b> on this map${P?.home >= 0 ? ' (your home world)' : ''}.</p>` };
     } else if (T.stage < 3) {
       s = { key: 'tr-open', rect: () => rectOf($('trade-btn')), el: () => $('trade-btn'), count: n(1, 6), title: 'Trade',
-        html: `<p><b>Trade</b> earns credits with merchant ships that sail between worlds, without fighting anyone.</p><p>${CLICK} <b>Trade</b> at the top to see the trade map.</p>` };
+        html: `<p><b>Trade</b> earns credits with merchant ships that sail between worlds, without fighting anyone.</p><p>${CLICK} <b>Trade</b> ${TOP} to see the trade map.</p>` };
     } else {
       const routeHome = Object.entries(world.routes || {}).find(([, R]) => R.owner === ui.me)?.[0];
       const P = world.planets[T.home ?? routeHome] || home;
@@ -3094,7 +3149,7 @@ function tourTick() {
     const researched = hasTech(world, ui.me, 'pirates');
     if (!isOpen('pirates')) {
       s = { key: 'pi-open', rect: () => rectOf($('pirates-btn')), el: () => $('pirates-btn'), count: n(1, 3), title: 'Pirates',
-        html: `<p><b>Pirates</b> are ships you hire to rob other players' merchants or to join a battle on anyone's side. They don't fly anywhere: they appear in the battle and vanish after it. <b>Nobody is shown who sent them.</b></p><p>${CLICK} <b>Pirates</b> at the top.</p>` };
+        html: `<p><b>Pirates</b> are ships you hire to rob other players' merchants or to join a battle on anyone's side. They don't fly anywhere: they appear in the battle and vanish after it. <b>Nobody is shown who sent them.</b></p><p>${CLICK} <b>Pirates</b> ${TOP}.</p>` };
     } else if (T.stage === 0) {
       const list = () => $('pir-list');
       s = { key: 'pi-hire', rect: () => rectOf(list()), el: list, count: n(2, 3), title: 'Hire pirates',
