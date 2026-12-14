@@ -48,7 +48,7 @@ to it.
 
 **Horrors cut down at once, fighters trapped by an Aegis (owner, 14 Dec 2026, replay `battle-Selenar-Prime-b8054.html`, 1,761 ships: "at
 about 2 minutes in this fight a bunch of horrors spawn but then almost immediately die for no reason. also friendly fighters get slid along
-the aegis fortress instead of heading to the enemy and some fly directly backwards in a line through ships and everything").** Not live yet.
+the aegis fortress instead of heading to the enemy and some fly directly backwards in a line through ships and everything").** **Live 14 Dec 2026** (owner: "good job, make it live!"; `npm test` passed).
 - Horrors: the 2-minute rift opened inside the 1,670-ship enemy fleet; its 5 horrors lived 0.8-6.5 s in the replay (60 s wave: 23-62 s).
   Re-fought (`/tmp` tally on `hurtFighter`): 93% of their damage was lasers (1,000 a beam, `fighterHit` 1), both lasers with no ship in reach
   picking the horror (`fireAtFighter`) and beams aimed at ships burning it on the way (`fightersOnSegment` in `fireLaser`). Only stopping the
