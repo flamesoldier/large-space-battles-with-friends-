@@ -41,8 +41,9 @@ for (const spec of specs) {
   }
   if (spec.startsWith('info')) { for (let wi = 0; wi < 8; wi++) { const p = await witchPos(0, wi).catch(() => null); if (!p || wi >= p.n) break; const st = await fr.evaluate(([wi, HOR]) => { const m = window.battleViewer.model, F = m.fighter, ws = []; for (let f = 0; f < F.n; f++) if (F.hor[f] === HOR) ws.push(f); const f = ws[wi], o = []; for (let k = F.atkS[f]; k < F.atkS[f + 1]; k++) o.push(m.laser.t[F.atkI[k]]); const sh = []; if (F.gfS) for (let k = F.gfS[f]; k < F.gfS[f + 1]; k++) sh.push(m.laser.t[F.gfI[k]]); return [o, sh, F.torn && F.torn[f] ? ' (torn back)' : '']; }, [wi, HOR]); console.log('creature', wi, 'from', p.tA, 'to', p.tB + st[2], 'strikes', st[0].join(' '), st[1].length ? 'shields ' + st[1].join(' ') : ''); } continue; }
   if (spec.startsWith('strip:')) {
-    const [t0, t1, step, zoom, wi = 0, lockAt] = spec.slice(6).split(',').map(Number);
-    const lock = lockAt >= 0 ? await witchPos(lockAt, wi) : null;
+    const [t0, t1, step, zoom, wi = 0, lockAt, dx = 0, dy = 0] = spec.slice(6).split(',').map(Number); // dx, dy: move a locked camera (e.g. onto the creature's summoning unit, 14 Dec 2026)
+    let lock = lockAt >= 0 ? await witchPos(lockAt, wi) : null;
+    if (lock) lock = { x: lock.x + dx, y: lock.y + dy };
     const tiles = []; for (let t = t0; t <= t1 + 1e-9; t += step) tiles.push([t, await snap(t, zoom, wi, lock)]);
     const cols = Math.min(tiles.length, Number(process.env.COLS || 4)), rows = Math.ceil(tiles.length / cols), tw = Number(process.env.TW || 400), th = Math.round(tw * H / W);
     const comp = []; for (let k = 0; k < tiles.length; k++) comp.push({ input: await sharp(tiles[k][1]).resize(tw, th).png().toBuffer(), left: (k % cols) * tw, top: ((k / cols) | 0) * th });

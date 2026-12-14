@@ -41,6 +41,21 @@ uniform highp float uTime;  // replay time in ticks, for glows that pulse (minut
 vec2 rotd(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(v.x * c + v.y * s, -v.x * s + v.y * c); } // into a gun's own frame (barrels along +x)
 float dgH(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); } // the Inferno horror's burning wings (14 Dec 2026): smooth noise
 float dgN(vec2 q) { vec2 i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f); return mix(mix(dgH(i), dgH(i + vec2(1.0, 0.0)), f.x), mix(dgH(i + vec2(0.0, 1.0)), dgH(i + vec2(1.0, 1.0)), f.x), f.y); }
+// The horror summoning units' detail (redrawn 14 Dec 2026): distance to a segment, and one engraved rune of a ring of n
+// (radial band r0..r1; seed picks the alphabet): a stem, a bar and sometimes a slash, chosen per rune.
+float hzSeg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)); }
+float hzRune(float R, float ang, float r0, float r1, float n, float seed) {
+  float a = ang / 6.2832 * n, k = floor(a), u = fract(a), v = (R - r0) / (r1 - r0);
+  if (v < 0.0 || v > 1.0 || u < 0.18 || u > 0.82) return 0.0;
+  float h1 = dgH(vec2(k, seed)), h2 = dgH(vec2(k, seed + 1.7)), h3 = dgH(vec2(k, seed + 3.1)), w = 0.1;
+  float sx = h1 < 0.33 ? 0.3 : h1 < 0.66 ? 0.5 : 0.7;
+  float g = 1.0 - smoothstep(w * 0.55, w, abs(u - sx));
+  float by = 0.2 + 0.6 * floor(h2 * 3.0) * 0.5;
+  g = max(g, (1.0 - smoothstep(w * 0.55, w, abs(v - by))) * step(0.25, u) * step(u, 0.75));
+  if (h3 > 0.45) { float t = h3 > 0.72 ? u : 1.0 - u; g = max(g, (1.0 - smoothstep(w * 0.55, w, abs(v - (t - 0.2) / 0.6) * 0.7)) * step(0.25, u) * step(u, 0.75)); }
+  if (h2 > 0.8) g = max(g, 1.0 - smoothstep(0.07, 0.12, length(vec2(u - (1.0 - sx), v - 0.82))));
+  return g;
+}
 vec3 hullBlock(int code, vec2 p) {
   int type = code & 15, mask = (code >> 4) & 15, var = (code >> 8) & 16383, hv = var & 7;
   bool dead = code >= 4194304;
@@ -443,94 +458,310 @@ vec3 hullBlock(int code, vec2 p) {
             + G * oR * coil * 0.12 * e) * d;
     }
   }
-  else if (type == 14 && var >= 11000) { // witch's summoning mirror (11 Dec 2026): a dark violet glass mirror in a silver frame of
-    // thorns, a crescent moon and a five-pointed star of light in the glass; it shimmers, and glows bright while the battle is young
+  else if (type == 14 && var >= 11000) { // Dimension Umbra Horror's summoning mirror (redrawn 14 Dec 2026): a tall oval of dark violet glass
+    // in a beaded silver frame edged with thorns, a crown on its crest, gems at its sides and a teardrop below, on an ebony back
+    // with a faint damask. In the glass: violet mist turning slowly, a fine pentagram in a ring of runes, a crescent moon, and a
+    // sheen of light sliding across now and then. It glows brighter while the battle is young (she stepped out of it); once it is
+    // destroyed its glass is shattered.
     int pv = var - 11000;
     vec2 q = (vec2(float(pv / 20), float(pv - (pv / 20) * 20)) + p * 0.5 + 0.5) / 20.0 - 0.5;
     vec2 aq = abs(q);
-    col = mix(col, vec3(0.18, 0.11, 0.24), 0.8);
-    float R = length(q), m = max(aq.x, aq.y), ang = atan(q.y, q.x);
-    float oval = length(vec2(q.x / 0.42, q.y / 0.46));
-    float glass = 1.0 - smoothstep(0.96, 1.0, oval);
-    float frame = (1.0 - smoothstep(0.0, 0.06, abs(oval - 1.03))) * (0.75 + 0.25 * sin(ang * 22.0));
-    float base = mix(0.55 - dot(q, L) * 0.3, 0.25 + 0.1 * sin(q.x * 31.0 + q.y * 17.0), glass);
-    base = mix(base, 0.95 - dot(q, L) * 0.4, frame);
-    float rim = smoothstep(0.45, 0.47, m);
-    base = mix(base, 0.75 - dot(q, L) * 0.5, rim);
+    float R = length(q), m = max(aq.x, aq.y), ang = atan(q.y, q.x), px = 0.004;
+    float young = 1.0 - smoothstep(60.0, 300.0, uTime);
+    vec3 SIL = vec3(0.82, 0.8, 0.9), V = vec3(0.72, 0.32, 1.0), Pk = vec3(1.0, 0.55, 0.92);
+    // the ebony back and its damask of diamonds
+    vec2 dq = q * 9.0; dq.x += 0.5 * step(0.5, fract(dq.y * 0.5));
+    vec2 dm = abs(fract(dq) - 0.5);
+    float dam = 1.0 - smoothstep(0.0, 0.05, abs(dm.x + dm.y - 0.3));
+    vec3 alb = vec3(0.15, 0.1, 0.19) * (1.0 + 0.35 * dam);
+    float sh = 0.85;
+    float rim = smoothstep(0.455, 0.465, m);
+    alb = mix(alb, SIL * 0.55, rim); sh = mix(sh, 1.0 - dot(q, L) * 0.6, rim);
+    // the mirror: an oval, its crest at -y
+    vec2 eq = vec2(q.x / 0.33, q.y / 0.385);
+    float ov = length(eq), oa = atan(eq.y, eq.x);
+    float glass = 1.0 - smoothstep(0.985, 1.0, ov);
+    float frame = smoothstep(0.985, 1.0, ov) * (1.0 - smoothstep(1.13, 1.145, ov));
+    float lip = 1.0 - smoothstep(0.0, 0.018, abs(ov - 1.01));
+    float bead = (1.0 - smoothstep(0.32, 0.46, length(vec2(fract(oa / 6.2832 * 44.0) - 0.5, (ov - 1.075) * 8.0)))) * frame;
+    float tooth = 1.0 - abs(fract(oa / 6.2832 * 30.0) - 0.5) * 2.0;
+    float crestZone = step(aq.x, 0.1) * step(q.y, 0.0);
+    float thorn = step(1.14, ov) * (1.0 - smoothstep(1.14 + 0.065 * tooth * tooth - 0.012, 1.14 + 0.065 * tooth * tooth, ov)) * (1.0 - crestZone);
+    float fLit = 0.85 - dot(normalize(q + 1e-5), L) * 0.35 * sign(ov - 1.07);
+    alb = mix(alb, SIL * (0.75 + 0.35 * bead), frame); sh = mix(sh, fLit + bead * 0.25, frame);
+    alb = mix(alb, SIL, lip * 0.8);
+    alb = mix(alb, SIL * 0.45, thorn); sh = mix(sh, 0.9 - dot(q, L) * 0.4, thorn);
+    // the crown on its crest: a band and three points, a gem on each
+    float cx3 = 0.0;
+    for (int k = -1; k <= 1; k++) cx3 = max(cx3, 1.0 - abs(q.x - float(k) * 0.055) / 0.028);
+    float crTop = -0.44 - 0.035 * max(cx3, 0.0);
+    float crown = step(aq.x, 0.085) * smoothstep(crTop - px, crTop + px, q.y) * (1.0 - smoothstep(-0.405, -0.4, q.y));
+    float crGem = 0.0;
+    for (int k = -1; k <= 1; k++) crGem = max(crGem, 1.0 - smoothstep(0.008, 0.013, length(q - vec2(float(k) * 0.055, k == 0 ? -0.462 : -0.455))));
+    float crBand = crown * (1.0 - smoothstep(0.0, 0.006, abs(q.y + 0.418)));
+    alb = mix(alb, SIL * 1.05, crown); sh = mix(sh, 0.95 - q.x * 3.0 * L.x * 0.3, crown);
+    alb = mix(alb, SIL * 0.6, crBand);
+    // gems: one each side and a teardrop hanging below
+    float sGem = 1.0 - smoothstep(0.012, 0.018, length(vec2(aq.x - 0.375, q.y * 0.7)));
+    vec2 tq = q - vec2(0.0, 0.455);
+    float tear = 1.0 - smoothstep(0.0, 0.005, length(vec2(tq.x * (1.0 + 2.5 * max(-tq.y, 0.0) / 0.03), tq.y * 0.8)) - 0.016);
+    float gems = max(max(crGem, sGem), tear);
+    alb = mix(alb, Pk * 0.8, gems);
+    // the glass: deep violet, paler towards the top left where it catches the light
+    vec3 gAlb = vec3(0.1, 0.05, 0.16) + vec3(0.12, 0.08, 0.16) * smoothstep(0.9, -0.6, eq.x + eq.y) * 0.6;
+    float sigR = length(q);
     float star = 0.0;
-    for (int k = 0; k < 5; k++) { // a pentagram: five lines joining every second point of a pentagon
-      float a0 = 1.5708 + float(k) * 2.5133, a1 = a0 + 2.5133;
-      vec2 A = vec2(cos(a0), sin(a0)) * 0.27, B = vec2(cos(a1), sin(a1)) * 0.27, ab = B - A;
-      float h = clamp(dot(q - A, ab) / dot(ab, ab), 0.0, 1.0);
-      star = max(star, 1.0 - smoothstep(0.006, 0.016, length(q - A - ab * h)));
+    for (int k = 0; k < 5; k++) { // a pentagram: lines joining every second point of a pentagon (a point at the crest)
+      float a0 = -1.5708 + float(k) * 2.5133, a1 = a0 + 2.5133;
+      star = max(star, 1.0 - smoothstep(0.0025, 0.006, hzSeg(q, vec2(cos(a0), sin(a0)) * 0.2, vec2(cos(a1), sin(a1)) * 0.2)));
     }
-    float circ = 1.0 - smoothstep(0.006, 0.016, abs(R - 0.29));
-    float moon = (1.0 - smoothstep(0.0, 0.01, length(q - vec2(0.0, -0.36)) - 0.06)) * smoothstep(0.0, 0.01, length(q - vec2(0.025, -0.37)) - 0.05);
-    lit *= mix(1.0, base, d);
+    float circ = (1.0 - smoothstep(0.0025, 0.006, abs(sigR - 0.212))) + (1.0 - smoothstep(0.002, 0.005, abs(sigR - 0.252)));
+    float sRunes = hzRune(sigR, ang, 0.219, 0.245, 26.0, 7.0);
+    vec2 mq = q - vec2(0.0, -0.305);
+    float moon = (1.0 - smoothstep(0.0, 0.004, length(mq) - 0.032)) * smoothstep(0.0, 0.004, length(mq - vec2(0.014, -0.008)) - 0.027);
+    float sig = min(1.0, star + circ + sRunes);
+    gAlb = mix(gAlb, vec3(0.45, 0.3, 0.6), sig * 0.5);
+    float crack = 0.0;
+    if (dead) { // her mirror shattered: pale cracks running out from a point of impact
+      vec2 cq = q - vec2(0.06, -0.04);
+      float ca = atan(cq.y, cq.x), cr = length(cq);
+      float spoke = abs(fract(ca / 6.2832 * 11.0 + 0.25 * dgN(vec2(cr * 9.0, 3.0))) - 0.5) * cr;
+      float ringC = abs(fract(cr * 9.0 + 0.3 * dgN(vec2(ca * 3.0, 1.0))) - 0.5);
+      crack = max(1.0 - smoothstep(0.0, 0.006, spoke), (1.0 - smoothstep(0.0, 0.04, ringC)) * step(0.5, fract(ca * 3.0)));
+      gAlb = mix(gAlb * 0.6, SIL * 0.8, crack);
+    }
+    alb = mix(alb, gAlb, glass); sh = mix(sh, 1.0, glass);
+    col = mix(mix(col, vec3(0.22, 0.14, 0.3), 0.8), alb, d);
+    lit *= mix(1.0, sh, d);
     if (!dead) {
-      float young = 1.0 - smoothstep(60.0, 300.0, uTime);
-      float sh = 0.75 + 0.25 * sin(uTime * 0.23 + q.x * 9.0 - q.y * 7.0);
-      vec3 V = vec3(0.75, 0.3, 1.0), Pk = vec3(1.0, 0.55, 0.95);
-      glow = (V * (star + circ) * (0.6 + 0.4 * young) * sh
-            + Pk * moon * 0.9
-            + V * glass * (0.12 + 0.35 * young) * sh * (1.0 - smoothstep(0.0, 0.4, R))
-            + vec3(0.85, 0.8, 1.0) * frame * 0.12) * d;
+      // violet mist turning slowly in the glass
+      vec2 sq = rotd(q, sigR * 6.0 + uTime * 0.0025);
+      float mist = smoothstep(0.42, 0.85, dgN(sq * 7.0 + vec2(uTime * 0.004, 0.0)) * 0.6 + dgN(sq * 15.0 - vec2(0.0, uTime * 0.006)) * 0.4);
+      float run = pow(0.5 + 0.5 * cos(ang - uTime * 0.03), 12.0); // a spark running round the sigil's ring
+      float sweep = fract(uTime * 0.0009) * 2.6 - 1.3;
+      float sheen = (1.0 - smoothstep(0.0, 0.05, abs(q.x * 0.8 + q.y * 0.6 - sweep))) * glass;
+      float hl = smoothstep(0.75, 0.97, ov) * smoothstep(0.2, 0.9, -(eq.x + eq.y) * 0.7) * glass;
+      float twinkle = 0.7 + 0.3 * sin(uTime * 0.07 + q.x * 40.0);
+      glow = (V * mist * glass * (0.22 + 0.35 * young) * (1.0 - 0.5 * sig)
+            + V * sig * (0.55 + 0.45 * young) * (0.8 + 0.2 * sin(uTime * 0.05))
+            + Pk * circ * run * 0.9
+            + Pk * moon * 0.85
+            + Pk * gems * 0.7 * twinkle
+            + vec3(0.9, 0.85, 1.0) * (sheen * 0.22 + hl * 0.18 + bead * 0.06)
+            + V * glass * (1.0 - smoothstep(0.0, 0.3, sigR)) * 0.35 * young) * d;
     }
   }
-  else if (type == 14 && var >= 10000) { // dragon's summoning gate (11 Dec 2026): black obsidian, a ring of red runes, a slit dragon's
-    // eye in the middle under three claw marks; it smoulders, and burns bright while the battle is young (the dragon came through it)
+  else if (type == 14 && var >= 10000) { // Dimension Inferno Horror's summoning gate (redrawn 14 Dec 2026): a slab of basalt split by
+    // glowing lava cracks, an iron rim with rivets and a pair of horns at each corner; a raised iron ring round a band of burning
+    // runes, and inside it a pit of dark red scales with ember light between them, three molten claw gashes and a great slit
+    // dragon's eye that looks about and blinks now and then. Embers drift out of it; the lava breathes; it burns brighter while
+    // the battle is young (the horror came through it).
     int pv = var - 10000;
     vec2 q = (vec2(float(pv / 20), float(pv - (pv / 20) * 20)) + p * 0.5 + 0.5) / 20.0 - 0.5;
     vec2 aq = abs(q);
-    col = mix(col, vec3(0.16, 0.11, 0.12), 0.8);
-    float R = length(q), m = max(aq.x, aq.y), ang = atan(q.y, q.x);
-    float base = 0.5 + 0.08 * step(0.5, fract(q.x * 7.0 + 0.3 * sin(q.y * 23.0))) * step(0.5, fract(q.y * 6.0)); // cracked obsidian
-    float rim = smoothstep(0.45, 0.47, m);
-    base = mix(base, 0.8 - dot(q, L) * 0.6, rim);
-    float ring = 1.0 - smoothstep(0.01, 0.022, abs(R - 0.40));
-    float runes = step(0.6, fract(ang / 6.2832 * 18.0)) * (1.0 - smoothstep(0.0, 0.025, abs(R - 0.36)));
-    float eye = 1.0 - smoothstep(0.0, 0.02, length(vec2(q.x / 1.0, q.y / 0.45)) - 0.13);
-    float pupil = 1.0 - smoothstep(0.0, 0.015, abs(q.y) - 0.018 * (1.0 - smoothstep(0.0, 0.12, abs(q.x))));
-    float claws = 0.0;
-    for (int k = -1; k <= 1; k++) claws = max(claws, (1.0 - smoothstep(0.008, 0.02, abs(q.y - float(k) * 0.07 - (q.x + 0.25) * 0.25))) * step(-0.3, q.x) * step(q.x, -0.18));
-    base = mix(base, 0.25, eye);
-    lit *= mix(1.0, base, d);
+    float R = length(q), m = max(aq.x, aq.y), ang = atan(q.y, q.x), px = 0.004;
+    float young = 1.0 - smoothstep(60.0, 300.0, uTime);
+    vec3 LAVA = vec3(1.0, 0.36, 0.05), HOT = vec3(1.0, 0.78, 0.3);
+    // basalt cracked into plates (Voronoi edges)
+    vec2 gq = q * 7.0 + 11.0, gi = floor(gq), gf = fract(gq);
+    float f1 = 9.0, f2 = 9.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 o2 = vec2(float(i), float(j)), c = o2 + vec2(dgH(gi + o2), dgH(gi + o2 + 17.3)) - gf;
+      float dd = dot(c, c);
+      if (dd < f1) { f2 = f1; f1 = dd; } else if (dd < f2) f2 = dd;
+    }
+    float crack = 1.0 - smoothstep(0.0, 0.09, sqrt(f2) - sqrt(f1));
+    vec3 alb = vec3(0.2, 0.15, 0.15) * (0.8 + 0.35 * dgN(q * 40.0)) * (1.0 - 0.7 * crack);
+    float sh = 0.9 - 0.25 * smoothstep(0.0, 0.3, sqrt(f1)); // each plate a little domed
+    // iron rim and rivets
+    float rim = smoothstep(0.44, 0.45, m);
+    float rv = (1.0 - smoothstep(0.008, 0.012, length(vec2(fract(q.x * 8.0 + 0.5) - 0.5, (aq.y - 0.47) * 8.0) / 8.0))) * step(0.455, aq.y)
+             + (1.0 - smoothstep(0.008, 0.012, length(vec2(fract(q.y * 8.0 + 0.5) - 0.5, (aq.x - 0.47) * 8.0) / 8.0))) * step(0.455, aq.x);
+    alb = mix(alb, vec3(0.3, 0.27, 0.27), rim); sh = mix(sh, 0.85 - dot(q, L) * 0.6 + min(rv, 1.0) * 0.5, rim);
+    // a pair of curved horns at each corner, dark at the root, pale at the tip
+    float horn = 0.0, hornT = 0.0;
+    for (int s2 = 0; s2 < 2; s2++) {
+      vec2 hq = s2 == 0 ? aq : aq.yx;
+      vec2 A = vec2(0.468, 0.25), C = vec2(0.478, 0.452), B = vec2(0.35, 0.44);
+      vec2 P0 = A;
+      for (int k = 1; k < 7; k++) { // the curve in six straight pieces, tapering to a point
+        float h = float(k) / 6.0;
+        vec2 P1 = mix(mix(A, C, h), mix(C, B, h), h);
+        float hh = h - (1.0 - clamp(dot(hq - P0, P1 - P0) / dot(P1 - P0, P1 - P0), 0.0, 1.0)) / 6.0;
+        float hv2 = 1.0 - smoothstep(-px, px, hzSeg(hq, P0, P1) - 0.032 * (1.0 - hh * 0.9));
+        if (hv2 > horn) { horn = hv2; hornT = hh; }
+        P0 = P1;
+      }
+    }
+    alb = mix(alb, mix(vec3(0.32, 0.24, 0.18), vec3(0.9, 0.84, 0.7), hornT), horn);
+    sh = mix(sh, 0.9 - dot(q, L) * 0.4, horn);
+    // the gate's rings: raised iron, a channel of runes, a thin inner ring
+    float iron = smoothstep(0.39, 0.395, R) * (1.0 - smoothstep(0.428, 0.433, R));
+    float chan = smoothstep(0.345, 0.35, R) * (1.0 - smoothstep(0.39, 0.395, R));
+    float runes = hzRune(R, ang, 0.355, 0.386, 30.0, 5.0) * chan;
+    float iron2 = smoothstep(0.33, 0.335, R) * (1.0 - smoothstep(0.345, 0.35, R));
+    float rIn = max(iron, iron2);
+    alb = mix(alb, vec3(0.32, 0.28, 0.28), rIn);
+    sh = mix(sh, 0.8 - dot(q / max(R, 1e-3), L) * 0.45 * (iron * sign(0.411 - R) + iron2 * sign(0.34 - R)), rIn);
+    alb = mix(alb, vec3(0.07, 0.04, 0.04), chan);
+    // the pit: dark red scales, overlapping in rows
+    float pit = 1.0 - smoothstep(0.33, 0.335, R);
+    vec2 sc = q * 15.0; float row = floor(sc.y); sc.x += mod(row, 2.0) * 0.5;
+    vec2 sf = vec2(fract(sc.x) - 0.5, fract(sc.y));
+    float sd = length(vec2(sf.x, sf.y * 0.85));
+    float gap = smoothstep(0.5, 0.62, sd);
+    float keel = (1.0 - smoothstep(0.0, 0.06, abs(sf.x))) * smoothstep(0.1, 0.4, sd); // a ridge down each scale, its edge catching the light
+    float edge = smoothstep(0.38, 0.5, sd) * (1.0 - gap);
+    vec3 scal = mix(vec3(0.5, 0.12, 0.07), vec3(0.22, 0.05, 0.04), smoothstep(0.05, 0.5, sd)) * (1.0 - 0.6 * gap) + vec3(0.25, 0.08, 0.04) * (keel * 0.6 + edge * 0.8);
+    alb = mix(alb, scal, pit); sh = mix(sh, 0.85 + 0.2 * (1.0 - sd) - 0.2 * gap, pit);
+    // three molten claw gashes
+    float gash = 0.0;
+    for (int k = 0; k < 3; k++) {
+      vec2 A = vec2(-0.3 + float(k) * 0.035, 0.05 + float(k) * 0.055), B = A + vec2(0.13, 0.11);
+      float h = clamp(dot(q - A, B - A) / dot(B - A, B - A), 0.0, 1.0);
+      gash = max(gash, 1.0 - smoothstep(-px, px, hzSeg(q, A, B) - 0.011 * sin(3.1416 * h)));
+    }
+    alb = mix(alb, vec3(0.08, 0.02, 0.01), gash);
+    // the eye: an almond across the gate, a burning iris, a slit pupil that looks about; it blinks now and then
+    float bt = fract(uTime / 137.0 + 0.3);
+    float open = 1.0 - 0.95 * (1.0 - smoothstep(0.0, 0.018, abs(bt - 0.03)));
+    float ax = 0.2, ay = 0.105 * open;
+    float lens = ay * (1.0 - (q.x / ax) * (q.x / ax)) - aq.y;
+    float eyeIn = smoothstep(-px, px, lens) * step(aq.x, ax);
+    float lid = (1.0 - smoothstep(0.0, 0.028, abs(lens + 0.012))) * step(aq.x, ax + 0.03) * (1.0 - eyeIn);
+    vec2 ic = vec2(0.03 * sin(uTime * 0.009) + 0.015 * sin(uTime * 0.023), 0.006 * sin(uTime * 0.013));
+    vec2 iq = q - ic;
+    float ir = length(iq), ia = atan(iq.y, iq.x);
+    float iris = 1.0 - smoothstep(0.086, 0.092, ir);
+    float fib = 0.75 + 0.25 * sin(ia * 38.0 + dgN(vec2(ia * 6.0, ir * 30.0)) * 4.0);
+    vec3 irisC = mix(mix(HOT, LAVA, smoothstep(0.02, 0.06, ir)), vec3(0.4, 0.04, 0.02), smoothstep(0.06, 0.09, ir)) * fib;
+    float pupil = 1.0 - smoothstep(-px, px, abs(iq.x) - 0.017 * sqrt(max(0.0, 1.0 - (iq.y / 0.08) * (iq.y / 0.08))));
+    float spec = 1.0 - smoothstep(0.006, 0.011, length(q - ic - vec2(-0.03, -0.03)));
+    vec3 eyeA = mix(mix(vec3(0.3, 0.06, 0.02), irisC, iris), vec3(0.02), pupil * iris);
+    alb = mix(alb, vec3(0.1, 0.05, 0.05), lid); sh = mix(sh, 0.7 + 0.5 * (lens + 0.012) / 0.028, lid);
+    alb = mix(alb, eyeA, eyeIn); sh = mix(sh, 1.0, eyeIn);
+    col = mix(mix(col, vec3(0.2, 0.12, 0.12), 0.8), alb, d);
+    lit *= mix(1.0, sh, d);
     if (!dead) {
-      float young = 1.0 - smoothstep(60.0, 300.0, uTime);
+      float heat = 0.6 + 0.4 * sin(uTime * 0.04 + dgN(q * 3.0) * 6.2832); // the lava breathes
       float flick = 0.7 + 0.3 * sin(uTime * 0.31 + R * 17.0) * sin(uTime * 0.17 + ang * 3.0);
-      glow = (vec3(1.0, 0.25, 0.06) * (ring * 0.7 + runes * 0.9 + claws * 0.6) * flick
-            + vec3(1.0, 0.55, 0.1) * eye * (1.0 - pupil) * (0.5 + 0.5 * young) * flick
-            + vec3(1.0, 0.35, 0.08) * (1.0 - smoothstep(0.0, 0.42, R)) * 0.6 * young) * d;
+      float rk = floor(ang / 6.2832 * 30.0);
+      float runeF = 0.55 + 0.45 * sin(uTime * (0.1 + 0.08 * dgH(vec2(rk, 2.0))) + rk);
+      float emb = 0.0;
+      for (int k = 0; k < 8; k++) { // embers drifting out of the pit
+        float fk = float(k), ph = fract(uTime * (0.0035 + 0.0015 * dgH(vec2(fk, 9.0))) + dgH(vec2(fk, 4.0)));
+        float ea = fk * 0.785 + 0.4 * sin(ph * 6.0 + fk);
+        vec2 ep = vec2(cos(ea), sin(ea)) * mix(0.12, 0.47, ph);
+        emb += (1.0 - smoothstep(0.0, 0.008 + 0.004 * (1.0 - ph), length(q - ep))) * (1.0 - ph);
+      }
+      glow = (LAVA * crack * (1.0 - rim) * (1.0 - pit) * (1.0 - chan) * heat * 0.75
+            + mix(LAVA, HOT, 0.4) * runes * runeF * flick * 1.1
+            + LAVA * chan * (1.0 - runes) * 0.12 * heat
+            + LAVA * gap * pit * 0.35 * heat * (1.0 - eyeIn)
+            + mix(LAVA, HOT, 0.5) * gash * (0.7 + 0.3 * heat)
+            + irisC * iris * (1.0 - pupil) * eyeIn * (0.55 + 0.25 * flick + 0.4 * young)
+            + vec3(1.0, 0.95, 0.8) * spec * eyeIn * 0.6
+            + HOT * emb * 0.9
+            + LAVA * pit * (1.0 - smoothstep(0.0, 0.33, R)) * 0.3 * young) * d;
     }
   }
-  else if (type == 14 && var >= 9000) { // angel's summoning circle (11 Dec 2026): a pale stone floor, a gold ring of runes round a
-    // pair of spread wings and an upright sword, glowing gold; it brightens and shimmers while the battle is young (she came through it)
+  else if (type == 14 && var >= 9000) { // Dimension Aurora Horror's summoning circle (redrawn 14 Dec 2026): white marble slabs with grey
+    // veins, a raised rim with a gold line and a four-pointed gold star in each corner; a gold ring of engraved runes, a dark channel
+    // inside it where aurora light (gold, sea green, rose) ripples round, a thin gold ring, an eight-pointed star of gold inlay;
+    // and her emblem: a sword along the circle (+x) with a curved guard, a wrapped grip and a gem in its pommel, and two feathered
+    // wings spread from its hilt. Motes of light circle in the channel; it glows brighter while the battle is young (she came through it).
     int pv = var - 9000;
     vec2 q = (vec2(float(pv / 20), float(pv - (pv / 20) * 20)) + p * 0.5 + 0.5) / 20.0 - 0.5;
     vec2 aq = abs(q);
-    col = mix(col, vec3(0.86, 0.82, 0.72), 0.75); // pale stone whatever the side's colour
-    float R = length(q), m = max(aq.x, aq.y), ang = atan(q.y, q.x);
-    float base = 0.62 + 0.04 * step(0.5, fract((q.x + q.y) * 6.0)) * step(0.5, fract((q.x - q.y) * 6.0)); // flagstones
-    float rim = smoothstep(0.45, 0.47, m);
-    base = mix(base, 0.85 - dot(q, L) * 0.5, rim);
-    float ring = 1.0 - smoothstep(0.012, 0.024, abs(R - 0.40));
-    float ring2 = 1.0 - smoothstep(0.008, 0.016, abs(R - 0.33));
-    float runes = step(0.55, fract(ang / 6.2832 * 24.0)) * (1.0 - smoothstep(0.0, 0.022, abs(R - 0.365)));
-    // the emblem: a sword along the circle's length (+x) and two wings spread from its hilt
-    float blade = (1.0 - smoothstep(0.012, 0.022, abs(q.y))) * step(-0.12, q.x) * step(q.x, 0.27);
-    float guard = (1.0 - smoothstep(0.012, 0.022, abs(q.x + 0.12))) * step(abs(q.y), 0.09);
-    float wa = abs(atan(aq.y, -q.x - 0.02) - 0.7), wr = length(vec2(q.x + 0.12, aq.y));
-    float wing = (1.0 - smoothstep(0.0, 0.07, abs(wr - 0.17) * 1.2 + wa * 0.25)) * step(0.02, aq.y) * step(q.x, 0.02) * (0.6 + 0.4 * step(0.5, fract(wr * 30.0)));
-    float emb = max(max(blade, guard), wing);
-    base = mix(base, 0.95, max(ring, ring2) * 0.6);
-    base = mix(base, 0.9, emb * 0.5);
-    lit *= mix(1.0, base, d);
+    float R = length(q), m = max(aq.x, aq.y), ang = atan(q.y, q.x), px = 0.004;
+    float young = 1.0 - smoothstep(60.0, 300.0, uTime);
+    vec3 GOLD = vec3(1.0, 0.8, 0.42), WHITE = vec3(1.0, 0.97, 0.9);
+    // marble slabs
+    float vn = dgN(q * 9.0 + vec2(dgN(q * 3.0 + 7.0) * 2.5));
+    float vein = 1.0 - smoothstep(0.0, 0.05, abs(vn - 0.5));
+    vec2 sl = abs(fract(q * 4.0 + 0.5) - 0.5);
+    float grout = 1.0 - smoothstep(0.0, 0.02, min(sl.x, sl.y));
+    vec3 alb = vec3(0.92, 0.89, 0.82) * (1.0 - 0.14 * vein - 0.12 * grout);
+    float sh = 0.92;
+    float rim = smoothstep(0.455, 0.465, m);
+    sh = mix(sh, 1.0 - dot(q, L) * 0.5, rim);
+    float gl = 1.0 - smoothstep(0.003, 0.007, abs(m - 0.438));
+    vec2 cs = aq - vec2(0.395);
+    float star4 = 1.0 - smoothstep(-0.006, 0.006, sqrt(abs(cs.x)) + sqrt(abs(cs.y)) - sqrt(0.048));
+    float cring = (1.0 - smoothstep(0.002, 0.005, abs(length(cs) - 0.022))) * (1.0 - star4);
+    float gold = max(max(gl, star4), cring);
+    // the rings
+    float band = smoothstep(0.372, 0.377, R) * (1.0 - smoothstep(0.423, 0.428, R));
+    float runes = hzRune(R, ang, 0.382, 0.418, 36.0, 1.0) * band;
+    float chan = smoothstep(0.312, 0.317, R) * (1.0 - smoothstep(0.367, 0.372, R));
+    float ring2 = 1.0 - smoothstep(0.003, 0.007, abs(R - 0.307));
+    // an eight-pointed star of inlay, its rays tapering outwards (the long ones on the axes)
+    float sa = ang / 0.7854, sk = floor(sa + 0.5), sd8 = abs(sa - sk) * 0.7854 * R;
+    float rlen = mod(sk, 2.0) < 0.5 ? 0.295 : 0.235;
+    float ray = (1.0 - smoothstep(-px, px, sd8 - 0.028 * clamp((rlen - R) / (rlen - 0.1), 0.0, 1.0))) * step(0.1, R);
+    gold = max(gold, max(ring2, ray));
+    // the wings: seven long feathers and five coverts a side, spread back from the hilt
+    vec2 wq = vec2(q.x, aq.y);
+    float wing = 0.0, wv = 0.0, we = 0.0, wu = 0.0;
+    for (int k = 0; k < 12; k++) {
+      bool cov = k >= 7;
+      float t = cov ? float(k - 7) / 4.0 : float(k) / 6.0;
+      float a = cov ? mix(1.85, 2.7, t) : mix(1.9, 2.85, t);
+      float len = cov ? 0.085 + 0.025 * sin(t * 3.1) : 0.14 + 0.08 * sin(t * 2.6 + 0.3);
+      float wdt = cov ? 0.03 : 0.022 + 0.006 * t;
+      vec2 dir = vec2(cos(a), sin(a)), w = wq - vec2(-0.085, 0.028);
+      float u = dot(w, dir), v = dot(w, vec2(-dir.y, dir.x)) - 0.6 * u * u;
+      float e = length(vec2((u - len * 0.5) / (len * 0.5), v / wdt));
+      float f = 1.0 - smoothstep(0.9, 1.0, e);
+      if (f > 0.5 || f > wing) { wing = max(wing, f); wv = v / wdt; we = e; wu = u / len; }
+    }
+    wing *= 1.0 - smoothstep(0.298, 0.305, R);
+    float shaft = (1.0 - smoothstep(0.04, 0.12, abs(wv))) * step(wu, 0.85);
+    float barbs = 0.9 + 0.1 * sin((wu * 40.0 + abs(wv) * 3.0) * 3.1416);
+    vec3 wAlb = WHITE * barbs * (1.0 - 0.5 * smoothstep(0.72, 0.98, we)) * mix(1.0, 0.82, wu); // each feather outlined against the next
+    wAlb = mix(wAlb, GOLD, shaft * 0.7);
+    // the sword
+    float bw = 0.024 * clamp((0.275 - q.x) / 0.08, 0.0, 1.0);
+    float blade = step(-0.07, q.x) * (1.0 - smoothstep(bw - px, bw + px, aq.y)) * step(q.x, 0.275);
+    float fuller = blade * (1.0 - smoothstep(0.003, 0.006, aq.y)) * step(q.x, 0.17);
+    float gq = q.x + 0.075 - 0.3 * q.y * q.y;
+    float guard = (1.0 - smoothstep(0.011, 0.015, abs(gq))) * step(aq.y, 0.105)
+                + (1.0 - smoothstep(0.014, 0.019, length(vec2(gq, aq.y - 0.105))));
+    float grip = step(-0.15, q.x) * step(q.x, -0.083) * (1.0 - smoothstep(0.009, 0.012, aq.y));
+    float wrap = 0.75 + 0.25 * step(0.5, fract((q.x + q.y * 0.6) * 90.0));
+    float pomR = length(q - vec2(-0.168, 0.0));
+    float pommel = 1.0 - smoothstep(0.022, 0.026, pomR), gem = 1.0 - smoothstep(0.011, 0.014, pomR);
+    float hilt = max(min(guard, 1.0), max(grip, pommel));
+    // put it together
+    alb = mix(alb, GOLD * 0.95, gold * 0.9);
+    alb = mix(alb, mix(GOLD * 0.9, vec3(0.5, 0.36, 0.14), runes), band); sh = mix(sh, 0.9 - dot(q / max(R, 1e-3), L) * 0.3 * sign(0.4 - R), band);
+    alb = mix(alb, vec3(0.16, 0.17, 0.24), chan);
+    alb = mix(alb, wAlb, wing); sh = mix(sh, 1.0 - 0.15 * abs(wv) * (1.0 - shaft), wing);
+    alb = mix(alb, mix(vec3(0.92, 0.94, 1.0), vec3(0.62, 0.66, 0.74), fuller) * (0.9 + 0.2 * sign(q.y) * -L.y), blade);
+    alb = mix(alb, GOLD * mix(1.0, wrap, grip), hilt); sh = mix(sh, 1.0, max(blade, hilt));
+    alb = mix(alb, vec3(0.6, 0.9, 1.0), gem);
+    if (dead) alb *= 0.65;
+    col = mix(mix(col, vec3(0.86, 0.82, 0.72), 0.75), alb, d);
+    lit *= mix(1.0, sh, d);
     if (!dead) {
-      float young = 1.0 - smoothstep(60.0, 300.0, uTime); // she came through it at the start
-      float pulse = 0.7 + 0.3 * sin(uTime * 0.12 + R * 14.0);
-      glow = (vec3(1.0, 0.82, 0.38) * (max(ring, ring2) * 0.6 + runes * 0.9 * (0.6 + 0.4 * sin(uTime * 0.2 + ang * 6.0))) * pulse
-            + vec3(1.0, 0.95, 0.8) * emb * (0.35 + 0.65 * young) * pulse
-            + vec3(1.0, 0.9, 0.6) * (1.0 - smoothstep(0.0, 0.4, R)) * 0.5 * young) * d;
+      float wave = pow(0.5 + 0.5 * sin(ang * 2.0 - uTime * 0.04), 4.0); // light running round the runes
+      vec3 aur = mix(GOLD, vec3(0.5, 1.0, 0.82), 0.5 + 0.5 * sin(ang * 3.0 + uTime * 0.021));
+      aur = mix(aur, vec3(1.0, 0.55, 0.85), (0.5 + 0.5 * sin(ang * 5.0 - uTime * 0.017 + R * 30.0)) * 0.6);
+      float curtain = 0.5 + 0.5 * sin(ang * 11.0 + 2.0 * sin(ang * 3.0 + uTime * 0.03) + uTime * 0.01);
+      float fold = smoothstep(0.312, 0.372, R + 0.012 * sin(ang * 17.0 + uTime * 0.05));
+      float motes = 0.0;
+      for (int k = 0; k < 7; k++) {
+        float fk = float(k), a = fk * 0.8976 + uTime * 0.0035 * (mod(fk, 2.0) < 0.5 ? 1.0 : -0.7);
+        vec2 mp = vec2(cos(a), sin(a)) * (0.342 + 0.014 * sin(uTime * 0.02 + fk * 2.0));
+        motes += (1.0 - smoothstep(0.0, 0.011, length(q - mp))) * (0.6 + 0.4 * sin(uTime * 0.09 + fk));
+      }
+      glow = (GOLD * runes * (0.35 + 1.0 * wave)
+            + aur * chan * (0.15 + 0.55 * curtain * fold) * (0.8 + 0.4 * young)
+            + WHITE * motes * 0.9
+            + GOLD * gold * 0.18
+            + WHITE * (wing * 0.06 + blade * 0.1) * (1.0 + 2.0 * young)
+            + vec3(0.6, 0.9, 1.0) * gem * (0.7 + 0.3 * sin(uTime * 0.08))
+            + GOLD * (1.0 - smoothstep(0.0, 0.3, R)) * 0.2 * young) * d;
     }
   }
   else if (type == 14 && var >= 8000) { // interdimensional horror pod (8 Dec 2026): a heavy containment vat, a dark shape curled up behind

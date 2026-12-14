@@ -737,50 +737,143 @@ function horrorUnit(x, y, ww, hh) {
   for (const py of [-1, 1]) { g.beginPath(); g.arc(cx + R * 0.045, cy + py * R * 0.03, R * 0.018, 0, Math.PI * 2); g.fill(); }
 }
 
-/** An angel's summoning circle (11 Dec 2026), drawn like the viewer's: pale stone, gold rings of runes, wings and a sword. */
+/** Dimension Aurora Horror's summoning circle (redrawn 14 Dec 2026), drawn like the viewer's: white marble slabs, a raised rim with a
+ * gold line and gold corner stars, a gold ring of runes round a dark channel of aurora light, an eight-pointed star of inlay, and her
+ * emblem: a sword with a curved guard and a gem in its pommel, two feathered wings spread from its hilt. */
 function angelUnit(x, y, ww, hh) {
-  const cx = x + ww / 2, cy = y + hh / 2, R = Math.min(ww, hh);
-  g.fillStyle = '#b9b2a2'; g.fillRect(x, y, ww, hh);
-  g.fillStyle = '#d6cfbe'; g.fillRect(x + R * 0.04, y + R * 0.04, ww - R * 0.08, hh - R * 0.08);
-  const gr = g.createRadialGradient(cx, cy, 0, cx, cy, R * 0.42);
-  gr.addColorStop(0, 'rgba(255,244,200,0.9)'); gr.addColorStop(0.6, 'rgba(255,220,130,0.25)'); gr.addColorStop(1, 'rgba(255,220,130,0)');
-  g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, R * 0.42, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = '#e2b24a'; g.lineWidth = R * 0.025; g.beginPath(); g.arc(cx, cy, R * 0.4, 0, Math.PI * 2); g.stroke();
-  g.lineWidth = R * 0.015; g.beginPath(); g.arc(cx, cy, R * 0.33, 0, Math.PI * 2); g.stroke();
-  g.setLineDash([R * 0.03, R * 0.03]); g.beginPath(); g.arc(cx, cy, R * 0.365, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
-  g.strokeStyle = '#fff6dc'; g.lineWidth = R * 0.03; g.beginPath(); g.moveTo(cx - R * 0.12, cy); g.lineTo(cx + R * 0.27, cy); g.stroke(); // sword
-  g.beginPath(); g.moveTo(cx - R * 0.12, cy - R * 0.09); g.lineTo(cx - R * 0.12, cy + R * 0.09); g.stroke();
-  g.strokeStyle = '#f6efd8'; g.lineWidth = R * 0.02;
-  for (const s of [-1, 1]) for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(cx - R * 0.12, cy, R * (0.1 + k * 0.035), s > 0 ? Math.PI * 0.55 : Math.PI * 1.1, s > 0 ? Math.PI * 0.9 : Math.PI * 1.45); g.stroke(); } // wings
+  const cx = x + ww / 2, cy = y + hh / 2, R = Math.min(ww, hh), TAU = Math.PI * 2;
+  g.fillStyle = '#c9c2b2'; g.fillRect(x, y, ww, hh);
+  g.fillStyle = '#ebe6da'; g.fillRect(x + R * 0.04, y + R * 0.04, ww - R * 0.08, hh - R * 0.08);
+  g.strokeStyle = 'rgba(150,140,120,0.35)'; g.lineWidth = Math.max(1, R * 0.006); // slab joints
+  for (let k = 1; k < 4; k++) { g.beginPath(); g.moveTo(x + ww * k / 4, y + R * 0.04); g.lineTo(x + ww * k / 4, y + hh - R * 0.04); g.moveTo(x + R * 0.04, y + hh * k / 4); g.lineTo(x + ww - R * 0.04, y + hh * k / 4); g.stroke(); }
+  g.strokeStyle = '#d9a640'; g.lineWidth = R * 0.008; g.strokeRect(x + R * 0.062, y + R * 0.062, ww - R * 0.124, hh - R * 0.124);
+  g.fillStyle = '#e8b54a';
+  for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { // a four-pointed star in each corner
+    const px = cx + sx * R * 0.395, py = cy + sy * R * 0.395, s = R * 0.05, n = R * 0.008;
+    g.beginPath(); g.moveTo(px, py - s); g.lineTo(px + n, py - n); g.lineTo(px + s, py); g.lineTo(px + n, py + n); g.lineTo(px, py + s); g.lineTo(px - n, py + n); g.lineTo(px - s, py); g.lineTo(px - n, py - n); g.closePath(); g.fill();
+  }
+  g.save(); g.beginPath(); g.arc(cx, cy, R * 0.425, 0, TAU); g.arc(cx, cy, R * 0.372, 0, TAU, true); g.fillStyle = '#e2b24a'; g.fill('evenodd'); g.restore(); // the rune ring
+  g.fillStyle = '#7a5520';
+  for (let k = 0; k < 36; k++) { const a = (k / 36) * TAU; g.save(); g.translate(cx + Math.cos(a) * R * 0.4, cy + Math.sin(a) * R * 0.4); g.rotate(a); g.fillRect(-R * 0.012, -R * 0.0035 - (k % 3) * R * 0.004, R * 0.024, R * 0.007); if (k % 2) g.fillRect(-R * 0.003, -R * 0.012, R * 0.006, R * 0.024); g.restore(); }
+  const ch = g.createConicGradient ? g.createConicGradient(0, cx, cy) : null; // the aurora channel
+  if (ch) { ch.addColorStop(0, '#ffd27a'); ch.addColorStop(0.25, '#7fffd4'); ch.addColorStop(0.5, '#ff9ad6'); ch.addColorStop(0.75, '#9fe8ff'); ch.addColorStop(1, '#ffd27a'); }
+  g.lineWidth = R * 0.055; g.strokeStyle = '#2a2c3c'; g.beginPath(); g.arc(cx, cy, R * 0.342, 0, TAU); g.stroke();
+  g.globalAlpha = 0.55; g.lineWidth = R * 0.03; g.strokeStyle = ch || '#ffd27a'; g.beginPath(); g.arc(cx, cy, R * 0.342, 0, TAU); g.stroke(); g.globalAlpha = 1;
+  g.strokeStyle = '#e2b24a'; g.lineWidth = R * 0.01; g.beginPath(); g.arc(cx, cy, R * 0.307, 0, TAU); g.stroke();
+  g.fillStyle = '#e8b54a';
+  for (let k = 0; k < 8; k++) { const a = (k / 8) * TAU, L = k % 2 ? 0.235 : 0.295, w = 0.028; g.beginPath(); g.moveTo(cx + Math.cos(a) * R * L, cy + Math.sin(a) * R * L); g.lineTo(cx + Math.cos(a + 1.57) * R * w, cy + Math.sin(a + 1.57) * R * w); g.lineTo(cx + Math.cos(a - 1.57) * R * w, cy + Math.sin(a - 1.57) * R * w); g.fill(); }
+  for (const s of [-1, 1]) { // wings: seven long feathers, five coverts over them
+    for (const [n, a0, a1, l0, l1, wd] of [[7, 1.9, 2.85, 0.14, 0.22, 0.024], [5, 1.85, 2.7, 0.085, 0.11, 0.03]]) for (let k = 0; k < n; k++) {
+      const t = k / (n - 1), a = a0 + (a1 - a0) * t, len = l0 + (l1 - l0) * Math.sin(t * 2.6 + 0.3) * (n === 5 ? 0.6 : 1);
+      g.save(); g.translate(cx - R * 0.085, cy + s * R * 0.028); g.rotate(s * a);
+      g.fillStyle = '#fffaf0'; g.strokeStyle = '#b9ab8a'; g.lineWidth = Math.max(1, R * 0.005);
+      g.beginPath(); g.ellipse(R * len * 0.5, 0, R * len * 0.5, R * wd, 0, 0, TAU); g.fill(); g.stroke();
+      g.strokeStyle = '#d9a640'; g.beginPath(); g.moveTo(0, 0); g.lineTo(R * len * 0.85, 0); g.stroke();
+      g.restore();
+    }
+  }
+  g.fillStyle = '#eef0f8'; g.beginPath(); g.moveTo(cx - R * 0.07, cy - R * 0.024); g.lineTo(cx + R * 0.195, cy - R * 0.024); g.lineTo(cx + R * 0.275, cy); g.lineTo(cx + R * 0.195, cy + R * 0.024); g.lineTo(cx - R * 0.07, cy + R * 0.024); g.fill(); // the blade
+  g.strokeStyle = '#9da3b4'; g.lineWidth = Math.max(1, R * 0.006); g.beginPath(); g.moveTo(cx - R * 0.07, cy); g.lineTo(cx + R * 0.17, cy); g.stroke();
+  g.strokeStyle = '#e2b24a'; g.lineWidth = R * 0.024; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(cx - R * 0.072, cy - R * 0.105); g.quadraticCurveTo(cx - R * 0.09, cy, cx - R * 0.072, cy + R * 0.105); g.stroke(); // the guard
+  g.lineWidth = R * 0.02; g.strokeStyle = '#c08a30'; g.beginPath(); g.moveTo(cx - R * 0.083, cy); g.lineTo(cx - R * 0.15, cy); g.stroke(); g.lineCap = 'butt'; // the grip
+  g.fillStyle = '#e2b24a'; g.beginPath(); g.arc(cx - R * 0.168, cy, R * 0.025, 0, TAU); g.fill();
+  g.fillStyle = '#9fe8ff'; g.beginPath(); g.arc(cx - R * 0.168, cy, R * 0.013, 0, TAU); g.fill();
 }
 
-/** A dragon's summoning gate (11 Dec 2026), drawn like the viewer's: black obsidian, a ring of red runes, a burning slit eye. */
+/** Dimension Inferno Horror's summoning gate (redrawn 14 Dec 2026), drawn like the viewer's: basalt split by lava cracks, an iron rim with
+ * horns at the corners, an iron ring round a band of burning runes, a pit of dark red scales with three molten claw gashes, and a great
+ * slit dragon's eye with a burning iris. */
 function dragonUnit(x, y, ww, hh) {
-  const cx = x + ww / 2, cy = y + hh / 2, R = Math.min(ww, hh);
-  g.fillStyle = '#1c1314'; g.fillRect(x, y, ww, hh);
-  g.fillStyle = '#2a1c1d'; g.fillRect(x + R * 0.04, y + R * 0.04, ww - R * 0.08, hh - R * 0.08);
-  const gr = g.createRadialGradient(cx, cy, 0, cx, cy, R * 0.42);
-  gr.addColorStop(0, 'rgba(255,120,40,0.7)'); gr.addColorStop(0.6, 'rgba(200,40,10,0.25)'); gr.addColorStop(1, 'rgba(200,40,10,0)');
-  g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, R * 0.42, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = '#ff4a14'; g.lineWidth = R * 0.022; g.beginPath(); g.arc(cx, cy, R * 0.4, 0, Math.PI * 2); g.stroke();
-  g.setLineDash([R * 0.035, R * 0.025]); g.lineWidth = R * 0.016; g.beginPath(); g.arc(cx, cy, R * 0.36, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
-  g.fillStyle = '#ffb028'; g.beginPath(); g.ellipse(cx, cy, R * 0.13, R * 0.06, 0, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#1c0a06'; g.beginPath(); g.ellipse(cx, cy, R * 0.02, R * 0.055, 0, 0, Math.PI * 2); g.fill();
+  const cx = x + ww / 2, cy = y + hh / 2, R = Math.min(ww, hh), TAU = Math.PI * 2;
+  g.fillStyle = '#4a4040'; g.fillRect(x, y, ww, hh);
+  g.fillStyle = '#2a1f1f'; g.fillRect(x + R * 0.05, y + R * 0.05, ww - R * 0.1, hh - R * 0.1);
+  g.strokeStyle = '#ff6a1a'; g.lineWidth = Math.max(1, R * 0.008); // lava cracks (the same pattern every time)
+  let sd = 7; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  for (let k = 0; k < 16; k++) { // from the edges inwards (the ring covers their ends)
+    const e = rnd() * 4 | 0, t = 0.08 + rnd() * 0.84;
+    let px = x + ww * (e < 2 ? t : e === 2 ? 0.06 : 0.94), py = y + hh * (e >= 2 ? t : e === 0 ? 0.06 : 0.94);
+    g.beginPath(); g.moveTo(px, py);
+    for (let j = 0; j < 4; j++) { px += (cx - px) * 0.14 + (rnd() - 0.5) * R * 0.07; py += (cy - py) * 0.14 + (rnd() - 0.5) * R * 0.07; g.lineTo(px, py); }
+    g.stroke();
+  }
+  g.fillStyle = '#8a7f7a';
+  for (let k = 0; k < 8; k++) for (const [px, py] of [[x + ww * (k + 0.5) / 8, y + R * 0.025], [x + ww * (k + 0.5) / 8, y + hh - R * 0.025], [x + R * 0.025, y + hh * (k + 0.5) / 8], [x + ww - R * 0.025, y + hh * (k + 0.5) / 8]]) { g.beginPath(); g.arc(px, py, R * 0.01, 0, TAU); g.fill(); }
+  for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) for (const sw of [0, 1]) { // a pair of horns at each corner, bone pale at the tip
+    const P = (ax, ay) => sw ? [cx + sx * ay * R, cy + sy * ax * R] : [cx + sx * ax * R, cy + sy * ay * R];
+    const [ax, ay] = P(0.468, 0.25), [kx, ky] = P(0.478, 0.452), [bx, by] = P(0.35, 0.44);
+    const gr = g.createLinearGradient(ax, ay, bx, by); gr.addColorStop(0, '#52402e'); gr.addColorStop(1, '#e6d6b4');
+    g.strokeStyle = gr; g.lineCap = 'round';
+    for (let k = 0; k < 6; k++) { const h0 = k / 6, h1 = (k + 1) / 6, q = (h) => [(1 - h) * (1 - h) * ax + 2 * (1 - h) * h * kx + h * h * bx, (1 - h) * (1 - h) * ay + 2 * (1 - h) * h * ky + h * h * by]; const [p0x, p0y] = q(h0), [p1x, p1y] = q(h1); g.lineWidth = R * 0.06 * (1 - h0 * 0.9); g.beginPath(); g.moveTo(p0x, p0y); g.lineTo(p1x, p1y); g.stroke(); }
+    g.lineCap = 'butt';
+  }
+  g.strokeStyle = '#5a504e'; g.lineWidth = R * 0.04; g.beginPath(); g.arc(cx, cy, R * 0.411, 0, TAU); g.stroke();
+  g.fillStyle = '#120808'; g.beginPath(); g.arc(cx, cy, R * 0.392, 0, TAU); g.fill();
+  g.fillStyle = '#ff7a22';
+  for (let k = 0; k < 30; k++) { const a = (k / 30) * TAU; g.save(); g.translate(cx + Math.cos(a) * R * 0.37, cy + Math.sin(a) * R * 0.37); g.rotate(a); g.fillRect(-R * 0.012, -R * 0.003, R * 0.024, R * 0.006); g.fillRect((k % 3 - 1) * R * 0.007, -R * 0.011, R * 0.005, R * 0.022); g.restore(); }
+  g.strokeStyle = '#5a504e'; g.lineWidth = R * 0.014; g.beginPath(); g.arc(cx, cy, R * 0.34, 0, TAU); g.stroke();
+  g.save(); g.beginPath(); g.arc(cx, cy, R * 0.333, 0, TAU); g.clip();
+  g.fillStyle = '#3a0c08'; g.fillRect(cx - R * 0.34, cy - R * 0.34, R * 0.68, R * 0.68);
+  const s = R / 15; // rows of scales
+  for (let j = -6; j <= 5; j++) for (let i = -6; i <= 6; i++) {
+    const px = cx + (i + ((j & 1) ? 0.5 : 0)) * s, py = cy + j * s, gr = g.createRadialGradient(px, py + s * 0.2, 0, px, py, s * 0.6);
+    gr.addColorStop(0, '#8a2414'); gr.addColorStop(1, '#3a0a06'); g.fillStyle = gr;
+    g.beginPath(); g.arc(px, py, s * 0.56, 0, Math.PI); g.fill();
+  }
+  g.strokeStyle = '#ffa040'; g.lineCap = 'round'; // three molten claw gashes
+  for (let k = 0; k < 3; k++) { const ax = cx + (-0.3 + k * 0.035) * R, ay = cy + (0.05 + k * 0.055) * R; g.lineWidth = R * 0.018; g.beginPath(); g.moveTo(ax, ay); g.lineTo(ax + R * 0.13, ay + R * 0.11); g.stroke(); }
+  g.lineCap = 'butt'; g.restore();
+  g.fillStyle = '#1a0806'; g.beginPath(); g.moveTo(cx - R * 0.23, cy); g.quadraticCurveTo(cx, cy - R * 0.26, cx + R * 0.23, cy); g.quadraticCurveTo(cx, cy + R * 0.26, cx - R * 0.23, cy); g.fill(); // the lids
+  g.save(); g.beginPath(); g.moveTo(cx - R * 0.2, cy); g.quadraticCurveTo(cx, cy - R * 0.21, cx + R * 0.2, cy); g.quadraticCurveTo(cx, cy + R * 0.21, cx - R * 0.2, cy); g.clip();
+  g.fillStyle = '#4a0a04'; g.fillRect(cx - R * 0.2, cy - R * 0.11, R * 0.4, R * 0.22);
+  const ir = g.createRadialGradient(cx, cy, 0, cx, cy, R * 0.09);
+  ir.addColorStop(0, '#ffe08a'); ir.addColorStop(0.45, '#ff7a14'); ir.addColorStop(0.85, '#b0200a'); ir.addColorStop(1, '#4a0804');
+  g.fillStyle = ir; g.beginPath(); g.arc(cx, cy, R * 0.09, 0, TAU); g.fill();
+  g.strokeStyle = 'rgba(90,10,0,0.45)'; g.lineWidth = Math.max(1, R * 0.004);
+  for (let k = 0; k < 24; k++) { const a = (k / 24) * TAU; g.beginPath(); g.moveTo(cx + Math.cos(a) * R * 0.025, cy + Math.sin(a) * R * 0.025); g.lineTo(cx + Math.cos(a) * R * 0.085, cy + Math.sin(a) * R * 0.085); g.stroke(); }
+  g.fillStyle = '#080202'; g.beginPath(); g.ellipse(cx, cy, R * 0.017, R * 0.08, 0, 0, TAU); g.fill();
+  g.fillStyle = 'rgba(255,245,220,0.8)'; g.beginPath(); g.arc(cx - R * 0.03, cy - R * 0.03, R * 0.01, 0, TAU); g.fill();
+  g.restore();
 }
 
-/** A witch's summoning mirror (11 Dec 2026), drawn like the viewer's: dark violet glass in a silver frame, a glowing pentagram and crescent. */
+/** Dimension Umbra Horror's summoning mirror (redrawn 14 Dec 2026), drawn like the viewer's: an oval of dark violet glass in a beaded
+ * silver frame edged with thorns, a crown on its crest, gems at its sides and a teardrop below; in the glass violet mist, a fine
+ * pentagram in a ring of runes and a crescent moon. */
 function witchUnit(x, y, ww, hh) {
-  const cx = x + ww / 2, cy = y + hh / 2, R = Math.min(ww, hh);
-  g.fillStyle = '#231630'; g.fillRect(x, y, ww, hh);
-  g.fillStyle = '#c9c2d8'; g.beginPath(); g.ellipse(cx, cy, R * 0.44, R * 0.48, 0, 0, Math.PI * 2); g.fill();
-  const gr = g.createRadialGradient(cx, cy, 0, cx, cy, R * 0.42);
-  gr.addColorStop(0, '#6a2f99'); gr.addColorStop(1, '#1a0d26');
-  g.fillStyle = gr; g.beginPath(); g.ellipse(cx, cy, R * 0.4, R * 0.44, 0, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = '#d58cff'; g.lineWidth = R * 0.018; g.beginPath();
-  for (let k = 0; k <= 5; k++) { const a = -Math.PI / 2 + k * Math.PI * 0.8; const px = cx + Math.cos(a) * R * 0.27, py = cy + Math.sin(a) * R * 0.27; k ? g.lineTo(px, py) : g.moveTo(px, py); }
-  g.stroke(); g.beginPath(); g.arc(cx, cy, R * 0.29, 0, Math.PI * 2); g.stroke();
-  g.fillStyle = '#ff9af0'; g.beginPath(); g.arc(cx, cy - R * 0.36, R * 0.06, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#2a173a'; g.beginPath(); g.arc(cx + R * 0.025, cy - R * 0.37, R * 0.05, 0, Math.PI * 2); g.fill();
+  const cx = x + ww / 2, cy = y + hh / 2, R = Math.min(ww, hh), TAU = Math.PI * 2, rx = R * 0.33, ry = R * 0.385;
+  g.fillStyle = '#7d7590'; g.fillRect(x, y, ww, hh);
+  g.fillStyle = '#251a2e'; g.fillRect(x + R * 0.04, y + R * 0.04, ww - R * 0.08, hh - R * 0.08);
+  g.strokeStyle = 'rgba(120,80,150,0.25)'; g.lineWidth = Math.max(1, R * 0.006); // damask
+  for (let j = 0; j < 9; j++) for (let i = 0; i < 9; i++) { const px = x + ww * (i + 0.5 + (j & 1) * 0.5) / 9, py = y + hh * (j + 0.5) / 9, s = R * 0.033; g.beginPath(); g.moveTo(px, py - s); g.lineTo(px + s, py); g.lineTo(px, py + s); g.lineTo(px - s, py); g.closePath(); g.stroke(); }
+  g.fillStyle = '#6c6680'; g.beginPath(); // thorns round the frame (none under the crown)
+  for (let k = 0; k <= 60; k++) { const a = (k / 60) * TAU, t = k % 2 ? 1.2 : 1.14; if (Math.abs(Math.cos(a)) < 0.27 && Math.sin(a) < 0) { g.lineTo(cx + Math.cos(a) * rx * 1.14, cy + Math.sin(a) * ry * 1.14); continue; } g.lineTo(cx + Math.cos(a) * rx * t, cy + Math.sin(a) * ry * t); }
+  g.fill();
+  const fr = g.createLinearGradient(cx - rx, cy - ry, cx + rx, cy + ry); fr.addColorStop(0, '#f2eefa'); fr.addColorStop(1, '#8b85a0');
+  g.fillStyle = fr; g.beginPath(); g.ellipse(cx, cy, rx * 1.14, ry * 1.14, 0, 0, TAU); g.fill();
+  g.fillStyle = '#ffffff';
+  for (let k = 0; k < 44; k++) { const a = (k / 44) * TAU; g.beginPath(); g.arc(cx + Math.cos(a) * rx * 1.075, cy + Math.sin(a) * ry * 1.075, R * 0.011, 0, TAU); g.fill(); }
+  const gl = g.createRadialGradient(cx - rx * 0.3, cy - ry * 0.3, 0, cx, cy, ry);
+  gl.addColorStop(0, '#5a2a88'); gl.addColorStop(0.6, '#2a1340'); gl.addColorStop(1, '#140a20');
+  g.fillStyle = gl; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, TAU); g.fill();
+  g.strokeStyle = '#e8e4f2'; g.lineWidth = R * 0.008; g.stroke();
+  g.save(); g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, TAU); g.clip(); // violet mist
+  g.globalAlpha = 0.35; g.strokeStyle = '#a45cff'; g.lineWidth = R * 0.05;
+  for (const [a0, r0] of [[0.4, 0.28], [2.6, 0.2], [4.4, 0.3]]) { g.beginPath(); g.arc(cx, cy, R * r0, a0, a0 + 1.6); g.stroke(); }
+  g.globalAlpha = 1; g.restore();
+  g.strokeStyle = '#d58cff'; g.lineWidth = Math.max(1, R * 0.008); g.beginPath();
+  for (let k = 0; k <= 5; k++) { const a = -Math.PI / 2 + k * Math.PI * 0.8; const px = cx + Math.cos(a) * R * 0.2, py = cy + Math.sin(a) * R * 0.2; k ? g.lineTo(px, py) : g.moveTo(px, py); }
+  g.stroke();
+  g.beginPath(); g.arc(cx, cy, R * 0.212, 0, TAU); g.stroke();
+  g.lineWidth = Math.max(1, R * 0.005); g.beginPath(); g.arc(cx, cy, R * 0.252, 0, TAU); g.stroke();
+  g.fillStyle = '#d58cff';
+  for (let k = 0; k < 26; k++) { const a = (k / 26) * TAU; g.save(); g.translate(cx + Math.cos(a) * R * 0.232, cy + Math.sin(a) * R * 0.232); g.rotate(a); g.fillRect(-R * 0.009, -R * 0.0025, R * 0.018, R * 0.005); if (k % 2) g.fillRect(-R * 0.0025, -R * 0.007, R * 0.005, R * 0.014); g.restore(); }
+  g.fillStyle = '#ff9af0'; g.beginPath(); g.arc(cx, cy - R * 0.305, R * 0.032, 0, TAU); g.fill(); // crescent
+  g.fillStyle = '#3a1f52'; g.beginPath(); g.arc(cx + R * 0.014, cy - R * 0.313, R * 0.027, 0, TAU); g.fill();
+  g.fillStyle = '#ece8f6'; g.beginPath(); g.moveTo(cx - R * 0.085, cy - R * 0.4); // the crown
+  for (const [px, py] of [[-0.085, -0.44], [-0.055, -0.475], [-0.027, -0.44], [0, -0.48], [0.027, -0.44], [0.055, -0.475], [0.085, -0.44], [0.085, -0.4]]) g.lineTo(cx + px * R, cy + py * R);
+  g.fill();
+  g.fillStyle = '#ff9af0';
+  for (const [px, py, r] of [[-0.055, -0.455, 0.011], [0, -0.462, 0.012], [0.055, -0.455, 0.011], [-0.375, 0, 0.014], [0.375, 0, 0.014], [0, 0.455, 0.016]]) { g.beginPath(); g.arc(cx + px * R, cy + py * R, R * r, 0, TAU); g.fill(); }
 }
 
 /** A rift engine (22 Nov 2026), drawn like the viewer's: armoured housing, two rings, a green vortex. */
