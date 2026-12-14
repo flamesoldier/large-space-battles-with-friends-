@@ -106,6 +106,7 @@ Battles and weapons
 
 Galaxy
 - Admirals have no gender in player text ("the admiral"/"they"); the no-orders order is "Independent command".
+- Player text says an admiral's ship teleports out **just before** it would be destroyed (15 Dec; how it really works stays secret).
 - Players don't command fleets: **admirals** (one per shipyard world) fight for them; orders Attack / Defend / Fight a
   player / Come home still think. **The war council is secret**: admirals of every player arrange even battles by
   learned strength per design, protect shipyard worlds, give fair warning (12 h) before attacking core worlds, the
