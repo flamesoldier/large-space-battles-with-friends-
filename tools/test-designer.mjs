@@ -1533,7 +1533,7 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   const a = analyzeDesign(ang);
   assert.ok(a.ok && a.angels === 1 && !a.weapons.some((x) => x.type === BT.ANGEL), "an angel's summoning circle is a valid 20x20 unit and not a gun");
   assert.ok(a.warnings.some((x) => x.startsWith('AURORA HORROR')), 'the designer says what it does');
-  assert.equal(BLOCKS[BT.ANGEL].cost * 400, 5000, 'a summoning circle costs 5,000');
+  assert.equal(BLOCKS[BT.ANGEL].cost * 400, 8000, 'a summoning circle costs 8,000 (14 Dec 2026)');
   assert.equal(ANGEL.hp, 2 * HORROR.hp, 'an angel has twice a horror\'s hit points');
   // Second round (14 Dec 2026): combos of three strokes. Hanging at the hull she lands far more of them than she did flying past, so a
   // stroke does 1,000 (was 1,800): measured over 48 battles she does what she did before (tools/horror-battle.mjs angel --measure 48).
@@ -1631,7 +1631,7 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   }
   const a = analyzeDesign(drg);
   assert.ok(a.ok && a.dragons === 1 && !a.weapons.some((x) => x.type === BT.DRAGON) && a.warnings.some((x) => x.startsWith('INFERNO HORROR')), "a dragon's gate is a valid 20x20 unit, not a gun, with a warning");
-  assert.equal(BLOCKS[BT.DRAGON].cost * 400, 7500, 'a gate costs 7,500');
+  assert.equal(BLOCKS[BT.DRAGON].cost * 400, 11500, 'a gate costs 11,500 (14 Dec 2026)');
   assert.equal(DRAGON.hp, 1.5 * ANGEL.hp, 'a dragon has 1.5× the angel\'s hit points');
   assert.equal((DRAGON.count * DRAGON.damage) / DRAGON.cooldown, 1.5 * 1800, 'and 1.5× her damage a second (her 1,800 a second of 12 Dec 2026; since her second round she strikes 1,000 a stroke and lands far more of them: the same in a battle)');
   assert.equal(DRAGON.range, 80, 'range 80');
@@ -1675,7 +1675,7 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   }
   const a = analyzeDesign(wch);
   assert.ok(a.ok && a.witches === 1 && !a.weapons.some((x) => x.type === BT.WITCH) && a.warnings.some((x) => x.startsWith('UMBRA HORROR')), "a witch's mirror is a valid 20x20 unit, not a gun, with a warning");
-  assert.equal(BLOCKS[BT.WITCH].cost * 400, BLOCKS[BT.ANGEL].cost * 400, "a mirror costs the angel's circle's price");
+  assert.equal(BLOCKS[BT.WITCH].cost * 400, 6500, 'a mirror costs 6,500 (14 Dec 2026)');
   assert.ok(WITCH.hp < ANGEL.hp && WITCH.speed > ANGEL.speed, 'fewer hit points than the angel, faster');
   assert.ok((WITCH.burst * WITCH.damage) / (WITCH.windup + (WITCH.burst - 1) * WITCH.gap + WITCH.rest) > 1800 && WITCH.burst === 5, 'more damage a second than the angel (her 1,800 of 12 Dec 2026), in bursts of 5 (third round)');
   const fr = makeDesign('frigate', 21);
