@@ -4,7 +4,7 @@
 // A replay keeps every design and where every ship started, but not which ships were defences (taken here as: no
 // thrusters), admirals' bonuses (left out) or the battle's seed, so the old movement is fought again too as the baseline.
 //
-//   node tools/refight.mjs <replay page .html | packed replay> out.bin [--old] [--line] [--stance "paladin=line,machine gun=flank"]
+//   node tools/refight.mjs <replay page .html | packed replay> out.bin [--old] [--hold] [--stance "paladin=line,machine gun=flank"]
 //        [--seed 1] [--time 900] [--list]
 //   --stance: design name (any part of it, any case) = charge | flank | raid | line | standoff | skirmish
 //   then: node tools/replay-page.mjs --file out.bin page.html "Title"
@@ -18,7 +18,7 @@ import { measure } from './melee.mjs';
 const args = process.argv.slice(2);
 const flag = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const [src, out] = args;
-MELEE.on = !args.includes('--old'); MELEE.line = args.includes('--line'); MELEE.team = -1; MELEE.lineTeam = -1;
+MELEE.on = !args.includes('--old'); MELEE.line = !args.includes('--hold'); MELEE.team = -1; MELEE.lineTeam = -1;
 
 let bytes = readFileSync(src);
 if (src.endsWith('.html')) { // the game's replay page: the gzipped replay sits in <script id="lsb-replay">

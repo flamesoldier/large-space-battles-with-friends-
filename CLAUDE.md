@@ -82,10 +82,11 @@ Battles and weapons
   closing, 15-minute limit. **No "mutual exhaustion" rule.**
 - Block health ×3 and battle speed ×1.5 (`BLOCK_HP_MULT`, `BATTLE_SPEED_MULT`); **galaxy map speed = battle speed**.
   Missiles about twice the fastest ship. The "dance" movement exists but is **off** (he didn't like it).
-- Close-in stances (14 Dec, `MELEE` in battle.js): Flankers on the ends sweep round the wing, Raiders run right through and back, Charge dogfights
-  enemy close-in ships first; all fly wide arcs, form columns and go in with the main body. **Front line still holds** (his 22 Nov choice); "Front
-  line on the move" is built but off (`MELEE.line`) until he says. Measure movement changes with `tools/melee.mjs` **and at real size**
-  (thousands a side: `tools/refight.mjs` re-fights a replay page he uploads; small test battles hid the crowding that makes real ones a wall).
+- **Fleets fight on the move** (14 Dec, `MELEE` in battle.js; his: "whatever it takes to get it looking cool it was the number 1 complaint of
+  my players"): Front line, and Artillery with a stance distance under 250, make long passes right through the enemy (defences and giant hulls
+  they still fight holding); long-ranged Artillery and Skirmisher as before. Flankers on the ends sweep round the wing, Raiders run right through
+  and back, Charge dogfights enemy close-in ships first; close-in ships fly wide arcs, form columns and go in with the main body. Measure
+  movement with `tools/melee.mjs` **and at real size** (`tools/refight.mjs` re-fights a replay page he uploads; small battles hide crowding).
 - Thrusters push only from the outside of the hull; placement decides movement (forward/back/sideways/turn).
 - Debris stays solid, hittable and clearly visible all battle; wrecks split when shot through.
 - Stances (Front line, Artillery, Skirmisher, Charge, Flanker, Raider) and Start positions, changeable for ships in

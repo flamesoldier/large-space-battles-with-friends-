@@ -186,8 +186,11 @@ export const STANCES = {
 // guns away from the way it's going when its thrusters can still carry it that way), and what they're going for is measured
 // against the enemy formation as it stood (each side's `fU` axis and spread, teamStats).
 // MELEE.team is for tests: only that side uses it (new against old on the same fleets).
-export const MELEE = { on: true, team: -1, line: false, lineTeam: -1 };
-const lineMoves = (e) => MELEE.line && MELEE.on && e.stance === 'line' && !e.fixed && !e.still && (MELEE.team < 0 || MELEE.team === e.team) && (MELEE.lineTeam < 0 || MELEE.lineTeam === e.team);
+export const MELEE = { on: true, team: -1, line: true, lineTeam: -1 };
+// Which ships fight on the move like that: Front line, and Artillery whose stance distance is inside the melee anyway (a
+// short-ranged ship on Artillery, like the 664 point-blank "Tanky Paladins" of the Selenar Prime battle, which stood as a wall).
+const MELEE_ZONE = 250;
+const lineMoves = (e) => MELEE.line && MELEE.on && (e.stance === 'line' || (e.stance === 'standoff' && e.prefRange < MELEE_ZONE)) && !e.fixed && !e.still && (MELEE.team < 0 || MELEE.team === e.team) && (MELEE.lineTeam < 0 || MELEE.lineTeam === e.team);
 const MELEE_ARC = 20, MELEE_ARC_R = 1.5;
 const FLANK_WING = 1.8, FLANK_WIDE = 220, FLANK_ROUND = 0.75; // the wing is this many spreads off the enemy's middle, the sweep passes this far outside it; flankers further out than FLANK_ROUND spreads go round
 const RAID_FAR = 1.3, RAID_CLEAR = 150; // a raider is through when it's this many spreads (+ blocks) past the enemy's middle
@@ -197,7 +200,13 @@ const DOG_REACH = 200, DOG_TAIL = 12; // Charge: an enemy close-in ship this nea
 // pick what they go for in their own column. They keep station just ahead of their own main body (everything that
 // isn't close-in) until it is about to open fire (its front within CHARGE_GO of the enemy's), then all go in together.
 const LANE_W = 450, LANE_PULL = 150, CHARGE_GO = 400, CHARGE_LEAD = 40, CHARGE_NEAR = 300;
-const LINE_PASS = 0.7, LINE_OUT = 120; // Front line on the move: it passes at this share of its distance, and runs this far past
+// Front line on the move (MELEE.line; owner, 14 Dec 2026, after a real 5,370-ship battle stayed two walls: "whatever it takes
+// to get it looking cool it was the number 1 complaint of my players so build what you have to"): long passes right
+// through the enemy fleet. It picks a ship well ahead of it (up to LINE_RUN away, the further and the more dead ahead the
+// better), flies past it LINE_PASS of its stance distance off, carries on LINE_OUT (+ up to 200) blocks, and picks again;
+// with nothing left ahead it comes about in a wide arc and goes back through. It threads gaps and slides along hulls like
+// the close-in stances, and ships holding their distance make way for it.
+const LINE_PASS = 0.5, LINE_OUT = 150, LINE_RUN = 600;
 const FACE_KEEP = 0.7; // strafing: the hull turns off its course only if its thrusters still give this share of its speed that way
 
 // Every weapon object gets its line-of-fire fields up front (one object shape, see makeEntity).
@@ -412,7 +421,7 @@ export class Battle {
     e.hub = d.hub;
     e.stance = STANCES[d.stance] ? d.stance : 'line';
     e.closeIn = e.stance === 'flank' || e.stance === 'raid' || e.stance === 'charge' || e.stance === 'brawl';
-    e.knife = knifeStance(e.stance);
+    e.knife = knifeStance(e.stance) || lineMoves(e);
     e.orbit = this.rng() < 0.5 ? 1 : -1;
     e.dRow = DANCE_ROW[e.stance] ?? 1;
     e.targets = [];
@@ -664,6 +673,7 @@ export class Battle {
     mv[MV_KF] = kOf(mob.agility); mv[MV_KB] = kOf(mob.backAg); mv[MV_KU] = kOf(mob.upAg); mv[MV_KD] = kOf(mob.downAg); mv[MV_KSTOP] = kOf(MOVE.damp * mob.agility);
     e.reach = range || 60;
     e.prefRange = STANCES[e.stance].range(e, range || 60, shortest === Infinity ? 60 : shortest, longest || 60, far || 60, near === Infinity ? 60 : near);
+    e.knife = knifeStance(e.stance) || lineMoves(e); // (its distance decides whether Artillery fights on the move)
   }
 
   /**
@@ -852,7 +862,8 @@ export class Battle {
         let ux = fx - this.ownCx[t], uy = fy - this.ownCy[t];
         const ul = Math.hypot(ux, uy), had = this.fUx[t] !== 0 || this.fUy[t] !== 0;
         if (!had) { if (ul > 1) { this.fUx[t] = ux / ul; this.fUy[t] = uy / ul; } else { this.fUx[t] = t % 2 ? -1 : 1; } }
-        else if (ul > 300) { const k = 0.01; ux = this.fUx[t] + (ux / ul - this.fUx[t]) * k; uy = this.fUy[t] + (uy / ul - this.fUy[t]) * k; const l = Math.hypot(ux, uy) || 1; this.fUx[t] = ux / l; this.fUy[t] = uy / l; }
+        else if (ul > 300 && ux * this.fUx[t] + uy * this.fUy[t] > 0) { const k = 0.01; // (never turns right round: once the fleets have passed through each other it still means the way they came)
+          ux = this.fUx[t] + (ux / ul - this.fUx[t]) * k; uy = this.fUy[t] + (uy / ul - this.fUy[t]) * k; const l = Math.hypot(ux, uy) || 1; this.fUx[t] = ux / l; this.fUy[t] = uy / l; }
         ux = this.fUx[t]; uy = this.fUy[t];
         let sd = 0, sl = 0;
         for (let k = 0; k < pool.length; k++) { const o = pool[k], px = o.x - fx, py = o.y - fy, d = px * ux + py * uy, l = py * ux - px * uy; sd += d * d; sl += l * l; }
@@ -942,7 +953,7 @@ export class Battle {
       }
       if (live && (e.stance === 'raid' || e.stance === 'flank' && e.runPhase < 2 || (g.x - e.x) ** 2 + (g.y - e.y) ** 2 < GOAL_REACH * GOAL_REACH)) return;
       e.goal = null;
-      if (e.stance === 'charge' || e.stance === 'line') e.runPhase = 0; // (a raider's and a flanker's phase is where it is on its way: steerMelee's)
+      if (e.stance === 'charge' || !e.closeIn) e.runPhase = 0; // (a raider's and a flanker's phase is where it is on its way: steerMelee's)
     } else {
       if (live && (e.stance === 'raid' || (g.x - e.x) ** 2 + (g.y - e.y) ** 2 < GOAL_REACH * GOAL_REACH)) return;
       e.goal = null; e.runPhase = 0;
@@ -958,7 +969,7 @@ export class Battle {
     // The melee: deeper is along the way the enemy lay (it doesn't flip once the fleets are in among each other); a raider
     // on its way back through wants them the other way; a Charge ship stays with what's near it and likes a dogfight.
     let near = 200, dog = 0;
-    const line = e.stance === 'line';
+    const line = !e.closeIn, hv = Math.hypot(e.vx, e.vy), hx = hv > 1 ? e.vx / hv : e.c, hy = hv > 1 ? e.vy / hv : e.s; // the way it's going
     if (melee) {
       ux = this.fUx[t]; uy = this.fUy[t];
       if (e.stance === 'raid' && e.runPhase >= 2) { ux = -ux; uy = -uy; }
@@ -971,7 +982,12 @@ export class Battle {
       const d = Math.hypot(o.x - e.x, o.y - e.y);
       if (d > GOAL_REACH) return;
       if (melee) {
-        if (line && (o.fixed || o.tiles)) return; // defences and giant hulls it fights the old way, holding its distance
+        if (line) { // Front line on the move: something well ahead to fly past (defences and giant hulls it fights the old way, holding)
+          if (o.fixed || o.tiles) return;
+          const sc = 1.5 * ((o.x - e.x) * hx + (o.y - e.y) * hy) / (d || 1) + (d < LINE_RUN ? d : LINE_RUN) / (LINE_RUN / 2) + 0.3 * Math.log(o.mass) - HUNT_SPREAD * o.hunters / Math.max(1, o.radius / 10);
+          if (sc > bs) { bs = sc; best = o; }
+          return;
+        }
         const depth = (o.x - fx) * ux + (o.y - fy) * uy;
         const off = m0 && e.stance !== 'flank' && e.stance !== 'line' ? Math.abs((o.x - m0[0]) * rx + (o.y - m0[1]) * ry - laneC) / LANE_PULL : 0;
         const sc = Math.log(o.mass) - d / near + Math.max(-2, Math.min(3, depth / GOAL_DEPTH)) - HUNT_SPREAD * o.hunters / Math.max(1, o.radius / 10) + (o.closeIn && !o.fixed ? dog : 0) - (o.fixed ? 1 : 0) - (off < 3 ? off : 3);
@@ -1197,7 +1213,7 @@ export class Battle {
       // fight"): close to its distance, then hold there, turned so the most firepower bears on
       // the target, braking to a stop. Pressed hard (under 60% of its distance) it backs off
       // slowly, still facing the enemy, instead of turning and running.
-      if (d > pr) { slow = d < pr * 1.15 && e.stance !== 'charge'; thread = e.knife && d > pr * 1.5; }
+      if (d > pr) { slow = d < pr * 1.15 && e.stance !== 'charge'; thread = e.closeIn && d > pr * 1.5; } // (closeIn, not knife: Front line closing on defences the old way doesn't thread)
       else {
         desired = this.holdFacing(e, desired);
         hold = true;
@@ -1255,7 +1271,7 @@ export class Battle {
     // Travelling one way while facing another (strafing past its goal): thrust along the way it's going.
     const tc = face !== null ? Math.cos(desired) : e.c, ts = face !== null ? Math.sin(desired) : e.s;
     {
-      const want = hold ? 0 : slow && !disarmed ? e.maxSpeed * 0.55 : e.maxSpeed * wantK;
+      const want = hold ? 0 : (slow && !disarmed ? e.maxSpeed * 0.55 : e.maxSpeed) * wantK;
       // Manoeuvring jets slide it sideways out of a crowd as well as turning it.
       const lat = e.maxSpeed * SPACING_SLIDE;
       // Holding ground: stop, or back away slowly (30% speed) without turning from the enemy.
@@ -1555,7 +1571,7 @@ export class Battle {
     // for) is asked to slide sideways off it (picked up in its next spacing), so lines open a lane and it flies through.
     const dx = Math.cos(desired + best), dy = Math.sin(desired + best);
     for (const o of near) {
-      if (o.kind !== SHIP || o.dead || o.knife || o.fixed || o === g) continue;
+      if (o.kind !== SHIP || o.dead || o.closeIn || (o.knife && !e.closeIn) || o.fixed || o === g) continue; // (Front line on a pass makes way for close-in ships, not for other Front line)
       const px = o.x - e.x, py = o.y - e.y, t = px * dx + py * dy;
       if (t < 0 || t > L) continue;
       const cr = px * dy - py * dx, rad = o.radius * 0.75 + hw + 6, lat = Math.abs(cr);
@@ -1651,20 +1667,15 @@ export class Battle {
     const sd = this.fDep[t], sl = this.fLat[t];
     this._thread = true;
     e.runT += DT;
-    if (e.stance === 'line') {
-      // Front line on the move (MELEE.line): it sails past what it's fighting at its own distance, guns on it, carries on
-      // LINE_OUT past it, comes about and passes the next one.
-      const g = e.goal;
-      this._thread = false;
-      const dx = g.x - e.x, dy = g.y - e.y, dc = Math.hypot(dx, dy) || 1;
+    if (!e.closeIn) { // Front line (and short-ranged Artillery): long passes right through the enemy (see LINE_PASS)
+      const g = e.goal, dx = g.x - e.x, dy = g.y - e.y, dc = Math.hypot(dx, dy) || 1;
       if (e.runPhase === 0) {
         const side = g.radius * 0.7 + e.radius + pr * LINE_PASS;
-        const ax = g.x - (dy / dc) * side * e.orbit, ay = g.y + (dx / dc) * side * e.orbit;
         const passed = dc < side * 1.5 + 20 && dx * e.vx + dy * e.vy < 0;
-        if (passed || e.runT > 60) { e.runPhase = 1; e.runA = Math.atan2(e.vy, e.vx); e.runT = 0; }
-        return Math.atan2(ay - e.y, ax - e.x);
+        if (passed || e.runT > 30) { e.runPhase = 1; e.runA = Math.atan2(e.vy, e.vx); e.runT = 0; }
+        return Math.atan2(g.y + (dx / dc) * side * e.orbit - e.y, g.x - (dy / dc) * side * e.orbit - e.x);
       }
-      if (dc > g.radius + pr * LINE_PASS + LINE_OUT + e.radius || e.runT > 25) { e.runPhase = 0; e.runT = 0; e.orbit = -e.orbit; e.goal = null; this.pickGoal(e); }
+      if (e.runT * (e.maxSpeed + 1) > LINE_OUT + (e.id % 5) * 50) { e.runPhase = 0; e.runT = 0; e.orbit = -e.orbit; e.goal = null; this.pickGoal(e); }
       return e.runA;
     }
     if (e.stance === 'flank') {
@@ -1842,7 +1853,7 @@ export class Battle {
       const pen = Math.min(best, embedded ? 12 : 4), share = e.fixed ? 0 : o.fixed ? 1 : o.mass / (o.mass + e.mass); // inside solid hull: out faster
       const push = pen * share;
       e.x += bx * push * 0.5; e.y += by * push * 0.5; // positional correction
-      if (e.knife && o.kind === SHIP) {
+      if (e.knife && o.kind === SHIP && (e.closeIn || e.goal !== null)) { // (Front line only while it's on a pass)
         // Close-in ships slide along a ship they touched, keeping their speed past it, instead of bouncing off.
         // (Wrecks they plough through like everyone else: sliding along wrecks too was tried and left them slower,
         // 89% → 77% of top speed for Charge ships in an all-close-in battle.)

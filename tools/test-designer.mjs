@@ -967,7 +967,7 @@ DANCE.on = false;
       return { round, through, dog, in: inS / n };
     };
     const old = run(false, false), A = run(true, false), B = run(true, true);
-    MELEE.on = true; MELEE.line = false;
+    MELEE.on = true; MELEE.line = true;
     assert.ok(A.round >= 8, `flankers go round the enemy's wing (${A.round})`);
     assert.ok(A.through >= 8, `raiders come out the far side of the formation (${A.through})`);
     assert.ok(A.dog >= 10, `Charge ships dogfight enemy close-in ships (${A.dog})`);
