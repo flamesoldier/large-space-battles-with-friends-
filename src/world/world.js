@@ -2457,7 +2457,7 @@ export function setFlagship(world, pid, aid, design) {
   if (rp) return { ok: false, error: rp };
   const cap = flagshipBudget(A.level);
   if (a.cost > cap) return { ok: false, error: `Admiral ${A.name}'s ship can be worth up to ${cap.toLocaleString()} cr at level ${A.level}; this one is ${a.cost.toLocaleString()} cr.` };
-  if (!(a.byType?.[BT.THRUSTER] || a.byType?.[BT.MEGA] || a.byType?.[BT.GIGA]) || a.travelSpeed < MIN_FLEET_SPEED) return { ok: false, error: 'The admiral\'s ship needs thrusters: it has to fly with the fleet.' };
+  if (!(a.byType?.[BT.THRUSTER] || a.byType?.[BT.MEGA] || a.byType?.[BT.GIGA] || a.byType?.[BT.TERA]) || a.travelSpeed < MIN_FLEET_SPEED) return { ok: false, error: 'The admiral\'s ship needs thrusters: it has to fly with the fleet.' };
   let id;
   try { id = registerDesign(world, pid, design); } catch (e) { return { ok: false, error: e.message }; }
   world.designs[id].flagship = true;

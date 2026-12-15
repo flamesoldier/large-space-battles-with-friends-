@@ -54,10 +54,9 @@ export function levelFor(total) {
 }
 
 const cache = new Map();
-// 15 Dec 2026: with thrusters only pushing from the back face, a big hull can't be both fast and heavily plated; plating stops
-// once it would fall under this share of FLAGSHIP_SPEED (a fleet goes at its slowest ship).
+// 15 Dec 2026: thrusters only push from the back face now; plating stops once it would slow the ship under this share of
+// FLAGSHIP_SPEED (a fleet goes at its slowest ship).
 const PLATE_SPEED = 1;
-const MAX_LEN = 60;
 
 /** The ready-made flagship for a level (a fresh copy each call). */
 export function makeFlagship(level = 1) {
@@ -76,10 +75,7 @@ function build(budget, level) {
   // The hull stops growing at the biggest ship the game allows (grid MAX_W × MAX_H, MAX_BLOCKS blocks: about level 11).
   const k = Math.min(Math.sqrt(budget / ADMIRAL_SHIP_VALUE), HULL_MAX);
   for (const s of [1, 0.92, 0.84, 0.76, 0.68, 0.6]) {
-    // 15 Dec 2026: thrust only comes off the back face (thrusters don't push through each other), so a long hull can't be fast:
-    // past MAX_LEN the hull stops getting longer and grows taller instead (same area), keeping its speed.
-    const area = 30 * 13 * (k * s) ** 2, w = Math.min(MAX_W, MAX_LEN, Math.max(14, Math.round(30 * k * s)));
-    const h = Math.min(MAX_H - 1, Math.max(7, Math.round(Math.max(13 * k * s, area / w)) | 1));
+    const w = Math.min(MAX_W, Math.max(14, Math.round(30 * k * s))), h = Math.min(MAX_H - 1, Math.max(7, Math.round(13 * k * s) | 1));
     const d = shape(w, h, budget, level);
     if (d && designCost(d) <= budget && (!best || designCost(d) > designCost(best))) best = d;
     if (best && designCost(best) > budget * 0.93) break;
@@ -138,25 +134,25 @@ function shape(w, h, budget, level) {
   const rows = [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (inside(x, y)) { if (at(x, y) !== hub && !isGun[at(x, y)]) rows.push(at(x, y)); break; }
   rows.sort((a, b) => Math.abs(((a / w) | 0) - cy) - Math.abs(((b / w) | 0) - cy));
-  const steps = [...rows.map((i) => ({ type: BT.THRUSTER, cells: [i] })), ...backUnits(cells, w, h, (c) => isGun[c] === 1)];
+  const units = backUnits(cells, w, h, (c) => isGun[c] === 1).sort((a, b) => BLOCKS[a.type].thrust - BLOCKS[b.type].thrust); // cheapest first
+  const steps = [...rows.map((i) => ({ type: BT.THRUSTER, cells: [i] })), ...units];
   const isThr = new Uint8Array(cells.length);
   for (const st of steps) for (const i of st.cells) isThr[i] = 1;
-  const was = steps.map(() => null);
+  const was = steps.map(() => null), dT = new Float64Array(steps.length), dM = new Float64Array(steps.length); // what each applied step added
   let step = 0;
   const fast = () => (30 * thrust) / mass >= FLAGSHIP_SPEED;
   const unfit = (to) => {
-    while (step > to) { step--; steps[step].cells.forEach((i, j) => put(i, was[step][j])); }
+    while (step > to) { step--; const st = steps[step], w0 = was[step]; for (let j = 0; j < st.cells.length; j++) put(st.cells[j], w0[j]); }
   };
   const fitThrust = () => {
-    // A lighter part (a gun in place of armour) can leave more thrust than needed: take the last steps back while it does.
-    while (step > 0 && fast()) {
-      unfit(step - 1);
-      if (!fast()) break;
-    }
+    // A lighter part (a gun in place of armour) can leave more thrust than needed: take the last steps back while it would still
+    // be fast without them (worked out first, so a step isn't taken off and put straight back on: big hulls made that slow).
+    while (step > 0 && (30 * (thrust - dT[step - 1])) / (mass - dM[step - 1]) >= FLAGSHIP_SPEED) unfit(step - 1);
     while (!fast() && step < steps.length) {
-      const st = steps[step];
+      const st = steps[step], t0 = thrust, m0 = mass;
       was[step] = st.cells.map((i) => cells[i]);
       for (const i of st.cells) put(i, st.type);
+      dT[step] = thrust - t0; dM[step] = mass - m0;
       step++;
     }
     return fast() || step === steps.length;

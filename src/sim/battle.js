@@ -585,7 +585,7 @@ export class Battle {
       if (T) T[((y / TILE) | 0) * tw + ((x / TILE) | 0)] = 1;
       mass += BLOCKS[t].mass;
       if (isThruster(t)) hasThr = true;
-      else if (t >= BT.LASER && t !== BT.MEGA && t !== BT.GIGA && t !== BT.SHIELD && t !== BT.RIFT && t !== BT.CARGO && t !== BT.CLONE) gunCost += BLOCKS[t].cost;
+      else if (t >= BT.LASER && !isThruster(t) && t !== BT.SHIELD && t !== BT.RIFT && t !== BT.CARGO && t !== BT.CLONE) gunCost += BLOCKS[t].cost;
       else if (t === BT.ARMOR || t === BT.HEAVY || t === BT.FRAME) plating++;
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
     }

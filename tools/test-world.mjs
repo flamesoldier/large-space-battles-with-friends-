@@ -2154,16 +2154,14 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   // Levels: 200,000 for level 2, then 400,000 more (600,000 in all) for 3, then 800,000 more (1.4M) for 4.
   ok(levelFor(199999).level === 1 && levelFor(200000).level === 2 && levelFor(599999).level === 2 && levelFor(600000).level === 3 && levelFor(1400000).level === 4, 'levels: 200k, then 400k more, then 800k more');
   ok(flagshipBudget(1) === 10000 && flagshipBudget(2) === 20000 && flagshipBudget(3) === 40000, 'his ship can be worth 10k, 20k, 40k…');
-  // 15 Dec 2026: thrust only comes off the back face now (thrusters don't push through each other), so from level 4 a ready-made ship
-  // can't be both as fast as its fleet and worth its whole budget: it keeps the speed (hull at most MAX_LEN long) and is worth less.
-  for (let L = 1; L <= 4; L++) { const d = makeFlagship(L); ok(designCost(d) <= flagshipBudget(L) && designCost(d) > flagshipBudget(L) * (L < 4 ? 0.75 : 0.6), `ready-made ship at level ${L}: ${designCost(d)} cr`); }
+  for (let L = 1; L <= 4; L++) { const d = makeFlagship(L); ok(designCost(d) <= flagshipBudget(L) && designCost(d) > flagshipBudget(L) * 0.75, `ready-made ship at level ${L}: ${designCost(d)} cr`); }
   // 13 Dec 2026: the ready-made ships of very high levels took minutes to make (level 10: 64 s, freezing the server) and from
   // level 7 were too slow for their fleets; past about level 11 the hull was bigger than any ship may be (no ship at all).
   {
     const t0 = Date.now();
     for (const L of [7, 9, 11, 14, 30]) {
       const d = makeFlagship(L), a = analyzeDesign(d);
-      ok(a.ok && a.cost <= flagshipBudget(L) && a.cost > Math.min(flagshipBudget(L) * 0.4, 350000) && a.travelSpeed >= 19, `ready-made ship at level ${L}: valid, ${Math.round(a.cost).toLocaleString()} cr, ${d.w}×${d.h}, map speed ${a.travelSpeed.toFixed(1)}`);
+      ok(a.ok && a.cost <= flagshipBudget(L) && a.cost > flagshipBudget(Math.min(L, 11)) * 0.4 && a.travelSpeed >= 19, `ready-made ship at level ${L}: valid, ${Math.round(a.cost).toLocaleString()} cr, ${d.w}×${d.h}, map speed ${a.travelSpeed.toFixed(1)}`);
     }
     ok(Date.now() - t0 < 20000, `levels 7 to 30 are made in ${((Date.now() - t0) / 1000).toFixed(1)} s (was minutes each)`);
     const w7 = JSON.parse(JSON.stringify(w4)), A7 = Object.values(w7.admirals).find((A) => A.active && !A.custom);

@@ -20,7 +20,8 @@ export const BT = {
   SHIELD: 14, // shield generator (owner, 15 Nov 2026): a 10x10 unit that gives its ship a regenerating shield pool
   AUTO: 15, // auto gun (owner, 20 Nov 2026): a 2x2 unit, short range, fires fast inaccurate bullets every 0.2 s
   MEGA: 17, // mega thruster (owner, 22 Nov 2026: big ships couldn't fit enough thrusters); a 2x2 unit since 15 Dec 2026. The viewer draws it as shader type 5 (thruster) with var 8+
-  GIGA: 24, // gigathruster (owner, 15 Dec 2026): a 3x3 unit, 5x a mega thruster's thrust and price. The viewer draws it as shader type 5 with var 24+
+  GIGA: 24, // gigathruster (owner, 15 Dec 2026): a 3x3 unit, 10x a mega thruster's thrust and price. The viewer draws it as shader type 5 with var 24+
+  TERA: 25, // terathruster (owner, 15 Dec 2026): a 4x4 unit, 10x a gigathruster's thrust and price. The viewer draws it as shader type 5 with var 40+
   CARGO: 18, // cargo hold (owner, 7 Dec 2026, trade): a 10x10 unit only merchant ships can carry; more holds, more credits a trip
   CLONE: 19, // cloning vats (owner, 7 Dec 2026, trade): a 10x10 merchant unit; makes citizens of its owner's species at every world on the route
   HORROR: 20, // Interdimensional horror pod (owner, 8 Dec 2026): a 10x10 unit with no attack; when it's destroyed (or its ship is) it bursts in a spray of interdimensional projectiles that hurt everyone and lets out a horror (HORROR) that attacks every fleet. The viewer draws it as shader type 14 with var 8000+
@@ -46,6 +47,7 @@ export const MULTIBLOCK = {
   [BT.CLONE]: { size: 10, minIntact: 1 }, // merchant only (trade): never in battle
   [BT.MEGA]: { size: 2, minIntact: 0 }, // mega thruster (15 Dec 2026): not a gun; each of its blocks pushes while it lives
   [BT.GIGA]: { size: 3, minIntact: 0 }, // gigathruster (15 Dec 2026): likewise
+  [BT.TERA]: { size: 4, minIntact: 0 }, // terathruster (15 Dec 2026): likewise
   [BT.FLAK]: { size: 10, minIntact: 0.5 }, // flak cannon: same footprint as the plasma cannon // fighter bay (owner: big, it takes up space inside ships): keeps launching while 18 of its 36 blocks survive
 };
 
@@ -67,12 +69,17 @@ export const BLOCKS = {
   [BT.FRAME]: { name: 'Frame', hp: 45, mass: 1, cost: 1 },
   // Owner, 15 Dec 2026: "we make it so thrusters don't work through each other but they cost twice as much but are twice as effective
   // make mega thruster a 4 block square each square has twice the health of a thruster make a gigathruster 9 block square with 5 times
-  // the thrust and cost of mega thruster and twice the health mega thruster". Thruster thrust 10 → 20, cost 20 → 40. The mega keeps its
-  // unit totals (100 thrust, 200 cr, 15 mass; was one block of 300 hp), spread over its 4 blocks; the giga is 5x the mega's unit
-  // (500 thrust, 1,000 cr, 75 mass) over 9 blocks. Numbers here are per block.
+  // the thrust and cost of mega thruster and twice the health mega thruster". Thruster thrust 10 → 20, cost 20 → 40. Same day, second
+  // round ("lets up the scaling of thrusters then. mega thruster 10 times the cost and thrust of new thruster giga thruster now 10 times
+  // more thrust and cost than mega thruster each block of the 9 has 3 times the health of the mega thruster terathruster 10 times the
+  // thrust and cost of gigathruster 4*4 block each block has 3 times the health of giga thruster. this way even big ships can have decent
+  // thrust truly massive ships can still struggle that's ok"): each size up is 10x the thrust and price of the one below; weight goes
+  // up 10x too (my default, as the mega's did: "then 10x the weight too", 22 Nov), so thrust per weight is the same for all four.
+  // Units: mega 2x2 200 thrust / 400 cr / 15 mass; giga 3x3 2,000 / 4,000 / 150; tera 4x4 20,000 / 40,000 / 1,500. Numbers here are per block.
   [BT.THRUSTER]: { name: 'Thruster', hp: 60, mass: 1.5, thrust: 20, cost: 40 },
-  [BT.MEGA]: { name: 'Mega thruster', hp: 120, mass: 15 / 4, thrust: 100 / 4, cost: 200 / 4 },
-  [BT.GIGA]: { name: 'Gigathruster', hp: 240, mass: 75 / 9, thrust: 500 / 9, cost: 1000 / 9 },
+  [BT.MEGA]: { name: 'Mega thruster', hp: 120, mass: 15 / 4, thrust: 200 / 4, cost: 400 / 4 },
+  [BT.GIGA]: { name: 'Gigathruster', hp: 360, mass: 150 / 9, thrust: 2000 / 9, cost: 4000 / 9 },
+  [BT.TERA]: { name: 'Terathruster', hp: 1080, mass: 1500 / 16, thrust: 20000 / 16, cost: 40000 / 16 },
   [BT.LASER]: { name: 'Laser', hp: 300, mass: 2, cost: 120 }, // 2.0 (owner, 18 Nov 2026): 120 (1.0: 80); // was 45: lasers out-fought everything at equal cost (tools/balance.mjs)
   [BT.CANNON]: { name: 'Cannon', hp: 300, mass: 3, cost: 300 }, // owner, 6 Dec 2026 (3.0): 300 with a shot every 3 s; 2.0 (owner, 18 Nov 2026): 120 (1.0: 50); // hp 300 (owner, 12 Nov 2026: every weapon except plasma and bays; laser was 130, cannon 150, missile/guided 200, PD 80); was 60: slow shells lose a lot to wrecks and overkill
   [BT.MISSILE]: { name: 'Missile launcher', hp: 300, mass: 5, cost: 75 }, // was 120, then 90 (spread-out fleets take fewer ships per blast)
@@ -141,7 +148,7 @@ function exposure(cells, w, h, hp) {
     const t = cells[i], live = t && !(hp && hp[i] <= 0);
     if (ok || (u && t === k)) out[i] |= bit;
     if (!live) { if (!ok) u = 0; return; }
-    if (t === BT.MEGA || t === BT.GIGA) { if (ok) { u = 1; k = t; } else if (t !== k) u = 0; }
+    if (t === BT.MEGA || t === BT.GIGA || t === BT.TERA) { if (ok) { u = 1; k = t; } else if (t !== k) u = 0; }
     else u = 0;
     ok = 0;
   };
@@ -496,7 +503,9 @@ export const WEAPON = {
 // own ship (see arcs.js). The heavy laser looks out from the centre of its 10x10 unit.
 
 /** Thruster or mega thruster: anything that pushes the ship (and that a defence can't have). */
-export const isThruster = (t) => t === BT.THRUSTER || t === BT.MEGA || t === BT.GIGA;
+export const isThruster = (t) => t === BT.THRUSTER || t === BT.MEGA || t === BT.GIGA || t === BT.TERA;
+/** Every thruster block, smallest first (15 Dec 2026). */
+export const THRUSTERS = [BT.THRUSTER, BT.MEGA, BT.GIGA, BT.TERA];
 /** Merchant-only blocks (trade, owner 7 Dec 2026): cargo holds and cloning vats. Warships and defences can't carry them. */
 export const isMerchantBlock = (t) => t === BT.CARGO || t === BT.CLONE;
 export const isWeapon = (t) => (t >= BT.LASER && t <= BT.FLAK) || t === BT.AUTO || t === BT.RIFT;

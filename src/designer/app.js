@@ -2,7 +2,7 @@
 // All game numbers come from src/shared (blocks.js, shipStats.js, economy.js), the same code the
 // battle sim and server use.
 
-import { BT, BLOCKS, WEAPON, MULTIBLOCK, HULL_CLASSES, COOKOFF, SHIELD, FLAK_POP, RIFT_POP, HORROR, HORROR_POD, ANGEL, DRAGON, WITCH, SUPPORT, SUMMON_BREAK, shieldRegen, shieldCap, isThruster, isMerchantBlock, BATTLE_SPEED_MULT } from '../shared/blocks.js';
+import { BT, BLOCKS, WEAPON, MULTIBLOCK, HULL_CLASSES, COOKOFF, SHIELD, FLAK_POP, RIFT_POP, HORROR, HORROR_POD, ANGEL, DRAGON, WITCH, SUPPORT, SUMMON_BREAK, shieldRegen, shieldCap, isThruster, THRUSTERS, isMerchantBlock, BATTLE_SPEED_MULT } from '../shared/blocks.js';
 import { ARC_BINS, binAngle, binOpen, arcCentre } from '../shared/arcs.js';
 import { openDir, unitDir, lookAngle } from '../shared/weaponLook.js';
 import { routeLength } from '../shared/bayRoute.js';
@@ -34,12 +34,12 @@ function numSlot(el, text, min = 7) {
 
 // Same colours as the replay viewer's Azure side, so a design looks like it will in battle.
 const COLOR = {
-  [BT.HUB]: '#86e8ff', [BT.ARMOR]: '#5c7ea3', [BT.HEAVY]: '#41597a', [BT.FRAME]: '#90a6c0', [BT.THRUSTER]: '#3d434f', [BT.MEGA]: '#4a3f5c', [BT.GIGA]: '#5a3a4a',
+  [BT.HUB]: '#86e8ff', [BT.ARMOR]: '#5c7ea3', [BT.HEAVY]: '#41597a', [BT.FRAME]: '#90a6c0', [BT.THRUSTER]: '#3d434f', [BT.MEGA]: '#4a3f5c', [BT.GIGA]: '#5a3a4a', [BT.TERA]: '#3a4a5a',
   [BT.LASER]: '#d8f4ff', [BT.CANNON]: '#9aa1ab', [BT.MISSILE]: '#b9b16c', [BT.PD]: '#c2413f', [BT.LANCE]: '#2c3150', [BT.GUIDED]: '#8fb79e', [BT.BAY]: '#c9a23c', [BT.FLAK]: '#5d574b', [BT.SHIELD]: '#2b6f7a', [BT.AUTO]: '#a7a08e', [BT.RIFT]: '#24382d', [BT.CARGO]: '#8a6a3c', [BT.CLONE]: '#3c8a5c', [BT.HORROR]: '#34503d', [BT.ANGEL]: '#d9c79a', [BT.DRAGON]: '#5a1a16', [BT.WITCH]: '#3a2448',
 };
 // Palette order and number keys.
 const PALETTE = [
-  [BT.FRAME, '1'], [BT.ARMOR, '2'], [BT.HEAVY, '3'], [BT.THRUSTER, '4'], [BT.MEGA, 't'], [BT.GIGA, 'w'], [BT.LASER, '5'],
+  [BT.FRAME, '1'], [BT.ARMOR, '2'], [BT.HEAVY, '3'], [BT.THRUSTER, '4'], [BT.MEGA, 't'], [BT.GIGA, 'w'], [BT.TERA, 'd'], [BT.LASER, '5'],
   [BT.CANNON, '6'], [BT.AUTO, 'u'], [BT.PD, '7'], [BT.MISSILE, '8'], [BT.GUIDED, 'g'], [BT.BAY, 'c'], [BT.LANCE, '9'], [BT.FLAK, 'k'], [BT.SHIELD, 'e'], [BT.HORROR, 'p'], [BT.ANGEL, 'i'], [BT.DRAGON, 'j'], [BT.WITCH, 'y'], [BT.RIFT, 'v'], [BT.CARGO, 'o'], [BT.CLONE, 'n'], [BT.HUB, '0'], [0, 'x'],
 ];
 const WEAPON_ORDER = [BT.LASER, BT.CANNON, BT.AUTO, BT.PD, BT.MISSILE, BT.GUIDED, BT.BAY, BT.LANCE, BT.FLAK, BT.RIFT];
@@ -70,14 +70,20 @@ let CUR_KEY = SHIP_CUR_KEY;
 const nf = (n) => n.toLocaleString('en');
 const every = (W) => `Range ${W.range}, every ${W.cooldown} s.`;
 const witchDps = () => (WITCH.burst * WITCH.damage) / (WITCH.windup + (WITCH.burst - 1) * WITCH.gap + WITCH.rest + 0.1); // a burst, then her rest
+// A unit thruster's tooltip (15 Dec 2026): its unit's thrust and price, 10× the size below.
+const unitThrHint = (t, below, belowHp) => {
+  const B = BLOCKS[t], n = MULTIBLOCK[t].size, cells = n * n, L = BLOCKS[below], lc = MULTIBLOCK[below] ? MULTIBLOCK[below].size ** 2 : 1;
+  return `A ${n}×${n} unit: ${nf(Math.round(B.thrust * cells))} thrust for ${nf(Math.round(B.cost * cells))} cr (${Math.round((B.thrust * cells) / (L.thrust * lc))}× ${L.name.toLowerCase()}), each block ${Math.round(B.hp / L.hp)}× ${belowHp} health. Must be on the outside like a thruster; its own blocks don't block each other.`;
+};
 const BLOCK_HINT = {
   [BT.FRAME]: () => 'Cheap filler for inside the ship; dies fast.',
   [BT.ARMOR]: () => 'Everyday hull plating, over twice as tough as frame.',
   [BT.HEAVY]: () => 'The toughest outer skin.',
   [BT.HUB]: () => 'One per ship. Lose it and the ship breaks apart, so protect it.',
   [BT.THRUSTER]: () => `Pushes away from each side it's open to: out the back = forward (top speed, the same in battle and on the galaxy map: ${BATTLE_SPEED_MULT * 30} × thrust ÷ mass, max ${22 * BATTLE_SPEED_MULT}), out the nose = backwards, out the top or bottom = sideways. Far from the middle it turns the ship faster. Must be on the outside: a straight line out of the ship through empty space only. Anything in the way blocks it, other thrusters too, so don't stack them.`,
-  [BT.MEGA]: () => { const T = BLOCKS[BT.THRUSTER], M = BLOCKS[BT.MEGA]; return `A 2×2 unit: ${nf(M.thrust * 4)} thrust (${(M.thrust * 4) / T.thrust} thrusters' worth) for ${nf(M.cost * 4)} cr, each block twice a thruster's health. Must be on the outside like a thruster; its own blocks don't block each other.`; },
-  [BT.GIGA]: () => { const M = BLOCKS[BT.MEGA], G = BLOCKS[BT.GIGA]; return `A 3×3 unit: ${nf(Math.round(G.thrust * 9))} thrust (5 mega thrusters' worth) for ${nf(Math.round(G.cost * 9))} cr, each block twice a mega thruster block's health. Must be on the outside like a thruster; its own blocks don't block each other. For big ships.`; },
+  [BT.MEGA]: () => unitThrHint(BT.MEGA, BT.THRUSTER, "a thruster's"),
+  [BT.GIGA]: () => unitThrHint(BT.GIGA, BT.MEGA, "a mega thruster block's"),
+  [BT.TERA]: () => unitThrHint(BT.TERA, BT.GIGA, "a gigathruster block's"),
   [BT.LASER]: (W) => `${every(W)} Never misses: one huge ${nf(W.damage)}-damage beam that burns through about ${Math.floor(W.damage / BLOCKS[BT.ARMOR].hp)} armour blocks, but a long wait between shots. Best against: small, fast ships (it weakens a fleet before it can fire back) and fighters. Beaten by: big ships (its damage over time is low, and other weapons don't miss them either) and shields.`,
   [BT.CANNON]: (W) => `${every(W)} A slow shell that blasts ${W.damage} damage into the blocks it hits. Best against: big, slow, heavily armoured ships. Beaten by: small, fast ships that dodge its shells; outranged by missiles.`,
   [BT.AUTO]: (W) => `Range ${W.range}, ${W.damage} damage every ${W.cooldown} s. Rapid fire with some of the best damage for its price. Best against: anything in range, heavy armour too. Beaten by: long-range ships that keep their distance.`,
@@ -289,7 +295,7 @@ function refresh(force = false) {
     for (let k = warns.length - 1; k >= 0; k--) if (/^No weapons|^Only/.test(warns[k])) warns.splice(k, 1);
   } else if ((a.byType[BT.CARGO] || 0) + (a.byType[BT.CLONE] || 0)) errs.unshift('Cargo holds and cloning vats are for merchant ships only (Merchant shipyards on your world).');
   if (defenseMode()) {
-    const n = (a.byType[BT.THRUSTER] || 0) + (a.byType[BT.MEGA] || 0) + (a.byType[BT.GIGA] || 0);
+    const n = THRUSTERS.reduce((n, t) => n + (a.byType[t] || 0), 0);
     if (n) errs.unshift(`Defences can't have thrusters: remove ${n === 1 ? 'the' : `all ${n}`} thruster${n > 1 ? 's' : ''}.`);
     for (let k = warns.length - 1; k >= 0; k--) if (warns[k].startsWith('No thrusters') || warns[k].includes('buried and won')) warns.splice(k, 1);
     warns.push('A defence never moves or turns: its front (the right-hand side here) always faces the enemy. Put the guns where you want them to fire, e.g. all facing front, or armour in front and guns on the sides to hit ships flying past.');
@@ -562,6 +568,10 @@ function glyph(t, x, y, z, i) {
   else if (t === BT.MEGA) { // mega thruster: heavier housing, double ring, a blue-white core
     ring(z * 0.38, Math.max(1, z * 0.07), 'rgba(220,225,240,0.6)'); ring(z * 0.27, Math.max(1, z * 0.06), 'rgba(160,140,230,0.7)');
     circle(z * 0.2, '#7fa8ff'); circle(z * 0.1, '#f2f6ff');
+  }
+  else if (t === BT.TERA) { // terathruster (15 Dec 2026): four rings, a cyan-white core
+    ring(z * 0.42, Math.max(1, z * 0.05), 'rgba(235,240,245,0.6)'); ring(z * 0.34, Math.max(1, z * 0.05), 'rgba(120,220,230,0.7)'); ring(z * 0.26, Math.max(1, z * 0.05), 'rgba(230,120,170,0.7)'); ring(z * 0.18, Math.max(1, z * 0.04), 'rgba(170,140,240,0.75)');
+    circle(z * 0.11, '#c8fbff'); circle(z * 0.05, '#ffffff');
   }
   else if (t === BT.GIGA) { // gigathruster (15 Dec 2026): three rings, a violet-white core
     ring(z * 0.4, Math.max(1, z * 0.06), 'rgba(235,225,240,0.6)'); ring(z * 0.31, Math.max(1, z * 0.05), 'rgba(230,120,170,0.7)'); ring(z * 0.22, Math.max(1, z * 0.05), 'rgba(170,140,240,0.75)');
@@ -1121,7 +1131,7 @@ canvas.addEventListener('pointerdown', (e) => {
   last = null;
   if (tool === 'pencil' || MULTIBLOCK[type] || type === BT.HUB) {
     ed.checkpoint(); drag.started = true;
-    if (MULTIBLOCK[type]) { if (!ed.stamp(x, y, type)) toast(type === BT.BAY ? `A fighter bay needs a clear ${MULTIBLOCK[type].size}×${MULTIBLOCK[type].size} space inside the grid, away from the hub.` : `${type === BT.AUTO ? 'An' : 'A'} ${type === BT.CARGO ? 'cargo hold' : type === BT.CLONE ? 'cloning vat unit' : type === BT.AUTO ? 'auto gun' : type === BT.FLAK ? 'flak cannon' : type === BT.SHIELD ? 'shield generator' : type === BT.HORROR ? 'horror pod' : type === BT.ANGEL ? "Dimension Aurora Horror's summoning circle" : type === BT.DRAGON ? "Dimension Inferno Horror's summoning gate" : type === BT.WITCH ? "Dimension Umbra Horror's summoning mirror" : type === BT.RIFT ? 'rift engine' : type === BT.MEGA ? 'mega thruster' : type === BT.GIGA ? 'gigathruster' : 'plasma cannon'} needs a clear ${MULTIBLOCK[type].size}×${MULTIBLOCK[type].size} space inside the grid, away from the hub.`); drag.once = true; }
+    if (MULTIBLOCK[type]) { if (!ed.stamp(x, y, type)) toast(type === BT.BAY ? `A fighter bay needs a clear ${MULTIBLOCK[type].size}×${MULTIBLOCK[type].size} space inside the grid, away from the hub.` : `${type === BT.AUTO ? 'An' : 'A'} ${type === BT.CARGO ? 'cargo hold' : type === BT.CLONE ? 'cloning vat unit' : type === BT.AUTO ? 'auto gun' : type === BT.FLAK ? 'flak cannon' : type === BT.SHIELD ? 'shield generator' : type === BT.HORROR ? 'horror pod' : type === BT.ANGEL ? "Dimension Aurora Horror's summoning circle" : type === BT.DRAGON ? "Dimension Inferno Horror's summoning gate" : type === BT.WITCH ? "Dimension Umbra Horror's summoning mirror" : type === BT.RIFT ? 'rift engine' : type === BT.MEGA ? 'mega thruster' : type === BT.GIGA ? 'gigathruster' : type === BT.TERA ? 'terathruster' : 'plasma cannon'} needs a clear ${MULTIBLOCK[type].size}×${MULTIBLOCK[type].size} space inside the grid, away from the hub.`); drag.once = true; }
     else if (type === BT.HUB) { ed.setCell(x, y, BT.HUB); drag.once = true; }
     else strokeTo(x, y, type);
   } else if (tool === 'fill') {
@@ -1750,7 +1760,7 @@ let defenseShown = false;
 /** In the defence designer, take every thruster off the design (after loading or importing one). */
 function dropThrusters() {
   if (!defenseMode()) return 0;
-  const n = ed.removeType([BT.THRUSTER, BT.MEGA, BT.GIGA]);
+  const n = ed.removeType(THRUSTERS);
   if (n) toast(`Removed ${n} thruster${n === 1 ? '' : 's'}: defences never move. Undo puts them back.`);
   return n;
 }
@@ -1762,7 +1772,7 @@ function enterDefenseMode() {
   $('cost-label').textContent = 'Block price';
   $('t-copies-label').textContent = 'Your defences';
   $('t-hint').textContent = 'Your defences stand in staggered rows, fronts toward the enemy, exactly as at a real world, against an enemy fleet worth the same number of credits (at full block price). Real battle sim.';
-  for (const t of [BT.THRUSTER, BT.MEGA, BT.GIGA]) {
+  for (const t of THRUSTERS) {
     const tb = document.querySelector(`.blk[data-block="${t}"]`);
     if (tb) { tb.disabled = true; tb.title = `${BLOCKS[t].name}s: not allowed on defences. A defence never moves.`; }
   }
@@ -1773,7 +1783,7 @@ function enterDefenseMode() {
   const saved = store.get(DEF_CUR_KEY, null);
   let loaded = false;
   if (saved) { try { const d = decodeDesign(saved); if (d.cells.some((c) => c && c !== BT.HUB)) { ed.load(d); ed.resetHistory(); loaded = true; } } catch { /* use the one on screen */ } }
-  if (loaded) { syncFields(); fit(); dropThrusters(); } else { ed.removeType([BT.THRUSTER, BT.MEGA, BT.GIGA]); ed.resetHistory(); }
+  if (loaded) { syncFields(); fit(); dropThrusters(); } else { ed.removeType(THRUSTERS); ed.resetHistory(); }
 }
 // 3.0 trade (owner, 7 Dec 2026): the merchant designer, opened from a world's Merchant shipyards. Cargo holds and
 // cloning vats show in the palette only here; no stance, no test battle (merchant ships never fight, yet).
@@ -1885,7 +1895,7 @@ function syncEmbed() {
 }
 function syncEmbedMode() {
   if (defenseMode()) {
-    const price = defensePrice(design), thr = (info.byType[BT.THRUSTER] || 0) + (info.byType[BT.MEGA] || 0) + (info.byType[BT.GIGA] || 0);
+    const price = defensePrice(design), thr = THRUSTERS.reduce((n, t) => n + (info.byType[t] || 0), 0);
     const b = $('use-design');
     b.hidden = false;
     $('use-label').textContent = 'Build defence';
@@ -1926,7 +1936,7 @@ function syncEmbedMode() {
     return;
   }
   if (embed.mode === 'flagship') { // 3.0: an admiral's ship, free, worth up to his level's budget
-    const cost = info.cost, over = cost > embed.budget, slow = info.ok && !(info.byType[BT.THRUSTER] || info.byType[BT.MEGA] || info.byType[BT.GIGA]);
+    const cost = info.cost, over = cost > embed.budget, slow = info.ok && !THRUSTERS.some((t) => info.byType[t]);
     const b = $('use-design');
     b.hidden = false;
     $('use-label').textContent = 'Use as admiral\'s ship';

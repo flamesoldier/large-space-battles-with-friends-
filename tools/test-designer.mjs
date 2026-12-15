@@ -1158,26 +1158,32 @@ DANCE.on = false;
 { // thruster blocks (owner, 15 Dec 2026: "we make it so thrusters don't work through each other but they cost twice as much but are twice as
   // effective make mega thruster a 4 block square each square has twice the health of a thruster make a gigathruster 9 block square with 5
   // times the thrust and cost of mega thruster and twice the health mega thruster")
-  const T = BLOCKS[BT.THRUSTER], M = BLOCKS[BT.MEGA], G = BLOCKS[BT.GIGA];
+  // Second round the same day: "mega thruster 10 times the cost and thrust of new thruster giga thruster now 10 times more thrust and cost
+  // than mega thruster each block of the 9 has 3 times the health of the mega thruster terathruster 10 times the thrust and cost of
+  // gigathruster 4*4 block each block has 3 times the health of giga thruster"
+  const T = BLOCKS[BT.THRUSTER], M = BLOCKS[BT.MEGA], G = BLOCKS[BT.GIGA], X = BLOCKS[BT.TERA];
   assert.ok(T.thrust === 20 && T.cost === 40, 'a thruster: twice the thrust (20) and price (40)');
-  assert.ok(MULTIBLOCK[BT.MEGA].size === 2 && MULTIBLOCK[BT.GIGA].size === 3, 'mega 2×2, giga 3×3');
-  close(M.thrust * 4, 100, 'a mega unit: 100 thrust'); close(M.cost * 4, 200, 'and 200 cr'); assert.equal(M.hp, T.hp * 2, "each mega block: twice a thruster's health");
-  close(G.thrust * 9, M.thrust * 4 * 5, 'a giga unit: 5 megas of thrust'); close(G.cost * 9, M.cost * 4 * 5, 'and of price'); close(G.mass * 9, M.mass * 4 * 5, 'and of weight');
-  assert.equal(G.hp, M.hp * 2, "each giga block: twice a mega block's health");
-  assert.ok(!isWeapon(BT.MEGA) && !isWeapon(BT.GIGA), 'not weapons');
+  assert.ok(MULTIBLOCK[BT.MEGA].size === 2 && MULTIBLOCK[BT.GIGA].size === 3 && MULTIBLOCK[BT.TERA].size === 4, 'mega 2×2, giga 3×3, tera 4×4');
+  const unit = (B, n) => [B.thrust * n * n, B.cost * n * n, B.mass * n * n];
+  for (const [[a, b], [lo, hi], name] of [[[M, 2], [T, 1], 'mega'], [[G, 3], [M, 2], 'giga'], [[X, 4], [G, 3], 'tera']]) {
+    const u = unit(a, b), l = unit(lo, hi);
+    for (let k = 0; k < 3; k++) assert.ok(Math.abs(u[k] - 10 * l[k]) < 1e-6, `a ${name} unit: 10× the thrust, price and weight of the size below (${u} vs ${l})`);
+  }
+  assert.ok(M.hp === T.hp * 2 && G.hp === M.hp * 3 && X.hp === G.hp * 3, 'block health: mega 2× a thruster, giga 3× a mega, tera 3× a giga');
+  assert.ok(![BT.MEGA, BT.GIGA, BT.TERA].some(isWeapon), 'not weapons');
   // a hull with a unit at the back: every block of it pushes forward (through its own unit), sim = designer
   const W = 24, H = 9, hull = (unit, n, x0 = 0, y0 = 3) => {
     const c = new Uint8Array(W * H).fill(BT.ARMOR), hub = 4 * W + 12; c[hub] = BT.HUB; c[4 * W + W - 1] = BT.LASER;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) c[(y0 + j) * W + x0 + i] = unit;
     return { name: 'U', cls: 'cruiser', w: W, h: H, cells: c, hub, stance: 'line' };
   };
-  const plain = analyzeDesign(hull(BT.ARMOR, 1)), mega = analyzeDesign(hull(BT.MEGA, 2)), giga = analyzeDesign(hull(BT.GIGA, 3));
-  assert.ok(mega.ok && giga.ok, mega.errors.concat(giga.errors).join('; '));
-  close(mega.thrustBy.fwd, 100, 'all four mega blocks push out the back'); close(giga.thrustBy.fwd, 500, 'all nine giga blocks push out the back');
-  assert.ok(giga.maxSpeed > mega.maxSpeed && mega.maxSpeed > plain.maxSpeed, `speeds ${plain.maxSpeed} / ${mega.maxSpeed} / ${giga.maxSpeed}`);
+  const plain = analyzeDesign(hull(BT.ARMOR, 1)), mega = analyzeDesign(hull(BT.MEGA, 2)), giga = analyzeDesign(hull(BT.GIGA, 3)), tera = analyzeDesign(hull(BT.TERA, 4, 0, 2));
+  assert.ok(mega.ok && giga.ok && tera.ok, mega.errors.concat(giga.errors, tera.errors).join('; '));
+  close(mega.thrustBy.fwd, 200, 'all 4 mega blocks push out the back'); close(giga.thrustBy.fwd, 2000, 'all 9 giga blocks push out the back'); close(tera.thrustBy.fwd, 20000, 'all 16 tera blocks push out the back');
+  assert.ok(tera.maxSpeed >= giga.maxSpeed && giga.maxSpeed > mega.maxSpeed && mega.maxSpeed > plain.maxSpeed, `speeds ${plain.maxSpeed} / ${mega.maxSpeed} / ${giga.maxSpeed} / ${tera.maxSpeed}`);
   const buriedU = analyzeDesign(hull(BT.GIGA, 3, 4)); assert.equal(buriedU.thrIn, 9, 'a giga inside the hull is buried');
   const lone = analyzeDesign(hull(BT.MEGA, 1)); assert.ok(!lone.ok && lone.errors.some((x) => x.includes('whole 2×2')), 'a lone mega block is not allowed');
-  for (const [d, a] of [[hull(BT.MEGA, 2), mega], [hull(BT.GIGA, 3), giga]]) {
+  for (const [d, a] of [[hull(BT.MEGA, 2), mega], [hull(BT.GIGA, 3), giga], [hull(BT.TERA, 4, 0, 2), tera]]) {
     const b = new Battle({ designs: [d], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0 }] });
     close(a.maxSpeed, b.ents[0].maxSpeed, 'unit thruster speed'); close(a.turn, b.ents[0].turn, 'unit thruster turn');
     assert.equal(b.ents[0].weapons.length, 1, 'a unit thruster is not a gun');
@@ -1185,11 +1191,11 @@ DANCE.on = false;
   const r = decodeDesign(encodeDesign(cropDesign(hull(BT.GIGA, 3))));
   assert.equal(r.cells.filter((c) => c === BT.GIGA).length, 9, 'save and load keep gigathrusters');
   // viewer: a replay with both opens and lists them for flames
-  const bt = new Battle({ designs: [hull(BT.MEGA, 2), hull(BT.GIGA, 3)], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0 }, { design: 1, team: 1, x: 300, y: 0, a: Math.PI }], maxTime: 3 });
+  const bt = new Battle({ designs: [hull(BT.MEGA, 2), hull(BT.GIGA, 3), hull(BT.TERA, 4, 0, 2)], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0 }, { design: 1, team: 1, x: 300, y: 0, a: Math.PI }, { design: 2, team: 0, x: 0, y: 120, a: 0 }], maxTime: 3 });
   while (!bt.done) bt.step();
   const rep = bt.toReplay(), m = new ReplayModel(unpackReplay(packReplay(rep.meta, rep.cols)));
-  assert.ok(m.ents[0].thrMega.some((x) => x === 1) && m.ents[1].thrMega.some((x) => x === 2), 'viewer finds the mega thrusters and gigathrusters');
-  console.log(`  unit thrusters: speed ${plain.maxSpeed.toFixed(1)} / ${mega.maxSpeed.toFixed(1)} (mega) / ${giga.maxSpeed.toFixed(1)} (giga)`);
+  assert.ok(m.ents[0].thrMega.some((x) => x === 1) && m.ents[1].thrMega.some((x) => x === 2) && m.ents[2].thrMega.some((x) => x === 3), 'viewer finds the mega, giga and terathrusters');
+  console.log(`  unit thrusters: speed ${plain.maxSpeed.toFixed(1)} / ${mega.maxSpeed.toFixed(1)} (mega) / ${giga.maxSpeed.toFixed(1)} (giga) / ${tera.maxSpeed.toFixed(1)} (tera)`);
 }
 { // thruster placement decides how a ship moves (owner, 9 Dec 2026): out the back = forward, out the nose = backwards, out the
   // top/bottom = sideways, turning from where they push. Since 15 Dec 2026 a block of thrusters only pushes from its outer face.

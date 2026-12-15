@@ -342,9 +342,9 @@ export class ReplayModel {
       thrustInfo(cells, w, e.h, null, mark);
       for (let g = 0; g < e.map.length; g++) {
         const li = e.map[g];
-        if (li < 0 || (e.type[li] !== BT.THRUSTER && e.type[li] !== BT.MEGA && e.type[li] !== BT.GIGA)) continue;
+        if (li < 0 || (e.type[li] !== BT.THRUSTER && e.type[li] !== BT.MEGA && e.type[li] !== BT.GIGA && e.type[li] !== BT.TERA)) continue;
         const x = g % w;
-        thr.push(li); mega.push(e.type[li] === BT.MEGA ? 1 : e.type[li] === BT.GIGA ? 2 : 0); bits.push(mark[g]);
+        thr.push(li); mega.push(e.type[li] === BT.MEGA ? 1 : e.type[li] === BT.GIGA ? 2 : e.type[li] === BT.TERA ? 3 : 0); bits.push(mark[g]);
         behind.push(x > 0 ? e.map[g - 1] : -1, x < w - 1 ? e.map[g + 1] : -1, g >= w ? e.map[g - w] : -1, g + w < cells.length ? e.map[g + w] : -1);
       }
       e.thr = Int32Array.from(thr); e.thrBehind = Int32Array.from(behind); e.thrMega = Uint8Array.from(mega); e.thrBits = Uint8Array.from(bits);
@@ -1034,11 +1034,11 @@ function unitPos(d) {
         if (n >= 0 && !seen[n] && cells[n] === T) { seen[n] = 1; stack.push(n); }
     }
     let dir = 0;
-    if (T !== BT.SHIELD && T !== BT.RIFT && T !== BT.CARGO && T !== BT.CLONE && T !== BT.HORROR && T !== BT.ANGEL && T !== BT.DRAGON && T !== BT.WITCH && T !== BT.MEGA && T !== BT.GIGA) { // unit thrusters (15 Dec 2026), shields, rift engines, merchant holds, horror pods and angels' circles don't point
+    if (T !== BT.SHIELD && T !== BT.RIFT && T !== BT.CARGO && T !== BT.CLONE && T !== BT.HORROR && T !== BT.ANGEL && T !== BT.DRAGON && T !== BT.WITCH && T !== BT.MEGA && T !== BT.GIGA && T !== BT.TERA) { // unit thrusters (15 Dec 2026), shields, rift engines, merchant holds, horror pods and angels' circles don't point
       const lf = lineOfFire(cells, null, w, h, group[0], {}, group);
       dir = unitDir({ m0: lf.m0, m1: lf.m1, route: lf.buried && T === BT.BAY ? bayRoute(cells, null, w, h, group) : null });
     }
-    if ((T === BT.MEGA || T === BT.GIGA) && group.length !== N * N) continue; // an old one-block mega thruster (before 15 Dec 2026): drawn whole
+    if ((T === BT.MEGA || T === BT.GIGA || T === BT.TERA) && group.length !== N * N) continue; // an old one-block mega thruster (before 15 Dec 2026): drawn whole
     for (const c of group) out[c] = 1 + Math.min(N - 1, (c % w) - x0) * N + Math.min(N - 1, ((c / w) | 0) - y0) + dir * N * N;
     if (T === BT.FLAK || T === BT.LANCE) { // big turrets that turn to aim (see ReplayModel.matchAims)
       let sx = 0, sy = 0;

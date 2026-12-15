@@ -14,6 +14,22 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Thruster sizes ×10 each, new terathruster (owner, 15 Dec 2026, after I explained the ready-made flagships could no longer be both fast
+and worth their budget: "lets up the scaling of thrusters then. mega thruster 10 times the cost and thrust of new thruster giga thruster
+now 10 times more thrust and cost than mega thruster each block of the 9 has 3 times the health of the mega thruster terathruster 10 times
+the thrust and cost of gigathruster 4*4 block each block has 3 times the health of giga thruster. this way even big ships can have decent
+thrust truly massive ships can still struggle that's ok")**, not live yet (with the entry below).
+- `blocks.js` per block: mega 2×2 50 thrust / 100 cr / 3.75 mass / 120 hp (unit 200 / 400 / 15); giga 3×3 2000/9 / 4000/9 / 150/9 /
+  360 hp (unit 2,000 / 4,000 / 150); new `BT.TERA` 25, 4×4, 1,250 / 2,500 / 93.75 / 1,080 hp (unit 20,000 / 40,000 / 1,500). Weight 10×
+  a size too (my default, like the mega's own "10x the weight too", 22 Nov): thrust per weight the same for all four. `THRUSTERS` list.
+- Designer key D, icon, tooltip (`unitThrHint`), errors; viewer var 40+ (4×4 nozzle, 4 rings, cyan core), flames 4.2×; galaxy colour
+  and start list. `backUnits` tries tera, giga, mega in turn. Flagships: unit steps cheapest first; the `MAX_LEN` 60 limit of the entry
+  below is gone again: ready-made ships are back to the old worth at fleet speed (L1 98%, L4 87%, L5 73%, L7 413k, L11 4.88M, map speed
+  21–33); `fitThrust` works out whether a step can come off before taking it (undo/redo churn made level 11 take 7 s; now 0.8 s).
+  test-world flagship checks back to their 13 Dec thresholds. npm test passes.
+- Bench 1000 vs 1000 side by side vs live (64a0ef7): survivors 90:68 → 87:38, block deaths 250,835 → 255,965, 4.20 → 4.25 MB, compute
+  16.4 vs 16.1 s. Replay sent: "Terathrusters AFTER" (the dreadnought battle; gigas and teras across their sterns).
+
 **Thrusters don't push through each other; mega 2×2, new gigathruster 3×3 (owner, 15 Dec 2026: "i figured out the real issue with turn
 rate because of how thrusters can work through other thrusters positioning doesn't really matter"; then, offered one-way thrusters:
 "we make it so thrusters don't work through each other but they cost twice as much but are twice as effective make mega thruster a 4
@@ -40,8 +56,8 @@ turned as well as a spread layout (cruiser 95 vs 88°/s, full sideways speed).
   `backUnits()` lays giga/mega units across the back (dreadnought and up only). Generated fleets got faster (frigate map 22 → 33,
   destroyer 13 → 32, cruiser 16 → 20, titan 8 → 7). **Flagships** (`flagship.js`): thrust steps = a thruster per back row, then
   backUnits; plating only while fast enough (`PLATE_SPEED` 1); past `MAX_LEN` 60 the hull grows taller, not longer (forward thrust
-  per row is capped by the back face: a giga gives ~167 a row). Map speed 21 at every level, worth vs budget: L1–3 ~98%, L4 64%,
-  L5 54%, L7 44% (281k), L9+ ~415k (was up to ~4.8M at L11). Told him.
+  per row is capped by the back face: a giga gave ~167 a row). Map speed 21 at every level, worth vs budget: L1–3 ~98%, L4 64%,
+  L5 54%, L7 44% (281k), L9+ ~415k (was up to ~4.8M at L11). Told him; superseded the same day by the ×10 sizes (entry above).
 - **Tests**: test-designer thruster blocks rewritten (unit thrusters, placement, outside rule), rift test's frigates made tough (they
   routed before the release now that frigates are faster); test-world flagship worth thresholds (L4 > 60%, high levels > min(40%,
   350k)), the war-council destroyers keep their old speed (3 in 4 thrusters swapped for armour). npm test passes.

@@ -48,8 +48,8 @@ export const CLASS_MIX = [
 const lerp = (a, b, t) => a + (b - a) * t;
 
 /**
- * Where unit thrusters fit across the back of a hull (15 Dec 2026): going down the back column, a 3×3 gigathruster wherever its 9
- * cells are all hull (and not `skip`), else a 2×2 mega thruster, never two of a kind touching (units of a kind must stay apart).
+ * Where unit thrusters fit across the back of a hull (15 Dec 2026): going down the back column, the biggest that fits (4×4 tera, 3×3
+ * giga, 2×2 mega) where its cells are all hull (and not `skip`), never two of a kind touching (units of a kind must stay apart).
  * Each sits at the very back (column 0), so it pushes out the back through its own blocks. Returns [{ type, cells }], not applied.
  */
 export function backUnits(cells, w, h, skip) {
@@ -62,9 +62,9 @@ export function backUnits(cells, w, h, skip) {
   };
   let last = 0;
   for (let y = 0; y < h; ) {
-    const g = last !== BT.GIGA && fits(y, 3), m = !g && last !== BT.MEGA && fits(y, 2);
-    if (g) { out.push({ type: BT.GIGA, cells: g }); last = BT.GIGA; y += 3; }
-    else if (m) { out.push({ type: BT.MEGA, cells: m }); last = BT.MEGA; y += 2; }
+    let put = null;
+    for (const [t, n] of [[BT.TERA, 4], [BT.GIGA, 3], [BT.MEGA, 2]]) { const cs = last !== t && fits(y, n); if (cs) { put = [t, n, cs]; break; } }
+    if (put) { out.push({ type: put[0], cells: put[2] }); last = put[0]; y += put[1]; }
     else { last = 0; y++; }
   }
   return out;
