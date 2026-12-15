@@ -2242,10 +2242,10 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
 {
   const w = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }, { name: 'Bot 1', bot: true }], seed: 41 });
   const A = w.players[0], H = w.planets[A.home], CH = w.citizens[H.id];
-  ok(A.credits === 40000, 'players start with 40,000 credits');
-  ok(CH.p[playerSpecies(0)] === HOME_CITIZENS && housingOf(CH) >= HOME_CITIZENS && Object.keys(CH.p).length === 1, 'a home world starts with 2,000 of its player\'s own species and room for them');
-  ok(incomeOf(w, 0) === HOME_CITIZENS * 2 && incomeOf(w, 0) === 4000, `home income is tax + royalty: ${incomeOf(w, 0)} cr/h`);
-  ok(incomeOf(w, 2) === 8000, 'bots still earn double');
+  ok(A.credits === 20000, 'players start with 20,000 credits');
+  ok(CH.p[playerSpecies(0)] === HOME_CITIZENS && housingOf(CH) >= HOME_CITIZENS && Object.keys(CH.p).length === 1, 'a home world starts with 1,000 of its player\'s own species and room for them');
+  ok(incomeOf(w, 0) === HOME_CITIZENS * 2 && incomeOf(w, 0) === 2000, `home income is tax + royalty: ${incomeOf(w, 0)} cr/h`);
+  ok(incomeOf(w, 2) === 4000, 'bots still earn double');
   const deg = (id) => w.lanes.filter(([a, b]) => a === id || b === id).length;
   const M = w.planets.filter((P) => P.home < 0);
   ok(M.every((P) => Object.keys(w.citizens[P.id].p).join() === nativeSpecies(P.id) && popOf(w.citizens[P.id]) === planetIncome(deg(P.id))), 'every other world starts with its own native species, as many as its old income (lanes still count)');
@@ -2255,7 +2255,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   // Income between counts is exact, and the result doesn't depend on how time is split up.
   const w1 = JSON.parse(JSON.stringify(w)), w2 = JSON.parse(JSON.stringify(w));
   advanceTo(w1, HOUR_MS);
-  ok(Math.abs(w1.players[0].credits - (40000 + 4000)) < 1e-6, 'an hour pays 4,000 (the home world is full until its next dome)');
+  ok(Math.abs(w1.players[0].credits - (20000 + 2000)) < 1e-6, 'an hour pays 2,000 (the home world is full until its next dome)');
   advanceTo(w1, 30 * HOUR_MS);
   const r = mulberry32(5);
   let t = 0;
@@ -2269,7 +2269,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   // Royalties: Bo holds a world of Ann's citizens: Bo gets the tax, Ann still gets the royalties.
   const w3 = JSON.parse(JSON.stringify(w)), B0 = incomeOf(w3, 1);
   w3.planets[A.home].owner = 1;
-  ok(incomeOf(w3, 1) === B0 + 2000 && incomeOf(w3, 0) === 2000, `a world of Ann's citizens held by Bo: Bo +2,000 tax, Ann keeps 2,000 royalties (${incomeOf(w3, 1) - B0}, ${incomeOf(w3, 0)})`);
+  ok(incomeOf(w3, 1) === B0 + HOME_CITIZENS && incomeOf(w3, 0) === HOME_CITIZENS, `a world of Ann's citizens held by Bo: Bo gets the tax, Ann keeps the royalties (${incomeOf(w3, 1) - B0}, ${incomeOf(w3, 0)})`);
 
   // Domes and cloning vats.
   const w4 = JSON.parse(JSON.stringify(w)), X = M[0];
@@ -2328,9 +2328,9 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     const win = (scen) => ({ groups: scen.groups.map((g) => { const k = new Array(16).fill(0); if (g.owner !== 0) k[scen.groups.find((x) => x.owner === 0).team] = g.n; return { ...g, survived: g.owner === 0 ? g.n : 0, killedBy: k, unclaimed: 0, dealt: g.owner === 0 ? 1000 : 0 }; }), routed: [], seconds: 30 });
     runWorld(c, c.clock + 48 * HOUR_MS, win);
     const e = c.log.find((x) => x.capture && x.planet === BH.id);
-    ok(sent.ok && BH.owner === 0 && c.citizens[BH.id].v === 0 && c.citizens[BH.id].d >= domes && (c.citizens[BH.id].p[playerSpecies(1)] || 0) > 1900, 'a world taken: its cloning vats are destroyed, its domes and Bo\'s citizens stay');
+    ok(sent.ok && BH.owner === 0 && c.citizens[BH.id].v === 0 && c.citizens[BH.id].d >= domes && (c.citizens[BH.id].p[playerSpecies(1)] || 0) > HOME_CITIZENS * 0.95, 'a world taken: its cloning vats are destroyed, its domes and Bo\'s citizens stay');
     ok(e && /2 cloning vats destroyed/.test(e.text), `the log says so: "${e?.text.slice(0, 90)}…"`);
-    ok(incomeOf(c, 1) >= 1900, `Bo still gets royalties from his citizens there (${Math.round(incomeOf(c, 1))} cr/h)`);
+    ok(incomeOf(c, 1) >= HOME_CITIZENS * 0.95, `Bo still gets royalties from his citizens there (${Math.round(incomeOf(c, 1))} cr/h)`);
     const bt = c.log.find((x) => x.battle && /Bounty/.test(x.text));
     ok(bt && /5–15% of what each destroyed, by worlds held/.test(bt.text), 'the battle log names the 3.0 bounty');
   }

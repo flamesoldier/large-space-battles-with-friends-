@@ -14,6 +14,13 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Smaller start (owner, 15 Dec 2026: "i'm still trying to lower the infinite curve of income scaling lets try the starting planet with
+1000 citizens so 2000 income and 20,000 credits")**, not live yet. `HOME_CITIZENS` 2,000 → 1,000 (home world 4,000 → 2,000 cr/h; bots
+8,000 → 4,000) and `STARTING_CREDITS` 40,000 → 20,000 (`src/shared/economy.js`; the 40,000 was his 7 Dec decision). Both are set when a
+galaxy is made (`seedCitizens` / `createWorld`, `addLatePlayer`'s admin default), so the running game is unchanged until he replaces it from
+/admin. Tutorial and server read the constants. `tools/test-world.mjs` updated (now reads HOME_CITIZENS where it had 2,000/1,900) and passes.
+Patch notes: the "Starting out" line in Version 3.0.
+
 **Thruster bug check (owner, 15 Dec 2026: "i recently did an update to thrusters creating the new mega thruster and giga thruster and
 terathruster it took quite a while and i think i created a few issues, can you check for any bugs?")**, **live 15 Dec 2026** (owner: "great work make it live"). npm test passes; bench 1000 side by side vs 79510cd: identical
 (survivors 87:38, block deaths 255,965, 4.25 MB; that battle has no unit thrusters), compute 15.6 vs 16.0 s.

@@ -94,8 +94,8 @@ export const BOT_INCOME_MULT = 2;
 export const PLANET_INCOME_BASE = 120;
 export const PLANET_INCOME_PER_LANE = 100;
 export function planetIncome(lanes) { return PLANET_INCOME_BASE + PLANET_INCOME_PER_LANE * lanes; }
-// 3.0 (owner, 7 Dec 2026: "players did start with enough credits players should start with 40,000 credits"). Was 20,000.
-export const STARTING_CREDITS = 40000;
+// 3.0 (owner, 15 Dec 2026: "lower the infinite curve of income scaling… 20,000 credits"). Was 40,000 (7 Dec), 20,000 before.
+export const STARTING_CREDITS = 20000;
 
 // ---------------------------------------------------------------- 3.0: citizens (owner, 7 Dec 2026)
 // "for the income of a planet it should be based off its citizens, worlds will automatically make a housing dome
@@ -109,8 +109,9 @@ export const STARTING_CREDITS = 40000;
 // top (wherever it lives, whoever holds the world). Militia species pay no royalties to anyone.
 export const CITIZEN_TAX = 1;
 export const CITIZEN_ROYALTY = 1;
-// A home world starts with this many of its player's own citizens: 2,000 × (tax + royalty) = 4,000 cr/h.
-export const HOME_CITIZENS = 2000;
+// A home world starts with this many of its player's own citizens: 1,000 × (tax + royalty) = 2,000 cr/h.
+// 15 Dec 2026 (owner: "lower the infinite curve of income scaling… starting planet with 1000 citizens"). Was 2,000.
+export const HOME_CITIZENS = 1000;
 // Each housing dome houses this many citizens. Other worlds start with planetIncome(lanes) citizens of their own
 // species (owner chose "lanes still count": a 3-lane world pays its holder 420 cr/h as before) and enough domes for them.
 export const DOME_CAPACITY = 100;
