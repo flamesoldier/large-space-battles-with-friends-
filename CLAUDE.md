@@ -61,7 +61,7 @@ dependencies but esbuild, WebGL2 viewer.
   (weapon roles), `tools/sim-war.mjs` (whole galaxies of admirals), `tools/horror-battle.mjs`, `tools/horror-value.mjs` (a horror unit's true credit value),
   `tools/replay-shots.mjs` (headless Chrome screenshots: `/usr/bin/google-chrome`, Playwright in
   `/opt/npm-tools/node_modules`), `tools/sim-galaxy.mjs`, `tools/replay-page.mjs`, `tools/fortress-gen/`, `tools/melee.mjs` (how far the sides get in among each other),
-  `tools/bot-game.mjs` (a bot game on the real server code: time per game day, the server thread's longest stall).
+  `tools/bot-game.mjs` (a bot game on the real server code: time per game day, the server thread's longest stall), `tools/map-fairness.mjs` (how even new maps are).
 
 ## Decisions that stand (his; ask before changing)
 
@@ -108,6 +108,7 @@ Battles and weapons
 - **Never regenerate the Aegis fortresses for price changes** (their prices just follow).
 
 Galaxy
+- New maps (15 Dec): home worlds on a ring, each in an equal region (same worlds, lanes, income), a shared core in the middle; homes 6+ lanes apart (his: at least 5), nobody surrounded.
 - Admirals have no gender in player text ("the admiral"/"they"); the no-orders order is "Independent command".
 - Player text says an admiral's ship teleports out **just before** it would be destroyed (15 Dec; how it really works stays secret).
 - Players don't command fleets: **admirals** (one per shipyard world) fight for them; orders Attack / Defend / Fight a

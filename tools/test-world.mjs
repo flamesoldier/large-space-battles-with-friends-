@@ -2,7 +2,7 @@
 // Checks the galaxy generator, routes, economy and fleet rules, and plays a short game with real
 // battles resolved by the sim.
 import assert from 'node:assert/strict';
-import { generateGalaxy } from '../src/world/galaxyGen.js';
+import { generateGalaxy, HOME_LANES, HOME_HOPS } from '../src/world/galaxyGen.js';
 import { planRoute, fleetPosition, laneMap, laneSpeed, travelSpeed } from '../src/world/routes.js';
 import {
   createWorld as createWorld0, advanceTo, runWorld, buildShipyard, editShipyard, editShipyards, quoteEdit, quoteShipyard, sendFleet, previewFleet,
@@ -63,10 +63,18 @@ for (let n = 2; n <= MAX_PLAYERS; n++)
     const seen = new Set([0]), q = [0];
     while (q.length) { const u = q.pop(); for (const [a, b] of g.lanes) { const v = a === u ? b : b === u ? a : -1; if (v >= 0 && !seen.has(v)) { seen.add(v); q.push(v); } } }
     ok(seen.size === g.planets.length, `${n}p seed ${seed}: hyperlanes reach every world`);
-    // Every home world has a lane heading inward, not only along the rim.
+    // 15 Dec 2026: even regions round a shared core. Every player has the same number of worlds in their region and
+    // the same number of home lanes, and no two home worlds are nearer than HOME_HOPS hyperlanes.
+    const sizes = g.spawns.map((_, k) => g.regions.filter((x) => x === k).length);
+    ok(new Set(sizes).size === 1 && sizes[0] === 12 && g.regions.filter((x) => x === n).length === 3 * n, `${n}p seed ${seed}: 12 worlds a region, 3 a player in the core`);
+    const adjT = g.planets.map(() => []);
+    for (const [a, b] of g.lanes) { adjT[a].push(b); adjT[b].push(a); }
     for (const id of g.spawns) {
-      const H = g.planets[id], R = (p) => Math.hypot(p.x, p.y);
-      ok(g.lanes.some(([a, b]) => (a === id || b === id) && R(g.planets[a === id ? b : a]) < R(H) * 0.86), `${n}p seed ${seed}: home world ${id} has an inward lane`); // 0.86, not the generator's 0.85: 18p seed 3's home 16 has two lanes ending at 0.851
+      ok(adjT[id].length === HOME_LANES, `${n}p seed ${seed}: home world ${id} has ${HOME_LANES} lanes`);
+      ok(adjT[id].every((v) => g.regions[v] === g.planets[id].home), 'home lanes stay in the region');
+      const d = g.planets.map(() => Infinity), q = [id]; d[id] = 0;
+      for (let i = 0; i < q.length; i++) for (const v of adjT[q[i]]) if (d[v] === Infinity) { d[v] = d[q[i]] + 1; q.push(v); }
+      ok(g.spawns.every((o) => o === id || d[o] >= HOME_HOPS), `${n}p seed ${seed}: home world ${id} is ${HOME_HOPS}+ hyperlanes from every other`);
     }
     // Same seed, same map.
     ok(JSON.stringify(generateGalaxy({ players: n, seed })) === JSON.stringify(g), 'generation is deterministic');

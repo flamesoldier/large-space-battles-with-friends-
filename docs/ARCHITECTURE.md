@@ -263,10 +263,12 @@ Dijkstra), and because a straight flight between any two worlds always exists, t
 route. Schedules never change after launch, and the clock waits during a battle, so a fleet that
 fights its way through keeps its timetable.
 
-**Map generation.** Spawn points go evenly round a ring at 72% of the radius (fair starts), other
-worlds by dart throwing with a minimum spacing. Lanes are a Euclidean minimum spanning tree (every
-world reachable, no crossings) plus a share of the short neighbour links that cross nothing and
-pass no other world. Seeded and deterministic.
+**Map generation** (15 Dec 2026). Spawn points go evenly round a ring, each in the middle of its own
+slice (region); a shared core disc in the middle holds 20% of the worlds. Worlds by dart throwing with
+a minimum spacing, the same number in every region. Per region: 3 home lanes, a spanning tree, the same
+number of extra short links, then 2 lanes to each neighbour and 2 into the core, only between worlds
+far from both homes, so no two homes are nearer than 6 lanes. A region is re-thrown until it matches.
+Seeded and deterministic. Measure with `tools/map-fairness.mjs`.
 
 The page embeds the ship designer (in "shipyard mode", which shows the price at that world and
 posts the chosen design back) and the replay viewer, both as `srcdoc` iframes, so `galaxy.html`

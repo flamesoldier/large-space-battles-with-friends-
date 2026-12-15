@@ -81,6 +81,7 @@ export function createWorld({ players, seed = 1, planetsPerPlayer, clock = 0 }) 
   const world = {
     format: 'lsb-world', version: 3, seed, clock, nextId: 1, winner: null,
     colorFix: 2, // player colours are the 26 Nov 2026 palette (upgradeWorld's one-off swap is not for this world)
+    mapGen: 2, // 15 Dec 2026: even regions round a shared core (galaxyGen.js); its home worlds keep exactly the lanes they were made with
     auto: true, // 2.0: fleets launch and move by themselves (see "the fleet brain"); 1.0 saves have no flag
     admirals: {}, // 3.0: every world's ships fly with its admiral (see "admirals"); 2.0 saves have none
     radius: g.radius,
@@ -992,7 +993,7 @@ export function upgradeWorld(world) {
   world.proposals ??= [];
   world.jobs ??= []; // Nov 2026: selling shipyards and building defences take time
   // Nov 2026: every home world gets a hyperlane inward (some only had lanes along the rim).
-  const newLanes = linkHomesInward(world.planets, world.lanes);
+  const newLanes = world.mapGen >= 2 ? [] : linkHomesInward(world.planets, world.lanes); // not on the 15 Dec 2026 maps: every home world there has the same number of lanes
   if (newLanes.length) {
     world.lanes.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
     for (const [h, b] of newLanes) log(world, 'lane', `New hyperlane: ${world.planets[h].name} ↔ ${world.planets[b].name}.`, { planet: h });
