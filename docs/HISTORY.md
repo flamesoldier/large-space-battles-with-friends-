@@ -16,7 +16,7 @@ the end still applies.
 
 **Big thrusters were plain squares in the designer; a check so new blocks can't be (owner, 15 Dec 2026: "I've noticed that when adding new
 weapons or blocks they come up as just a plain square in the designer the new thruster blocks do this can you fix the thrusters then add an
-instruction for future claude chats so it stops happening")**, **on v3-dev, not live yet**. Looks only: no numbers or battles changed.
+instruction for future claude chats so it stops happening")**, **live 15 Dec 2026** (owner: "great work make it live"). Looks only: no numbers or battles changed.
 - The bug: the same one as the summoning units' (entry below). Units skip `glyph()` and were drawn only from hand-kept lists of groups; the
   mega / giga / tera thrusters became units on 15 Dec and were in no list (their one-square pictures in `glyph()` never ran; removed).
 - Fix: `analyzeDesign()` returns `unitGroups` = every unit that isn't a gun (replaces `podGroups`, `summonGroups`, `merch`), and
