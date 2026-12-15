@@ -15,7 +15,7 @@ the end still applies.
 ## Version 3.0 (started 5 Dec 2026)
 
 **Smaller start (owner, 15 Dec 2026: "i'm still trying to lower the infinite curve of income scaling lets try the starting planet with
-1000 citizens so 2000 income and 20,000 credits")**, not live yet. `HOME_CITIZENS` 2,000 → 1,000 (home world 4,000 → 2,000 cr/h; bots
+1000 citizens so 2000 income and 20,000 credits")**, **live 15 Dec 2026** (owner: "make it live"); npm test passes (`tools/test-server.mjs` now gives its test players 40,000 at setup, since it buys a lot). `HOME_CITIZENS` 2,000 → 1,000 (home world 4,000 → 2,000 cr/h; bots
 8,000 → 4,000) and `STARTING_CREDITS` 40,000 → 20,000 (`src/shared/economy.js`; the 40,000 was his 7 Dec decision). Both are set when a
 galaxy is made (`seedCitizens` / `createWorld`, `addLatePlayer`'s admin default), so the running game is unchanged until he replaces it from
 /admin. Tutorial and server read the constants. `tools/test-world.mjs` updated (now reads HOME_CITIZENS where it had 2,000/1,900) and passes.
