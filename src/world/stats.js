@@ -20,7 +20,7 @@
 // Version 3 counts (15 Dec 2026, for the new honours in galaxy/awards.js), absent until they first happen: best { value, planet }
 // most destroyed in one battle, upset { odds, planet } most outvalued win, held attacks beaten off, pirates cr of pirate
 // ships destroyed, summons / pods / rifts Dimension horrors, horror pods and rift engines taken into battle, armed own
-// citizens who took up arms, purged citizens driven off. Hiring pirates is never counted: who hired them stays secret.
+// citizens who took up arms, purged citizens driven off. Hiring pirates is never in live standings: who hired them is secret until finalize().
 //
 // No imports from world.js (it imports this file): the few helpers needed are copied.
 
@@ -285,6 +285,8 @@ const totals = (world, S) => ({
 export function finalize(world) {
   if (!world.winner) return null;
   const rows = standings(world);
+  // The galaxy is won: who hired pirates comes out, on the end card only (owner, 15 Dec 2026). Never in live standings().
+  for (const r of rows) r.hired = Math.round(world.money?.p?.[r.id]?.out?.pirates || 0);
   const S = world.stats || {};
   const start = (world.log || []).find((e) => e.kind === 'start')?.t ?? 0;
   world.final = {

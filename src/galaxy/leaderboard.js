@@ -37,7 +37,7 @@ export const LB_COLS = [
   { k: 'held', h: 'Held', g: 'Combat', tip: 'Attacks on a world they defended that were beaten off', v: (r) => r.held || 0, c: (r) => fmt(r.held) },
   { k: 'best', h: 'Hardest blow', g: 'Combat', tip: 'Most credits they destroyed in one battle', v: (r) => r.best?.value || 0, c: (r) => (r.best ? `${short(r.best.value)} cr <em>${esc(r.best.planet)}</em>` : '–') },
   { k: 'upset', h: 'Longest odds', g: 'Combat', tip: 'Their most outvalued win: how many times their side\'s value the enemy had (two-sided battles)', v: (r) => r.upset?.odds || 0, c: (r) => (r.upset ? `${r.upset.odds.toFixed(1)}× <em>${esc(r.upset.planet)}</em>` : '–') },
-  { k: 'pirates', h: 'Pirates', g: 'Combat', tip: 'Credits of pirate ships they destroyed', v: (r) => r.pirates || 0, c: (r) => (r.pirates ? `${short(r.pirates)} cr` : '–') },
+  { k: 'pirates', h: 'Pirates destroyed', g: 'Combat', tip: 'Credits of pirate ships they destroyed', v: (r) => r.pirates || 0, c: (r) => (r.pirates ? `${short(r.pirates)} cr` : '–') },
   { k: 'biggest', h: 'Biggest battle', g: 'Combat', tip: 'Ships in the biggest battle they fought', v: (r) => r.biggest?.ships || 0, c: (r) => (r.biggest ? `${fmt(r.biggest.ships)} <em>${esc(r.biggest.planet)}</em>` : '–') },
   { k: 'earned', h: 'Earned', g: 'Economy', tip: 'Credits earned all game: income plus bounty', v: (r) => r.earned, c: (r) => `${short(r.earned)} cr` },
   { k: 'bounty', h: 'Bounty', g: 'Economy', tip: 'Bounty earned all game', v: (r) => r.bounty, c: (r) => `${short(r.bounty)} cr` },
@@ -49,7 +49,7 @@ export const LB_COLS = [
   { k: 'pods', h: 'Horror pods', g: 'Strange powers', tip: 'Horror pods aboard the ships they took to battle', v: (r) => r.pods || 0, c: (r) => (r.pods ? fmt(r.pods) : '–') },
   { k: 'rifts', h: 'Rift engines', g: 'Strange powers', tip: 'Doomsday Rift Engines aboard the ships they took to battle', v: (r) => r.rifts || 0, c: (r) => (r.rifts ? fmt(r.rifts) : '–') },
   { k: 'armed', h: 'Took up arms', g: 'Strange powers', tip: 'Their own citizens who took up arms (Liberation Front)', v: (r) => r.armed || 0, c: (r) => (r.armed ? short(r.armed) : '–') },
-  { k: 'purged', h: 'Driven off', g: 'Strange powers', tip: 'Citizens of other species driven off their worlds (Purist Regime)', v: (r) => r.purged || 0, c: (r) => (r.purged ? short(r.purged) : '–') },
+  { k: 'purged', h: 'Purged', g: 'Strange powers', tip: 'Citizens of other species they purged from their worlds (Purist Regime)', v: (r) => r.purged || 0, c: (r) => (r.purged ? short(r.purged) : '–') },
 ];
 
 /** Rows sorted by a column ('rank' = the standings order). Ties keep the standings order. */

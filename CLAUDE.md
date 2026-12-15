@@ -126,7 +126,8 @@ Galaxy
   dynamic bounty 5–15% (10% even, pirates 15%) by worlds ratio, paid for what each player destroys; species traits (Warlords / Peaceful) chosen once.
 - Trade: each world makes one resource and wants three (common/uncommon/rare); no route length cap; merchant
   shipyards make 1 ship every 90 min at 3× its price; Build merchant shipyard is greyed out until the world has a
-  route (13 Dec). Piracy is anonymous on screen only.
+  route (13 Dec). Piracy is anonymous on screen until the galaxy is won: **only the final
+  end screen** names who hired the most (Pirate king, 15 Dec); destroying pirates may show anywhere.
 - Shipyards build 3 ships every 90 min (14 Dec; slows army growth, battles must stay fightable by ~day 20).
 - Defences: no thrusters, 1/5 of block price, **built at once** (14 Dec), **front faces the enemy**, can be arranged and saved as blueprints.
 - Tutorial tours open the designers on their own starter design, never the player's last one (14 Dec).

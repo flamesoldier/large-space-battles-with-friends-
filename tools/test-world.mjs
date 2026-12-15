@@ -18,7 +18,7 @@ import { popOf, housingOf, playerSpecies, nativeSpecies, POP_STEP_MS } from '../
 import { HOME_CITIZENS, DOME_CAPACITY, DOME_PRICE, VAT_PRICE, VAT_RATE, bountyRate, BOUNTY_MIN, BOUNTY_EVEN, BOUNTY_MAX, planetIncome, BUILDING_PAYBACK_HOURS, AUTO_DOME_HOURS } from '../src/shared/economy.js';
 import { writeFileSync } from 'node:fs';
 import { packReplay } from '../src/shared/replayFormat.js';
-import { endReport, noteBattle } from '../src/world/stats.js';
+import { endReport, noteBattle, finalize } from '../src/world/stats.js';
 import { leaderboardHTML, sortRows, LB_COLS } from '../src/galaxy/leaderboard.js';
 import { AWARDS, honoursOf } from '../src/galaxy/awards.js';
 import { endCardHTML } from '../src/galaxy/endCard.js';
@@ -276,11 +276,16 @@ const resolve = (scen) => {
       // Honours (15 Dec 2026): version 3's counts, one list for both screens, and no way to see who hires pirates.
       const S0 = w.stats.p[0], hon = honoursOf(R.standings), keys = new Set(LB_COLS.map((c) => c.k));
       ok(S0.best?.value > 0 && fights.some((e) => e.battle.players.some((q) => q.id === 0 && q.destroyed === S0.best.value)), `the hardest blow is one battle's (${JSON.stringify(S0.best)})`);
-      ok(AWARDS.every((a) => keys.has(a.k)), 'every honour has a leaderboard column to sort by');
+      ok(AWARDS.every((a) => a.finalOnly || keys.has(a.k)), 'every honour has a leaderboard column to sort by');
       ok(hon.some((h) => h.a.k === 'best') && hon.every((h) => !/undefined|NaN/.test(h.a.c(h.r))), 'honours show real values');
       ok(hon.filter((h) => keys.has(h.a.k)).every((h) => sortRows(R.standings, h.a.k, -1)[0].id === h.r.id), 'a card names the player its column ranks first');
       const card = endCardHTML(R, 0), tied = endCardHTML(R, 2);
       ok(card.includes('Your honours') && card.includes('Devastator') && !/undefined|NaN/.test(card + tied), 'the end card shows the honours');
+      const pir = { ...R, standings: R.standings.map((r) => ({ ...r, hired: r.id === 2 ? 9000 : 0 })) }; // who hired pirates: the final card only
+      ok(endCardHTML(pir, 0).includes('Pirate king') && !leaderboardHTML(pir, 0).includes('Pirate king'), 'the final card unmasks the Pirate king, the leaderboards never do');
+      const lw = { ...w, winner: null, final: null, money: { since: 0, p: { 2: { start: 0, in: {}, out: { pirates: 9000 } } } } };
+      ok(endReport(lw).standings.every((r) => r.hired === undefined) && !endCardHTML(endReport(lw), 2).includes('Pirate king'), 'nothing about hiring pirates before the galaxy is won');
+      ok(finalize({ ...lw, winner: [0, 1] }).standings.find((r) => r.id === 2).hired === 9000, 'the final standings know who hired them');
       const bare = { ...R, standings: R.standings.map(({ best, upset, held, admiral, citizens, species, trade, tolls, pirates, summons, pods, rifts, armed, purged, ...r }) => r) };
       ok(!/undefined|NaN/.test(endCardHTML(bare, 0) + leaderboardHTML(bare, 0)), 'a galaxy won before the new honours still shows its card');
       const fake = { stats: { p: {}, battles: 0, destroyed: 0 }, players: [{ id: 0 }, { id: 1 }], planets: [], relations: {} };

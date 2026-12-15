@@ -1,6 +1,7 @@
 // Honours (15 Dec 2026, owner: "update leaderboards and the end game screen with new achievements now that we have added
 // so much more stuff"): one list for both screens, each held by the player who leads it. Rows are standings() lines
-// (world/stats.js). `k` is also the leaderboard column a card sorts by. Nothing here may give away who hired pirates.
+// (world/stats.js). `k` is also the leaderboard column a card sorts by. Who hired pirates stays secret until the galaxy
+// is won: only the final end card names the Pirate king (`finalOnly`; its number is only in the rows finalize() freezes).
 
 const fmt = (n) => Math.round(n || 0).toLocaleString('en-US');
 /** 1,234,567 → "1.23M". */
@@ -33,6 +34,7 @@ export const AWARDS = [
   { k: 'battles', title: 'Veteran', what: 'most battles', g: 'War', c: (r) => many(r.battles, 'battle') },
   { k: 'bounty', title: 'Bounty hunter', what: 'most bounty', g: 'War', c: (r) => `${short(r.bounty)} cr` },
   { k: 'pirates', title: 'Pirate hunter', what: 'most pirate ships destroyed', g: 'War', c: (r) => `${short(r.pirates)} cr` },
+  { k: 'hired', title: 'Pirate king', what: 'secretly hired the most pirates', g: 'War', c: (r) => `${short(r.hired)} cr of pirates`, finalOnly: true },
   { k: 'lost', title: 'Martyr', what: 'most ships lost', g: 'War', c: (r) => many(r.lost, 'ship') },
 
   { k: 'worlds', title: 'Emperor', what: 'most worlds', g: 'Empire', c: (r) => many(r.worlds, 'world'), throne: true },
@@ -48,20 +50,21 @@ export const AWARDS = [
   { k: 'pods', title: 'Mad scientist', what: 'most horror pods taken to battle', g: 'Strange powers', c: (r) => many(r.pods, 'pod') },
   { k: 'rifts', title: 'Doomsayer', what: 'most Doomsday Rift Engines taken to battle', g: 'Strange powers', c: (r) => many(r.rifts, 'engine') },
   { k: 'armed', title: 'Firebrand', what: 'most citizens who took up arms', g: 'Strange powers', c: (r) => `${short(r.armed)} rebels` },
-  { k: 'purged', title: 'Tyrant', what: 'most citizens driven off', g: 'Strange powers', c: (r) => `${short(r.purged)} driven off` },
+  { k: 'purged', title: 'Tyrant', what: 'most citizens purged', g: 'Strange powers', c: (r) => `${short(r.purged)} purged` },
 ];
 
+const listed = (end) => AWARDS.filter((a) => (end ? !a.throne : !a.finalOnly));
 const valueOf = (a, r) => (a.v ? a.v(r) : r[a.k]) || 0;
 const rankedBy = (a, rows) => rows.filter((r) => valueOf(a, r) >= (a.min ?? 0) && valueOf(a, r) > 0)
   .sort((x, y) => { const p = valueOf(a, x), q = valueOf(a, y); return p === q ? x.rank - y.rank : q > p ? 1 : -1; });
 
 /** Who holds what: [{ a, r }] in list order (honours nobody has earned are left out). */
 export function honoursOf(rows, { end = false } = {}) {
-  return AWARDS.filter((a) => !(end && a.throne)).map((a) => ({ a, r: rankedBy(a, rows)[0] })).filter((h) => h.r);
+  return listed(end).map((a) => ({ a, r: rankedBy(a, rows)[0] })).filter((h) => h.r);
 }
 
 /** The honours a player came closest to without holding them: [{ a, place }], best places first. */
 export function nearHonours(rows, pid, { end = false, n = 3 } = {}) {
-  return AWARDS.filter((a) => !(end && a.throne)).map((a) => ({ a, place: rankedBy(a, rows).findIndex((r) => r.id === pid) + 1 }))
+  return listed(end).map((a) => ({ a, place: rankedBy(a, rows).findIndex((r) => r.id === pid) + 1 }))
     .filter((x) => x.place > 1).sort((x, y) => x.place - y.place).slice(0, n);
 }

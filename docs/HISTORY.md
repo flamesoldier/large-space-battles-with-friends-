@@ -15,7 +15,7 @@ the end still applies.
 ## Version 3.0 (started 5 Dec 2026)
 
 **New honours on the Leaderboards and the end screen (owner, 15 Dec 2026: "can you update leaderboards and the end game screen with new
-achievements now that we have added so much more stuff")**, **on `v3-dev`, not live**. Screens and counting only: no battles changed.
+achievements now that we have added so much more stuff")**, **live 15 Dec 2026** (owner: "once that is done make it live"). Screens and counting only: no battles changed.
 - One list for both screens: `src/galaxy/awards.js` (`AWARDS`, `honoursOf`, `nearHonours`), 26 in three groups. New: Devastator, Giant
   slayer, Guardian, Living legend, Pirate hunter (War); Fortress builder, Merchant prince, Toll keeper, Great ancestor, Melting pot
   (Empire); Summoner, Mad scientist, Doomsayer, Firebrand, Tyrant (Strange powers). The end card leaves out Armada and Emperor (the throne).
@@ -24,7 +24,10 @@ achievements now that we have added so much more stuff")**, **on `v3-dev`, not l
 - Counts (`stats.js`): `best`, `upset`, `held` (`noteFeats`; `backfillFeats` fills them once from the log of older saves, `stats.feats`),
   `pirates`, `summons`, `pods`, `rifts`, `armed`, `purged` (`noteCount`, from 0 in older saves), `stats.horrors`. Trade, tolls, citizens,
   species and admirals are read from the world, so they cover the whole game. `world.final` of a galaxy already won is left as it was.
-- Piracy stays secret: no honour or column for hiring pirates or their loot; Pirate hunter counts only pirate ships destroyed.
+- Piracy (owner, 15 Dec 2026: "only victory screen should have anything to do with … owning pirates. destroying pirates is fine"): Pirate king
+  (most credits spent hiring pirates, `hired`) is `finalOnly`: the number is added to the rows by `finalize()` only, so live standings,
+  Leaderboards (also after the win) and the Knocked out card never have it. The Leaderboards column is now "Pirates destroyed".
+- "tyrant should be for most citizens purged": it already counted that; its words now say purged.
 - Two fixes found on the way: a world overrun by horrors counted as a battle won for its defender (now nobody wins); bounty for pirates
   beaten off a merchant fleet was paid but missing from the Leaderboards' Bounty and Earned.
 - Tests in test-world (honours, older saves, purge, rebels, pirates, a real battle with summoning ships); looked at in Chrome, computer
