@@ -8,6 +8,13 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-16-safe-haven', date: '16 Dec 2026', title: 'The Commonwealth: a safe haven',
+    items: [
+      "Commonwealth admirals now get +5% ship damage, ship health and income for every species living on their home world. The first one used to give nothing.",
+      "New Commonwealth ability, safe haven: when you lose a world, 10% of every species there flees to your nearest world, even if its housing is full. New species make an admiral based there stronger, so an enemy taking your worlds faces tougher fleets. The Citizens section of each of your worlds shows where its people would go.",
+    ],
+  },
+  {
     // Version 3.0: one entry for everything up to the friends' game starting. Finished (owner, 15 Dec 2026: 3.0 is live
     // with players): later changes get their own dated entries above this one.
     id: '2026-v3', date: '6 Dec 2026', title: 'Version 3.0',

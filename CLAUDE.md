@@ -119,7 +119,7 @@ Galaxy
   own enemies. Allies arriving together draw lots weighted by everything each brings. Every player has their own start
   spot; 3+ player battles line up head on with the biggest attacker facing the holder.
 - Diplomacy: Allied / Trading / Neutral / At war; **only war fights**; raising needs both, dropping is one-sided.
-- Governments are **permanent** (Commonwealth: admiral bonus by species at home; Purist: double royalties, purge
+- Governments are **permanent** (Commonwealth: admirals +5% per species at home, the first too, and when it loses a world 10% of every species there flees to its nearest world, past housing (16 Dec); Purist: double royalties, purge
   declares war; Liberation: births ×2, "take up arms" never declares war). Each unlocks its unit.
 - Research tree gates blocks; players may pick any item (the way there is researched first). Militia and ready-made
   admiral ships are exempt; pirates can be hired from any design.

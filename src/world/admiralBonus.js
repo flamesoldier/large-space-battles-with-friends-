@@ -5,7 +5,7 @@
 // - Income: the tax his home world pays its holder, while he is the holder's active admiral there.
 // - Strategic worlds: P.boon (a BOONS key, made by setupBoons for new games) adds its one bonus to the admiral raised there.
 
-// - Commonwealth (11 Dec 2026): + COMMONWEALTH_SPECIES_BONUS of each for every species past the first on his home world, while
+// - Commonwealth (11 Dec 2026): + COMMONWEALTH_SPECIES_BONUS of each for every species on his home world, while
 //   his player holds it and has the Commonwealth (at time t; income uses the last population count's time, so it stays
 //   constant between counts like the rest of citizen income).
 
@@ -28,7 +28,7 @@ export function commonwealthBonus(world, A, t = world.clock) {
   const P = world.planets[A.planet];
   if (!P || P.owner !== A.owner) return { add: 0, species: 0 };
   const species = speciesCount(world, P.id);
-  return { add: Math.round(COMMONWEALTH_SPECIES_BONUS * Math.max(0, species - 1) * 1000) / 1000, species };
+  return { add: Math.round(COMMONWEALTH_SPECIES_BONUS * species * 1000) / 1000, species };
 }
 
 /** Admiral A's bonuses { dmg, hp, income } (fractions: 0.15 = +15%) at time t. */

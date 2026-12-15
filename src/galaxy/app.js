@@ -16,7 +16,7 @@ import { BT, HORROR } from '../shared/blocks.js';
 import { decodeDesign, encodeDesign, analyzeDesign, designCost, STANCE_INFO, PLACE_INFO } from '../shared/shipStats.js';
 import { SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, SHIPYARD_CROWDING_VALUE, SHIPYARD_SELL_REFUND, crowdingMult, defensePrice, defenceReadyText, DEFENSE_PRICE_SHARE, MAX_DEFENSE_ORDER, MAX_SHIPYARD_ORDER, crowdingSurcharge, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS, EDIT_HOURS,
   DOME_PRICE, VAT_PRICE, VAT_RATE, DOME_CAPACITY, AUTO_DOME_HOURS, POP_GROWTH, CITIZEN_TAX, CITIZEN_ROYALTY, BUILDING_PAYBACK_HOURS, REBEL_HOURS as GOV_REBEL_HOURS, COMMONWEALTH_SPECIES_BONUS } from '../shared/economy.js';
-import { speciesAt, popOf, housingOf, playerSpecies, citizenRateParts } from '../world/citizens.js';
+import { speciesAt, popOf, housingOf, refugeesFrom, playerSpecies, citizenRateParts } from '../world/citizens.js';
 import { portraitHTML, shrinkPicture } from './species.js';
 import { flagshipBudget, levelFor, BOONS, ADMIRAL_LEVEL_BONUS } from '../shared/flagship.js';
 import { Battle, DT } from '../sim/battle.js';
@@ -1068,6 +1068,10 @@ function citizensPanel(P, mine) {
     return `<button class="sp-row" data-act="species" data-key="${esc(sp.key)}" title="See this species">${portraitHTML(world, sp.key, 30)}<span><b>${esc(sp.name)}</b><br><span class="hint">${owner}</span></span><em>${fmt(sp.n)}<br><span class="hint">${Math.round((sp.n / Math.max(1, tot)) * 100)}%</span></em></button>`;
   }).join('')}</div>`;
   html += rebellionRows(P, list);
+  if (mine && govOf(world, ui.me) === 'commonwealth') { // safe haven (16 Dec 2026)
+    const R = refugeesFrom(world, P, ui.me);
+    html += `<p class="hint">Commonwealth safe haven: if this world falls, ${R ? `about ${fmt(R.n)} citizen${R.n === 1 ? '' : 's'} (some of every species here) flee to <b>${esc(R.to.name)}</b>, your nearest world, even if its housing is full.` : 'its people have nowhere to flee: you hold no other world.'}</p>`;
+  }
   html += `<p class="hint">Housing for <b>${fmt(house)}</b> in ${fmt(C.d)} dome${C.d === 1 ? '' : 's'} (${DOME_CAPACITY} each), ${fmt(room)} empty. A new dome goes up by itself every ${AUTO_DOME_HOURS} h (next in <span data-arrive="${nextDome}"></span>). ${room > 0 && tot <= 0 ? `Nobody lives here, so nobody is born. ${C.v ? `${fmt(C.v)} cloning vat${C.v === 1 ? '' : 's'} make${C.v === 1 ? 's' : ''} up to ${fmt(C.v * VAT_RATE)} of ${P.owner === null ? 'nobody' : esc(playerName(world, P.owner))}'s species an hour.` : 'A cloning vat brings a species here.'}` : room > 0 ? `Growing about <b>+${grow < 10 ? grow.toFixed(1) : fmt(grow)}</b> an hour: ${+(gRate * 100).toFixed(1)}% of the empty housing fills each hour, in the same mix of species already here${libs.length ? ` (the Liberation Front's ${[...new Set(libs)].map((o) => esc(world.species[playerSpecies(o)]?.name ?? '?')).join(', ')} born twice as fast)` : ''}${C.v ? `, and ${fmt(C.v)} cloning vat${C.v === 1 ? '' : 's'} make${C.v === 1 ? 's' : ''} up to ${fmt(C.v * VAT_RATE)} of ${P.owner === null ? 'nobody' : esc(playerName(world, P.owner))}'s species an hour` : ''}.` : 'Full: it grows again when the next dome goes up.'}</p>`;
   const purs = [...new Set(Object.keys(C.p).map((k) => world.species[k]?.owner ?? null).filter((o) => o !== null && royaltyMult(world, o) > 1))];
   html += `<p class="hint">Every citizen pays whoever holds this world ${CITIZEN_TAX} cr/h, and pays the player whose species it is ${CITIZEN_ROYALTY} cr/h on top, wherever it lives${purs.length ? ` (${purs.map((o) => esc(playerName(world, o))).join(', ')}: Purist Regime, ${fmt(CITIZEN_ROYALTY * royaltyMult(world, purs[0]))} cr/h)` : ''}.</p>`;
@@ -1185,7 +1189,7 @@ function admiralPanel(P) {
       ${admiralPlanText(A)}
       <dt>Bonuses</dt><dd>${(() => { const b = admiralBonus(world, A), B = BOONS[world.planets[A.planet].boon]; const t = bonusText(b), cw = commonwealthBonus(world, A);
         const inc = [B ? `<span style="color:${B.color}">${B.name}</span>` : '', cw.add > 0 ? `Commonwealth +${pctOf(cw.add)} for ${cw.species} species at home` : ''].filter(Boolean).join(', ');
-        return `${t || 'none yet'}${inc ? ` <span class="hint">(incl. ${inc})</span>` : ''}<br><span class="hint">Damage and health: only the ships with the admiral, in the admiral's battles. Income: ${esc(world.planets[A.planet].name)}'s tax. Level ${A.level + 1}: +${pctOf(ADMIRAL_LEVEL_BONUS)} more of each.${govOf(world, A.owner) === 'commonwealth' ? ` Commonwealth: +${pctOf(COMMONWEALTH_SPECIES_BONUS)} more of each for every species past the first living on ${esc(world.planets[A.planet].name)}.` : ''}</span>`; })()}</dd>
+        return `${t || 'none yet'}${inc ? ` <span class="hint">(incl. ${inc})</span>` : ''}<br><span class="hint">Damage and health: only the ships with the admiral, in the admiral's battles. Income: ${esc(world.planets[A.planet].name)}'s tax. Level ${A.level + 1}: +${pctOf(ADMIRAL_LEVEL_BONUS)} more of each.${govOf(world, A.owner) === 'commonwealth' ? ` Commonwealth: +${pctOf(COMMONWEALTH_SPECIES_BONUS)} more of each for every species living on ${esc(world.planets[A.planet].name)}.` : ''}</span>`; })()}</dd>
       <dt>Admiral's ship</dt><dd>${esc(D?.name ?? '?')} <span class="hint">(${fmt(worthOf(world, A.ship))} of ${fmt(flagshipBudget(A.level))} cr${A.dflt ? `, your level ${A.level} default` : A.custom ? '' : ', ready-made'})</span></dd>
       <dt>Ships with the admiral</dt><dd>${countShips(ships) ? forceText(countShips(ships), fleetValue(world, ships)) : 'no ships'}</dd>
       ${countShips(wait) ? `<dt>Waiting at home</dt><dd>${forceText(countShips(wait), fleetValue(world, wait))}</dd>` : ''}

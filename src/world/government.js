@@ -16,17 +16,17 @@
 // Data: world.gov = { [pid]: { cur: key | null, next: key | null, at: game time the switch to `next` happens } }, made on
 // the first choice (older saves have none: nobody has a government).
 
-import { POP_GROWTH, GOV_SWITCH_HOURS, COMMONWEALTH_SPECIES_BONUS, PURIST_ROYALTY_MULT, LIBERATION_BIRTH_MULT } from '../shared/economy.js';
+import { POP_GROWTH, GOV_SWITCH_HOURS, COMMONWEALTH_SPECIES_BONUS, COMMONWEALTH_REFUGEES, PURIST_ROYALTY_MULT, LIBERATION_BIRTH_MULT } from '../shared/economy.js';
 import { hasTech, TECH } from './research.js';
 import { HOUR_MS } from './rules.js';
 
 // Second version (owner, 11 Dec 2026; numbers and his words in economy.js): the Commonwealth's admirals get a bonus for every
-// extra species on their home world (admiralBonus.js), the Purist Regime doubles its royalties and the Liberation Front's
+// species on their home world (admiralBonus.js) and its worlds' citizens flee when one falls (world.js refugeesFlee), the Purist Regime doubles its royalties and the Liberation Front's
 // species are born twice as fast (citizens.js, trade.js). Purging and taking up arms are unchanged.
 const pct = (x) => `${Math.round(x * 100)}%`;
 export const GOVS = [
-  { key: 'commonwealth', name: 'Commonwealth', short: 'Many species, stronger admirals',
-    what: `Each admiral gets +${pct(COMMONWEALTH_SPECIES_BONUS)} ship damage, ship health and income for every species past the first living on their home world (citizens of other players' species and natives alike).`,
+  { key: 'commonwealth', name: 'Commonwealth', short: 'Many species, safe haven',
+    what: `Each admiral gets +${pct(COMMONWEALTH_SPECIES_BONUS)} ship damage, ship health and income for every species living on their home world (yours, other players' and natives alike). And your worlds are a safe haven: when you lose a world, ${pct(COMMONWEALTH_REFUGEES)} of every species there flees to your nearest world, even if its housing is full.`,
     unit: "Dimension Aurora Horror's summoning circle (20×20, 8,000 cr): at the start of every battle it summons a Dimension Aurora Horror from another dimension who strikes with a sword of light and gives your hardest-hit ships white shields. Fragile: she dies if the circle is shot up." },
   { key: 'purist', name: 'Purist Regime', short: 'Double royalties, purge a species',
     what: `Your own species pays you ${PURIST_ROYALTY_MULT}× the royalties, wherever it lives. And drive a species (not your own) off one of your worlds: they rise up against you as a rebel fleet worth 72 hours of their income. Natives rebel as militia, a player's species as that player's fleet.`,

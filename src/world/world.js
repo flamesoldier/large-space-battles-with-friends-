@@ -26,7 +26,7 @@ import {
   CITIZEN_TAX, CITIZEN_ROYALTY, REBEL_HOURS,
 } from '../shared/economy.js';
 import {
-  setupCitizens, addLateCitizens, citizenRates, citizenRateParts, census, nextCensusAt, worldTax, playerSpecies, popOf, POP_STEP_MS,
+  setupCitizens, addLateCitizens, citizenRates, citizenRateParts, census, nextCensusAt, worldTax, playerSpecies, popOf, POP_STEP_MS, refugeesFlee,
 } from './citizens.js';
 import { makeFlagship, flagshipBudget, levelFor, BOONS, BOON_KEYS } from '../shared/flagship.js';
 import { admiralBonus, speciesCount, commonwealthBonus } from './admiralBonus.js';
@@ -3366,6 +3366,7 @@ function capture(world, P, owner, ships, battleInfo) {
   // its own player royalties, the new holder gets their tax).
   const C = world.citizens?.[P.id], vats = C?.v || 0;
   if (C) C.v = 0;
+  const haven = refugeesFlee(world, P, old); // the Commonwealth's safe haven (16 Dec 2026): a tenth of every species leaves for their nearest world
   const myards = tradeCapture(world, P); // 3.0 trade: merchant shipyards are destroyed too, and the world's route ends
   P.owner = owner;
   noteCapture(world, owner);
@@ -3387,7 +3388,7 @@ function capture(world, P, owner, ships, battleInfo) {
   const from = old === null ? '' : ` from ${playerName(world, old)}`;
   const how = battleInfo ? 'won the battle for' : 'took';
   const ruin = (yards ? ` ${yards} shipyard${yards > 1 ? 's' : ''} destroyed.` : '') + (razed ? ` ${razed} defence${razed > 1 ? 's' : ''} destroyed.` : '') + (unbuilt ? ` ${unbuilt} unfinished defence${unbuilt > 1 ? 's' : ''} lost.` : '') + (vats ? ` ${vats} cloning vat${vats > 1 ? 's' : ''} destroyed.` : '') + (myards ? ` ${myards} merchant shipyard${myards > 1 ? 's' : ''} destroyed.` : '');
-  const tail = fled.length ? ` ${fled.join('; ')}.` : '';
+  const tail = (fled.length ? ` ${fled.join('; ')}.` : '') + (haven ? ` ${haven.n.toLocaleString()} citizen${haven.n === 1 ? '' : 's'} (${haven.species} species) fled to ${haven.to.name}, a Commonwealth safe haven.` : '');
   log(world, battleInfo ? 'battle' : 'capture', `${me} ${how} ${P.name}${from}.${ruin} +${Math.round(worldIncome(world, P)).toLocaleString()} cr/h.${tail}`, { planet: P.id, players: old === null ? [owner] : [owner, old], capture: { by: owner, from: old, yards }, ...(battleInfo || {}) });
   return world.log[world.log.length - 1];
 }

@@ -10,11 +10,11 @@
 // Every citizen pays the world's holder CITIZEN_TAX, and its species' player CITIZEN_ROYALTY, per hour.
 
 import {
-  CITIZEN_TAX, CITIZEN_ROYALTY, HOME_CITIZENS, DOME_CAPACITY, AUTO_DOME_HOURS, POP_GROWTH, VAT_RATE, POP_STEP_HOURS,
+  CITIZEN_TAX, CITIZEN_ROYALTY, HOME_CITIZENS, DOME_CAPACITY, AUTO_DOME_HOURS, POP_GROWTH, VAT_RATE, POP_STEP_HOURS, COMMONWEALTH_REFUGEES,
 } from '../shared/economy.js';
 import { mulberry32 } from '../shared/rng.js';
 import { HOUR_MS } from './rules.js';
-import { growthOf, birthMult, royaltyMult } from './government.js';
+import { govOf, growthOf, birthMult, royaltyMult } from './government.js';
 import { taxMults, taxMultAt } from './admiralBonus.js';
 import { traitIncomeMult } from './traits.js';
 
@@ -145,6 +145,38 @@ export function speciesAt(world, planetId) {
   if (!C) return [];
   return Object.entries(C.p).filter(([, n]) => n >= 0.5).map(([key, n]) => ({ key, n, name: world.species[key]?.name ?? '?', owner: speciesOwner(world, key) }))
     .sort((a, b) => b.n - a.n);
+}
+
+// ---------------------------------------------------------------- Commonwealth safe haven
+
+/** Who would flee if `pid` lost world P: { to: their nearest other world (straight line), p: { species: citizens }, n, species }, or null. */
+export function refugeesFrom(world, P, pid) {
+  const C = world.citizens?.[P.id];
+  if (!C || pid === null || pid === undefined || govOf(world, pid) !== 'commonwealth') return null;
+  let to = null, bd = Infinity;
+  for (const q of world.planets) {
+    if (q.id === P.id || q.owner !== pid || !world.citizens[q.id]) continue;
+    const d = Math.hypot(q.x - P.x, q.y - P.y);
+    if (d < bd) { bd = d; to = q; }
+  }
+  if (!to) return null;
+  const p = {};
+  let n = 0, species = 0;
+  for (const [k, v] of Object.entries(C.p)) if (v >= 1) { const m = Math.max(1, Math.round(v * COMMONWEALTH_REFUGEES)); p[k] = m; n += m; species++; }
+  return n ? { to, p, n, species } : null;
+}
+
+/** `pid` is losing world P: move its refugees (they may overfill the housing there). Returns what refugeesFrom found, or null. */
+export function refugeesFlee(world, P, pid) {
+  const R = refugeesFrom(world, P, pid);
+  if (!R) return null;
+  const A = world.citizens[P.id].p, B = world.citizens[R.to.id].p;
+  for (const [k, m] of Object.entries(R.p)) {
+    A[k] = r3(A[k] - m);
+    if (!(A[k] > 0)) delete A[k];
+    B[k] = r3((B[k] || 0) + m);
+  }
+  return R;
 }
 
 // ---------------------------------------------------------------- the count

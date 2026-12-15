@@ -14,6 +14,21 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Commonwealth: +5% for every species, and the safe haven (owner, 16 Dec 2026: "the commonwealth I think looks weak on paper a simple fix
+would be for them to gain 5% for every race instead of after the first"; "both the other governments get an ability as well as a bonus and a
+unit, maybe commonwealth get an ability?"; "when a player with a commonwealth government loses a world 10% of their citizens leave to the
+nearest world controlled by that player these citizens can exceed housing but more importantly it would be a mix of the citizens of that
+world so that increases the amount of species on commonwealth worlds but only if they are losing planets so it's self balancing")**,
+on `v3-dev`, **not live**. He turned down my "Invite settlers" button ("just hit a button get stronger its not very exciting").
+- Rule: losing a world by any way (players, horrors, rebels: all go through `capture()`) moves 10% of each species there (at least 1 of each
+  with 1+ citizen) to their nearest other world in a straight line. They leave the lost world, so nobody is created. No other world: they
+  stay. My defaults, told to him: nearest world whether or not it has a shipyard; no upper limit on the bonus (he didn't take up my +40%).
+- Code: `economy.js` `COMMONWEALTH_REFUGEES`; `citizens.js` `refugeesFrom` (quote) / `refugeesFlee`; `world.js` `capture`; `admiralBonus.js`.
+  Texts: government card, tutorial, Citizens section line, admiral panel, battle log, patch note `2026-12-16-safe-haven`. No save change.
+- Measured before choosing (own estimate on current maps): Purist adds +28% income at day 3 with 4 worlds, +15% at day 7 with 8 worlds,
+  +42% with 5 vats a world; +5% damage and health is worth about 5% more ships in an admiral's battles.
+- Tests: `tools/test-world.mjs` "Commonwealth safe haven". Battles unchanged shot for shot, so no replay.
+
 **Version 3 is live with players; testing is over (owner, 15 Dec 2026: "can you make note that version 3 is now live with my friends and
 I'm not longer testing", "I'm now playing live with my friends so add a patch note for each change")**. Notes only, no game change, so no
 patch note; on `v3-dev`.
