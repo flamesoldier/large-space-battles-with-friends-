@@ -137,7 +137,7 @@ export function analyzeDesign(d) {
   const groups = multiblockGroups(cells, w, h);
   const gens = groups.filter((g) => g.type === BT.SHIELD); // shield generators aren't guns
   for (const g of groups) {
-    if (g.type === BT.SHIELD || g.type === BT.HORROR || g.type === BT.ANGEL || g.type === BT.DRAGON || g.type === BT.WITCH || isMerchantBlock(g.type) || isThruster(g.type)) continue; // unit thrusters (15 Dec 2026), shields, horror pods, angels' circles, dragons' gates, cargo holds and cloning vats aren't guns
+    if (!isWeapon(g.type)) continue; // unit thrusters (15 Dec 2026), shields, horror pods, angels' circles, dragons' gates, cargo holds and cloning vats aren't guns
     let sx = 0, sy = 0;
     for (const c of g.cells) { sx += (c % w) + 0.5; sy += ((c / w) | 0) + 0.5; }
     if (g.type === BT.RIFT) { // needs no line of sight: works from deep inside the ship
@@ -230,9 +230,9 @@ export function analyzeDesign(d) {
   if (okGens.length && !warnings.some((x) => x.startsWith('Shield'))) warnings.push(`Shield generator blocks have only ${BLOCKS[BT.SHIELD].hp} hp, and if one dies the whole generator explodes (${SHIELD.damage} damage within ${SHIELD.radius} blocks, your own ship included). Bury them deep inside armour.`);
 
   return {
-    shield, shieldRegen, gens, pods, angels, dragons, witches, podGroups: groups.filter((g) => g.type === BT.HORROR), // horror pods (8 Dec 2026)
-    summonGroups: groups.filter((g) => g.type === BT.ANGEL || g.type === BT.DRAGON || g.type === BT.WITCH), // the horrors' summoning units, so the designer draws them (15 Dec 2026: they showed as plain blocks)
-    merch: groups.filter((g) => isMerchantBlock(g.type)), cargo: groups.filter((g) => g.type === BT.CARGO && g.ok).length, clones: groups.filter((g) => g.type === BT.CLONE && g.ok).length, // trade: whole merchant units
+    shield, shieldRegen, gens, pods, angels, dragons, witches, // horror pods (8 Dec 2026)
+    unitGroups: groups.filter((g) => !isWeapon(g.type)), // every unit that isn't a gun (guns carry their group in `weapons`), so the designer draws them all: never list types here (15 Dec 2026: twice new units were missed and showed as plain blocks)
+    cargo: groups.filter((g) => g.type === BT.CARGO && g.ok).length, clones: groups.filter((g) => g.type === BT.CLONE && g.ok).length, // trade: whole merchant units
     blocks, cost: Math.round(cost), mass, hp, thrust, thrOut, thrIn, maxSpeed, travelSpeed, turn, turnDeg: (turn * 180) / Math.PI, move: mob, thrustBy: ti,
     hullClass: cls, byType, weapons, fire, dps, alpha,
     minRange: ranges.length ? ranges.reduce((a, b) => Math.min(a, b)) : 0, maxRange: ranges.length ? ranges.reduce((a, b) => Math.max(a, b)) : 0, // not Math.min(...): a giant ship can have more guns than a call takes arguments

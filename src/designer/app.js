@@ -420,13 +420,12 @@ function draw() {
   if (info) {
     const ox = design.x0, oy = design.y0;
     const visible = (x0, y0, x1, y1) => x1 + ox >= vx0 && x0 + ox <= vx1 && y1 + oy >= vy0 && y0 + oy <= vy1;
-    for (const w of [...info.weapons, ...info.gens.map((gr) => ({ group: gr })), ...(info.podGroups || []).map((gr) => ({ group: gr })), ...(info.summonGroups || []).map((gr) => ({ group: gr })), ...(info.merch || []).map((gr) => ({ group: gr }))]) {
+    for (const w of [...info.weapons, ...info.unitGroups.map((gr) => ({ group: gr }))]) {
       if (!w.group) continue;
       const gr = w.group;
       if (!visible(gr.x0, gr.y0, gr.x1, gr.y1)) continue;
       const x = sx(gr.x0 + ox), y = sy(gr.y0 + oy), ww = (gr.x1 - gr.x0 + 1) * z, hh = (gr.y1 - gr.y0 + 1) * z;
-      if (gr.ok && ww > 12 && isMerchantBlock(gr.type)) merchantUnit(x, y, ww, hh, gr.type);
-      else if (gr.ok && ww > 12) (gr.type === BT.BAY ? bayUnit : gr.type === BT.AUTO ? autoUnit : gr.type === BT.FLAK ? flakUnit : gr.type === BT.SHIELD ? shieldUnit : gr.type === BT.HORROR ? horrorUnit : gr.type === BT.ANGEL ? angelUnit : gr.type === BT.DRAGON ? dragonUnit : gr.type === BT.WITCH ? witchUnit : gr.type === BT.RIFT ? riftUnit : plasmaUnit)(x, y, ww, hh, z, w);
+      if (gr.ok && ww > 12) UNIT_ART[gr.type]?.(x, y, ww, hh, z, w);
       g.strokeStyle = gr.ok ? 'rgba(200,205,255,0.4)' : '#ff6b6b'; g.lineWidth = Math.max(1, dpr());
       g.strokeRect(x + 0.5, y + 0.5, ww - 1, hh - 1);
     }
@@ -565,18 +564,6 @@ function glyph(t, x, y, z, i) {
     g.strokeStyle = 'rgba(0,0,0,0.22)'; g.lineWidth = Math.max(1, z * 0.08);
     g.beginPath(); g.moveTo(x + z * 0.1, y + z * 0.1); g.lineTo(x + z * 0.9, y + z * 0.9); g.moveTo(x + z * 0.9, y + z * 0.1); g.lineTo(x + z * 0.1, y + z * 0.9); g.stroke();
   } else if (t === BT.THRUSTER) { ring(z * 0.3, Math.max(1, z * 0.1), 'rgba(200,210,225,0.55)'); circle(z * 0.2, '#ff8c3a'); circle(z * 0.09, '#ffe2b0'); }
-  else if (t === BT.MEGA) { // mega thruster: heavier housing, double ring, a blue-white core
-    ring(z * 0.38, Math.max(1, z * 0.07), 'rgba(220,225,240,0.6)'); ring(z * 0.27, Math.max(1, z * 0.06), 'rgba(160,140,230,0.7)');
-    circle(z * 0.2, '#7fa8ff'); circle(z * 0.1, '#f2f6ff');
-  }
-  else if (t === BT.TERA) { // terathruster (15 Dec 2026): four rings, a cyan-white core
-    ring(z * 0.42, Math.max(1, z * 0.05), 'rgba(235,240,245,0.6)'); ring(z * 0.34, Math.max(1, z * 0.05), 'rgba(120,220,230,0.7)'); ring(z * 0.26, Math.max(1, z * 0.05), 'rgba(230,120,170,0.7)'); ring(z * 0.18, Math.max(1, z * 0.04), 'rgba(170,140,240,0.75)');
-    circle(z * 0.11, '#c8fbff'); circle(z * 0.05, '#ffffff');
-  }
-  else if (t === BT.GIGA) { // gigathruster (15 Dec 2026): three rings, a violet-white core
-    ring(z * 0.4, Math.max(1, z * 0.06), 'rgba(235,225,240,0.6)'); ring(z * 0.31, Math.max(1, z * 0.05), 'rgba(230,120,170,0.7)'); ring(z * 0.22, Math.max(1, z * 0.05), 'rgba(170,140,240,0.75)');
-    circle(z * 0.15, '#d9b8ff'); circle(z * 0.07, '#ffffff');
-  }
   else if (t === BT.LASER || t === BT.CANNON || t === BT.PD || t === BT.MISSILE || t === BT.GUIDED) gunGlyph(t, cx, cy, z, i);
 }
 
@@ -624,6 +611,35 @@ function gunGlyph(t, cx, cy, z, i) {
     }
   }
   g.restore();
+}
+
+/**
+ * The picture of every multi-block unit, by block type. A NEW UNIT (anything in MULTIBLOCK) NEEDS A LINE HERE, and a new
+ * single block a branch in glyph(): without one it shows as a plain square. tools/test-designer.mjs fails if one is missing.
+ */
+const UNIT_ART = {
+  [BT.LANCE]: plasmaUnit, [BT.BAY]: bayUnit, [BT.AUTO]: autoUnit, [BT.FLAK]: flakUnit, [BT.SHIELD]: shieldUnit, [BT.RIFT]: riftUnit,
+  [BT.HORROR]: horrorUnit, [BT.ANGEL]: angelUnit, [BT.DRAGON]: dragonUnit, [BT.WITCH]: witchUnit,
+  [BT.CARGO]: merchantUnit, [BT.CLONE]: merchantUnit, [BT.MEGA]: thrusterUnit, [BT.GIGA]: thrusterUnit, [BT.TERA]: thrusterUnit,
+};
+
+/** A mega (2x2), giga (3x3) or terathruster (4x4), drawn like the viewer's: one big nozzle across the unit, with a ring
+ * more for each size and a hot core (blue, violet, cyan). */
+function thrusterUnit(x, y, ww, hh, z, { group: { type } }) {
+  const cx = x + ww / 2, cy = y + hh / 2, R = Math.min(ww, hh) / 2, TAU = Math.PI * 2;
+  const [metal, hot, rings] = type === BT.TERA ? ['#8fb0c8', '127,242,255', [0.875, 0.675, 0.475, 0.31]]
+    : type === BT.GIGA ? ['#c48aa4', '217,140,255', [0.875, 0.675, 0.475]] : ['#a996cc', '140,178,255', [0.875, 0.675]];
+  g.fillStyle = COLOR[type]; g.fillRect(x, y, ww, hh);
+  g.fillStyle = 'rgba(255,255,255,0.14)'; g.fillRect(x, y, ww, R * 0.06); g.fillRect(x, y, R * 0.06, hh); // lit edges
+  g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(x, y + hh - R * 0.06, ww, R * 0.06); g.fillRect(x + ww - R * 0.06, y, R * 0.06, hh);
+  g.fillStyle = metal; // a bolt in each corner
+  for (const [px, py] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { g.beginPath(); g.arc(cx + px * R * 0.82, cy + py * R * 0.82, R * 0.06, 0, TAU); g.fill(); }
+  g.fillStyle = '#14161d'; g.beginPath(); g.arc(cx, cy, R * 0.93, 0, TAU); g.fill(); // the bell
+  const gr = g.createRadialGradient(cx, cy, 0, cx, cy, R * 0.62);
+  gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.22, `rgba(${hot},1)`); gr.addColorStop(1, `rgba(${hot},0)`);
+  g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, R * 0.62, 0, TAU); g.fill();
+  g.strokeStyle = metal;
+  rings.forEach((r, k) => { g.lineWidth = Math.max(1, R * (k === 3 ? 0.05 : 0.08)); g.beginPath(); g.arc(cx, cy, R * r, 0, TAU); g.stroke(); });
 }
 
 /** A fighter bay: a dark hangar deck in a hazard-striped frame, a small fighter on its pad, landing lights. */
@@ -705,7 +721,7 @@ function flakUnit(x, y, ww, hh, z, wp) {
 }
 
 /** A cargo hold (crates under a hatch) or cloning vats (rows of green-lit tanks): merchant units (trade, 7 Dec 2026). */
-function merchantUnit(x, y, ww, hh, type) {
+function merchantUnit(x, y, ww, hh, z, { group: { type } }) {
   const R = Math.min(ww, hh);
   if (type === BT.CARGO) {
     g.fillStyle = '#3a2e1e'; g.fillRect(x, y, ww, hh);

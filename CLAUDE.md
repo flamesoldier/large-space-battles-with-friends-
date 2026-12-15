@@ -139,6 +139,8 @@ Galaxy
 
 - Declare every entity field in `makeEntity()`; the entity literal is at **127 properties**: 128+ gives every ship its
   own V8 hidden class (bench compute doubled). Put new per-ship data in an existing typed array (`mv`, `ang`) instead.
+- **A new block or weapon needs its own picture in the designer too** (15 Dec, his: no plain squares): a unit a line in `UNIT_ART`, a single
+  block a branch in `glyph()` (`src/designer/app.js`), matching its battle look. `test-designer` fails without; look at a screenshot as well.
 - The viewer is stateless: everything drawn is a pure function of replay time (scrubbing must work). Old replays must
   still open.
 - Never spread a big list into a call (`push(...b)`, `Math.max(...b)`): stack overflow past ~100k items.

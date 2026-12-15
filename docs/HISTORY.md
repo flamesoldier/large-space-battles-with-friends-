@@ -14,6 +14,17 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Big thrusters were plain squares in the designer; a check so new blocks can't be (owner, 15 Dec 2026: "I've noticed that when adding new
+weapons or blocks they come up as just a plain square in the designer the new thruster blocks do this can you fix the thrusters then add an
+instruction for future claude chats so it stops happening")**, **on v3-dev, not live yet**. Looks only: no numbers or battles changed.
+- The bug: the same one as the summoning units' (entry below). Units skip `glyph()` and were drawn only from hand-kept lists of groups; the
+  mega / giga / tera thrusters became units on 15 Dec and were in no list (their one-square pictures in `glyph()` never ran; removed).
+- Fix: `analyzeDesign()` returns `unitGroups` = every unit that isn't a gun (replaces `podGroups`, `summonGroups`, `merch`), and
+  `designer/app.js` draws from one table, `UNIT_ART`. New `thrusterUnit()` matches the viewer's nozzle: 2 rings and a blue core (mega),
+  3 and violet (giga), 4 and cyan (tera).
+- `tools/test-designer.mjs` now fails if any block in `BT` lacks a picture, a colour or a palette place, or a unit isn't handed over to
+  draw. CLAUDE.md has the rule. Checked in screenshots: the three thrusters, and every other unit but the rift engine still draws as before.
+
 **Smaller start (owner, 15 Dec 2026: "i'm still trying to lower the infinite curve of income scaling lets try the starting planet with
 1000 citizens so 2000 income and 20,000 credits")**, **live 15 Dec 2026** (owner: "make it live"); npm test passes (`tools/test-server.mjs` now gives its test players 40,000 at setup, since it buys a lot). `HOME_CITIZENS` 2,000 → 1,000 (home world 4,000 → 2,000 cr/h; bots
 8,000 → 4,000) and `STARTING_CREDITS` 40,000 → 20,000 (`src/shared/economy.js`; the 40,000 was his 7 Dec decision). Both are set when a

@@ -2,6 +2,7 @@
 // Checks that the ship designer's numbers match what the battle sim actually does, and that
 // designs survive crop, save and load unchanged.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { makeDesign, CLASSES, backUnits } from '../src/shared/designs.js';
 import { NAV, DANCE, MELEE, Battle, armedShip } from '../src/sim/battle.js';
 import { meleeScenario, measure } from './melee.mjs';
@@ -2186,4 +2187,27 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   assert.equal(TUT_THRUSTERS.length, 5);
   checked++;
   console.log(`  tutorial ship: ${done.cost} cr, shipyard ${shipyardPrice(d)} cr, top speed ${done.maxSpeed.toFixed(1)}`);
+}
+
+// Every block has its own picture in the designer (owner, 15 Dec 2026: new blocks kept showing up there as a plain square). app.js needs a
+// browser, so its source is read: a unit needs a line in UNIT_ART, a single block a branch in glyph(), and both a colour, a place in
+// the palette and a tooltip. A new block that fails here: draw it, don't exempt it.
+{
+  const src = readFileSync(new URL('../src/designer/app.js', import.meta.url), 'utf8');
+  const part = (from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a); assert.ok(a >= 0 && b > a, `the designer source still has "${from}"`); return src.slice(a, b); };
+  const art = part('const UNIT_ART = {', '};'), glyphs = part('function glyph(', '\n}'), colors = part('const COLOR = {', '};'), palette = part('const PALETTE = [', '];');
+  for (const [name, t] of Object.entries(BT)) {
+    if (!t) continue;
+    if (MULTIBLOCK[t]) {
+      assert.ok(art.includes(`[BT.${name}]: `), `the designer has no picture for the ${name} unit: add it to UNIT_ART in src/designer/app.js`);
+      const n = MULTIBLOCK[t].size, w = n + 1, cells = new Uint8Array(w * n).fill(t); // the unit with a hub beside it
+      for (let y = 0; y < n; y++) cells[y * w + n] = y ? BT.FRAME : BT.HUB;
+      const a = analyzeDesign({ name: 'unit', w, h: n, hub: n, cells });
+      const drawn = [...a.weapons.map((x) => x.group), ...a.unitGroups].filter((g) => g && g.type === t && g.ok);
+      assert.equal(drawn.length, 1, `the designer is handed the ${name} unit once to draw`);
+    } else assert.ok(new RegExp(`BT\\.${name}\\b`).test(glyphs), `the designer has no picture for ${name}: add it to glyph() in src/designer/app.js`);
+    assert.ok(colors.includes(`[BT.${name}]: `) && palette.includes(`[BT.${name}, `), `${name} has a colour and a place in the designer's palette`);
+  }
+  checked++;
+  console.log('  designer: every block and unit has its own picture');
 }
