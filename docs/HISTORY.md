@@ -19,10 +19,11 @@ would be for them to gain 5% for every race instead of after the first"; "both t
 unit, maybe commonwealth get an ability?"; "when a player with a commonwealth government loses a world 10% of their citizens leave to the
 nearest world controlled by that player these citizens can exceed housing but more importantly it would be a mix of the citizens of that
 world so that increases the amount of species on commonwealth worlds but only if they are losing planets so it's self balancing")**,
-on `v3-dev`, **not live**. He turned down my "Invite settlers" button ("just hit a button get stronger its not very exciting").
+**live 16 Dec 2026** (owner: "Great work, Make it live"). He turned down my "Invite settlers" button ("just hit a button get stronger its not very exciting").
 - Rule: losing a world by any way (players, horrors, rebels: all go through `capture()`) moves 10% of each species there (at least 1 of each
   with 1+ citizen) to their nearest other world in a straight line. They leave the lost world, so nobody is created. No other world: they
-  stay. My defaults, told to him: nearest world whether or not it has a shipyard; no upper limit on the bonus (he didn't take up my +40%).
+  stay. **Nearest world, shipyard or not, is his choice** (offered: nearest with a shipyard; his: "probably be close to the front lines adding
+  even more strategy if the player wants to take advantage of it and build a shipyard there or not"). My default, told to him: no upper limit on the bonus (he didn't take up my +40%).
 - Code: `economy.js` `COMMONWEALTH_REFUGEES`; `citizens.js` `refugeesFrom` (quote) / `refugeesFlee`; `world.js` `capture`; `admiralBonus.js`.
   Texts: government card, tutorial, Citizens section line, admiral panel, battle log, patch note `2026-12-16-safe-haven`. No save change.
 - Measured before choosing (own estimate on current maps): Purist adds +28% income at day 3 with 4 worlds, +15% at day 7 with 8 worlds,
