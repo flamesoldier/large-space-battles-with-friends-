@@ -18,7 +18,7 @@ the end still applies.
 and worth their budget: "lets up the scaling of thrusters then. mega thruster 10 times the cost and thrust of new thruster giga thruster
 now 10 times more thrust and cost than mega thruster each block of the 9 has 3 times the health of the mega thruster terathruster 10 times
 the thrust and cost of gigathruster 4*4 block each block has 3 times the health of giga thruster. this way even big ships can have decent
-thrust truly massive ships can still struggle that's ok")**, not live yet (with the entry below).
+thrust truly massive ships can still struggle that's ok")**, **live 15 Dec 2026** (owner: "Nice work we did it, make it live!"), with the entry below.
 - `blocks.js` per block: mega 2×2 50 thrust / 100 cr / 3.75 mass / 120 hp (unit 200 / 400 / 15); giga 3×3 2000/9 / 4000/9 / 150/9 /
   360 hp (unit 2,000 / 4,000 / 150); new `BT.TERA` 25, 4×4, 1,250 / 2,500 / 93.75 / 1,080 hp (unit 20,000 / 40,000 / 1,500). Weight 10×
   a size too (my default, like the mega's own "10x the weight too", 22 Nov): thrust per weight the same for all four. `THRUSTERS` list.
@@ -35,7 +35,7 @@ rate because of how thrusters can work through other thrusters positioning doesn
 "we make it so thrusters don't work through each other but they cost twice as much but are twice as effective make mega thruster a 4
 block square each square has twice the health of a thruster make a gigathruster 9 block square with 5 times the thrust and cost of mega
 thruster and twice the health mega thruster"; on tuning: "Make it so the designer gives the buried warning with the new thruster rule and
-change the tooltips and tutorials as needed")**, not live yet. Measured first (/tmp script): a thruster pushed at full strength out of
+change the tooltips and tutorials as needed")**, **live 15 Dec 2026** (with the entry above). Measured first (/tmp script): a thruster pushed at full strength out of
 every side it could see out of, through other thrusters, so a solid block behind the stern pushed forward, up and down at once and
 turned as well as a spread layout (cruiser 95 vs 88°/s, full sideways speed).
 - **Rules** (`blocks.js`): `exposure()` now lets a push out only through empty cells and destroyed blocks; a MEGA/GIGA block also through
