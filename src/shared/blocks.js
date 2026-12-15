@@ -147,7 +147,7 @@ function exposure(cells, w, h, hp) {
   const step = (i, bit) => {
     const t = cells[i], live = t && !(hp && hp[i] <= 0);
     if (ok || (u && t === k)) out[i] |= bit;
-    if (!live) { if (!ok) u = 0; return; }
+    if (!live) { if (!ok && t !== k) u = 0; return; } // a destroyed block of its own unit is a gap, not a wall (15 Dec 2026 fix)
     if (t === BT.MEGA || t === BT.GIGA || t === BT.TERA) { if (ok) { u = 1; k = t; } else if (t !== k) u = 0; }
     else u = 0;
     ok = 0;

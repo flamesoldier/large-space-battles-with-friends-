@@ -14,6 +14,23 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Thruster bug check (owner, 15 Dec 2026: "i recently did an update to thrusters creating the new mega thruster and giga thruster and
+terathruster it took quite a while and i think i created a few issues, can you check for any bugs?")**, on v3-dev, **not live yet**.
+- **Damaged unit thrusters lost too much push** (`exposure()` in `blocks.js`): a destroyed block inside a mega/giga/tera reset the
+  "own unit" run, so every block behind it in that line stopped pushing that way (a tera mid-hull with one block of its 2nd column shot
+  out: 16,250 thrust left instead of 18,750). A dead cell of the unit's own kind now keeps the run (units of a kind never touch, so
+  it is the same unit). Changes battles with damaged unit thrusters. test-designer checks it.
+- **Designer keys**: gigathruster W and terathruster D were also the WASD pan keys, so they panned and never picked the block. Now
+  Z (giga) and . (tera).
+- **Prices with decimals**: giga blocks cost 4000/9 each, so the palette showed "4000.0000000000005 cr" and design prices / flagship
+  worths came out as 3999.9999… or 19,995.000000000007. `designCost()` and `analyzeDesign().cost` round to whole credits; palette and
+  tooltip round too. test-designer checks.
+- Checked and fine: every ready-made flagship (L1–12) and generated class is valid with no buried thrusters; viewer, upgradeWorld,
+  defences, research. Not a bug but noted to him: players' ships built before 15 Dec with stacked thrusters or old one-block megas
+  are much slower (upgradeWorld turns lone megas into plain thrusters).
+- test-designer and test-world pass. Replays sent: "Thruster fix BEFORE" / "AFTER" (200 a side, seed 5, plus 3 generated
+  dreadnoughts a side with gigas/teras; /home/claude/scratch/dread.mjs, not kept).
+
 **Thruster sizes ×10 each, new terathruster (owner, 15 Dec 2026, after I explained the ready-made flagships could no longer be both fast
 and worth their budget: "lets up the scaling of thrusters then. mega thruster 10 times the cost and thrust of new thruster giga thruster
 now 10 times more thrust and cost than mega thruster each block of the 9 has 3 times the health of the mega thruster terathruster 10 times

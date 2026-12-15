@@ -39,7 +39,7 @@ const COLOR = {
 };
 // Palette order and number keys.
 const PALETTE = [
-  [BT.FRAME, '1'], [BT.ARMOR, '2'], [BT.HEAVY, '3'], [BT.THRUSTER, '4'], [BT.MEGA, 't'], [BT.GIGA, 'w'], [BT.TERA, 'd'], [BT.LASER, '5'],
+  [BT.FRAME, '1'], [BT.ARMOR, '2'], [BT.HEAVY, '3'], [BT.THRUSTER, '4'], [BT.MEGA, 't'], [BT.GIGA, 'z'], [BT.TERA, '.'], [BT.LASER, '5'],
   [BT.CANNON, '6'], [BT.AUTO, 'u'], [BT.PD, '7'], [BT.MISSILE, '8'], [BT.GUIDED, 'g'], [BT.BAY, 'c'], [BT.LANCE, '9'], [BT.FLAK, 'k'], [BT.SHIELD, 'e'], [BT.HORROR, 'p'], [BT.ANGEL, 'i'], [BT.DRAGON, 'j'], [BT.WITCH, 'y'], [BT.RIFT, 'v'], [BT.CARGO, 'o'], [BT.CLONE, 'n'], [BT.HUB, '0'], [0, 'x'],
 ];
 const WEAPON_ORDER = [BT.LASER, BT.CANNON, BT.AUTO, BT.PD, BT.MISSILE, BT.GUIDED, BT.BAY, BT.LANCE, BT.FLAK, BT.RIFT];
@@ -117,7 +117,7 @@ for (const [t, key] of PALETTE) {
   const b = document.createElement('button');
   if (isMerchantBlock(t)) b.hidden = true; // shown only in the merchant designer (enterMerchantMode)
   b.className = 'blk'; b.dataset.block = t; b.title = `${blockTitle(t)} (${key.toUpperCase()})`;
-  const n = MULTIBLOCK[t] ? MULTIBLOCK[t].size : 1, cost = !t ? '' : `${BLOCKS[t].cost * n * n}`;
+  const n = MULTIBLOCK[t] ? MULTIBLOCK[t].size : 1, cost = !t ? '' : `${Math.round(BLOCKS[t].cost * n * n)}`;
   b.innerHTML = `<i style="background:${t ? COLOR[t] : 'transparent'};${t ? '' : 'box-shadow:inset 0 0 0 1px var(--bad)'}"></i><span>${t ? BLOCKS[t].name + (n > 1 ? ` ${n}×${n}` : '') : 'Erase'}</span><em>${cost ? cost + ' cr' : ''}</em>`;
   b.addEventListener('click', () => setBlock(t));
   $('blocks').append(b);
@@ -1016,7 +1016,7 @@ const SIDES = ['forward', 'forward-starboard', 'starboard', 'aft-starboard', 'af
 function describe(x, y) {
   const i = ed.idx(x, y), t = i < 0 ? 0 : ed.cells[i];
   if (!t) return `${x}, ${y}`;
-  let s = `${BLOCKS[t].name} · ${BLOCKS[t].hp} hp · ${MULTIBLOCK[t] ? BLOCKS[t].cost * MULTIBLOCK[t].size ** 2 + ' cr (unit)' : BLOCKS[t].cost + ' cr'}`;
+  let s = `${BLOCKS[t].name} · ${BLOCKS[t].hp} hp · ${MULTIBLOCK[t] ? Math.round(BLOCKS[t].cost * MULTIBLOCK[t].size ** 2) + ' cr (unit)' : BLOCKS[t].cost + ' cr'}`;
   if (info && design) {
     const ox = design.x0, oy = design.y0;
     const w = info.weapons.find((v) => v.group ? v.group.cells.some((c) => (c % design.w) + ox === x && ((c / design.w) | 0) + oy === y) : (v.x - 0.5 + ox) === x && (v.y - 0.5 + oy) === y);

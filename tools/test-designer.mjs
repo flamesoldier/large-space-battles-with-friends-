@@ -6,9 +6,9 @@ import { makeDesign, CLASSES, backUnits } from '../src/shared/designs.js';
 import { NAV, DANCE, MELEE, Battle, armedShip } from '../src/sim/battle.js';
 import { meleeScenario, measure } from './melee.mjs';
 import { battleOptions } from '../src/world/battleSetup.js';
-import { BT, BLOCKS, MULTIBLOCK, SHIELD, WEAPON, RIFT_POP, HORROR, HORROR_POD, HORROR_MOUTH_R, horrorMouthAngle, ANGEL, DRAGON, WITCH, SUPPORT, SUMMON_BREAK, isWeapon, shieldRegen, shieldCap } from '../src/shared/blocks.js';
+import { BT, BLOCKS, MULTIBLOCK, SHIELD, WEAPON, RIFT_POP, HORROR, HORROR_POD, HORROR_MOUTH_R, horrorMouthAngle, ANGEL, DRAGON, WITCH, SUPPORT, SUMMON_BREAK, isWeapon, shieldRegen, shieldCap, thrustInfo } from '../src/shared/blocks.js';
 import { riftParticle, riftSpeedStep } from '../src/shared/rift.js';
-import { analyzeDesign, cropDesign, encodeDesign, decodeDesign, weaponFacing } from '../src/shared/shipStats.js';
+import { analyzeDesign, cropDesign, encodeDesign, decodeDesign, weaponFacing, designCost } from '../src/shared/shipStats.js';
 import { binOf, binOpen, lineOfFire } from '../src/shared/arcs.js';
 import { shipyardPrice } from '../src/shared/economy.js';
 import { ShipEditor } from '../src/designer/editor.js';
@@ -1181,6 +1181,11 @@ DANCE.on = false;
   assert.ok(mega.ok && giga.ok && tera.ok, mega.errors.concat(giga.errors, tera.errors).join('; '));
   close(mega.thrustBy.fwd, 200, 'all 4 mega blocks push out the back'); close(giga.thrustBy.fwd, 2000, 'all 9 giga blocks push out the back'); close(tera.thrustBy.fwd, 20000, 'all 16 tera blocks push out the back');
   assert.ok(tera.maxSpeed >= giga.maxSpeed && giga.maxSpeed > mega.maxSpeed && mega.maxSpeed > plain.maxSpeed, `speeds ${plain.maxSpeed} / ${mega.maxSpeed} / ${giga.maxSpeed} / ${tera.maxSpeed}`);
+  { // a shot-out block inside a unit doesn't cut off the blocks behind it (15 Dec 2026 fix): tera rows 2-5, cols 0-3; kill (1, 3)
+    const d = hull(BT.TERA, 4, 0, 2), hp = new Float64Array(W * H).fill(1); hp[3 * W + 1] = 0;
+    close(thrustInfo(d.cells, W, H, hp).fwd, 15 * X.thrust, 'the 15 blocks left of a damaged terathruster still push');
+  }
+  assert.ok(Number.isInteger(giga.cost) && Number.isInteger(designCost(hull(BT.GIGA, 3))), `prices are whole credits (${giga.cost})`);
   const buriedU = analyzeDesign(hull(BT.GIGA, 3, 4)); assert.equal(buriedU.thrIn, 9, 'a giga inside the hull is buried');
   const lone = analyzeDesign(hull(BT.MEGA, 1)); assert.ok(!lone.ok && lone.errors.some((x) => x.includes('whole 2×2')), 'a lone mega block is not allowed');
   for (const [d, a] of [[hull(BT.MEGA, 2), mega], [hull(BT.GIGA, 3), giga], [hull(BT.TERA, 4, 0, 2), tera]]) {
