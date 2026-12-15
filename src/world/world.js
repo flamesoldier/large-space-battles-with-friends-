@@ -16,7 +16,7 @@
 // readBattle()'s result to applyEvent().
 
 import { analyzeDesign, decodeDesign, encodeDesign, designCost, multiblockGroups, STANCE_INFO, PLACE_INFO } from '../shared/shipStats.js';
-import { BT, BLOCKS, isThruster, thrustInfo, moveStats, isMerchantBlock, HORROR } from '../shared/blocks.js';
+import { BT, BLOCKS, isThruster, thrustInfo, moveStats, isMerchantBlock, HORROR, MULTIBLOCK } from '../shared/blocks.js';
 import { makeDesign } from '../shared/designs.js';
 import { mulberry32, hash32 } from '../shared/rng.js';
 import {
@@ -47,7 +47,7 @@ import { setupResearch, addLateResearch, researchDue, finishResearch, researchPr
 export * from './research.js'; // research tree (7 Dec 2026)
 import { traitBountyMult } from './traits.js';
 export * from './traits.js'; // species traits (12 Dec 2026)
-import { backfillStats, finalize, noteIncome, noteBuilt, noteCapture, noteBattle, playerStats, setupMoney, moneyOf, noteEarn, noteSpend } from './stats.js';
+import { backfillStats, backfillFeats, noteCount, finalize, noteIncome, noteBuilt, noteCapture, noteBattle, playerStats, setupMoney, moneyOf, noteEarn, noteSpend } from './stats.js';
 import { HOUR_MS, MIN_FLEET_SPEED, NEUTRAL_COLOR, PLAYER_COLORS, CHOOSABLE_COLORS, RECOLOR, COLOR_SWAP, COLOR_SWAP2, MIN_PLAYERS, MAX_PLAYERS, BATTLE_MAX_TIME, BATTLE_HOLD_MIN, LOCK_HOURS, PLAN_FAIR, PLAN_NOTICE_HOURS, SPACE_VS_LANE, PLANET_SPACING, ARRIVE_TOGETHER_MIN } from './rules.js';
 
 export const YARD_MS = SHIPYARD_INTERVAL_MIN * 60 * 1000;
@@ -103,7 +103,7 @@ export function createWorld({ players, seed = 1, planetsPerPlayer, clock = 0 }) 
     proposals: [],
     jobs: [],
     log: [],
-    stats: { since: clock, p: {}, battles: 0, destroyed: 0, biggest: null, longest: null },
+    stats: { since: clock, feats: 1, p: {}, battles: 0, destroyed: 0, horrors: 0, biggest: null, longest: null },
   };
   // Starting teams only decide who begins allied; diplomacy can change it later.
   for (const a of world.players) for (const b of world.players) if (a.id < b.id && a.team && a.team === b.team) world.relations[`${a.id}|${b.id}`] = 'ally';
@@ -1028,6 +1028,7 @@ export function upgradeWorld(world) {
     if (!A.custom && world.players[A.owner]) { try { A.ship = readyShip(world, A.owner, A.level); } catch { /* keep his ship */ } }
   // Nov 2026: stats for the end-of-game screens. Games from before rebuild theirs from the log.
   if (!world.stats) backfillStats(world);
+  backfillFeats(world); // 15 Dec 2026: the new honours' battle counts, from the battles still in the log
   for (const pl of world.players) playerStats(world, pl.id);
   // 12 Dec 2026: the Economy screen's money in and out; games from before count from now.
   if (!world.money) setupMoney(world);
@@ -2756,6 +2757,7 @@ export function purgeSpecies(world, pid, planetId, key) {
   const P = world.planets[planetId], C = world.citizens[planetId], q = rebellionQuote(world, planetId, key);
   if (!countShips(q.ships)) return { ok: false, error: 'They have no ships to rise up with.' };
   delete C.p[key];
+  noteCount(world, pid, 'purged', q.n);
   const war = rebelWar(world, pid, q.owner);
   const s = startRebellion(world, P, q.owner, q.ships, key, q.n);
   const f = world.fleets.find((x) => x.rebel && x.wait === s.id && x.rebel.species === key && x.depart === world.clock);
@@ -2792,6 +2794,7 @@ export function inciteRebellion(world, pid, planetId) {
   const key = playerSpecies(pid), P = world.planets[planetId], q = rebellionQuote(world, planetId, key);
   if (!countShips(q.ships)) return { ok: false, error: 'They have no ships to rise up with.' };
   delete world.citizens[planetId].p[key];
+  noteCount(world, pid, 'armed', q.n);
   const n = countShips(q.ships), v = fleetValue(world, q.ships), sp = world.species[key].name;
   if (P.owner === pid || allied(world, pid, P.owner)) {
     for (const [d, k] of Object.entries(q.ships)) addShips(P, pid, d, k);
@@ -3062,6 +3065,23 @@ function horrorText(h, won, had) {
   return k > 0 ? `${many(n)} came through; the ${k} left faded back where they came from, so nobody could take the world.` : `${many(n)} came through and ${n === 1 ? 'was' : 'were all'} destroyed.`;
 }
 
+const dimUnits = new WeakMap(); // decoded design → its count
+/** Dimension horrors a ship of this design summons, and the horror pods and rift engines aboard (the Summoner, Mad scientist and Doomsayer honours). */
+function dimensionUnits(world, id) {
+  const D = designOf(world, id);
+  let u = dimUnits.get(D);
+  if (!u) {
+    const n = { summons: 0, pods: 0, rifts: 0 }, of = (b) => 1 / MULTIBLOCK[b].size ** 2;
+    for (const c of D.cells) {
+      if (c === BT.ANGEL || c === BT.DRAGON || c === BT.WITCH) n.summons += of(c);
+      else if (c === BT.HORROR) n.pods += of(c);
+      else if (c === BT.RIFT) n.rifts += of(c);
+    }
+    dimUnits.set(D, (u = Object.fromEntries(Object.entries(n).map(([k, v]) => [k, Math.round(v)]))));
+  }
+  return u;
+}
+
 function siegeEnds(world, s, plan, result) {
   const P = world.planets[s.planet];
   const parties = siegeParties(world, s), all = siegeFleets(world, s);
@@ -3179,6 +3199,8 @@ function siegeEnds(world, s, plan, result) {
     ...(result.horrors ? { horrors: { ...result.horrors, won: horrorsWin } } : {}), // 8 Dec 2026
   };
   noteBattle(world, battle, P.name, world.clock);
+  for (const g of result.groups) if (g.pirate === undefined && world.players[per[g.team]?.id]) // 15 Dec 2026: what they brought from other dimensions
+    for (const [k, n] of Object.entries(dimensionUnits(world, g.design))) noteCount(world, per[g.team].id, k, n * g.n);
   const who = [...new Set(per.map((q) => q.id).filter((x) => x !== null && x !== PIRATE))];
   const ownerTxt = P.owner === null ? (hadH > 0 ? ' (horrors)' : ' (militia)') : ` (${playerName(world, P.owner)})`;
   // "N-way" counts groups of allies that fought each other, not players.

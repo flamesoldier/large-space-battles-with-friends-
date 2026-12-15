@@ -14,6 +14,22 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**New honours on the Leaderboards and the end screen (owner, 15 Dec 2026: "can you update leaderboards and the end game screen with new
+achievements now that we have added so much more stuff")**, **on `v3-dev`, not live**. Screens and counting only: no battles changed.
+- One list for both screens: `src/galaxy/awards.js` (`AWARDS`, `honoursOf`, `nearHonours`), 26 in three groups. New: Devastator, Giant
+  slayer, Guardian, Living legend, Pirate hunter (War); Fortress builder, Merchant prince, Toll keeper, Great ancestor, Melting pot
+  (Empire); Summoner, Mad scientist, Doomsayer, Firebrand, Tyrant (Strange powers). The end card leaves out Armada and Emperor (the throne).
+- Leaderboards: a column for every honour plus Honours held; the cards moved below the table (26 pushed it off the screen); a card still
+  sorts the table and scrolls to it. End card: Your honours (or the three closest), four more Your war tiles, Honours column.
+- Counts (`stats.js`): `best`, `upset`, `held` (`noteFeats`; `backfillFeats` fills them once from the log of older saves, `stats.feats`),
+  `pirates`, `summons`, `pods`, `rifts`, `armed`, `purged` (`noteCount`, from 0 in older saves), `stats.horrors`. Trade, tolls, citizens,
+  species and admirals are read from the world, so they cover the whole game. `world.final` of a galaxy already won is left as it was.
+- Piracy stays secret: no honour or column for hiring pirates or their loot; Pirate hunter counts only pirate ships destroyed.
+- Two fixes found on the way: a world overrun by horrors counted as a battle won for its defender (now nobody wins); bounty for pirates
+  beaten off a merchant fleet was paid but missing from the Leaderboards' Bounty and Earned.
+- Tests in test-world (honours, older saves, purge, rebels, pirates, a real battle with summoning ships); looked at in Chrome, computer
+  and phone size, with a bot game's numbers.
+
 **Players pick from every colour; no colour until picked (owner, 15 Dec 2026: "when players first start they should be able to choose from
 every colour which means worlds should have no colour before chosen by a player and it should say which colours are already picked so
 players can choose to stay away from picked colours")**, **live 15 Dec 2026** (owner: "make it live"). Screens and setup only: no battles changed.

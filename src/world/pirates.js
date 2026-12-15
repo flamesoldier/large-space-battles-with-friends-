@@ -31,7 +31,7 @@ import { log, hostile, playerName, worthOf, siegeParties, countShips, designOf, 
 import { makeBattleScenario } from './battleSetup.js';
 import { BATTLE_MAX_TIME } from './rules.js';
 import { needTech } from './research.js';
-import { noteEarn, noteSpend } from './stats.js';
+import { noteEarn, noteSpend, noteCount, noteBounty } from './stats.js';
 
 export const PIRATE = -1; // the owner battle records show for pirate ships
 // Pirate sides' colours in replays (bone white and greys: none of them is a player colour).
@@ -268,6 +268,7 @@ function piratesBounty(world, result, ownerOfTeam, paid) {
       const o = ownerOfTeam(t);
       if (!(n > 0) || o === null || o === undefined || o === PIRATE || !world.players[o]) return;
       paid.set(o, (paid.get(o) || 0) + n * cost * BOUNTY_MAX);
+      noteCount(world, o, 'pirates', n * cost); // the Pirate hunter honour
     });
   }
 }
@@ -320,7 +321,7 @@ export function ambushEnds(world, planetId, plan, result) {
   const paid = new Map();
   piratesBounty(world, result, (t) => (t === 0 ? owner : PIRATE), paid);
   const bounty = {};
-  for (const [o, cr] of paid) { const c = Math.floor(cr); bounty[o] = c; if (c > 0) { world.players[o].credits += c; noteEarn(world, o, 'bounty', c); } }
+  for (const [o, cr] of paid) { const c = Math.floor(cr); bounty[o] = c; if (c > 0) { world.players[o].credits += c; noteEarn(world, o, 'bounty', c); noteBounty(world, o, c); } }
   // The trip.
   let story;
   if (winner) {

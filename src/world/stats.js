@@ -7,6 +7,8 @@
 //   p: { [playerId]: { built, defences, lost, lostValue, killedValue, earned, bounty, battles,
 //                      wins, taken, peak, biggest: { ships, planet } | null } },
 //   battles, destroyed,   galaxy totals: battles fought, ships destroyed (militia included)
+//   horrors,              horrors that fought in battles (15 Dec 2026)
+//   feats: 1              the 15 Dec 2026 counts are being kept (older saves: noteFeats over the battles still in the log)
 //   biggest, longest:     { id, planet, t, ships, value, lost, seconds, players } | null
 // }
 // world.final = the standings frozen when the galaxy was won (finalize), so the victory card shows
@@ -15,10 +17,15 @@
 // `killedValue`: what the player destroyed (battles keep count of who destroyed what since 29 Nov 2026,
 // for the bounty); for older battles, everything lost in the player's battles by the sides at war with them.
 //
+// Version 3 counts (15 Dec 2026, for the new honours in galaxy/awards.js), absent until they first happen: best { value, planet }
+// most destroyed in one battle, upset { odds, planet } most outvalued win, held attacks beaten off, pirates cr of pirate
+// ships destroyed, summons / pods / rifts Dimension horrors, horror pods and rift engines taken into battle, armed own
+// citizens who took up arms, purged citizens driven off. Hiring pirates is never counted: who hired them stays secret.
+//
 // No imports from world.js (it imports this file): the few helpers needed are copied.
 
 import { HOUR_MS } from './rules.js';
-import { citizenRates } from './citizens.js';
+import { citizenRates, popOf, speciesOwner } from './citizens.js';
 import { BOT_INCOME_MULT } from '../shared/economy.js';
 
 const ally = (world, a, b) => a !== null && b !== null && a !== undefined && b !== undefined
@@ -85,12 +92,51 @@ export function noteBattle(world, B, planetName, t) {
     // Ships destroyed (counted since 29 Nov 2026; older games' battles have no count).
     if (q.kills !== undefined) s.kills = (s.kills || 0) + q.kills;
     else for (const o of per) if (o.id !== q.id && !ally(world, o.id, q.id)) s.killedValue += o.lost;
-    const won = B.won ? ally(world, q.id, B.winner) : (B.defenders || []).includes(q.id) || (B.defender !== null && ally(world, q.id, B.defender));
+    const won = wonIt(world, B, q.id);
     if (won) s.wins++;
     s.bounty += B.bounty?.[q.id] || 0;
     if (!s.biggest || ships > s.biggest.ships) s.biggest = { ships, planet: planetName };
   }
+  S.horrors = (S.horrors || 0) + (B.horrors?.spawned || 0);
+  noteFeats(world, B, planetName);
 }
+
+/** Was `pid` on the winning side of battle B? Nobody is when horrors overran the world. */
+const wonIt = (world, B, pid) => !B.horrors?.won && (B.won ? ally(world, pid, B.winner) : (B.defenders || []).includes(pid) || (B.defender !== null && ally(world, pid, B.defender)));
+
+/** The version 3 counts a battle gives (15 Dec 2026): hardest blow, most outvalued win, attacks beaten off. */
+function noteFeats(world, B, planet) {
+  for (const q of B.players) {
+    const s = playerStats(world, q.id);
+    if (!s) continue;
+    if (q.destroyed > (s.best?.value || 0)) s.best = { value: Math.round(q.destroyed), planet };
+    if (!wonIt(world, B, q.id)) continue;
+    if (!B.won && (B.defenders || []).includes(q.id)) s.held = (s.held || 0) + 1;
+    // Two sides only: with more, who faced whom isn't known.
+    const own = B.value?.[q.side], foe = B.value?.[1 - q.side], odds = own > 0 && (B.camps || 2) === 2 ? foe / own : 0;
+    if (odds > Math.max(1, s.upset?.odds || 0)) s.upset = { odds: Math.round(odds * 100) / 100, planet };
+  }
+}
+
+/** A save from before 15 Dec 2026: the new battle counts start with the battles still in its log. */
+export function backfillFeats(world) {
+  const S = world.stats;
+  if (!S || S.feats) return;
+  S.feats = 1; S.horrors = 0;
+  const seen = new Set();
+  for (const e of world.log || []) {
+    const B = e.battle;
+    if (!B?.players || B.pirates || seen.has(B.id)) continue; // B.pirates: merchants ambushed, never in the battle stats
+    seen.add(B.id);
+    S.horrors += B.horrors?.spawned || 0;
+    noteFeats(world, B, world.planets[e.planet]?.name ?? '?');
+  }
+}
+
+/** Add n to one of a player's version 3 counts (pirates, summons, pods, rifts, armed, purged). */
+export function noteCount(world, pid, key, n) { const s = playerStats(world, pid); if (s && n > 0) s[key] = Math.round(((s[key] || 0) + n) * 10) / 10; }
+/** Bounty paid outside noteBattle (pirates beaten off a merchant fleet). */
+export function noteBounty(world, pid, cr) { const s = playerStats(world, pid); if (s && cr > 0) s.bounty += cr; }
 
 // ---------------------------------------------------------------- money in and out (the Economy screen)
 // Owner, 12 Dec 2026: "an economy button… how much a player has made from every form of income and how much they have
@@ -145,7 +191,7 @@ export function moneyReport(world, pid) {
  * walked back from today's owners), and ships built from today's ships plus the ones lost.
  */
 export function backfillStats(world) {
-  world.stats = { since: world.clock, backfilled: true, p: {}, battles: 0, destroyed: 0, biggest: null, longest: null };
+  world.stats = { since: world.clock, backfilled: true, feats: 1, p: {}, battles: 0, destroyed: 0, horrors: 0, biggest: null, longest: null };
   for (const pl of world.players) world.stats.p[pl.id] = blank();
   const log = world.log || [];
   const seen = new Set();
@@ -188,6 +234,14 @@ export function backfillStats(world) {
 /** Every player's line for the end screen, best first (winners, then most worlds, then richest). */
 export function standings(world) {
   const winners = world.winner || [];
+  // Citizens of each player's species anywhere, the species living on their worlds, and their most famous admiral.
+  const own = new Map(), kinds = new Map(), star = new Map();
+  for (const P of world.planets) for (const [k, n] of Object.entries(world.citizens?.[P.id]?.p || {})) {
+    const o = speciesOwner(world, k);
+    if (o !== null) own.set(o, (own.get(o) || 0) + n);
+    if (P.owner !== null && n >= 1) { if (!kinds.has(P.owner)) kinds.set(P.owner, new Set()); kinds.get(P.owner).add(k); }
+  }
+  for (const A of Object.values(world.admirals || {})) if (A.total > (star.get(A.owner)?.total || 0)) star.set(A.owner, A);
   const rows = world.players.filter((pl) => pl.claimed !== false || worldsOf(world, pl.id) > 0).map((pl) => {
     const s = playerStats(world, pl.id) || blank(), now = shipsOf(world, pl.id);
     const worlds = worldsOf(world, pl.id);
@@ -200,6 +254,12 @@ export function standings(world) {
       battles: s.battles, wins: s.wins, taken: s.taken, biggest: s.biggest, credits: Math.floor(pl.credits),
       kills: Math.round(s.kills || 0), yards: yardsOf(world, pl.id).n, yardValue: Math.round(yardsOf(world, pl.id).value),
       bot: !!pl.bot,
+      // version 3 (15 Dec 2026)
+      citizens: Math.round(own.get(pl.id) || 0), species: kinds.get(pl.id)?.size || 0,
+      trade: Math.round(pl.trade?.earned || 0), tolls: Math.round(pl.trade?.tolls || 0),
+      admiral: star.has(pl.id) ? { name: star.get(pl.id).name, level: star.get(pl.id).level, total: Math.round(star.get(pl.id).total) } : null,
+      best: s.best || null, upset: s.upset || null, held: s.held || 0, pirates: Math.round(s.pirates || 0),
+      summons: Math.round(s.summons || 0), pods: Math.round(s.pods || 0), rifts: Math.round(s.rifts || 0), armed: Math.round(s.armed || 0), purged: Math.round(s.purged || 0),
     };
   });
   rows.sort((a, b) => b.winner - a.winner || b.worlds - a.worlds || b.earned - a.earned || b.killedValue - a.killedValue);
@@ -214,6 +274,13 @@ export function throneOf(rows) {
   return [...pool].sort((a, b) => b.worlds - a.worlds || b.income - a.income || b.earned - a.earned)[0]?.id ?? null;
 }
 
+/** The galaxy's own totals, beside the standings. */
+const totals = (world, S) => ({
+  battles: S.battles || 0, destroyed: S.destroyed || 0, biggest: S.biggest || null, longest: S.longest || null,
+  horrors: S.horrors || 0, citizens: Math.round(world.planets.reduce((t, P) => t + popOf(world.citizens?.[P.id]), 0)),
+  backfilled: !!S.backfilled, since: S.since ?? 0,
+});
+
 /** Freeze the standings at the moment of victory (world.final). */
 export function finalize(world) {
   if (!world.winner) return null;
@@ -221,9 +288,7 @@ export function finalize(world) {
   const S = world.stats || {};
   const start = (world.log || []).find((e) => e.kind === 'start')?.t ?? 0;
   world.final = {
-    t: world.clock, start, winners: [...world.winner], throne: throneOf(rows), standings: rows,
-    battles: S.battles || 0, destroyed: S.destroyed || 0, biggest: S.biggest || null, longest: S.longest || null,
-    backfilled: !!S.backfilled, since: S.since ?? 0,
+    t: world.clock, start, winners: [...world.winner], throne: throneOf(rows), standings: rows, ...totals(world, S),
   };
   return world.final;
 }
@@ -233,7 +298,6 @@ export function endReport(world) {
   if (world.winner && world.final) return world.final;
   const rows = standings(world), S = world.stats || {};
   return {
-    t: world.clock, start: (world.log || []).find((e) => e.kind === 'start')?.t ?? 0, winners: [...(world.winner || [])], throne: throneOf(rows), standings: rows,
-    battles: S.battles || 0, destroyed: S.destroyed || 0, biggest: S.biggest || null, longest: S.longest || null, backfilled: !!S.backfilled, since: S.since ?? 0, live: true,
+    t: world.clock, start: (world.log || []).find((e) => e.kind === 'start')?.t ?? 0, winners: [...(world.winner || [])], throne: throneOf(rows), standings: rows, ...totals(world, S), live: true,
   };
 }

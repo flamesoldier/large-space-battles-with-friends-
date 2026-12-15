@@ -18,8 +18,10 @@ import { popOf, housingOf, playerSpecies, nativeSpecies, POP_STEP_MS } from '../
 import { HOME_CITIZENS, DOME_CAPACITY, DOME_PRICE, VAT_PRICE, VAT_RATE, bountyRate, BOUNTY_MIN, BOUNTY_EVEN, BOUNTY_MAX, planetIncome, BUILDING_PAYBACK_HOURS, AUTO_DOME_HOURS } from '../src/shared/economy.js';
 import { writeFileSync } from 'node:fs';
 import { packReplay } from '../src/shared/replayFormat.js';
-import { endReport } from '../src/world/stats.js';
-import { leaderboardHTML, sortRows } from '../src/galaxy/leaderboard.js';
+import { endReport, noteBattle } from '../src/world/stats.js';
+import { leaderboardHTML, sortRows, LB_COLS } from '../src/galaxy/leaderboard.js';
+import { AWARDS, honoursOf } from '../src/galaxy/awards.js';
+import { endCardHTML } from '../src/galaxy/endCard.js';
 import { readBattle, makeBattleScenario, battleOptions, shipColors, fleetSpots } from '../src/world/battleSetup.js';
 import { mulberry32 } from '../src/shared/rng.js';
 import { makeFlagship, flagshipBudget, levelFor, admiralBonusFor, BOONS, BOON_KEYS } from '../src/shared/flagship.js';
@@ -271,12 +273,33 @@ const resolve = (scen) => {
       const inf = [{ rank: 1, killedValue: 5, lostValue: 0 }, { rank: 2, killedValue: 9, lostValue: 0 }, { rank: 3, killedValue: 1, lostValue: 4 }];
       ok(sortRows(inf, 'ratio', -1).map((r) => r.rank).join() === '1,2,3', 'K/D sorts with nothing lost as best, ties keep the standings order');
       ok(R.standings.every((r) => Number.isFinite(r.yards) && Number.isFinite(r.kills)), 'every row has shipyards and kills');
+      // Honours (15 Dec 2026): version 3's counts, one list for both screens, and no way to see who hires pirates.
+      const S0 = w.stats.p[0], hon = honoursOf(R.standings), keys = new Set(LB_COLS.map((c) => c.k));
+      ok(S0.best?.value > 0 && fights.some((e) => e.battle.players.some((q) => q.id === 0 && q.destroyed === S0.best.value)), `the hardest blow is one battle's (${JSON.stringify(S0.best)})`);
+      ok(AWARDS.every((a) => keys.has(a.k)), 'every honour has a leaderboard column to sort by');
+      ok(hon.some((h) => h.a.k === 'best') && hon.every((h) => !/undefined|NaN/.test(h.a.c(h.r))), 'honours show real values');
+      ok(hon.filter((h) => keys.has(h.a.k)).every((h) => sortRows(R.standings, h.a.k, -1)[0].id === h.r.id), 'a card names the player its column ranks first');
+      const card = endCardHTML(R, 0), tied = endCardHTML(R, 2);
+      ok(card.includes('Your honours') && card.includes('Devastator') && !/undefined|NaN/.test(card + tied), 'the end card shows the honours');
+      const bare = { ...R, standings: R.standings.map(({ best, upset, held, admiral, citizens, species, trade, tolls, pirates, summons, pods, rifts, armed, purged, ...r }) => r) };
+      ok(!/undefined|NaN/.test(endCardHTML(bare, 0) + leaderboardHTML(bare, 0)), 'a galaxy won before the new honours still shows its card');
+      const fake = { stats: { p: {}, battles: 0, destroyed: 0 }, players: [{ id: 0 }, { id: 1 }], planets: [], relations: {} };
+      const per = (id, side) => ({ id, side, ships: 2, survived: 1, value: 10, lost: 5, destroyed: 5, kills: 1 });
+      const bt = { players: [per(0, 0), per(1, 1)], attackers: [0], defenders: [1], defender: 1, won: false, winner: null, value: [30, 10], camps: 2, seconds: 1 };
+      noteBattle(fake, bt, 'X', 0);
+      ok(fake.stats.p[1].held === 1 && fake.stats.p[1].upset.odds === 3 && !fake.stats.p[0].upset && fake.stats.p[1].wins === 1, 'an attack beaten off against 3 to 1 counts for the defender only');
+      noteBattle(fake, { ...bt, horrors: { spawned: 4, left: 2, won: true } }, 'X', 0);
+      ok(fake.stats.p[1].wins === 1 && fake.stats.p[1].held === 1 && fake.stats.horrors === 4, 'nobody wins a battle the horrors won');
       const tags = (html.split('<tbody>')[1].match(/<tr class=/g) || []).length;
       ok(tags === R.standings.length, `one table row per player (${tags})`);
     }
     const frozen = JSON.stringify(F);
     advanceTo(w, w.clock + HOUR_MS);
     ok(JSON.stringify(w.final) === frozen && w.stats.p[0].earned > ann.income_earned, 'play carries on after victory; the card stays as it was');
+    const pre = JSON.parse(JSON.stringify(w)); // a save from just before the new honours: its counts come from the log
+    delete pre.stats.feats; delete pre.stats.horrors; for (const x of Object.values(pre.stats.p)) { delete x.best; delete x.held; delete x.upset; }
+    upgradeWorld(pre); upgradeWorld(pre);
+    ok(JSON.stringify(pre.stats.p[0].best) === JSON.stringify(w.stats.p[0].best) && (pre.stats.p[0].held || 0) === (w.stats.p[0].held || 0) && pre.stats.p[0].battles === w.stats.p[0].battles, 'an older save fills the new battle honours from its log, once');
     const old = JSON.parse(JSON.stringify(w));
     delete old.stats; delete old.final;
     upgradeWorld(old);
@@ -2633,6 +2656,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(F2.target === null && countShips(F2.ships) === 1 && /Beaten/.test(F2.last.text), 'beaten pirates go back to the pirate screen with their survivors, no orders');
   const killed = Object.values(w2.log[w2.log.length - 1].battle.bounty)[0];
   ok(Math.abs(killed - Math.floor((15 - 1) * worthOf(w2, frig) * E.BOUNTY_MAX)) <= 1, `Ann gets ${Math.round(E.BOUNTY_MAX * 100)}% of the pirate ships she destroyed (${killed} cr)`);
+  ok(w2.stats.p[0].pirates === 14 * worthOf(w2, frig) && w2.stats.p[0].bounty === killed && !w2.stats.p[1]?.pirates, 'Pirate hunter and Bounty count them; nothing is counted for whoever hired them');
   void a2;
   // Fast unarmed merchants run and get away from slow pirates (they jump out once out of every pirate gun's reach for a while),
   // but the pirates still hold the field, so they win (owner's rule): all the loot, no trip.
@@ -2930,6 +2954,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(fleetV <= q.value && fleetV > q.value * 0.8 && Object.keys(q.ships).length >= 2, `a mixed fleet: ${T.countShips(q.ships)} ships, ${fleetV} cr, ${Object.keys(q.ships).length} designs`);
   const r = T.purgeSpecies(w, 0, ah, nat);
   ok(r.ok && !(nat in CA.p) && siegeAt(w, ah).length === 1 && siegeAt(w, ah)[0].startsAt === w.clock + HOLD_MS, 'the natives are gone and a battle comes after the usual hold');
+  ok(w.stats.p[0].purged === q.n, `the purge is counted (${w.stats.p[0].purged})`);
   ok(w.fleets.some((f) => f.rebel && f.owner === null), 'the rebels wait at the world as a militia fleet');
   runWorld(w, w.clock + HOLD_MS + 1000, resolve);
   const P = w.planets[ah];
@@ -2952,6 +2977,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   // His own home: the ships join his garrison at once, no siege, and never leave.
   const before = T.countShips(T.shipsAt(w2.planets[b2], 1));
   const rOwn = T.inciteRebellion(w2, 1, b2);
+  ok(w2.stats.p[1].armed > 0 && !w2.stats.p[0]?.armed, `citizens who took up arms are counted (${w2.stats.p[1].armed})`);
   const after = T.countShips(T.shipsAt(w2.planets[b2], 1));
   ok(rOwn.ok && rOwn.garrison > 0 && after === before + rOwn.garrison && !siegeAt(w2, b2).length && !(playerSpecies(1) in w2.citizens[b2].p),
     `his home's citizens took up arms: ${rOwn.garrison} ships guard it, no battle`);
@@ -3721,6 +3747,15 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(!T.buildShipyard(w, 0, ah, ang).ok && /Commonwealth only/.test(T.buildShipyard(w, 0, ah, ang).error), 'and a ship with one can\'t be built');
   ok(T.chooseGovernment(w, 0, 'commonwealth').ok && T.chooseGovernment(w, 1, 'purist').ok, 'Ann the Commonwealth, Bo the Purist Regime');
   ok(!RS.lockedBlocks(w, 0).has(BT.ANGEL) && RS.lockedBlocks(w, 1).has(BT.ANGEL), 'open to Ann, not to Bo');
+  { // the Summoner honour: every Dimension horror taken into a battle counts
+    const sw = JSON.parse(JSON.stringify(w)), id = T.registerDesign(sw, 0, ang), H = sw.planets[ah], M = sw.planets.find((p) => p.owner === null && p.garrison.length);
+    T.addShips(H, 0, id, 2);
+    const go = T.sendFleet(sw, 0, ah, M.id, { [id]: 2 });
+    ok(go.ok, `two summoning ships set off (${go.error})`);
+    runWorld(sw, go.fleet.arrive + HOLD_MS * 2, resolve);
+    const each = ang.cells.filter((c) => c === BT.ANGEL).length / 400;
+    ok(each >= 1 && sw.stats.p[0].summons >= 2 * each && sw.stats.p[0].summons % (2 * each) === 0, `horrors summoned are counted (${sw.stats.p[0].summons}, ${each} a ship)`);
+  }
   ok(T.buildShipyard(w, 0, ah, ang).ok, 'Ann builds a shipyard of angel titans');
   ok(!T.buildShipyard(w, 1, bh, { ...ang, name: 'Bo seraph' }).ok, 'Bo can\'t');
   ok(!T.buildDefense(w, 1, bh, { ...ang, cells: ang.cells.map((c) => (c === BT.THRUSTER || c === BT.MEGA ? BT.ARMOR : c)), name: 'Bo shrine' }, 1).ok, 'nor as a defence');

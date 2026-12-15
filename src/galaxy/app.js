@@ -3226,6 +3226,7 @@ $('lb-body').addEventListener('click', (e) => {
   // Bring the column now ranked by into view (on phones most columns are off to the side).
   const sc = document.querySelector('#lb .lb-scroll'), th = sc?.querySelector('thead th.on');
   if (sc && th && key !== 'rank') sc.scrollLeft = Math.max(0, th.offsetLeft - sc.clientWidth / 2 + th.offsetWidth / 2);
+  if (b.classList.contains('lb-lead')) sc?.scrollIntoView({ block: 'center' }); // the honours' cards sit below the table
 });
 // ------------------------------------------------------------ economy
 // Owner, 12 Dec 2026: where your credits came from and what you spent them on (src/galaxy/economy.js, world.money).

@@ -318,6 +318,8 @@ dialog {
 #lb .head h3 { margin: 0; }
 #lb .head .hint { flex: 1; margin: 0; }
 .lb-leads { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.lb-h { margin: 16px 0 8px; }
+.lb-g { margin: 0 0 5px; font: 600 12px var(--display); letter-spacing: 0.06em; color: var(--ink); }
 .lb-lead { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; text-transform: none; letter-spacing: normal; padding: 8px 10px; border: 1px solid var(--line); border-left: 3px solid var(--c); background: rgba(255,255,255,0.025); color: var(--ink); cursor: pointer; font: inherit; min-width: 0; }
 .lb-lead:hover { background: rgba(134,232,255,0.07); }
 .lb-lead small { font-family: var(--display); text-transform: uppercase; letter-spacing: 0.08em; font-size: 10px; color: var(--dim); }
@@ -846,7 +848,7 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
       <button class="small" id="lb-close">Close</button>
     </div>
     <div id="lb-body"></div>
-    <p class="hint">Click a column, or a leader's card, to rank by it; click again to reverse. Hover a column's name for what it counts. Kills and Destroyed count what each player's own guns destroyed (a ship several players hit is shared by damage), since 29 Nov 2026; Destroyed before that counted everything their enemies lost in their battles.</p>
+    <p class="hint">Click a column, or a leader's card, to rank by it; click again to reverse. Hover a column's name for what it counts. Kills and Destroyed count what each player's own guns destroyed (a ship several players hit is shared by damage), since 29 Nov 2026; Destroyed before that counted everything their enemies lost in their battles. Horrors summoned, horror pods, rift engines, pirates and rebellions are counted from 15 Dec 2026.</p>
   </dialog>
 
   <dialog id="econ" aria-labelledby="econ-title">

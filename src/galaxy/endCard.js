@@ -3,18 +3,10 @@
 // so the galaxy page and the preview page build exactly the same card.
 
 import { throneSVG } from './throneArt.js';
+import { AWARD_GROUPS, honoursOf, nearHonours, short } from './awards.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = (n) => Math.round(n || 0).toLocaleString('en-US');
-/** 1,234,567 → "1.23M", for the tiles. */
-function short(n) {
-  n = Math.round(n || 0);
-  const a = Math.abs(n);
-  if (a >= 1e9) return `${(n / 1e9).toFixed(a >= 1e10 ? 1 : 2)}B`;
-  if (a >= 1e6) return `${(n / 1e6).toFixed(a >= 1e7 ? 1 : 2)}M`;
-  if (a >= 1e4) return `${(n / 1e3).toFixed(a >= 1e5 ? 0 : 1)}k`;
-  return fmt(n);
-}
 function span(ms) {
   const h = Math.max(0, ms) / 3.6e6, d = Math.floor(h / 24), r = Math.round(h - d * 24);
   return d ? `${d} day${d === 1 ? '' : 's'}${r ? ` ${r} h` : ''}` : `${Math.round(h)} hours`;
@@ -34,19 +26,7 @@ export function reportArt(R, seed = 1) {
   return throneSVG({ sovereign: top, allies, fallen, caption, seed });
 }
 
-/** Honours: one record per category, to whoever holds it (nothing if nobody scored). */
-function honours(rows) {
-  const best = (key) => { const r = [...rows].sort((a, b) => (b[key] || 0) - (a[key] || 0))[0]; return r && r[key] > 0 ? r : null; };
-  const out = [];
-  const add = (key, title, what, val) => { const r = best(key); if (r) out.push({ r, title, what, val: val(r) }); };
-  add('killedValue', 'Warlord', 'most enemy hulls destroyed', (r) => `${short(r.killedValue)} cr`);
-  add('earned', 'Tycoon', 'most credits earned', (r) => `${short(r.earned)} cr`);
-  add('built', 'Shipwright', 'most ships built', (r) => fmt(r.built));
-  add('taken', 'Conqueror', 'most worlds taken', (r) => fmt(r.taken));
-  add('battles', 'Veteran', 'most battles fought', (r) => fmt(r.battles));
-  add('lost', 'Martyr', 'most ships lost', (r) => fmt(r.lost));
-  return out;
-}
+const nth = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
 
 /**
  * The card's HTML. R: endReport(world). me: the viewing player's id (or null for a spectator).
@@ -68,6 +48,12 @@ export function endCardHTML(R, me, { seed = 1, online = true } = {}) {
 
   const art = won ? `<figure class="ec-art">${reportArt(R, seed)}</figure>` : '';
 
+  const hon = honoursOf(rows, { end: true }), myHon = mine ? hon.filter((h) => h.r.id === mine.id) : [];
+  const near = mine && !myHon.length ? nearHonours(rows, mine.id, { end: true }) : [];
+  const medals = myHon.length
+    ? `<div class="ec-medals"><small>Your honours</small>${myHon.map((h) => `<span class="ec-medal"><b>${h.a.title}</b> ${h.a.what}</span>`).join('')}</div>`
+    : near.length ? `<div class="ec-medals near"><small>Closest to an honour</small>${near.map((x) => `<span class="ec-medal"><b>${nth(x.place)}</b> ${x.a.title}: ${x.a.what}</span>`).join('')}</div>` : '';
+
   const tile = (v, k, s = '') => `<div class="ec-tile"><b>${v}</b><small>${k}</small>${s ? `<i>${s}</i>` : ''}</div>`;
   const you = mine ? `<section class="ec-sec"><h3>Your war</h3><div class="ec-tiles four">
       ${tile(`#${mine.rank}`, won ? 'Final place' : 'Place', `of ${rows.length}`)}
@@ -78,7 +64,11 @@ export function endCardHTML(R, me, { seed = 1, online = true } = {}) {
       ${tile(short(mine.killedValue), 'Destroyed', mine.kills ? `${fmt(mine.kills)} kills · cr of enemy hulls` : 'cr of enemy hulls')}
       ${tile(`${fmt(mine.wins)}<em>/${fmt(mine.battles)}</em>`, 'Battles won', `${fmt(mine.taken)} world${mine.taken === 1 ? '' : 's'} taken`)}
       ${tile(mine.biggest ? fmt(mine.biggest.ships) : '–', 'Your biggest battle', mine.biggest ? `ships at ${esc(mine.biggest.planet)}` : 'no battles fought')}
-    </div></section>` : '';
+      ${mine.best ? tile(short(mine.best.value), 'Hardest blow', `cr destroyed at ${esc(mine.best.planet)}`) : ''}
+      ${mine.admiral ? tile(`Level ${mine.admiral.level}`, 'Top admiral', `${esc(mine.admiral.name)} · ${short(mine.admiral.total)} cr destroyed`) : ''}
+      ${mine.citizens ? tile(short(mine.citizens), 'Your species', 'citizens alive across the galaxy') : ''}
+      ${mine.trade || mine.tolls ? tile(short(mine.trade + mine.tolls), 'Earned from trade', mine.tolls ? `${short(mine.tolls)} of it tolls` : 'cr brought home') : ''}
+    </div>${medals}</section>` : '';
 
   const B = R.biggest, L = R.longest;
   const records = `<section class="ec-sec"><h3>The war in numbers</h3><div class="ec-tiles">
@@ -86,12 +76,14 @@ export function endCardHTML(R, me, { seed = 1, online = true } = {}) {
       ${tile(fmt(R.battles), 'Battles fought')}
       ${tile(fmt(R.destroyed), 'Ships destroyed', 'militia included')}
       ${B ? tile(fmt(B.ships), 'Biggest battle', `ships at ${esc(B.planet)} · ${short(B.value)} cr of hulls · ${short(B.lost)} cr lost`) : ''}
+      ${R.citizens ? tile(short(R.citizens), 'Citizens', 'every species') : ''}
+      ${R.horrors ? tile(fmt(R.horrors), 'Horrors fought', 'in every battle') : ''}
       ${L && L.seconds ? tile(mmss(L.seconds), 'Longest battle', `at ${esc(L.planet)}`) : ''}
     </div></section>`;
 
   const th = (t, tip = '') => `<th${tip ? ` title="${esc(tip)}"` : ''}>${t}</th>`;
   const table = `<section class="ec-sec"><h3>${won ? 'Final standings' : 'Standings so far'}</h3><div class="ec-scroll"><table class="ec-table">
-      <thead><tr>${th('#')}${th('Player')}${th('Worlds', 'Worlds held at the end (most held at once)')}${th('Income', 'Credits per hour at the end')}${th('Credits earned', 'Income plus bounties, the whole game')}${th('Ships built')}${th('Ships lost')}${th('Destroyed', 'Credits of enemy ships and defences they destroyed')}${th('Battles', 'Won / fought')}${th('Worlds taken')}${th('Biggest battle')}</tr></thead>
+      <thead><tr>${th('#')}${th('Player')}${th('Worlds', 'Worlds held at the end (most held at once)')}${th('Income', 'Credits per hour at the end')}${th('Credits earned', 'Income plus bounties, the whole game')}${th('Ships built')}${th('Ships lost')}${th('Destroyed', 'Credits of enemy ships and defences they destroyed')}${th('Battles', 'Won / fought')}${th('Worlds taken')}${th('Honours', 'Honours won (below)')}${th('Biggest battle')}</tr></thead>
       <tbody>${rows.map((r) => `<tr class="${r.id === me ? 'me' : ''}${r.winner ? ' win' : ''}">
         <td>${r.rank}</td>
         <td>${nameOf(r)}${r.id === R.throne && won ? ' <span class="ec-tag gold">Throne</span>' : r.winner ? ' <span class="ec-tag">Victor</span>' : r.eliminated ? ' <span class="ec-tag dim">Out</span>' : ''}</td>
@@ -103,12 +95,13 @@ export function endCardHTML(R, me, { seed = 1, online = true } = {}) {
         <td>${fmt(r.killedValue)}</td>
         <td>${fmt(r.wins)}<em>/${fmt(r.battles)}</em></td>
         <td>${fmt(r.taken)}</td>
+        <td>${hon.filter((h) => h.r.id === r.id).length || '–'}</td>
         <td>${r.biggest ? `${fmt(r.biggest.ships)} ships<br><em>${esc(r.biggest.planet)}</em>` : '–'}</td>
       </tr>`).join('')}</tbody></table></div></section>`;
 
-  const hon = honours(rows);
-  const honoursHTML = hon.length ? `<section class="ec-sec"><h3>Honours</h3><div class="ec-honours">${hon.map((h) => `<div class="ec-hon" style="--c:${esc(h.r.color)}">
-      <small>${h.title}</small><b>${esc(h.r.name)}</b><span>${h.val}</span><i>${h.what}</i></div>`).join('')}</div></section>` : '';
+  const card = ({ a, r }) => `<div class="ec-hon${r.id === me ? ' mine' : ''}" style="--c:${esc(r.color)}">
+      <small>${a.title}</small><b>${esc(r.name)}</b><span>${esc(a.c(r))}</span><i>${a.what}</i></div>`;
+  const honoursHTML = hon.length ? `<section class="ec-sec"><h3>Honours</h3>${AWARD_GROUPS.map((g) => { const l = hon.filter((h) => h.a.g === g); return l.length ? `<h4 class="ec-hg">${g}</h4><div class="ec-honours">${l.map(card).join('')}</div>` : ''; }).join('')}</section>` : '';
 
   const note = '';
   const keep = online ? (won ? 'Keep playing' : 'Keep watching') : 'Close';
@@ -166,7 +159,7 @@ export const END_CARD_CSS = `
 .ec-sec { margin-top: 26px; }
 .ec-sec h3 { font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--dim, #7d8ba1); margin: 0 0 10px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
 .ec-sec h3::after { content: ""; flex: 1; height: 1px; background: var(--line, rgba(140,170,210,0.18)); }
-.ec-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.ec-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
 .ec-tiles.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .ec-tile { background: rgba(255,255,255,0.035); border: 1px solid var(--line, rgba(140,170,210,0.18)); padding: 11px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ec-tile b { font: 500 24px var(--mono, monospace); font-variant-numeric: tabular-nums; color: var(--signal, #e6eeff); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -194,6 +187,14 @@ export const END_CARD_CSS = `
 .ec-hon b { font-size: 18px; color: var(--c); }
 .ec-hon span { font: 500 15px var(--mono, monospace); }
 .ec-hon i { font-style: normal; font-size: 12px; color: var(--dim, #7d8ba1); }
+.ec-hon.mine { box-shadow: inset 0 0 0 1px rgba(134, 232, 255, 0.45); }
+.ec-hg { margin: 14px 0 7px; font-size: 13px; font-weight: 600; color: var(--ink, #dbe4f2); }
+.ec-medals { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 12px; }
+.ec-medals small { font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #e8c46a; margin-right: 4px; }
+.ec-medal { border: 1px solid rgba(232, 196, 106, 0.5); background: rgba(232, 196, 106, 0.07); padding: 4px 9px; font-size: 13px; }
+.ec-medal b { color: #e8c46a; }
+.near small, .near .ec-medal b { color: var(--ink, #dbe4f2); }
+.near .ec-medal { border-color: var(--line, rgba(140,170,210,0.3)); background: none; }
 .ec-foot { margin-top: 28px; text-align: center; }
 .ec-note { color: var(--dim, #7d8ba1); font-size: 12px; max-width: 640px; margin: 0 auto 14px; line-height: 1.5; }
 .ec-acts { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
