@@ -1,11 +1,12 @@
 # Large Space Battles with Friends: project context
 
-Short on purpose (owner, 13 Dec 2026: the old 600 KB file cost ~150k tokens every session). This file holds
-the rules and the decisions that still stand. **The full history** (every decision with the owner's words, what
-changed, measurements, replays sent) is in **`docs/HISTORY.md`**: grep it when you need the why or an old number.
+**Version 3 is LIVE (owner, 15 Dec 2026): his friends are playing a real game on it; he is no longer testing.** Treat every push to
+`main` as a change to their game: say what it does to the game in progress.
 
-**Keep this file small (owner, 13 Dec 2026: "make sure future chats know to keep it small or push old notes to
-history whatever helps keep usage down").** It is re-read on every request, so every line costs tokens all session.
+This file holds the rules and the decisions that still stand. **The full history** (every decision with the owner's
+words, what changed, measurements, replays sent) is in **`docs/HISTORY.md`**: grep it when you need the why or an old number.
+
+**Keep this file small (owner, 13 Dec 2026).** It is re-read on every request, so every line costs tokens all session.
 Stay under ~15 KB: only rules, standing decisions (one line each) and where things are. Measurements, quotes, code
 details of a change and anything superseded go to `docs/HISTORY.md`, never here. When this file grows, move the
 oldest detail into HISTORY.md. Don't read HISTORY.md whole (600+ KB): grep it for what you need.
@@ -34,9 +35,8 @@ How the battle engine works: `docs/ARCHITECTURE.md`. The online game and Railway
 - Before pushing: `npm run build` (keep `dist/` committed), `npm test` (~a few minutes; the server test's "its
   replay is listed" sometimes fails on timing and passes on rerun), and `npm run bench -- 1000` after sim changes
   (compare survivors / block deaths / MB to see whether battles changed shot for shot).
-- **Patch notes**: everything in version 3 goes in the one **Version 3.0** entry in `src/shared/patchNotes.js`
-  (id `2026-v3`), written for players, grouped (Battles / Weapons / Ships / Galaxy / Screens…): add or reword lines,
-  never a separate dated entry.
+- **Patch notes** (15 Dec, now 3 is live): every change players can notice gets a note in `src/shared/patchNotes.js`, in a new dated entry
+  at the top with its own id (or a line in that day's entry), so the "new" badge shows. The **Version 3.0** entry is finished: leave it.
 - **Never break the live save** (`game.json` = `{ world, anchor, speed }`): world-format changes need defaults in
   `upgradeWorld()` (`src/world/world.js`). Rule numbers apply to the running game at once; map generation only to
   new games. He replaces the game from `/admin` when he wants a fresh one.

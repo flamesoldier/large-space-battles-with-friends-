@@ -8,8 +8,8 @@
 
 export const PATCH_NOTES = [
   {
-    // Version 3.0 (owner, 5 Dec 2026): ONE entry for everything in 3.0. Add or reword lines here for each change;
-    // don't add separate dated entries. Set the date when 3.0 goes live.
+    // Version 3.0: one entry for everything up to the friends' game starting. Finished (owner, 15 Dec 2026: 3.0 is live
+    // with players): later changes get their own dated entries above this one.
     id: '2026-v3', date: '6 Dec 2026', title: 'Version 3.0',
     items: [
       "Galaxy: bigger games: up to 18 players, and new galaxies have about 15 worlds per player (was 7). Strategic worlds (coloured ◆ on the map) lie between the home worlds; the admiral raised on one keeps its bonus for good: Precursor forge +10% ship damage, Ancient drydock +10% ship health, Imperial mint +20% income.",

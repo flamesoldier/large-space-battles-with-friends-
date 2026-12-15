@@ -7,12 +7,22 @@ top of the "Version 3.0" section, newest first, in the same style.
 
 
 Read this first, then `docs/ARCHITECTURE.md` for how the battle engine works and
-`docs/SERVER.md` for the online game. **Current phase: version 3.0 is being made (started 5 Dec 2026)**:
+`docs/SERVER.md` for the online game. **Current phase: version 3.0 is live and being played by the owner's friends (since 15 Dec 2026; made from 5 Dec)**:
 see "Version 3.0" just below. Version 2.0's rules (the section after it) are the starting point for 3.0;
 where anything later in this file disagrees with "Version 3.0", 3.0 wins. "Working on the live game" at
 the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
+
+**Version 3 is live with players; testing is over (owner, 15 Dec 2026: "can you make note that version 3 is now live with my friends and
+I'm not longer testing", "I'm now playing live with my friends so add a patch note for each change")**. Notes only, no game change, so no
+patch note; on `v3-dev`.
+- Patch notes: each change players can notice gets its own dated entry again (or a line in that day's entry). Ends the "one entry for 3.0"
+  rule of 5 Dec; the `2026-v3` entry is finished. Why new entries: the "new" badge compares the newest entry's id, so lines added to the
+  old entry would never show as new.
+- He asked whether everyone trading or neutral sets off victory: **no**. `checkPlayers` (`src/world/world.js`) needs every world held (no
+  militia) and all holders **Allied** with each other. Checked with 4 players holding every world: war / neutral / trading = no winner, all
+  allied = all four win, all allied but one trading pair = no winner. Rule unchanged.
 
 **New honours on the Leaderboards and the end screen (owner, 15 Dec 2026: "can you update leaderboards and the end game screen with new
 achievements now that we have added so much more stuff")**, **live 15 Dec 2026** (owner: "once that is done make it live"). Screens and counting only: no battles changed.
@@ -170,6 +180,7 @@ everything done on `v3-dev` goes into a single **Version 3.0** entry in `src/sha
 updates a short line in it (merge or reword lines so it stays a readable summary, grouped e.g. Battles /
 Weapons / Ships / Galaxy / Screens). Don't add separate dated entries during 3.0. Set its date when 3.0
 goes live. This replaces the "every update adds an entry" rule in "Working on the live game" until then.
+(**Ended 15 Dec 2026**: 3.0 is live with players, each change gets its own entry again; see the top of this section.)
 
 **First 3.0 changes live 6 Dec 2026** (owner: "all great changes make it live"): `v3-dev` fast-forwarded onto `main`
 (the weapon changes, fighters hunting fighters, fair dogfights below); the running 2.0 save keeps going on the new rules
