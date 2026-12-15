@@ -2,7 +2,7 @@
 // Checks that the ship designer's numbers match what the battle sim actually does, and that
 // designs survive crop, save and load unchanged.
 import assert from 'node:assert/strict';
-import { makeDesign, CLASSES } from '../src/shared/designs.js';
+import { makeDesign, CLASSES, backUnits } from '../src/shared/designs.js';
 import { NAV, DANCE, MELEE, Battle, armedShip } from '../src/sim/battle.js';
 import { meleeScenario, measure } from './melee.mjs';
 import { battleOptions } from '../src/world/battleSetup.js';
@@ -1155,32 +1155,44 @@ DANCE.on = false;
   console.log(`  rift engine: rift opened at ${c.rfT0[0] / 10} s, ${dead.size} hit something while swirling, ${n} released, ${hits} hit; engine detonates at ${RIFT_POP.after} lost blocks`);
 }
 
-{ // mega thruster (owner, 22 Nov 2026): 10x a thruster's thrust and price, 5x its hp; designer and sim agree
-  assert.equal(BLOCKS[BT.MEGA].thrust, BLOCKS[BT.THRUSTER].thrust * 10);
-  assert.equal(BLOCKS[BT.MEGA].cost, BLOCKS[BT.THRUSTER].cost * 10);
-  assert.equal(BLOCKS[BT.MEGA].hp, BLOCKS[BT.THRUSTER].hp * 5);
-  assert.equal(BLOCKS[BT.MEGA].mass, BLOCKS[BT.THRUSTER].mass * 10, 'a mega thruster weighs 10 thrusters (owner)');
-  assert.ok(!isWeapon(BT.MEGA), 'a mega thruster is not a weapon');
-  const d = makeDesign('titan', 9), mk = (t) => ({ ...d, cells: d.cells.map((c) => (c === BT.THRUSTER ? t : c)) });
-  const plain = analyzeDesign(d), mega = analyzeDesign(mk(BT.MEGA)), none = analyzeDesign(mk(BT.ARMOR));
-  assert.ok(mega.ok, mega.errors.join('; '));
-  assert.ok(mega.maxSpeed > plain.maxSpeed && plain.maxSpeed > none.maxSpeed, `speeds ${none.maxSpeed} / ${plain.maxSpeed} / ${mega.maxSpeed}`);
-  const b = new Battle({ designs: [mk(BT.MEGA)], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0 }] });
-  close(mega.maxSpeed, b.ents[0].maxSpeed, 'mega thruster speed');
-  close(mega.turn, b.ents[0].turn, 'mega thruster turn');
-  const pb = new Battle({ designs: [d], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0 }] });
-  close(b.ents[0].light, pb.ents[0].light, 'flak does not count mega thrusters as guns');
-  const r = decodeDesign(encodeDesign(cropDesign(mk(BT.MEGA))));
-  assert.equal(r.cells.filter((c) => c === BT.MEGA).length, d.cells.filter((c) => c === BT.THRUSTER).length, 'save and load keep mega thrusters');
-  // viewer: a replay with mega thrusters opens and lists them for flames
-  const bt = new Battle({ designs: [mk(BT.MEGA), makeDesign('destroyer', 3)], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0 }, { design: 1, team: 1, x: 300, y: 0, a: Math.PI }], maxTime: 3 });
+{ // thruster blocks (owner, 15 Dec 2026: "we make it so thrusters don't work through each other but they cost twice as much but are twice as
+  // effective make mega thruster a 4 block square each square has twice the health of a thruster make a gigathruster 9 block square with 5
+  // times the thrust and cost of mega thruster and twice the health mega thruster")
+  const T = BLOCKS[BT.THRUSTER], M = BLOCKS[BT.MEGA], G = BLOCKS[BT.GIGA];
+  assert.ok(T.thrust === 20 && T.cost === 40, 'a thruster: twice the thrust (20) and price (40)');
+  assert.ok(MULTIBLOCK[BT.MEGA].size === 2 && MULTIBLOCK[BT.GIGA].size === 3, 'mega 2×2, giga 3×3');
+  close(M.thrust * 4, 100, 'a mega unit: 100 thrust'); close(M.cost * 4, 200, 'and 200 cr'); assert.equal(M.hp, T.hp * 2, "each mega block: twice a thruster's health");
+  close(G.thrust * 9, M.thrust * 4 * 5, 'a giga unit: 5 megas of thrust'); close(G.cost * 9, M.cost * 4 * 5, 'and of price'); close(G.mass * 9, M.mass * 4 * 5, 'and of weight');
+  assert.equal(G.hp, M.hp * 2, "each giga block: twice a mega block's health");
+  assert.ok(!isWeapon(BT.MEGA) && !isWeapon(BT.GIGA), 'not weapons');
+  // a hull with a unit at the back: every block of it pushes forward (through its own unit), sim = designer
+  const W = 24, H = 9, hull = (unit, n, x0 = 0, y0 = 3) => {
+    const c = new Uint8Array(W * H).fill(BT.ARMOR), hub = 4 * W + 12; c[hub] = BT.HUB; c[4 * W + W - 1] = BT.LASER;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) c[(y0 + j) * W + x0 + i] = unit;
+    return { name: 'U', cls: 'cruiser', w: W, h: H, cells: c, hub, stance: 'line' };
+  };
+  const plain = analyzeDesign(hull(BT.ARMOR, 1)), mega = analyzeDesign(hull(BT.MEGA, 2)), giga = analyzeDesign(hull(BT.GIGA, 3));
+  assert.ok(mega.ok && giga.ok, mega.errors.concat(giga.errors).join('; '));
+  close(mega.thrustBy.fwd, 100, 'all four mega blocks push out the back'); close(giga.thrustBy.fwd, 500, 'all nine giga blocks push out the back');
+  assert.ok(giga.maxSpeed > mega.maxSpeed && mega.maxSpeed > plain.maxSpeed, `speeds ${plain.maxSpeed} / ${mega.maxSpeed} / ${giga.maxSpeed}`);
+  const buriedU = analyzeDesign(hull(BT.GIGA, 3, 4)); assert.equal(buriedU.thrIn, 9, 'a giga inside the hull is buried');
+  const lone = analyzeDesign(hull(BT.MEGA, 1)); assert.ok(!lone.ok && lone.errors.some((x) => x.includes('whole 2×2')), 'a lone mega block is not allowed');
+  for (const [d, a] of [[hull(BT.MEGA, 2), mega], [hull(BT.GIGA, 3), giga]]) {
+    const b = new Battle({ designs: [d], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0 }] });
+    close(a.maxSpeed, b.ents[0].maxSpeed, 'unit thruster speed'); close(a.turn, b.ents[0].turn, 'unit thruster turn');
+    assert.equal(b.ents[0].weapons.length, 1, 'a unit thruster is not a gun');
+  }
+  const r = decodeDesign(encodeDesign(cropDesign(hull(BT.GIGA, 3))));
+  assert.equal(r.cells.filter((c) => c === BT.GIGA).length, 9, 'save and load keep gigathrusters');
+  // viewer: a replay with both opens and lists them for flames
+  const bt = new Battle({ designs: [hull(BT.MEGA, 2), hull(BT.GIGA, 3)], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0 }, { design: 1, team: 1, x: 300, y: 0, a: Math.PI }], maxTime: 3 });
   while (!bt.done) bt.step();
   const rep = bt.toReplay(), m = new ReplayModel(unpackReplay(packReplay(rep.meta, rep.cols)));
-  assert.ok(m.ents[0].thrMega.some((x) => x), 'viewer finds the mega thrusters');
-  console.log(`  mega thruster: titan top speed ${plain.maxSpeed.toFixed(1)} -> ${mega.maxSpeed.toFixed(1)} with the same blocks`);
+  assert.ok(m.ents[0].thrMega.some((x) => x === 1) && m.ents[1].thrMega.some((x) => x === 2), 'viewer finds the mega thrusters and gigathrusters');
+  console.log(`  unit thrusters: speed ${plain.maxSpeed.toFixed(1)} / ${mega.maxSpeed.toFixed(1)} (mega) / ${giga.maxSpeed.toFixed(1)} (giga)`);
 }
-{ // thruster placement decides how a ship moves (owner, 9 Dec 2026: "There is a difference between turning and moving sideways"; "please
-  // make this"): out the back = forward, out the nose = backwards, out the top/bottom = sideways, turning from where they push.
+{ // thruster placement decides how a ship moves (owner, 9 Dec 2026): out the back = forward, out the nose = backwards, out the
+  // top/bottom = sideways, turning from where they push. Since 15 Dec 2026 a block of thrusters only pushes from its outer face.
   const W = 30, H = 15;
   const hull = (thr) => {
     const c = new Uint8Array(W * H).fill(BT.FRAME), at = (x, y, t) => (c[y * W + x] = t);
@@ -1191,46 +1203,49 @@ DANCE.on = false;
     const hub = 7 * W + 15; c[hub] = BT.HUB;
     return { name: 'M', cls: 'cruiser', w: W, h: H, cells: c, hub, stance: 'line' };
   };
+  const back = [[0, 5], [0, 6], [0, 7], [0, 8], [0, 9]];
   const stats = (d) => analyzeDesign(d).move;
-  const brick = stats(hull([[0, 5], [0, 6], [0, 7], [0, 8], [0, 9], [1, 5], [1, 6], [1, 7], [1, 8], [1, 9]])); // a block at the back, middle
-  const ends = stats(hull([[0, 5], [0, 6], [0, 7], [0, 8], [0, 9], [1, 0, BT.MEGA], [1, 14, BT.MEGA], [W - 2, 0, BT.MEGA], [W - 2, 14, BT.MEGA]]));
-  const nose = stats(hull([[0, 5], [0, 6], [0, 7], [0, 8], [0, 9], [W - 1, 5, BT.MEGA], [W - 1, 9, BT.MEGA]]));
+  const brickD = hull([...back, [1, 5], [1, 6], [1, 7], [1, 8], [1, 9]]), brick = stats(brickD); // a block at the back, middle
+  assert.equal(analyzeDesign(brickD).thrIn, 5, 'the second column of a block of thrusters is buried (thrusters block each other)');
+  const sides = []; for (const x of [1, 2, 3, W - 4, W - 3, W - 2]) sides.push([x, 0], [x, H - 1]);
+  const ends = stats(hull([...back, ...sides]));
+  const noseT = []; for (let y = 2; y <= 12; y++) if (y !== 7) noseT.push([W - 1, y]);
+  const nose = stats(hull([...back, ...noseT]));
   assert.ok(nose.backSpeed > brick.backSpeed * 2,
     `nose thrusters push backwards: back speed ${brick.backSpeed.toFixed(2)} without, ${nose.backSpeed.toFixed(2)} with`);
   assert.ok(brick.backSpeed === brick.upSpeed && brick.upSpeed < 4, 'no nose or side thrusters: only the hub jets backwards and sideways');
   assert.ok(ends.upSpeed > brick.upSpeed && ends.downSpeed > brick.downSpeed, 'top/bottom thrusters push it sideways');
   assert.ok(ends.turn > brick.turn * 1.5, `side thrusters at the ends turn it faster (${(ends.turn * 57.3).toFixed(0)} vs ${(brick.turn * 57.3).toFixed(0)}°/s)`);
   // The sim uses the same numbers (designer = sim).
-  for (const d of [hull([[0, 5], [0, 6], [0, 7], [0, 8], [0, 9], [1, 0, BT.MEGA], [1, 14], [W - 2, 0], [W - 2, 14, BT.MEGA]]), hull([[0, 7], [W - 1, 5, BT.MEGA]])]) {
+  for (const d of [hull([...back, ...sides]), hull([[0, 7], [W - 1, 5]])]) {
     const a = analyzeDesign(d), b = new Battle({ designs: [d, makeDesign('frigate', 1)], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0 }, { design: 1, team: 1, x: 900, y: 0, a: Math.PI }], seed: 1, maxTime: 5 });
     const e = b.byId[0], mv = a.move;
     assert.ok(Math.abs(e.maxSpeed - mv.maxSpeed) < 1e-9 && Math.abs(e.turn - mv.turn) < 1e-9 && Math.abs(e.mv[0] - mv.backSpeed) < 1e-9 && Math.abs(e.mv[1] - mv.upSpeed) < 1e-9 && Math.abs(e.mv[2] - mv.downSpeed) < 1e-9, 'designer = sim (per-direction movement)');
   }
   console.log(`  thruster placement: back speed ${brick.backSpeed.toFixed(1)} → ${nose.backSpeed.toFixed(1)} with nose thrusters; sideways ${brick.upSpeed.toFixed(1)} → ${ends.upSpeed.toFixed(1)}; turn ${(brick.turn * 57.3).toFixed(0)} → ${(ends.turn * 57.3).toFixed(0)}°/s with side thrusters at the ends`);
 }
-{ // thrusters must be on the outside (owner, 8 Dec 2026: "they work even inside a ship, they should be stackable with other
-  // thrusters but they have to be on the outside of a ship"; "Out of any side")
+{ // thrusters must be on the outside (owner, 8 Dec 2026: "Out of any side"); since 15 Dec 2026 other thrusters block them too
   const w = 12, h = 7, cells = new Uint8Array(w * h).fill(BT.ARMOR), hub = 3 * w + 6;
   cells[hub] = BT.HUB;
   const at = (x, y, t) => { cells[y * w + x] = t; };
-  at(0, 3, BT.THRUSTER); at(1, 3, BT.THRUSTER); at(2, 3, BT.THRUSTER); // a stack of 3 at the back: all work
+  at(0, 3, BT.THRUSTER); at(1, 3, BT.THRUSTER); at(2, 3, BT.THRUSTER); // a stack of 3 at the back: only the outer one works
   at(5, 0, BT.THRUSTER);                                                // on the top edge: works (any side)
-  at(8, 3, BT.THRUSTER); at(8, 4, BT.MEGA);                             // buried: no line out
+  at(8, 3, BT.THRUSTER); at(8, 4, BT.THRUSTER);                         // buried: no line out
   const d = { name: 'T', cls: 'frigate', w, h, cells, hub, stance: 'line' };
   const a = analyzeDesign(d);
-  assert.equal(a.thrust, 4 * BLOCKS[BT.THRUSTER].thrust, 'only outside thrusters push');
-  assert.equal(a.thrIn, 2, 'two thrusters inside');
-  assert.ok(a.warnings.some((x) => x.includes('inside the hull')), 'designer warns');
+  assert.equal(a.thrust, 2 * BLOCKS[BT.THRUSTER].thrust, 'only thrusters with a clear line out push');
+  assert.equal(a.thrIn, 4, 'four buried (two behind the outer one, two inside)');
+  assert.ok(a.warnings.some((x) => x.includes('buried and won')), 'designer warns');
   const b = new Battle({ designs: [d], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0 }] });
   close(a.maxSpeed, b.ents[0].maxSpeed, 'designer and sim agree on speed');
-  // shoot away the armour above the buried ones: they open up and push
+  // shoot away the armour above the buried ones: the upper one opens up and pushes, the one below it is still blocked by it
   const e = b.ents[0];
   for (let y = 0; y < 3; y++) e.hp[y * w + 8] = 0;
   b.refit(e);
   const a2 = analyzeDesign({ ...d, cells: cells.map((c, i) => (i % w === 8 && i / w < 3 ? 0 : c)) });
   close(a2.maxSpeed, e.maxSpeed, 'armour shot away: the buried thruster works');
-  assert.equal(a2.thrust, a.thrust + BLOCKS[BT.THRUSTER].thrust + BLOCKS[BT.MEGA].thrust, 'both open up (stacked through the thruster above)');
-  console.log(`  outside thrusters: speed ${a.maxSpeed.toFixed(2)} (2 buried), ${a2.maxSpeed.toFixed(2)} once they are uncovered`);
+  assert.equal(a2.thrust, a.thrust + BLOCKS[BT.THRUSTER].thrust, 'only the upper one opens up (the thruster above blocks the lower one)');
+  console.log(`  outside thrusters: speed ${a.maxSpeed.toFixed(2)} (4 buried), ${a2.maxSpeed.toFixed(2)} once one is uncovered`);
 }
 // Ships find their way round their own side's defences (owner, 23 Nov 2026: ships got stuck in the pockets of a
 // fortress they were behind; "get all your friendly ships through a maze of defences"). Two walls with gaps at
@@ -1492,11 +1507,14 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) { const edge = Math.min(x, y, W2 - 1 - x, H2 - 1 - y); rc[y * W2 + x] = x < 6 ? BT.THRUSTER : edge < 8 ? BT.HEAVY : BT.FRAME; }
   for (let y = 12; y < 112; y++) for (let x = 20; x < 120; x++) rc[y * W2 + x] = BT.RIFT;
   rc[62 * W2 + 10] = BT.HUB;
+  for (let y = 0; y < H2; y++) for (let x = 1; x < 6; x++) rc[y * W2 + x] = BT.FRAME; // 15 Dec 2026: no stacked thrusters; gigathrusters across the back
+  for (const u of backUnits(rc, W2, H2, () => false)) for (const c of u.cells) rc[c] = u.type;
   const rifter = { name: 'rifter', cls: 'leviathan', w: W2, h: H2, cells: rc, hub: 62 * W2 + 10, stance: 'standoff' };
   const rs = [{ design: 0, team: 0, x: -300, y: 0, a: 0 }];
   for (let k = 0; k < 40; k++) rs.push({ design: 1, team: 1, x: 500 + (k % 8) * 40, y: -160 + Math.floor(k / 8) * 80, a: Math.PI });
   const rb = new Battle({ designs: [rifter, fr], ships: rs, seed: 4, maxTime: 70 });
   for (let k = 0; k < rb.byId[0].hp.length; k++) rb.byId[0].hp[k] *= 1e4; // the rift ship lives to release its rift
+  for (const e of rb.byId.slice(1)) for (let k = 0; k < e.hp.length; k++) e.hp[k] *= 1e3; // 15 Dec 2026: and the frigates don't rout first
   rb.run();
   assert.equal(rb.hSpawned, HORROR.rift, `a rift's release lets ${HORROR.rift} horrors through (${rb.hSpawned})`);
   // The viewer reads them back as horrors, and counts them as the horrors' side.

@@ -88,7 +88,9 @@ Battles and weapons
   they still fight holding); long-ranged Artillery and Skirmisher as before. Flankers on the ends sweep round the wing, Raiders run right through
   and back, Charge dogfights enemy close-in ships first; close-in ships fly wide arcs, form columns and go in with the main body. Measure
   movement with `tools/melee.mjs` **and at real size** (`tools/refight.mjs` re-fights a replay page he uploads; small battles hide crowding).
-- Thrusters push only from the outside of the hull; placement decides movement (forward/back/sideways/turn).
+- Thrusters push only from the outside of the hull, through empty space only (15 Dec: other thrusters block them; a mega 2×2 / giga 3×3
+  unit sees out through its own blocks); placement decides movement (forward/back/sideways/turn). Thruster 20 thrust / 40 cr; mega 100 / 200;
+  giga 500 / 1,000. Ready-made flagships keep fleet speed (hull ≤ 60 long) and so are worth less than their budget from level 4.
 - Turn rate has a soft cap (15 Dec, `MOVE.turnCap` 3.5 = 301°/s): each turning thruster helps less near the top.
 - Debris stays solid, hittable and clearly visible all battle; wrecks split when shot through.
 - Stances (Front line, Artillery, Skirmisher, Charge, Flanker, Raider) and Start positions, changeable for ships in

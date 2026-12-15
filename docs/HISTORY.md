@@ -14,6 +14,41 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Thrusters don't push through each other; mega 2×2, new gigathruster 3×3 (owner, 15 Dec 2026: "i figured out the real issue with turn
+rate because of how thrusters can work through other thrusters positioning doesn't really matter"; then, offered one-way thrusters:
+"we make it so thrusters don't work through each other but they cost twice as much but are twice as effective make mega thruster a 4
+block square each square has twice the health of a thruster make a gigathruster 9 block square with 5 times the thrust and cost of mega
+thruster and twice the health mega thruster"; on tuning: "Make it so the designer gives the buried warning with the new thruster rule and
+change the tooltips and tutorials as needed")**, not live yet. Measured first (/tmp script): a thruster pushed at full strength out of
+every side it could see out of, through other thrusters, so a solid block behind the stern pushed forward, up and down at once and
+turned as well as a spread layout (cruiser 95 vs 88°/s, full sideways speed).
+- **Rules** (`blocks.js`): `exposure()` now lets a push out only through empty cells and destroyed blocks; a MEGA/GIGA block also through
+  the run of its own kind next to it (its own unit: units of a kind never touch). Thruster 20 thrust / 40 cr (was 10 / 20), hp, mass
+  unchanged. `BT.MEGA` is a `MULTIBLOCK` size 2 (per block hp 120, mass 3.75, thrust 25, cost 50 = the old unit's 100 / 200 / 15, my
+  reading: he gave only shape and health); new `BT.GIGA` 24, size 3 (per block hp 240, 500/9 thrust, 1000/9 cr, 75/9 mass). Start blocks
+  (no research). `isThruster` covers all three. Gimbal (0.5) and the soft turn cap unchanged.
+- **Designer**: palette key W, icon, tooltips (thruster: "through empty space only… don't stack them"; mega/giga units), buried warning
+  text ("buried and won't push… other thrusters included"), "must be whole 2×2 / 3×3 units" errors, tutorial thruster step, defence
+  designer removes gigas too. Galaxy: colour, start-blocks list.
+- **Sim / viewer**: unit thrusters skipped as guns (`refit`), excluded from flak's gun cost; viewer `unitPos` places mega/giga blocks
+  in their unit (an old one-block mega draws as before); shader type 5 var 16+ (mega unit) / 24+ (giga) draws one nozzle across the
+  unit; giga flames 3.2× (mega 2.2×). Old replays open; their stacked thrusters now draw as buried (the viewer reads today's rules).
+- **Saves**: `upgradeWorld` turns any mega block not in a whole 2×2 unit (the old kind) into a thruster; stacked thrusters in players'
+  designs stay and are buried (those ships get slower until redesigned; map speeds recomputed on load). Every non-custom admiral gets
+  today's ready-made ship on load (was level 7+).
+- **Generated ships** (`designs.js`): one thruster on the rearmost block of each row (was thrustCols stacked columns);
+  `backUnits()` lays giga/mega units across the back (dreadnought and up only). Generated fleets got faster (frigate map 22 → 33,
+  destroyer 13 → 32, cruiser 16 → 20, titan 8 → 7). **Flagships** (`flagship.js`): thrust steps = a thruster per back row, then
+  backUnits; plating only while fast enough (`PLATE_SPEED` 1); past `MAX_LEN` 60 the hull grows taller, not longer (forward thrust
+  per row is capped by the back face: a giga gives ~167 a row). Map speed 21 at every level, worth vs budget: L1–3 ~98%, L4 64%,
+  L5 54%, L7 44% (281k), L9+ ~415k (was up to ~4.8M at L11). Told him.
+- **Tests**: test-designer thruster blocks rewritten (unit thrusters, placement, outside rule), rift test's frigates made tough (they
+  routed before the release now that frigates are faster); test-world flagship worth thresholds (L4 > 60%, high levels > min(40%,
+  350k)), the war-council destroyers keep their old speed (3 in 4 thrusters swapped for armour). npm test passes.
+- **Measured**: bench 1000 vs 1000 side by side: survivors 110:59 → 87:38, block deaths 249,165 → 255,965, 4.24 → 4.25 MB, compute
+  16.1 vs 16.2 s. Replays sent: "Thrusters BEFORE / AFTER" (300 vs 300 seed 1: 242 s → 119 s, faster generated ships) and
+  "Gigathrusters BEFORE / AFTER" (dreadnoughts with frigates vs cruisers).
+
 **Soft turn-rate cap (owner, 15 Dec 2026: "getting ships to max turn rate seems very easy could we make this harder to do and maybe
 even increase max turn rate")**, **live 15 Dec 2026** (owner: "make both changes live"; kept my default 301°/s). Measured first (`tools/turn-rate.mjs`, new): with the hard cap (raw turnK × torque ÷ I,
 capped at 2.5 = 215°/s) every generated corvette sat on the cap (raw 2.75–7.7, median 4.7), and 4 corner thrusters put a frigate there;

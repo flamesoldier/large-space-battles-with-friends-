@@ -47,6 +47,29 @@ export const CLASS_MIX = [
 
 const lerp = (a, b, t) => a + (b - a) * t;
 
+/**
+ * Where unit thrusters fit across the back of a hull (15 Dec 2026): going down the back column, a 3×3 gigathruster wherever its 9
+ * cells are all hull (and not `skip`), else a 2×2 mega thruster, never two of a kind touching (units of a kind must stay apart).
+ * Each sits at the very back (column 0), so it pushes out the back through its own blocks. Returns [{ type, cells }], not applied.
+ */
+export function backUnits(cells, w, h, skip) {
+  const out = [];
+  const fits = (y, n) => {
+    if (y + n > h || n > w) return null;
+    const cs = [];
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const c = (y + j) * w + i; if (!cells[c] || cells[c] === BT.HUB || skip(c)) return null; cs.push(c); }
+    return cs;
+  };
+  let last = 0;
+  for (let y = 0; y < h; ) {
+    const g = last !== BT.GIGA && fits(y, 3), m = !g && last !== BT.MEGA && fits(y, 2);
+    if (g) { out.push({ type: BT.GIGA, cells: g }); last = BT.GIGA; y += 3; }
+    else if (m) { out.push({ type: BT.MEGA, cells: m }); last = BT.MEGA; y += 2; }
+    else { last = 0; y++; }
+  }
+  return out;
+}
+
 export function makeDesign(cls, seed) {
   const C = CLASSES[cls];
   const r = mulberry32(seed);
@@ -108,9 +131,11 @@ export function makeDesign(cls, seed) {
     cells[i] = C.heavyFront && x > w * 0.62 ? BT.HEAVY : BT.ARMOR;
   }
 
-  // 3. Thrusters on the rear columns.
-  for (let x = 0; x < C.thrustCols; x++)
-    for (let y = 0; y < h; y++) if (cells[y * w + x]) cells[y * w + x] = BT.THRUSTER;
+  // 3. Thrusters on the back: the rearmost block of each row (15 Dec 2026: thrusters no longer push through each other, so the old
+  // stack of thrustCols columns would bury all but the last; one thruster now pushes twice as hard).
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (cells[y * w + x]) { cells[y * w + x] = BT.THRUSTER; break; }
+  // The super-heavy templates (dreadnought and up) also get gigathrusters and mega thrusters across the back (backUnits).
+  if (C.thrustCols >= 4) for (const u of backUnits(cells, w, h, () => false)) for (const c of u.cells) cells[c] = u.type;
 
   // 4. Hub, buried in the middle.
   const hubX = Math.max(C.thrustCols, Math.round(w * 0.45));

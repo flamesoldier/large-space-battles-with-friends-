@@ -15,7 +15,7 @@
 // (src/sim/battle.js) however it likes (Node worker, browser with a progress bar) and passes
 // readBattle()'s result to applyEvent().
 
-import { analyzeDesign, decodeDesign, encodeDesign, designCost, STANCE_INFO, PLACE_INFO } from '../shared/shipStats.js';
+import { analyzeDesign, decodeDesign, encodeDesign, designCost, multiblockGroups, STANCE_INFO, PLACE_INFO } from '../shared/shipStats.js';
 import { BT, BLOCKS, isThruster, thrustInfo, moveStats, isMerchantBlock, HORROR } from '../shared/blocks.js';
 import { makeDesign } from '../shared/designs.js';
 import { mulberry32, hash32 } from '../shared/rng.js';
@@ -1003,7 +1003,15 @@ export function upgradeWorld(world) {
   // costs. Shipyards already bought keep what was paid for them.
   for (const d of Object.values(world.designs || {})) {
     try {
-      const dd = decodeDesign(d.data); d.cost = d.fixed ? defensePrice(dd) : designCost(dd); d.worth = designCost(dd);
+      const dd = decodeDesign(d.data);
+      // 15 Dec 2026: mega thrusters became 2×2 units. A mega block that isn't part of a whole unit (the old one-block kind) becomes a
+      // thruster, so the design stays valid.
+      if (dd.cells.includes(BT.MEGA)) {
+        let fixed = 0;
+        for (const g of multiblockGroups(dd.cells, dd.w, dd.h)) if (g.type === BT.MEGA && !g.ok) for (const c of g.cells) { dd.cells[c] = BT.THRUSTER; fixed++; }
+        if (fixed) d.data = encodeDesign(dd);
+      }
+      d.cost = d.fixed ? defensePrice(dd) : designCost(dd); d.worth = designCost(dd);
       // 8 Dec 2026: thrusters inside the hull no longer push, so the map speed follows the working ones; 9 Dec 2026: only the
       // ones pushing it forward (out the back) count for the map speed.
       if (!d.fixed && d.speed > 0) d.speed = moveStats(thrustInfo(dd.cells, dd.w, dd.h), dd.w).travel;
@@ -1012,8 +1020,9 @@ export function upgradeWorld(world) {
   }
   // 13 Dec 2026: ready-made admirals' ships from level 7 up were too slow for their fleets (not enough thrusters fitted in
   // the back four columns of so big a hull); they get today's ready-made ship of their level (the same design if it is already).
+  // 15 Dec 2026: thrusters stopped pushing through each other, so every level's ready-made ship was rebuilt: all of them get it.
   for (const A of Object.values(world.admirals || {}))
-    if (!A.custom && A.level >= 7 && world.players[A.owner]) { try { A.ship = readyShip(world, A.owner, A.level); } catch { /* keep his ship */ } }
+    if (!A.custom && world.players[A.owner]) { try { A.ship = readyShip(world, A.owner, A.level); } catch { /* keep his ship */ } }
   // Nov 2026: stats for the end-of-game screens. Games from before rebuild theirs from the log.
   if (!world.stats) backfillStats(world);
   for (const pl of world.players) playerStats(world, pl.id);
@@ -2448,7 +2457,7 @@ export function setFlagship(world, pid, aid, design) {
   if (rp) return { ok: false, error: rp };
   const cap = flagshipBudget(A.level);
   if (a.cost > cap) return { ok: false, error: `Admiral ${A.name}'s ship can be worth up to ${cap.toLocaleString()} cr at level ${A.level}; this one is ${a.cost.toLocaleString()} cr.` };
-  if (!(a.byType?.[BT.THRUSTER] || a.byType?.[BT.MEGA]) || a.travelSpeed < MIN_FLEET_SPEED) return { ok: false, error: 'The admiral\'s ship needs thrusters: it has to fly with the fleet.' };
+  if (!(a.byType?.[BT.THRUSTER] || a.byType?.[BT.MEGA] || a.byType?.[BT.GIGA]) || a.travelSpeed < MIN_FLEET_SPEED) return { ok: false, error: 'The admiral\'s ship needs thrusters: it has to fly with the fleet.' };
   let id;
   try { id = registerDesign(world, pid, design); } catch (e) { return { ok: false, error: e.message }; }
   world.designs[id].flagship = true;

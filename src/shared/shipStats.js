@@ -137,7 +137,7 @@ export function analyzeDesign(d) {
   const groups = multiblockGroups(cells, w, h);
   const gens = groups.filter((g) => g.type === BT.SHIELD); // shield generators aren't guns
   for (const g of groups) {
-    if (g.type === BT.SHIELD || g.type === BT.HORROR || g.type === BT.ANGEL || g.type === BT.DRAGON || g.type === BT.WITCH || isMerchantBlock(g.type)) continue; // shields, horror pods, angels' circles, dragons' gates, cargo holds and cloning vats aren't guns
+    if (g.type === BT.SHIELD || g.type === BT.HORROR || g.type === BT.ANGEL || g.type === BT.DRAGON || g.type === BT.WITCH || isMerchantBlock(g.type) || isThruster(g.type)) continue; // unit thrusters (15 Dec 2026), shields, horror pods, angels' circles, dragons' gates, cargo holds and cloning vats aren't guns
     let sx = 0, sy = 0;
     for (const c of g.cells) { sx += (c % w) + 0.5; sy += ((c / w) | 0) + 0.5; }
     if (g.type === BT.RIFT) { // needs no line of sight: works from deep inside the ship
@@ -178,6 +178,8 @@ export function analyzeDesign(d) {
   if (badGroups.some((g) => g.type === BT.FLAK)) errors.push('Flak cannons must be whole 10×10 units, not touching each other.');
   if (badGroups.some((g) => g.type === BT.SHIELD)) errors.push('Shield generators must be whole 10×10 units, not touching each other.');
   if (badGroups.some((g) => g.type === BT.AUTO)) errors.push('Auto guns must be whole 2×2 units, not touching each other.');
+  if (badGroups.some((g) => g.type === BT.MEGA)) errors.push('Mega thrusters must be whole 2×2 units, not touching each other.');
+  if (badGroups.some((g) => g.type === BT.GIGA)) errors.push('Gigathrusters must be whole 3×3 units, not touching each other.');
   if (badGroups.some((g) => g.type === BT.RIFT)) errors.push('Rift engines must be whole 100×100 units, not touching each other.');
   if (badGroups.some((g) => g.type === BT.HORROR)) errors.push('Horror pods must be whole 10×10 units, not touching each other.');
   if (badGroups.some((g) => g.type === BT.ANGEL)) errors.push("Dimension Aurora Horror's summoning circles must be whole 20×20 units, not touching each other.");
@@ -198,7 +200,7 @@ export function analyzeDesign(d) {
   if (buried.length) warnings.push(`${buried.length} weapon${buried.length > 1 ? 's are' : ' is'} buried: every shot would hit your own hull, so ${buried.length > 1 ? 'they' : 'it'} can't fire until the armour around ${buried.length > 1 ? 'them' : 'it'} is shot away.`);
   const narrow = weapons.filter((x) => !x.omni && !x.buried && x.arcDeg < 45 && x.type !== BT.BAY);
   if (narrow.length) warnings.push(`${narrow.length} weapon${narrow.length > 1 ? 's have' : ' has'} a firing arc under 45°. Guns that stick out of the hull can cover more.`);
-  if (thrIn) warnings.push(`${thrIn} thruster${thrIn > 1 ? 's are' : ' is'} inside the hull and won't push: a thruster needs a straight line out of the ship (up, down, left or right) through empty space or other thrusters.`);
+  if (thrIn) warnings.push(`${thrIn} thruster block${thrIn > 1 ? 's are' : ' is'} buried and won't push: a thruster needs a straight line out of the ship (up, down, left or right) through empty space only. Other blocks, other thrusters included, block it (a mega thruster or gigathruster can push through the rest of its own unit).`);
   if (!thrust && blocks > 1) warnings.push(thrusters ? 'No working thrusters: the ship crawls on hub jets (2.5 speed).' : 'No thrusters: the ship crawls on hub jets (2.5 speed).');
   if (groups.some((g) => g.type === BT.RIFT && g.ok)) warnings.push(`EXPLOSIVE: rift engine blocks have only ${BLOCKS[BT.RIFT].hp} hp, and once ${RIFT_POP.after} of them are destroyed the whole engine detonates (${RIFT_POP.damage} damage within ${RIFT_POP.radius} blocks of its centre, your own ship included). It needs no line of sight, so bury it deep inside heavy armour.`);
   const pods = groups.filter((g) => g.type === BT.HORROR && g.ok).length;

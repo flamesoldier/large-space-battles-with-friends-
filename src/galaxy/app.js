@@ -67,7 +67,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 // Same block colours as the designer, for design thumbnails.
 const BLOCK_COLOR = {
-  [BT.HUB]: '#86e8ff', [BT.ARMOR]: '#5c7ea3', [BT.HEAVY]: '#41597a', [BT.FRAME]: '#90a6c0', [BT.THRUSTER]: '#3d434f', [BT.MEGA]: '#4a3f5c', [BT.CARGO]: '#8a6a3c', [BT.CLONE]: '#3c8a5c', [BT.HORROR]: '#34503d',
+  [BT.HUB]: '#86e8ff', [BT.ARMOR]: '#5c7ea3', [BT.HEAVY]: '#41597a', [BT.FRAME]: '#90a6c0', [BT.THRUSTER]: '#3d434f', [BT.MEGA]: '#4a3f5c', [BT.GIGA]: '#5a3a4a', [BT.CARGO]: '#8a6a3c', [BT.CLONE]: '#3c8a5c', [BT.HORROR]: '#34503d',
   [BT.LASER]: '#d8f4ff', [BT.CANNON]: '#9aa1ab', [BT.MISSILE]: '#b9b16c', [BT.PD]: '#7fc4e0', [BT.LANCE]: '#5b5f9c', [BT.GUIDED]: '#8fb79e', [BT.BAY]: '#c9a23c', [BT.FLAK]: '#6e6656', [BT.AUTO]: '#a7a08e', [BT.SHIELD]: '#2b6f7a', [BT.RIFT]: '#24382d',
 };
 const SPEEDS = [[0, 'Pause'], [1, '1×'], [60, '60×'], [600, '600×'], [3600, '3600×']];
@@ -1780,7 +1780,7 @@ $('species-btn').addEventListener('click', () => openSpecies());
 // A tree that researches itself (weapons first, in a random order fixed per game) unless you pick what's next. Point
 // defence first, then two branches: weapons (cannons, auto guns, guided missiles, fighter bays → plasma, flak, shields →
 // Doomsday) and economy (biosphere domes → cloning vats → merchant shipyards → pirates). Anything not researched is greyed out.
-const START_BLOCKS = 'Lasers · Missile launchers (rockets) · Thrusters · Mega thrusters · Armour · Heavy armour · Frame · Hub';
+const START_BLOCKS = 'Lasers · Missile launchers (rockets) · Thrusters · Mega thrusters · Gigathrusters · Armour · Heavy armour · Frame · Hub';
 let researchSig = '', researchDoneN = null, researchFor = null;
 function openResearch() {
   if (!researchOn(world)) return toast('This galaxy has no research: it was started before research went in, so everything is open.', true);

@@ -449,7 +449,7 @@ export class Battle {
         for (const n of [x > 0 ? c - 1 : -1, x < d.w - 1 ? c + 1 : -1, c - d.w, c + d.w])
           if (n >= 0 && n < e.types.length && !seen[n] && e.types[n] === t) { seen[n] = 1; group.push(n); }
       }
-      if (t === BT.CARGO || t === BT.CLONE) continue; // merchant holds (piracy, 7 Dec 2026): cargo, not guns
+      if (t === BT.CARGO || t === BT.CLONE || isThruster(t)) continue; // unit thrusters (15 Dec 2026) push block by block (thrustInfo); merchant holds (piracy, 7 Dec 2026): cargo, not guns
       if (t === BT.HORROR) { // horror pod (8 Dec 2026): no attack; it bursts when destroyed (releasePod)
         let px = 0, py = 0;
         for (const c of group) { px += (c % d.w) + 0.5 - d.w / 2; py += ((c / d.w) | 0) + 0.5 - d.h / 2; }
@@ -585,7 +585,7 @@ export class Battle {
       if (T) T[((y / TILE) | 0) * tw + ((x / TILE) | 0)] = 1;
       mass += BLOCKS[t].mass;
       if (isThruster(t)) hasThr = true;
-      else if (t >= BT.LASER && t !== BT.MEGA && t !== BT.SHIELD && t !== BT.RIFT && t !== BT.CARGO && t !== BT.CLONE) gunCost += BLOCKS[t].cost;
+      else if (t >= BT.LASER && t !== BT.MEGA && t !== BT.GIGA && t !== BT.SHIELD && t !== BT.RIFT && t !== BT.CARGO && t !== BT.CLONE) gunCost += BLOCKS[t].cost;
       else if (t === BT.ARMOR || t === BT.HEAVY || t === BT.FRAME) plating++;
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
     }
