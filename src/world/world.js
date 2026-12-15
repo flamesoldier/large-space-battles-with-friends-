@@ -85,7 +85,8 @@ export function createWorld({ players, seed = 1, planetsPerPlayer, clock = 0 }) 
     admirals: {}, // 3.0: every world's ships fly with its admiral (see "admirals"); 2.0 saves have none
     radius: g.radius,
     players: players.map((p, k) => ({
-      id: k, name: String(p.name || `Player ${k + 1}`).slice(0, 24), color: p.color || CHOOSABLE_COLORS[k % CHOOSABLE_COLORS.length],
+      id: k, name: String(p.name || `Player ${k + 1}`).slice(0, 24),
+      color: p.open ? NEUTRAL_COLOR : p.color || CHOOSABLE_COLORS[k % CHOOSABLE_COLORS.length], // no colour until its player picks one
       team: String(p.team || '').slice(0, 12), credits: STARTING_CREDITS, home: g.spawns[k], eliminated: false,
       claimed: !p.open, ...(p.bot ? { bot: true } : { homeSet: false }), // 3.0: a person may still pick another starting world (chooseHome)
     })),
@@ -963,6 +964,8 @@ export function upgradeWorld(world) {
     const to = RECOLOR[String(pl.color || '').toLowerCase()];
     if (to && !world.players.some((q) => q !== pl && String(q.color).toLowerCase() === to)) pl.color = to;
   }
+  // Seats nobody has taken have no colour (15 Dec 2026); older saves gave them one, which kept it from being picked.
+  for (const pl of world.players) if (pl.claimed === false) pl.color = NEUTRAL_COLOR;
   for (const r of world.final?.standings || []) { const to = RECOLOR[String(r.color || '').toLowerCase()]; if (to) r.color = to; }
   for (const f of world.fleets) {
     if (f.leg !== undefined) continue;
@@ -3514,30 +3517,43 @@ export function declineAlliance(world, pid, other) {
 
 // ---------------------------------------------------------------- choosing a name (online)
 
-/** Has this seat's player chosen their name yet? (Older saves have no flag: they have.) */
-export const isOpenSeat = (world, pid) => world.players[pid]?.claimed === false;
+/**
+ * Does this seat's player still have to pick their name or colour? Nobody has a colour (NEUTRAL_COLOR) until they
+ * choose one; a seat the admin named keeps its name and picks only the colour. (Older saves have no flag: they're done.)
+ */
+export const isOpenSeat = (world, pid) => { const p = world.players[pid]; return !!p && !p.bot && (p.claimed === false || p.color === NEUTRAL_COLOR); };
 
-/** Colours a player could pick now: the choosable ones nobody else is using. */
-export const freeColors = (world, pid) => CHOOSABLE_COLORS.filter((c) => !world.players.some((p) => p.id !== pid && p.color.toLowerCase() === c));
+/** Who has this colour, other than pid? (a player, or undefined) */
+const colorHolder = (world, pid, c) => world.players.find((p) => p.id !== pid && p.color.toLowerCase() === c);
+/** Every colour in the game and who already picked it: [{ color, by: player id or null }]. A bot's colour counts as free: it gives way. */
+export const colorChoices = (world, pid) => CHOOSABLE_COLORS.map((color) => { const q = colorHolder(world, pid, color); return { color, by: q && !q.bot ? q.id : null }; });
+/** The first colour nobody has at all (for bots). */
+const spareColor = (world, pid) => CHOOSABLE_COLORS.find((c) => !colorHolder(world, pid, c)) || NEUTRAL_COLOR;
 
 /**
  * A player taking an open seat picks their name and colour, once. Names: 1–24 characters,
- * different from everyone else's. Returns { ok, error? }.
+ * different from everyone else's. A seat the admin named keeps that name and picks only its colour.
+ * Returns { ok, error? }.
  */
 export function claimPlayer(world, pid, name, color) {
   const pl = world.players[pid];
   if (!pl) return { ok: false, error: 'No such player.' };
-  if (pl.claimed !== false) return { ok: false, error: 'You already have a name.' };
-  name = String(name ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim();
+  if (!isOpenSeat(world, pid)) return { ok: false, error: 'You already have a name and colour.' };
+  const named = pl.claimed !== false;
+  name = named ? pl.name : String(name ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim();
   if (!name) return { ok: false, error: 'Pick a name.' };
   if (name.length > 24) return { ok: false, error: 'Names can be at most 24 characters.' };
   if (world.players.some((p) => p.id !== pid && p.name.toLowerCase() === name.toLowerCase())) return { ok: false, error: `Someone is already called ${name}.` };
   if (/^(militia|player \d+|bot \d+)$/i.test(name)) return { ok: false, error: 'Pick a name of your own.' };
   color = String(color ?? '').toLowerCase();
-  if (!freeColors(world, pid).includes(color)) return { ok: false, error: 'Pick one of the colours shown.' };
+  const pick = colorChoices(world, pid).find((c) => c.color === color);
+  if (!pick) return { ok: false, error: 'Pick one of the colours shown.' };
+  if (pick.by !== null) return { ok: false, error: `${world.players[pick.by].name} already has that colour. Pick another.` };
+  const bot = colorHolder(world, pid, color);
   const old = pl.name;
   pl.name = name; pl.color = color; pl.claimed = true;
-  log(world, 'join', `${old} is now ${name}.`, { players: [pid] });
+  if (bot) bot.color = spareColor(world, bot.id); // people choose first: the bot takes a colour nobody has
+  log(world, 'join', named ? `${name} has joined the galaxy.` : `${old} is now ${name}.`, { players: [pid] });
   return { ok: true };
 }
 
@@ -3556,6 +3572,7 @@ export function makeBot(world, pid) {
     while (world.players.some((p) => p.name.toLowerCase() === `bot ${k}`)) k++;
     pl.name = `Bot ${k}`; pl.claimed = true;
   }
+  if (pl.color === NEUTRAL_COLOR) pl.color = spareColor(world, pid);
   pl.bot = true;
   world.botNext = Math.min(world.botNext ?? world.clock, world.clock);
   log(world, 'join', old === pl.name ? `${pl.name} is now played by a bot.` : `${old} is now ${pl.name}, played by a bot.`, { players: [pid] });
@@ -3665,7 +3682,7 @@ export function chooseHome(world, pid, planetId) {
 
 // ---------------------------------------------------------------- joining late (admin)
 
-/** Most players a galaxy can have: one each of the colours players can pick (late joiners need a free one). */
+/** Most players a galaxy can have: one each of the colours players can pick. */
 export const MAX_SEATS = CHOOSABLE_COLORS.length;
 /** How far out (× the galaxy's radius) a late player's world may go. */
 export const LATE_REACH = 1.4;
@@ -3705,14 +3722,12 @@ export function addLatePlayer(world, { x, y, credits } = {}) {
   x = Math.round(Number(x) * 10) / 10; y = Math.round(Number(y) * 10) / 10;
   const bad = lateSpotProblem(world, x, y);
   if (bad) return { ok: false, error: bad };
-  const color = CHOOSABLE_COLORS.find((col) => !world.players.some((p) => p.color.toLowerCase() === col));
-  if (!color) return { ok: false, error: 'Every player colour is taken.' };
   const pid = world.players.length, planetId = world.planets.length;
   let n = pid + 1;
   while (world.players.some((p) => p.name.toLowerCase() === `player ${n}`)) n++;
   const name = nameGen(mulberry32(world.seed * 31 + 7 + planetId * 977), world.planets.map((p) => p.name))();
   world.planets.push({ id: planetId, name, x, y, size: 1, income: HOME_INCOME, home: pid, owner: pid, yards: [], garrison: [], late: true });
-  world.players.push({ id: pid, name: `Player ${n}`, color, team: '', credits: c, home: planetId, eliminated: false, claimed: false });
+  world.players.push({ id: pid, name: `Player ${n}`, color: NEUTRAL_COLOR, team: '', credits: c, home: planetId, eliminated: false, claimed: false });
   addLateCitizens(world, pid, planetId); // 3.0: their own species on their new world
   addLateResearch(world, pid); // 3.0: research caught up to the game's age (owner)
   moneyOf(world, pid); // the Economy screen counts from their starting credits

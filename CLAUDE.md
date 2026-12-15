@@ -130,6 +130,7 @@ Galaxy
 - Shipyards build 3 ships every 90 min (14 Dec; slows army growth, battles must stay fightable by ~day 20).
 - Defences: no thrusters, 1/5 of block price, **built at once** (14 Dec), **front faces the enemy**, can be arranged and saved as blueprints.
 - Tutorial tours open the designers on their own starter design, never the player's last one (14 Dec).
+- Nobody has a colour until they pick one: joining shows all 18, taken ones with the player's name; bots give theirs up (15 Dec).
 - Bots earn double income. Tutorial: Basic starts on first login; the **Advanced tutorial is his to build**; an
   immigration system comes later.
 - World panel: shipyards first; every section folds and starts closed (open ones remembered per browser); shipyards of one design share a folding box with Edit all (14 Dec).

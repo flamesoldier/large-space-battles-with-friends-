@@ -14,6 +14,18 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Players pick from every colour; no colour until picked (owner, 15 Dec 2026: "when players first start they should be able to choose from
+every colour which means worlds should have no colour before chosen by a player and it should say which colours are already picked so
+players can choose to stay away from picked colours")**, on v3-dev, not live yet. Screens and setup only: no battles changed.
+- The cause: every empty seat held a placeholder colour from `CHOOSABLE_COLORS`, so a colour nobody had chosen was hidden from the list.
+  Now an untaken seat is `NEUTRAL_COLOR` (`createWorld`, `addLatePlayer`; `upgradeWorld` does it to older saves' untaken seats) and its
+  home world has no owner ring on the map, only the grey dashed starting-world ring.
+- Claim dialog (`openClaim` in `galaxy/app.js`): all 18 colours; picked ones are struck through with the player's name and can't be pressed
+  (still one colour per player). Nothing is preselected; if someone takes your colour while you're choosing, it says who.
+- `colorChoices()` replaces `freeColors()`. Seats the admin names keep the name and pick only a colour (`isOpenSeat` is true while neutral).
+- My default: bots get a colour at the start but it counts as free; if a person picks it the bot moves to a spare one (`claimPlayer`).
+- Tests: test-world, test-server; checked in a real 9 player + 2 bot game in Chrome, computer and phone size.
+
 **Big thrusters were plain squares in the designer; a check so new blocks can't be (owner, 15 Dec 2026: "I've noticed that when adding new
 weapons or blocks they come up as just a plain square in the designer the new thruster blocks do this can you fix the thrusters then add an
 instruction for future claude chats so it stops happening")**, **live 15 Dec 2026** (owner: "great work make it live"). Looks only: no numbers or battles changed.

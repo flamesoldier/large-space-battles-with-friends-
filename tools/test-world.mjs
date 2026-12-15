@@ -6,7 +6,7 @@ import { generateGalaxy } from '../src/world/galaxyGen.js';
 import { planRoute, fleetPosition, laneMap, laneSpeed, travelSpeed } from '../src/world/routes.js';
 import {
   createWorld as createWorld0, advanceTo, runWorld, buildShipyard, editShipyard, editShipyards, quoteEdit, quoteShipyard, sendFleet, previewFleet,
-  shipsAt, incomeOf, allied, YARD_MS, HOLD_MS, designOf, upgradeWorld,
+  colorChoices, claimPlayer, shipsAt, incomeOf, allied, YARD_MS, HOLD_MS, designOf, upgradeWorld,
   proposeAlliance, acceptAlliance, breakAlliance, proposalsFor, dueEvent, siegeAt, renameDesign, renamePlanet,
   buildDefense, setLayout, saveBlueprint, deleteBlueprint, planEvent, applyEvent, registerDesign, jobsAt, setAdmiralOrder, renameAdmiral, setFlagship, setFlagshipDefault, defaultShip, grantAdmiral, admiralOf, admiralWaits, admiralShips, waitingFor, payBounties, payKillBounties, giveCredits, worthOf, fleetValue, stopFleet, setRally, rallyAll,
   checkWin, nextHop, isLocked, pinned, togetherDraw, setDesignOrders, dispatchAll, holdReason, addShips, setDestination, destinationAll, countShips, makeBot, fleetSpeed, retreatPlan, addLane, addLatePlayer, lateSpotProblem, MAX_SEATS,
@@ -29,7 +29,7 @@ import { makeTestScenario } from '../src/designer/testBattle.js';
 import { BT } from '../src/shared/blocks.js';
 import { designCost, encodeDesign, decodeDesign, analyzeDesign } from '../src/shared/shipStats.js';
 import { STARTING_CREDITS, HOME_INCOME, SHIPYARD_CROWDING_VALUE, SHIPS_PER_BUILD, BOUNTY_SHARE, shipyardPrice, merchantYardPrice, defensePrice, EDIT_HOURS, DEFENSE_BUILD_HOURS } from '../src/shared/economy.js';
-import { HOUR_MS, LOCK_HOURS, HYPERLANE_SPEEDUP, MAX_PLAYERS, PLANET_SPACING, CHOOSABLE_COLORS, RECOLOR, recolor, PLAN_NOTICE_HOURS } from '../src/world/rules.js';
+import { HOUR_MS, LOCK_HOURS, HYPERLANE_SPEEDUP, MAX_PLAYERS, PLANET_SPACING, CHOOSABLE_COLORS, NEUTRAL_COLOR, RECOLOR, recolor, PLAN_NOTICE_HOURS } from '../src/world/rules.js';
 
 // The 1.0 tests below drive fleets by hand (sieges, captures, bounties and so on all still apply in
 // 2.0), so they use a world with the fleet brain off. The 2.0 tests at the end use createAutoWorld.
@@ -1976,7 +1976,18 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     for (let a = 0; a < 256 && !s2; a++) for (const f of [1.05, 1.15, 1.25, 1.35]) { const x = Math.cos(a / 256 * Math.PI * 2) * g.radius * f, y = Math.sin(a / 256 * Math.PI * 2) * g.radius * f; if (!lateSpotProblem(g, x, y)) { s2 = { x, y }; break; } }
     ok(s2 && addLatePlayer(g, { ...s2, credits: 0 }).ok, `player ${g.players.length + 1} added`);
   }
-  ok(new Set(g.players.map((p) => p.color)).size === MAX_SEATS, 'everyone has their own colour');
+  const late = g.players.filter((p) => p.claimed === false);
+  ok(late.length && late.every((p) => p.color === NEUTRAL_COLOR), 'seats nobody has taken have no colour');
+  {
+    const botCol = g.players[3].color; g.players[3].bot = true; // a bot's colour can be picked: the bot moves to a spare one
+    ok(colorChoices(g, late[0].id).length === MAX_SEATS && colorChoices(g, late[0].id).filter((c) => c.by !== null).length === MAX_SEATS - late.length - g.players.filter((p) => p.bot).length, 'every colour is listed, with who has it');
+    ok(claimPlayer(g, late[0].id, 'Late 0', botCol).ok && late[0].color === botCol && g.players[3].color !== botCol && g.players[3].color !== NEUTRAL_COLOR, 'a bot gives its colour up');
+    ok(/already has that colour/.test(claimPlayer(g, late[1].id, 'Late 1', botCol).error), 'a person does not');
+    for (const p of late.slice(1)) claimPlayer(g, p.id, `Late ${p.id}`, colorChoices(g, p.id).find((c) => c.by === null).color);
+    const old = { ...g, players: [...g.players.slice(0, -1).map((p) => ({ ...p })), { ...late.at(-1), claimed: false }] };
+    ok(upgradeWorld(structuredClone(old)).players.at(-1).color === NEUTRAL_COLOR, 'an older save\'s empty seats lose their colour');
+  }
+  ok(new Set(g.players.map((p) => p.color)).size === MAX_SEATS && g.players.every((p) => p.color !== NEUTRAL_COLOR), 'everyone has their own colour');
   // owner, 26 Nov 2026: "put him in the middle of the map": ordinary world spacing leaves room near the centre of a fresh map
   {
     const m = create2World({ players: Array.from({ length: 10 }, (_, k) => `Q${k}`), seed: 7 });

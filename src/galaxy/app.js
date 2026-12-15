@@ -28,7 +28,7 @@ import {
   sellValue, nextSaleAt, yardListValue, YARD_MS, HOLD_MS, upgradeWorld, yardIdle,
   admiralOf, admiralsOf, admiralBonus, setAdmiralOrder, renameAdmiral, setFlagship, setFlagshipDefault, defaultShip, admiralWaits, admiralShips, waitingFor, admiralNextMove, attackOnHold,
   proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, proposalsFor, hasProposed, giveCredits,
-  isOpenSeat, freeColors, renameDesign, setDesignOrders, renamePlanet, setLayout, layoutAt, saveBlueprint, deleteBlueprint, buildDefense, defenseProblem, cancelSale, jobsAt,
+  isOpenSeat, colorChoices, renameDesign, setDesignOrders, renamePlanet, setLayout, layoutAt, saveBlueprint, deleteBlueprint, buildDefense, defenseProblem, cancelSale, jobsAt,
   worldIncome, buyBuildings, renameSpecies, setSpeciesPortrait, homeChoices, mayChooseHome, chooseHome, TRAITS, TRAIT_KEYS, traitOf, mayChooseTrait, chooseTrait,
   relationOf, RELATIONS, RELATION_NAME, proposalOf, proposalLevel, dropRelation, atPeace,
   tradeOn, goodsAt, resourcesIn, RESOURCE, resourceValue, mayTradeAt, routeProblem, setRoute, quoteTrip, buildMerchantYard, editMerchantYard, quoteMerchantEdit, merchantProblem, tripsOf, worldLanes, MERCHANT_MS,
@@ -437,7 +437,7 @@ function draw(now) {
       g.drawImage(sp.canvas, x - C / 2, y - C / 2, C, C);
     }
     // Owner: a thin ring in their colour, clear of the atmosphere.
-    if (P.owner !== null) {
+    if (P.owner !== null && col !== NEUTRAL_COLOR) { // none until its player has picked a colour
       g.strokeStyle = col; g.lineWidth = 1.6;
       g.beginPath(); g.arc(x, y, ro, 0, Math.PI * 2); g.stroke();
     }
@@ -3706,23 +3706,42 @@ function applyServerState(s) {
 }
 
 // An open seat: the player picks their name and colour the first time they log in.
-let claimColor = null;
+// Every colour is shown; the ones other players picked carry their name and can't be pressed (owner, 15 Dec 2026).
+let claimColor = null, claimDrawn = '';
 function openClaim() {
-  const colors = freeColors(world, ui.me);
-  if (!colors.includes(claimColor)) claimColor = colors.includes(me().color) ? me().color : colors[0];
-  $('claim-colors').innerHTML = colors.map((c) => `<button type="button" role="radio" aria-checked="${c === claimColor}" aria-label="Colour ${c}" data-color="${c}" style="background:${c}"></button>`).join('');
-  if (!$('claim').open) { $('claim').showModal(); $('claim-name').focus(); }
+  const list = colorChoices(world, ui.me), named = me().claimed !== false; // named: the admin gave this seat its name
+  const lost = claimColor && list.find((c) => c.color === claimColor && c.by !== null);
+  if (lost) { claimColor = null; $('claim-err').textContent = `${playerName(world, lost.by)} just took that colour. Pick another.`; }
+  const key = JSON.stringify(list.map((c) => c.by !== null && playerName(world, c.by)));
+  if (key !== claimDrawn) { // only when someone picks: redrawing on every update would drop the keyboard's place
+    claimDrawn = key;
+    const n = list.filter((c) => c.by !== null).length;
+    $('claim-sub').textContent = n ? `Your colour (${n} already picked, with the player's name)` : 'Your colour (nobody has picked yet)';
+    $('claim-colors').innerHTML = list.map((c, k) => {
+      const by = c.by === null ? '' : esc(playerName(world, c.by));
+      return `<button type="button" role="radio" aria-checked="${c.color === claimColor}" aria-label="Colour ${k + 1}${by ? `, picked by ${by}` : ''}" data-color="${c.color}" style="--c:${c.color}"${by ? ` disabled title="Picked by ${by}"` : ''}><i></i>${by ? `<span>${by}</span>` : ''}</button>`;
+    }).join('');
+  }
+  if (!$('claim').open) {
+    $('claim-title').textContent = named ? `Welcome to the galaxy, ${me().name}` : 'Welcome to the galaxy';
+    $('claim-hint').textContent = `Choose the ${named ? 'colour' : 'name and colour'} everyone will see you as. You can only pick once.`;
+    $('claim-name-row').hidden = named; $('claim-name').required = !named;
+    $('claim').showModal();
+    if (!named) $('claim-name').focus();
+  }
 }
 if (ONLINE) {
   $('claim').addEventListener('cancel', (e) => e.preventDefault()); // has to be done before playing
   $('claim-colors').addEventListener('click', (e) => {
     const b = e.target.closest('[data-color]');
-    if (!b) return;
+    if (!b || b.disabled) return;
+    $('claim-err').textContent = '';
     claimColor = b.dataset.color;
     for (const x of $('claim-colors').children) x.setAttribute('aria-checked', String(x === b));
   });
   $('claim-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (!claimColor) { $('claim-err').textContent = 'Pick a colour.'; return; }
     $('claim-go').disabled = true; $('claim-err').textContent = '';
     const r = await perform({ type: 'claim', name: $('claim-name').value, color: claimColor }, () => ({ ok: false }));
     $('claim-go').disabled = false;

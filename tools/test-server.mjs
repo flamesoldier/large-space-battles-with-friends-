@@ -123,13 +123,15 @@ try {
     ok(w.players[1].claimed === false && w.players[0].claimed === true, 'open seats are marked until claimed');
     ok(/already called/.test((await p2.act({ type: 'claim', name: 'cat', color: '#f89890' })).body.error), 'names must be different (any case)');
     ok(/of your own/.test((await p2.act({ type: 'claim', name: 'player 9', color: '#f89890' })).body.error), 'placeholder names are refused');
-    ok(/colours shown/.test((await p2.act({ type: 'claim', name: 'Dan', color: w.players[0].color })).body.error), 'someone else\'s colour is refused');
+    ok(w.players.every((p) => p.color === w.players[0].color), 'nobody has a colour until they pick one');
+    ok((await cat2.act({ type: 'claim', name: 'Kitty', color: '#5ce8ff' })).body.state.world.players[0].name === 'Cat', 'a named player picks a colour and keeps their name');
+    ok(/Cat already has/.test((await p2.act({ type: 'claim', name: 'Dan', color: '#5ce8ff' })).body.error), 'someone else\'s colour is refused');
     ok(/colours shown/.test((await p2.act({ type: 'claim', name: 'Dan', color: 'red' })).body.error), 'made-up colours are refused');
     let c = await p2.act({ type: 'claim', name: '  Dan <b>the</b>  Bold ', color: '#F89890' });
     ok(c.body.ok && c.body.state.world.players[1].name === 'Dan bthe/b Bold' && c.body.state.world.players[1].color === '#f89890' && c.body.state.world.players[1].claimed, 'a player claims their seat (name tidied)');
     ok(!(await p2.act({ type: 'claim', name: 'Again', color: '#309800' })).body.ok, 'only once');
-    ok(!(await cat2.act({ type: 'claim', name: 'Kitty', color: '#309800' })).body.ok, 'named players can\'t rename');
-    ok(/colours shown/.test((await p3.act({ type: 'claim', name: 'Eve', color: '#f89890' })).body.error), 'a colour just taken is gone');
+    ok(!(await cat2.act({ type: 'claim', name: 'Kitty', color: '#309800' })).body.ok, 'named players pick once too');
+    ok(/already has/.test((await p3.act({ type: 'claim', name: 'Eve', color: '#f89890' })).body.error), 'a colour just taken is gone');
     ok((await p3.act({ type: 'claim', name: 'Eve', color: '#309800' })).body.ok, 'the next player claims theirs');
     // ---- the admin controls the game's speed for everyone
     ok((await p3.json('POST', '/api/admin/speed', { speed: 0 })).status === 401, 'players can\'t change the speed');

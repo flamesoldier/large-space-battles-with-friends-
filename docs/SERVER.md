@@ -76,7 +76,8 @@ if one is lost, make a new one (below).
 
 **Open seats:** a game has a number of seats (2–10). Seats you don't name are open: whoever logs
 in with that seat's password picks their name and colour once, on first login (names must differ;
-colours come from 18, minus the ones taken). Named seats keep the name you gave. An open seat
+all 18 colours are shown, the taken ones with who has them). Named seats keep the name you gave
+and pick only a colour. Nobody has a colour until they pick one; a bot gives its colour up if a player picks it. An open seat
 nobody takes still has a home world and income, and others can conquer it, so make the game the
 size of the group that's actually playing.
 
