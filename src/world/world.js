@@ -3325,9 +3325,9 @@ export function payKillBounties(world, per, kills, razed = new Map(), unclaimed 
   const out = {};
   const fought = [...new Set(per.map((q) => q.id))].filter((o) => o !== null && world.players[o]);
   const owed = new Map(fought.map((o) => [o, 0]));
-  // 3.0: the share depends on the killer's worlds compared with the victim's (bountyRate; militia counts as 1 world).
-  const worlds = (o) => (o === null ? 1 : world.planets.reduce((n, P) => n + (P.owner === o), 0));
-  const rate = (o, v) => (world.citizens ? bountyRate(worlds(o), worlds(v)) : BOUNTY_SHARE);
+  // 3.0: the share depends on the killer's worlds compared with the victim's (bountyRate); militia always pays the top rate (16 Dec 2026).
+  const worlds = (o) => world.planets.reduce((n, P) => n + (P.owner === o), 0);
+  const rate = (o, v) => (!world.citizens ? BOUNTY_SHARE : v === null ? BOUNTY_MAX : bountyRate(worlds(o), worlds(v)));
   for (const o of fought) for (const [v, cr] of kills.get(o) || []) if (hostile(world, o, v)) owed.set(o, owed.get(o) + cr * rate(o, v));
   const shareOut = (victim, cr, prefer) => {
     let cands = fought.filter((o) => hostile(world, o, victim));

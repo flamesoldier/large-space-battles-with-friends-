@@ -166,7 +166,8 @@ export const MAX_BUILDING_ORDER = 100;
 // bounty… 20%… down to 10%… a 5 planet player versus a 10 planet player would be similar to a 25 planet player versus
 // a 50 planet player"; chose "compare to the victim"). The share of what a player destroys that they're paid is set by
 // their worlds ÷ the victim's worlds: equal → BOUNTY_EVEN; BOUNTY_SPAN times as many or more → BOUNTY_MIN; BOUNTY_SPAN
-// times fewer or less → BOUNTY_MAX; in between on a log scale, so only the ratio matters. Militia counts as 1 world.
+// times fewer or less → BOUNTY_MAX; in between on a log scale, so only the ratio matters. Militia always
+// pays BOUNTY_MAX, like pirates (owner, 16 Dec 2026; before: counted as 1 world).
 // 14 Dec 2026 (owner, with 3 ships a build): 8–16% (was 10–20%). Later on 14 Dec (owner: "curve the exponential increase
 // of income… a shipyard to pay itself back in 50 hours"): 5–15%, 10% even, 15% for pirates.
 export const BOUNTY_MIN = 0.05;

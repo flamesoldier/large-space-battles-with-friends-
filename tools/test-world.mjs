@@ -2397,7 +2397,8 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     const kb = payKillBounties(b, [{ id: 0 }, { id: 1 }], K([[0, [[1, 10000]]], [1, [[0, 10000]]]]));
     ok(kb[0] === Math.floor(10000 * BOUNTY_MAX) && kb[1] === Math.floor(10000 * BOUNTY_MIN), `small Ann destroys 10k of big Bo: ${kb[0]} (top rate); Bo destroys 10k of Ann: ${kb[1]} (bottom rate)`);
     const km = payKillBounties(b, [{ id: 0 }, { id: null }], K([[0, [[null, 10000]]]]));
-    ok(km[0] === Math.floor(10000 * BOUNTY_EVEN), `militia counts as 1 world: Ann (1 world) gets the even rate (${km[0]})`);
+    const kn = payKillBounties(b, [{ id: 1 }, { id: null }], K([[1, [[null, 10000]]]]), new Map([[null, 2000]]), new Map([[null, 1000]]));
+    ok(km[0] === Math.floor(10000 * BOUNTY_MAX) && kn[1] === Math.floor(13000 * BOUNTY_MAX), `militia always pays the top rate: Ann with 1 world ${km[0]}, Bo with 4 ${kn[1]} (razed and unclaimed too)`);
     const c2 = noCitizens(createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 43 }));
     const old = payKillBounties(c2, [{ id: 0 }, { id: 1 }], K([[0, [[1, 10000]]]]));
     ok(old[0] === 1000, 'a save from before 3.0 keeps the flat 10%');

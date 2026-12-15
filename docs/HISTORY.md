@@ -14,6 +14,12 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Militia always pay 15% bounty (owner, 16 Dec 2026: "militia should be like pirates they should always pay 15%. make it live when your
+done, don't bother to add a patch note")**, **live 16 Dec 2026**, no patch note as asked. Before: militia counted as a player with 1 world
+(10% with 1 world, 5% from 4 worlds up). A typical 3-lane militia world (25,040 cr of ships) now pays 3,756 cr whatever your size.
+`payKillBounties` (`src/world/world.js`); native rebels are militia, so they pay it too. Tutorial line reworded. Test "militia always pays
+the top rate". No battle changed. The finished Version 3.0 patch note still says "Militia counts as one world".
+
 **Commonwealth: +5% for every species, and the safe haven (owner, 16 Dec 2026: "the commonwealth I think looks weak on paper a simple fix
 would be for them to gain 5% for every race instead of after the first"; "both the other governments get an ability as well as a bonus and a
 unit, maybe commonwealth get an ability?"; "when a player with a commonwealth government loses a world 10% of their citizens leave to the
