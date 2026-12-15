@@ -266,7 +266,7 @@ fights its way through keeps its timetable.
 **Map generation** (15 Dec 2026). Spawn points go evenly round a ring, each in the middle of its own
 slice (region); a shared core disc in the middle holds 20% of the worlds. Worlds by dart throwing with
 a minimum spacing, the same number in every region. Per region: 3 home lanes, a spanning tree, the same
-number of extra short links, then 2 lanes to each neighbour and 2 into the core, only between worlds
+number of extra short links, then 2 lanes to each neighbour (one outside the ring of homes, one inside) and 2 into the core, only between worlds
 far from both homes, so no two homes are nearer than 6 lanes. A region is re-thrown until it matches.
 Seeded and deterministic. Measure with `tools/map-fairness.mjs`.
 

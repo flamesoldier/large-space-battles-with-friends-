@@ -50,15 +50,18 @@ export function measure(g) {
 }
 
 export function svg(g, title = '') {
-  const m = measure(g), owner = g.regions ? g.regions.map((x) => (x < g.spawns.length ? x : -1)) : m[0].owner, R = g.radius + 60; // colours: the regions (the core grey), or on an old map whose home world is nearest
-  const hue = (k) => `hsl(${Math.round((k * 360) / g.spawns.length)},75%,60%)`;
+  // As in the game only the home worlds are a player's (coloured); every other world is militia (grey). Lanes inside a
+  // region are tinted its player's colour, lanes between two neighbours are white, lanes into the shared core yellow.
+  const m = measure(g), P = g.spawns.length, reg = g.regions || m[0].owner, R = g.radius + 60;
+  const hue = (k) => `hsl(${Math.round((k * 360) / P)},75%,60%)`;
   let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-R} ${-R - 40} ${2 * R} ${2 * R + 40}" width="900" height="920" font-family="sans-serif"><rect x="${-R}" y="${-R - 40}" width="${2 * R}" height="${2 * R + 40}" fill="#070b14"/>`;
-  s += `<text x="${-R + 20}" y="${-R}" fill="#cfd8e6" font-size="${Math.round(R / 24)}">${title}</text>`;
-  for (const [a, b] of g.lanes) { const A = g.planets[a], B = g.planets[b]; s += `<line x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}" stroke="${owner[a] >= 0 && owner[a] === owner[b] ? hue(owner[a]) : '#5b6577'}" stroke-opacity="0.55" stroke-width="3"/>`; }
+  s += `<text x="${-R + 20}" y="${-R}" fill="#cfd8e6" font-size="${Math.round(R / 26)}">${title}</text>`;
+  const line = (a, b, c, w, o) => { const A = g.planets[a], B = g.planets[b]; s += `<line x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}" stroke="${c}" stroke-opacity="${o}" stroke-width="${w}"/>`; };
+  for (const [a, b] of g.lanes) if (reg[a] === reg[b]) line(a, b, reg[a] >= 0 && reg[a] < P ? hue(reg[a]) : '#77808f', 3, 0.5);
+  for (const [a, b] of g.lanes) if (reg[a] !== reg[b]) line(a, b, g.regions && (reg[a] === P || reg[b] === P) ? '#ffd84a' : '#ffffff', 6, 0.95);
   for (const p of g.planets) {
-    const c = owner[p.id] >= 0 ? hue(owner[p.id]) : '#8a93a3';
-    s += p.home >= 0 ? `<circle cx="${p.x}" cy="${p.y}" r="22" fill="${c}" stroke="#fff" stroke-width="4"/><text x="${p.x}" y="${p.y + 8}" font-size="22" text-anchor="middle" fill="#000">${m[p.home].nearest}</text>`
-      : `<circle cx="${p.x}" cy="${p.y}" r="${7 + 6 * p.size}" fill="${c}"/>`;
+    s += p.home >= 0 ? `<circle cx="${p.x}" cy="${p.y}" r="22" fill="${hue(p.home)}" stroke="#fff" stroke-width="4"/><text x="${p.x}" y="${p.y + 8}" font-size="22" text-anchor="middle" fill="#000">${m[p.home].nearest}</text>`
+      : `<circle cx="${p.x}" cy="${p.y}" r="${7 + 5 * p.size}" fill="#9aa3b2"/>`;
   }
   return s + '</svg>';
 }

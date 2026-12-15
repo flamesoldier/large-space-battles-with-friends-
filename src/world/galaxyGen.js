@@ -84,14 +84,27 @@ export function linkHomesInward(planets, lanes) {
  * So: home worlds evenly round a ring as before, each in the middle of its own slice of the galaxy (a region),
  * and a shared core in the middle that belongs to nobody (CORE_SHARE of the worlds). Every region has the same
  * number of worlds, of home lanes (HOME_LANES), of lanes inside it, of worlds within two lanes of home (NEAR_HOME),
- * of lanes to each neighbour (BORDER_LANES) and into the core (CORE_LANES, each leaving CORE_DEPTH lanes from home).
+ * of lanes to each neighbour (BORDER_OUTER outside the ring of home worlds, BORDER_INNER inside it) and into the core (CORE_LANES, each leaving CORE_DEPTH lanes from home).
  * Lanes out of a region only leave from worlds far from its home world, so two home worlds are never nearer than
- * HOME_HOPS hyperlanes, by any way round. A region that doesn't come out like that is thrown again (REGION_TRIES).
+ * HOME_HOPS hyperlanes, by any way round. A region that doesn't come out like that is thrown again (REGION_TRIES),
+ * and a map with a region still short of a lane out is thrown again whole (MAP_TRIES).
  */
 export const HOME_LANES = 3, HOME_HOPS = 6, CORE_SHARE = 0.2, NEAR_HOME = 7, FAR_HOME = 4, REGION_EXTRA_LANES = 0.5;
-export const BORDER_LANES = 2, CORE_LANES = 2, CORE_DEPTH = 3, CORE_SHARED = 2, REGION_TRIES = 80;
+export const BORDER_OUTER = 1, BORDER_INNER = 1, CORE_LANES = 2, CORE_DEPTH = 3, CORE_SHARED = 2, REGION_TRIES = 80, MAP_TRIES = 8;
 export function generateGalaxy({ players, seed = 1, planetsPerPlayer = DEFAULT_PLANETS_PER_PLAYER, laneDensity = 0.45, homeHops = HOME_HOPS }) {
   const r = mulberry32(seed * 7919 + players * 101);
+  // A map where some region is still short of a lane out (about 1 in 8) is thrown again whole.
+  let best = null;
+  for (let t = 0; t < MAP_TRIES && !(best && !best.short); t++) {
+    const g = buildGalaxy(r, { players, seed, planetsPerPlayer, laneDensity, homeHops });
+    if (!best || g.short < best.short) best = g;
+  }
+  delete best.short;
+  return best;
+}
+
+function buildGalaxy(r, { players, seed, planetsPerPlayer, laneDensity, homeHops }) {
+  let short = 0;
   const P = players, per = Math.max(1, planetsPerPlayer), total = P * per;
   const radius = Math.sqrt((total * PLANET_SPACING * PLANET_SPACING * 2.1) / Math.PI); // the same density of worlds as ever
   const coreEach = per >= 5 ? Math.max(1, Math.round(per * CORE_SHARE)) : 0, size = per - coreEach; // worlds in a region, home included
@@ -129,12 +142,15 @@ export function generateGalaxy({ players, seed = 1, planetsPerPlayer = DEFAULT_P
     const n0 = planets.length, l0 = lanes.length;
     const undo = () => { planets.length = n0; reg.length = n0; depth.length = n0; for (const [a, b] of lanes.splice(l0)) has.delete(key(a, b)); };
     // Which regions this one gets its lanes out to now: the core, and the neighbours already made.
-    const out = new Map();
-    if (!isCore && total > P * size) out.set(P, CORE_LANES);
-    if (!isCore && k > 0) out.set(k - 1, BORDER_LANES);
-    if (!isCore && k === P - 1 && P > 2) out.set(0, BORDER_LANES);
+    // To a neighbour: BORDER_OUTER lanes outside the ring of home worlds and BORDER_INNER inside it, so everyone is
+    // joined to both neighbours on both sides of their home world (owner, 15 Dec 2026: some regions had 1 or 0
+    // links to their neighbours round the outside).
+    const out = new Map(), side = (a, b) => (reg[b] === P ? `${P}` : `${reg[b]}${Math.hypot(planets[a].x + planets[b].x, planets[a].y + planets[b].y) / 2 > ring ? 'o' : 'i'}`);
+    if (!isCore && total > P * size) out.set(`${P}`, CORE_LANES);
+    for (const nb of isCore ? [] : [k > 0 ? k - 1 : -1, k === P - 1 && P > 2 ? 0 : -1]) if (nb >= 0) { out.set(`${nb}o`, BORDER_OUTER); out.set(`${nb}i`, BORDER_INNER); }
+    const neighbour = (b) => reg[b] === P ? out.has(`${P}`) : out.has(`${reg[b]}o`);
     let keep = null;
-    for (let attempt = 0; attempt < REGION_TRIES; attempt++) {
+    for (let attempt = 0; attempt < REGION_TRIES * (out.size > 3 ? 4 : 1); attempt++) { // the last region has to fit both neighbours: more tries
       undo();
       for (let tries = 0; planets.length < n0 + quota && tries < quota * 400; tries++) {
         const a = isCore ? r() * Math.PI * 2 : spin + (k + r()) * slice;
@@ -172,6 +188,7 @@ export function generateGalaxy({ players, seed = 1, planetsPerPlayer = DEFAULT_P
         if (free(a, b)) add(a, b);
       }
       let bad = (quota - mine.length) * 50 + (want - lanes.length);
+      let lack = 0;
       if (!isCore) {
         const adj = new Map(all.map((i) => [i, []]));
         for (const [a, b] of lanes.slice(l0)) { adj.get(a).push(b); adj.get(b).push(a); }
@@ -182,24 +199,25 @@ export function generateGalaxy({ players, seed = 1, planetsPerPlayer = DEFAULT_P
         // Its lanes out: the shortest links that keep the home worlds apart; into the core, the same depth for everyone.
         const links = [], made = new Map(), used = new Map(); // used: lanes into each core world (no more than CORE_SHARED, one from a region)
         for (const [a, b] of lanes) if (reg[a] !== reg[b] && (reg[a] === P || reg[b] === P)) { const c = reg[a] === P ? a : b; used.set(c, (used.get(c) || 0) + 1); }
-        for (const a of mine) for (let b = P; b < n0; b++) if (out.has(reg[b]) && dist(a, b) <= PLANET_SPACING * 2.6) links.push([a, b]);
+        for (const a of mine) for (let b = P; b < n0; b++) if (neighbour(b) && dist(a, b) <= PLANET_SPACING * 2.6) links.push([a, b]);
         links.sort((x, y) => dist(...x) - dist(...y));
         const mineIn = new Set();
         for (const [a, b] of links) {
-          const to = reg[b], n = made.get(to) || 0;
-          if (n >= out.get(to) || depth[a] < ends || depth[b] < ends || depth[a] + depth[b] < sum || (to === P && (depth[a] !== coreDepth || (used.get(b) || 0) >= CORE_SHARED || mineIn.has(b))) || !free(a, b)) continue;
+          const to = side(a, b), n = made.get(to) || 0;
+          if (n >= out.get(to) || depth[a] < ends || depth[b] < ends || depth[a] + depth[b] < sum || (reg[b] === P && (depth[a] !== coreDepth || (used.get(b) || 0) >= CORE_SHARED || mineIn.has(b))) || !free(a, b)) continue;
           add(a, b); made.set(to, n + 1);
-          if (to === P) { used.set(b, (used.get(b) || 0) + 1); mineIn.add(b); }
+          if (reg[b] === P) { used.set(b, (used.get(b) || 0) + 1); mineIn.add(b); }
         }
-        for (const [to, n] of out) bad += (n - (made.get(to) || 0)) * 3;
+        for (const [to, n] of out) { bad += (n - (made.get(to) || 0)) * 10; lack += n - (made.get(to) || 0); } // a missing lane out is the worst fault
       }
-      if (!keep || bad < keep.bad) keep = { bad, planets: planets.slice(n0), lanes: lanes.slice(l0), depth: depth.slice(n0) };
+      if (!keep || bad < keep.bad) keep = { bad, lack, planets: planets.slice(n0), lanes: lanes.slice(l0), depth: depth.slice(n0) };
       if (!bad) break;
     }
     undo();
     for (const p of keep.planets) { p.id = planets.length; planets.push(p); reg.push(k); }
     for (const d of keep.depth) depth.push(d);
     for (const [a, b] of keep.lanes) add(a, b);
+    short += keep.lack;
   }
   // Worlds are numbered home worlds first, then region by region, the core last (the core was made first).
   const n = planets.length, order = [...Array(n).keys()].sort((a, b) => (a < P || b < P ? a - b : reg[a] - reg[b] || a - b)), at = new Array(n);
@@ -223,5 +241,5 @@ export function generateGalaxy({ players, seed = 1, planetsPerPlayer = DEFAULT_P
     p.name = name();
     if (p.home < 0) { p.income = planetIncome(deg[p.id]); p.size = Math.min(1, 0.5 + 0.1 * (deg[p.id] - 1)); }
   }
-  return { radius: round(radius), core: round(core), planets: sorted, lanes: links, spawns: sorted.slice(0, P).map((p) => p.id), regions };
+  return { short, radius: round(radius), core: round(core), planets: sorted, lanes: links, spawns: sorted.slice(0, P).map((p) => p.id), regions };
 }

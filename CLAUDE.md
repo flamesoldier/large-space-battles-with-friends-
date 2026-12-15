@@ -108,7 +108,7 @@ Battles and weapons
 - **Never regenerate the Aegis fortresses for price changes** (their prices just follow).
 
 Galaxy
-- New maps (15 Dec): home worlds on a ring, each in an equal region (same worlds, lanes, income), a shared core in the middle; homes 6+ lanes apart (his: at least 5), nobody surrounded.
+- New maps (15 Dec): home worlds on a ring, each in an equal region (same worlds, lanes, income; one outer and one inner lane to each neighbour, two into the core), a shared core in the middle; only the home is owned, the rest militia; homes 6+ lanes apart (his: at least 5), nobody surrounded.
 - Admirals have no gender in player text ("the admiral"/"they"); the no-orders order is "Independent command".
 - Player text says an admiral's ship teleports out **just before** it would be destroyed (15 Dec; how it really works stays secret).
 - Players don't command fleets: **admirals** (one per shipyard world) fight for them; orders Attack / Defend / Fight a

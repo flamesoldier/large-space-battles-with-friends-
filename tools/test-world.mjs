@@ -67,6 +67,10 @@ for (let n = 2; n <= MAX_PLAYERS; n++)
     // the same number of home lanes, and no two home worlds are nearer than HOME_HOPS hyperlanes.
     const sizes = g.spawns.map((_, k) => g.regions.filter((x) => x === k).length);
     ok(new Set(sizes).size === 1 && sizes[0] === 12 && g.regions.filter((x) => x === n).length === 3 * n, `${n}p seed ${seed}: 12 worlds a region, 3 a player in the core`);
+    // Everyone has 2 lanes to each neighbour (one outside the ring of home worlds, one inside) and 2 into the core.
+    const outT = g.spawns.map(() => ({}));
+    for (const [a, b] of g.lanes) if (g.regions[a] !== g.regions[b]) for (const [x, y] of [[a, b], [b, a]]) if (g.regions[x] < n) outT[g.regions[x]][g.regions[y]] = (outT[g.regions[x]][g.regions[y]] || 0) + 1;
+    for (let k = 0; k < n; k++) ok(outT[k][n] === 2 && (n === 2 ? outT[k][1 - k] === 2 : outT[k][(k + 1) % n] === 2 && outT[k][(k + n - 1) % n] === 2), `${n}p seed ${seed}: region ${k} has 2 lanes to each neighbour and 2 into the core`);
     const adjT = g.planets.map(() => []);
     for (const [a, b] of g.lanes) { adjT[a].push(b); adjT[b].push(a); }
     for (const id of g.spawns) {
