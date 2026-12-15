@@ -15,7 +15,8 @@ the end still applies.
 ## Version 3.0 (started 5 Dec 2026)
 
 **Thruster bug check (owner, 15 Dec 2026: "i recently did an update to thrusters creating the new mega thruster and giga thruster and
-terathruster it took quite a while and i think i created a few issues, can you check for any bugs?")**, on v3-dev, **not live yet**.
+terathruster it took quite a while and i think i created a few issues, can you check for any bugs?")**, **live 15 Dec 2026** (owner: "great work make it live"). npm test passes; bench 1000 side by side vs 79510cd: identical
+(survivors 87:38, block deaths 255,965, 4.25 MB; that battle has no unit thrusters), compute 15.6 vs 16.0 s.
 - **Damaged unit thrusters lost too much push** (`exposure()` in `blocks.js`): a destroyed block inside a mega/giga/tera reset the
   "own unit" run, so every block behind it in that line stopped pushing that way (a tera mid-hull with one block of its 2nd column shot
   out: 16,250 thrust left instead of 18,750). A dead cell of the unit's own kind now keeps the run (units of a kind never touch, so
