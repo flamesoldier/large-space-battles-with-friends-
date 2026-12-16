@@ -3915,4 +3915,22 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(T.traitOf(saved, 0) === 'warlords' && T.traitOf(saved, 1) === 'peaceful', 'traits survive save/load');
 }
 
+// ---- fleet credits shown to players include the admiral's own ship (owner, 16 Dec 2026)
+{
+  const T = await import('../src/world/world.js'), { standings } = await import('../src/world/stats.js');
+  const w = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 64 });
+  const home = w.planets.find((p) => p.owner === 0), to = w.planets.find((p) => p.owner === null && p.garrison.some((g) => g.n > 0));
+  const did = registerDesign(w, 0, makeFlagship(1));
+  w.admirals = { 900: { id: 900, owner: 0, planet: home.id, name: 'T', total: 0, level: 1, ship: did, at: null, fleet: 901, order: { kind: 'none' }, active: true } };
+  const hull = to.garrison[0].design, f = { id: 901, adm: 900, owner: 0, ships: { [hull]: 3 } };
+  w.fleets = [f];
+  const s = { id: 902, planet: to.id, leader: 0, fleets: [901], startsAt: w.clock + 1 }; w.sieges = [s];
+  const plain = 3 * worthOf(w, hull), flag = worthOf(w, did);
+  ok(flag > 9000 && T.fleetWorth(w, f) === plain + flag && T.fleetCount(w, f) === 4, `3 ships and the admiral's: 4 ships, ${T.fleetWorth(w, f)} cr`);
+  ok(T.siegeParties(w, s).find((q) => q.owner === 0).ships === 4, 'the battle box counts the attacking admiral\'s ship');
+  const row = standings(w).find((r) => r.id === 0);
+  ok(row.ships === 4 && row.fleetValue === Math.round(plain + flag), 'so does Force value');
+  ok(T.fleetWorth(w, { ships: { [hull]: 3 } }) === plain, 'a fleet without an admiral: just its ships');
+}
+
 console.log(`world: ${checks} checks passed`);

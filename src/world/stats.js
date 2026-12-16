@@ -48,7 +48,7 @@ export function yardsOf(world, pid) {
 }
 
 /** Ships a player has right now (garrisons and fleets), split into ships and defences. */
-export function shipsOf(world, pid) {
+export function shipsOf(world, pid, admirals = false) {
   let ships = 0, defences = 0, value = 0;
   const add = (design, n) => {
     const d = world.designs[design];
@@ -57,6 +57,7 @@ export function shipsOf(world, pid) {
   };
   for (const P of world.planets) for (const s of P.garrison) if (s.owner === pid && s.n > 0) add(s.design, s.n);
   for (const f of world.fleets) if (f.owner === pid) for (const [d, n] of Object.entries(f.ships)) add(d, n);
+  if (admirals) for (const A of Object.values(world.admirals || {})) if (A.active && A.owner === pid) add(A.ship, 1); // their own ships (16 Dec 2026)
   return { ships, defences, value };
 }
 
@@ -243,7 +244,7 @@ export function standings(world) {
   }
   for (const A of Object.values(world.admirals || {})) if (A.total > (star.get(A.owner)?.total || 0)) star.set(A.owner, A);
   const rows = world.players.filter((pl) => pl.claimed !== false || worldsOf(world, pl.id) > 0).map((pl) => {
-    const s = playerStats(world, pl.id) || blank(), now = shipsOf(world, pl.id);
+    const s = playerStats(world, pl.id) || blank(), now = shipsOf(world, pl.id, true);
     const worlds = worldsOf(world, pl.id);
     return {
       id: pl.id, name: pl.name, color: pl.color, winner: winners.includes(pl.id), eliminated: !!pl.eliminated,

@@ -24,7 +24,7 @@ import { packReplay } from '../shared/replayFormat.js';
 import { mulberry32 } from '../shared/rng.js';
 import {
   createWorld, advanceTo, dueEvent, planEvent, applyEvent, siegeAt, siegeParties, hostile, defendersAt, buildShipyard, editShipyard, editShipyards, quoteEditAll, editableYards, quoteEdit, quoteShipyard,
-  sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, nextHop, pinned, holdReason, previewFleet, shipsAt, incomeOf, allied, playerName, designOf, fleetValue, worthOf, countShips, fmtHours,
+  sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, nextHop, pinned, holdReason, previewFleet, shipsAt, incomeOf, allied, playerName, designOf, fleetValue, fleetWorth, fleetCount, worthOf, countShips, fmtHours,
   sellValue, nextSaleAt, yardListValue, YARD_MS, HOLD_MS, upgradeWorld, yardIdle,
   admiralOf, admiralsOf, admiralBonus, setAdmiralOrder, renameAdmiral, setFlagship, setFlagshipDefault, defaultShip, admiralWaits, admiralShips, waitingFor, admiralNextMove, attackOnHold,
   proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, proposalsFor, hasProposed, giveCredits,
@@ -277,14 +277,15 @@ function forceLines(S, sep = '<br>') {
   return out.join(sep);
 }
 function stackSummary(stack) {
-  const S = forceSummary(stack.map((o) => ({ owner: o.owner, n: countShips(o.ships), v: fleetValue(world, o.ships) })));
+  const S = forceSummary(stack.map((o) => ({ owner: o.owner, n: fleetCount(world, o), v: fleetWorth(world, o) })));
   return { ...S, total: S.n, each: forceLines(S, '; ') };
 }
 /** Everyone at a siege: ships and value per player (garrison stacks and siege fleets). */
 function siegeSummary(sg) {
   return forceSummary(siegeParties(world, sg).map((q) => ({
     owner: q.owner, n: q.ships,
-    v: q.stacks.reduce((a, g) => a + g.n * worthOf(world, g.design), 0) + q.fleets.reduce((a, f) => a + fleetValue(world, f.ships), 0),
+    v: q.stacks.reduce((a, g) => a + g.n * worthOf(world, g.design), 0) + q.fleets.reduce((a, f) => a + fleetWorth(world, f), 0)
+      + q.flags.reduce((a, A) => a + worthOf(world, A.ship), 0), // admirals' own ships count too (owner, 16 Dec 2026)
   })));
 }
 
@@ -300,7 +301,7 @@ let fsLast = { sizes: new Map(), ref: 0 };
 function fleetSizes() {
   const items = world.fleets.map((f) => {
     const pos = fleetWorldPos(f), [x, y] = toScreen(pos.x, pos.y);
-    return { f, pos, x, y, v: fleetValue(world, f.ships), cx: Math.floor(x / STACK_PX), cy: Math.floor(y / STACK_PX) };
+    return { f, pos, x, y, v: fleetWorth(world, f), cx: Math.floor(x / STACK_PX), cy: Math.floor(y / STACK_PX) };
   });
   const cells = new Map();
   for (const it of items) { const k = `${it.cx},${it.cy}`; (cells.get(k) || cells.set(k, []).get(k)).push(it); }
@@ -722,10 +723,10 @@ function showTip(sx, sy) {
     if (!f) { tip.hidden = true; return; }
     const holdAt = f.wait != null ? world.planets[f.legs[f.leg].to] : null, sg = holdAt && world.sieges.find((x) => x.id === f.wait);
     const FA = f.adm ? world.admirals?.[f.adm] : null;
-    html = `<b>${FA ? `Admiral ${esc(FA.name)}` : 'Fleet'}</b>${FA ? ` <span class="tag">L${FA.level}</span>` : ''} ${f.retreat ? '<span class="tag">retreating</span>' : ''}${holdAt ? '<span class="tag">in a siege</span>' : ''}<br>${who(f.owner)}<br><span class="m">${countShips(f.ships)} ship${countShips(f.ships) === 1 ? '' : 's'}${holdAt ? ` at ${esc(holdAt.name)}, battle in ${inText(sg.startsAt - world.clock)}` : ` → ${esc(world.planets[f.to].name)} in ${inText(f.arrive - world.clock)}`}</span>`;
+    html = `<b>${FA ? `Admiral ${esc(FA.name)}` : 'Fleet'}</b>${FA ? ` <span class="tag">L${FA.level}</span>` : ''} ${f.retreat ? '<span class="tag">retreating</span>' : ''}${holdAt ? '<span class="tag">in a siege</span>' : ''}<br>${who(f.owner)}<br><span class="m">${fleetCount(world, f)} ship${fleetCount(world, f) === 1 ? '' : 's'}${holdAt ? ` at ${esc(holdAt.name)}, battle in ${inText(sg.startsAt - world.clock)}` : ` → ${esc(world.planets[f.to].name)} in ${inText(f.arrive - world.clock)}`}</span>`;
     const stack = fleetsStackedWith(f);
     if (stack.length > 1) { const S = stackSummary(stack); html += `<br><span class="m" style="color:var(--azure)">${stack.length} fleets here · ${forceText(S.n, S.v)} in all</span>${S.each ? `<br><span class="m">${forceLines(S)}</span>` : ''}`; }
-    else html += `<br><span class="m">Worth ${fmtCr(fleetValue(world, f.ships))}</span>`;
+    else html += `<br><span class="m">Worth ${fmtCr(fleetWorth(world, f))}</span>`;
     const fs = fsLast.sizes.get(f.id);
     if (fs && world.fleets.length > 1) html += `<br><span class="m">${fs.share >= 0.999 ? 'The most valuable fleet on the map' : `Arrow size: ${Math.max(1, Math.round(fs.share * 100))}% of the most valuable fleet on the map (${fmtCr(fsLast.ref)})`}</span>`;
   }
@@ -830,6 +831,9 @@ function updateLive() {
   for (const el of document.querySelectorAll('[data-arrive]')) el.textContent = inText(Number(el.dataset.arrive) - world.clock);
 }
 
+/** An admiral's own ship in a list of ships: its name, marked as the admiral's (the ready-made one's name says so already). */
+const flagName = (id) => { const n = world.designs[id]?.name ?? '?'; return `${esc(n)}${/admiral/i.test(n) ? '' : ' <span class="hint">(admiral\'s ship)</span>'}`; };
+const admiralsAt = (P) => Object.values(world.admirals || {}).filter((A) => A.active && A.at === P.id);
 function garrisonTable(P) {
   const byOwner = new Map();
   for (const s of P.garrison) {
@@ -838,6 +842,8 @@ function garrisonTable(P) {
     const list = byOwner.get(s.owner), same = list.find((x) => x.design === s.design);
     if (same) same.n += s.n; else list.push({ ...s });
   }
+  // Admirals parked here: their own ships fight for the world too (owner, 16 Dec 2026).
+  for (const A of admiralsAt(P)) { if (!byOwner.has(A.owner)) byOwner.set(A.owner, []); byOwner.get(A.owner).unshift({ owner: A.owner, design: A.ship, n: 1, flag: true }); }
   if (!byOwner.size) return '<p class="hint">No ships here.</p>';
   let html = '';
   for (const [owner, list] of byOwner) {
@@ -850,7 +856,7 @@ function garrisonTable(P) {
     if (nDef) parts.push(`<span title="Defences count at their full block price, not the 1/5 they cost to build">${fmt(nDef)} defence${nDef === 1 ? '' : 's'}: <b>${fmt(vDef)} cr</b></span>`);
     if (nShip && nDef) parts.push(`total ${fmt(vShip + vDef)} cr`);
     html += `<table><thead><tr><th>${who(owner)}${owner !== P.owner && P.owner !== null ? ' <span class="tag">guest</span>' : ''}</th><th>Ships</th><th>Speed</th></tr></thead><tbody>`;
-    html += list.map((s) => { const d = world.designs[s.design]; return `<tr><td title="${esc(d.cls)} · worth ${fmt(worthOf(world, s.design))} cr each${d.fixed ? ` (built for ${fmt(d.cost)} cr)` : ''}">${esc(d.name)}</td><td>${fmt(s.n)}</td><td>${d.fixed ? '<span title="A defence: never moves or leaves this world">defence</span>' : d.speed < MIN_FLEET_SPEED ? 'fixed' : d.speed.toFixed(1)}</td></tr>`; }).join('');
+    html += list.map((s) => { const d = world.designs[s.design]; return `<tr><td title="${esc(d.cls)} · worth ${fmt(worthOf(world, s.design))} cr each${d.fixed ? ` (built for ${fmt(d.cost)} cr)` : ''}">${s.flag ? flagName(s.design) : esc(d.name)}</td><td>${fmt(s.n)}</td><td>${d.fixed ? '<span title="A defence: never moves or leaves this world">defence</span>' : d.speed < MIN_FLEET_SPEED ? 'fixed' : d.speed.toFixed(1)}</td></tr>`; }).join('');
     html += `</tbody></table><p class="hint" style="margin:2px 0 10px">${parts.join(' · ')}</p>`;
   }
   return html;
@@ -968,7 +974,7 @@ function planetPanel(P) {
   }
 
   // Ships, and moving them.
-  const shipsHere = P.garrison.reduce((a, g) => a + (g.n > 0 ? g.n : 0), 0);
+  const shipsHere = P.garrison.reduce((a, g) => a + (g.n > 0 ? g.n : 0), 0) + admiralsAt(P).length;
   part = `<h2>Ships here (${fmt(shipsHere)})</h2>${garrisonTable(P)}`;
   if (P.horrors > 0) part += `<p class="hint" style="color:${HORROR_WORLD}"><b>Held by ${horrorLine(P)}.</b> They took this world when they beat every fleet that fought here. Each is worth about ${fmt(HORROR.worth)} cr of warships; they never leave or attack other worlds, and anyone who kills every one of them takes the world.</p>`;
   if (world.admirals) {
@@ -1213,6 +1219,7 @@ function admiralPanel(P) {
         return `${t || 'none yet'}${inc ? ` <span class="hint">(incl. ${inc})</span>` : ''}<br><span class="hint">Damage and health: only the ships with the admiral, in the admiral's battles. Income: ${esc(world.planets[A.planet].name)}'s tax. Level ${A.level + 1}: +${pctOf(ADMIRAL_LEVEL_BONUS)} more of each.${govOf(world, A.owner) === 'commonwealth' ? ` Commonwealth: +${pctOf(COMMONWEALTH_SPECIES_BONUS)} more of each for every species living on ${esc(world.planets[A.planet].name)}.` : ''}</span>`; })()}</dd>
       <dt>Admiral's ship</dt><dd>${esc(D?.name ?? '?')} <span class="hint">(${fmt(worthOf(world, A.ship))} of ${fmt(flagshipBudget(A.level))} cr${A.dflt ? `, your level ${A.level} default` : A.custom ? '' : ', ready-made'})</span></dd>
       <dt>Ships with the admiral</dt><dd>${countShips(ships) ? forceText(countShips(ships), fleetValue(world, ships)) : 'no ships'}</dd>
+      <dt>Whole fleet</dt><dd>${forceText(countShips(ships) + 1, fleetValue(world, ships) + worthOf(world, A.ship))}</dd>
       ${countShips(wait) ? `<dt>Waiting at home</dt><dd>${forceText(countShips(wait), fleetValue(world, wait))}</dd>` : ''}
     </dl>`;
   if (A.fleet !== null) html += `<div class="row"><button class="small" data-act="fleet" data-fleet="${A.fleet}">Show the fleet</button></div>`;
@@ -1353,7 +1360,7 @@ function visitingAdmirals(P) {
   for (const A of here) {
     const ships = admiralShips(world, A);
     html += `<div class="route"><b>Admiral ${esc(A.name)}</b> <span class="tag">level ${A.level}</span> <span class="hint">of ${esc(world.planets[A.planet].name)}</span></div>
-      <dl class="kv"><dt>Orders</dt><dd>${ORDER_TEXT(A)}</dd>${admiralPlanText(A)}<dt>Ships with the admiral</dt><dd>${countShips(ships) ? forceText(countShips(ships), fleetValue(world, ships)) : 'no ships'}</dd></dl>`;
+      <dl class="kv"><dt>Orders</dt><dd>${ORDER_TEXT(A)}</dd>${admiralPlanText(A)}<dt>Ships with the admiral</dt><dd>${countShips(ships) ? forceText(countShips(ships), fleetValue(world, ships)) : 'no ships'}</dd><dt>Whole fleet</dt><dd>${forceText(countShips(ships) + 1, fleetValue(world, ships) + worthOf(world, A.ship))} <span class="hint">with the admiral's ship</span></dd></dl>`;
     html += admiralOrderRows(A);
     html += `<div class="row"><button class="small" data-act="goto" data-planet="${A.planet}">Show the admiral's home</button></div>`;
   }
@@ -1372,7 +1379,7 @@ function fleetPanel(f) {
   const stackHtml = S ? `<h2>${stack.length} fleets here · ${forceText(S.n, S.v)}</h2>
     ${S.each ? `<p class="hint">${forceLines(S)}</p>` : ''}
     <p class="hint">These fleets are drawn on top of each other on the map. ${CLICK} one to see it.</p>
-    <div class="list">${stack.map((o, i) => `<button data-act="fleet" data-fleet="${o.id}"${o === f ? ' aria-current="true" style="outline:2px solid var(--azure);background:rgba(110,190,255,.14)"' : ''}><span class="swatch" style="background:${colorOf(o.owner)}"></span><span>${o === f ? '<b>▶ ' : ''}Fleet ${i + 1}: ${forceText(countShips(o.ships), fleetValue(world, o.ships))} → ${esc(world.planets[o.legs[o.leg].to].name)}${o === f ? ' (showing)</b>' : ''}</span><em>${o.owner === null ? 'Militia' : esc(playerName(world, o.owner))}</em></button>`).join('')}</div>` : '';
+    <div class="list">${stack.map((o, i) => `<button data-act="fleet" data-fleet="${o.id}"${o === f ? ' aria-current="true" style="outline:2px solid var(--azure);background:rgba(110,190,255,.14)"' : ''}><span class="swatch" style="background:${colorOf(o.owner)}"></span><span>${o === f ? '<b>▶ ' : ''}Fleet ${i + 1}: ${forceText(fleetCount(world, o), fleetWorth(world, o))} → ${esc(world.planets[o.legs[o.leg].to].name)}${o === f ? ' (showing)</b>' : ''}</span><em>${o.owner === null ? 'Militia' : esc(playerName(world, o.owner))}</em></button>`).join('')}</div>` : '';
   const FA = f.adm ? world.admirals?.[f.adm] : null; // 3.0: the admiral leading it
   return `<h1><span class="swatch" style="background:${colorOf(f.owner)}"></span>${FA ? `Admiral ${esc(FA.name)}'s fleet` : 'Fleet'}${S ? ` ${k} of ${stack.length}` : ''}${FA ? ` <span class="tag">level ${FA.level}</span>` : ''}${f.retreat ? ` <span class="tag">${FA?.recall ? 'going home' : 'retreating'}</span>` : ''}${f.turned != null ? ' <span class="tag">turned back</span>' : ''}</h1>
     <div class="sub">${who(f.owner)}${S ? ` · <span style="color:var(--azure)">fleet ${k} of ${stack.length} here, ${forceText(S.n, S.v)} in all</span>` : ''}</div>
@@ -1386,10 +1393,10 @@ function fleetPanel(f) {
       ${FA ? `<dt>Orders</dt><dd>${ORDER_TEXT(FA)}</dd><dt>Home</dt><dd>${esc(world.planets[FA.planet].name)}</dd><dt>Admiral's ship</dt><dd>${esc(world.designs[FA.ship]?.name ?? '?')}</dd>` : world.auto && !f.retreat ? `<dt>Plan</dt><dd>${G ? `head for ${esc(G.name)}` : 'the nearest enemy'}</dd>` : ''}
       <dt>Route</dt><dd>${lanes} lane / ${f.legs.length - lanes} space</dd>
       <dt>Speed</dt><dd>${f.speed.toFixed(1)}</dd>
-      <dt>Value</dt><dd>${fmt(fleetValue(world, f.ships))} cr</dd>
+      <dt>Value</dt><dd>${fmt(fleetWorth(world, f))} cr${FA ? ` <span class="hint">(incl. the admiral's ship, ${fmt(worthOf(world, FA.ship))})</span>` : ''}</dd>
     </dl>
     ${FA && FA.owner === ui.me && !me().eliminated ? `<h2>Orders for Admiral ${esc(FA.name)}</h2>${admiralOrderRows(FA)}` : ''}
-    <h2>Ships</h2><table><tbody>${rows}</tbody></table>
+    <h2>Ships</h2><table><tbody>${FA ? `<tr><td>${flagName(FA.ship)}</td><td>1</td></tr>` : ''}${rows}</tbody></table>
     ${stackHtml}
     ${f.legs.length > 1 ? `<p class="hint">Route: ${[f.from, ...f.legs.map((l) => l.to)].map((id, k) => { const N = esc(world.planets[id].name); return k === f.leg + 1 ? `<b>${N}</b>` : N; }).join(' → ')}</p>` : ''}
     <p class="hint">${FA ? `Admirals lead their world's ships one hyperlane at a time, deciding again at every world. Give the admiral orders here, at the world the fleet is at, or at the admiral's home world. At an enemy world the battle starts ${fmtHours(HOLD_MS / HOUR_MS)} after they arrive; if the fleet loses, it falls back home with what's left.`
@@ -1423,7 +1430,7 @@ function overviewPanel() {
   const fleets = world.fleets.filter((f) => f.owner === ui.me);
   if (fleets.length) {
     html += '<h2>Your fleets</h2><div class="list">';
-    html += fleets.map((f) => `<button data-act="fleet" data-fleet="${f.id}"><span class="swatch" style="background:${P.color}"></span><span>${countShips(f.ships)} ships → ${esc(world.planets[f.to].name)}</span><em data-arrive="${f.arrive}"></em></button>`).join('');
+    html += fleets.map((f) => `<button data-act="fleet" data-fleet="${f.id}"><span class="swatch" style="background:${P.color}"></span><span>${fleetCount(world, f)} ship${fleetCount(world, f) === 1 ? '' : 's'} → ${esc(world.planets[f.to].name)}</span><em data-arrive="${f.arrive}"></em></button>`).join('');
     html += '</div>';
   }
   html += '<h2>Players</h2><table class="score"><thead><tr><th>Player</th><th>Worlds</th><th>Income</th><th>Ships</th></tr></thead><tbody>';
@@ -2708,7 +2715,7 @@ function openPirates(focusPlanet = null) {
   if (!$('pirates').open) $('pirates').showModal();
 }
 const shipsText = (ships) => Object.entries(ships).filter(([, n]) => n > 0).map(([d, n]) => `${fmt(n)} × ${esc(world.designs[d]?.name ?? '?')}`).join(', ') || 'no ships';
-const fleetWorth = (ships) => Object.entries(ships).reduce((s, [d, n]) => s + (world.designs[d] ? n * worthOf(world, d) : 0), 0);
+const pirateWorth = (ships) => Object.entries(ships).reduce((s, [d, n]) => s + (world.designs[d] ? n * worthOf(world, d) : 0), 0);
 function pirateOrderText(F) {
   const T = F.target;
   if (!T) return '<b>No orders.</b> Send it after some merchants or into a battle.';
@@ -2727,7 +2734,7 @@ function renderPirates(all = false) {
   if (!mine.length) h += '<p class="hint">None yet: hire some below.</p>';
   for (const F of mine) {
     const n = countShips(F.ships), st = F.stats || {};
-    h += `<div class="pir-card" data-pf="${esc(F.id)}"><div class="pir-head"><b>${esc(F.name)}</b><span class="hint">${n ? `${shipsText(F.ships)} · ${fmtCr(fleetWorth(F.ships))}` : 'no ships left'}</span><button class="small" data-pa="rename">Rename</button></div>`;
+    h += `<div class="pir-card" data-pf="${esc(F.id)}"><div class="pir-head"><b>${esc(F.name)}</b><span class="hint">${n ? `${shipsText(F.ships)} · ${fmtCr(pirateWorth(F.ships))}` : 'no ships left'}</span><button class="small" data-pa="rename">Rename</button></div>`;
     h += `<p class="hint">${pirateOrderText(F)}</p>`;
     if (F.last) h += `<p class="hint"><i>${esc(F.last.text)}</i></p>`;
     if (st.battles) h += `<p class="hint">${fmt(st.battles)} battle${st.battles === 1 ? '' : 's'} · ${fmt(st.loot)} cr robbed${st.vats ? ` · ${fmt(st.vats)} vats` : ''} · ${fmtCr(st.lost)} of ships lost</p>`;

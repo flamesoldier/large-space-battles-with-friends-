@@ -14,6 +14,17 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Fleet credits include the admiral's own ship (owner, 16 Dec 2026, screenshot of Battle here: "Flamesoldier 3 ships, 5,676 cr": "it doesn't
+look like admiral credits is included in fleet credits my fleet should be at least 15,000 credits. once this is fixed make it live")**, **live 16 Dec 2026**.
+- Cause: the admiral's ship isn't in `fleet.ships`, and every total on the page added up only those. His fleet: 5,676 + 9,803 (ready-made) =
+  15,479 cr, 4 ships. Display only: the ship was always in the battle, and the war council already counted it (`admiralValue`).
+- Fix: `fleetWorth` / `fleetCount` / `flagOf` (`src/world/world.js`) used by the Battle here box (parked admirals' ships too: they were in the
+  ship count but not the credits), map tooltips, arrow sizes, stacked fleets, fleet panel (Value, Ships list), Ships here, Your fleets. Admiral panel:
+  new Whole fleet line. Leaderboard Force value and Ships in play (`shipsOf(…, true)` in `standings`) count admirals' ships.
+- **Not changed, his to decide**: allies who arrive together draw lots by `s.together`, which still leaves out admirals' ships. Event log
+  sentences ("3 of X's ships arrived") still count without the admiral.
+- Tests in `tools/test-world.mjs`; checked on the built page (battle box, fleet, home world). No battle change: no replay. Patch note added.
+
 **An ordered attack counted the admiral's own fleet twice (owner, 16 Dec 2026, first hours of the friends' game: "all of our shipyards
 were built at the same time and the same cost… how come only 4 of our fleets launched?"; then, with the balance data: "one player is
 attacking a 521 credit world and another player won't attack a 421 credit world")**, **live 16 Dec 2026** (owner, after reading the game's chat log: "it said he did order the attack, good job, you can fix the bug and make it live").

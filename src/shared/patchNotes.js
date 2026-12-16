@@ -8,6 +8,12 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-16-admiral-ship-credits', date: '16 Dec 2026', title: 'Fleet credits include the admiral\'s ship',
+    items: [
+      "Fixed: the credits and ship count shown for a fleet left out the admiral's own ship (worth up to 10,000 cr at level 1). It is now counted everywhere a fleet's strength is shown: the Battle here box, fleets and worlds on the map, the admiral panel (new Whole fleet line), and Force value on the leaderboard. Only the numbers shown change: the admiral's ship was always in the battle.",
+    ],
+  },
+  {
     id: '2026-12-16-attack-order-waits', date: '16 Dec 2026', title: 'Attack orders: the admiral waits for the strength',
     items: [
       "Fixed: an admiral ordered to attack a world that was held too strongly for the fleet set off at once anyway, into a battle it could not win. Now the order stands and the admiral goes as soon as the fleet has the strength, as the admiral panel has always said (\"it is held too strongly for this fleet for now\"). Fleets already on their way are not called back.",

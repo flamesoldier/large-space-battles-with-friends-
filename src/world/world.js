@@ -2531,6 +2531,12 @@ export const countShips = (ships) => Object.values(ships).reduce((s, n) => s + n
 export const worthOf = (world, id) => world.designs[id].worth ?? world.designs[id].cost;
 export const fleetValue = (world, ships) => Object.entries(ships).reduce((s, [d, n]) => s + worthOf(world, d) * n, 0);
 
+/** The admiral leading a fleet (his own ship flies and fights with it, but isn't in f.ships), or null. */
+export const flagOf = (world, f) => (f.adm ? world.admirals?.[f.adm] ?? null : null);
+/** Ships and credits of a whole fleet, the admiral's own ship included (16 Dec 2026): what players are shown. */
+export const fleetCount = (world, f) => countShips(f.ships) + (flagOf(world, f) ? 1 : 0);
+export const fleetWorth = (world, f) => { const A = flagOf(world, f); return fleetValue(world, f.ships) + (A ? worthOf(world, A.ship) : 0); };
+
 export function fmtHours(h) {
   if (h < 1 / 60) return 'under a minute';
   if (h < 59.5 / 60) return `${Math.round(h * 60)} min`;
@@ -2598,7 +2604,7 @@ export function siegeParties(world, s) {
   for (const g of P.garrison) if (g.n > 0) { const q = party(g.owner); q.stacks.push(g); q.ships += g.n; }
   if (P.horrors > 0) { const q = party(null); q.horrors = P.horrors; q.ships += P.horrors; } // 8 Dec 2026: horrors hold this world (they fight as the militia's side)
   for (const A of parkedAt(world, P)) { const q = party(A.owner); q.flags.push(A); q.ships += 1; } // 3.0: an admiral here fights with his ship
-  for (const f of siegeFleets(world, s)) { const n = countShips(f.ships); if (!n) continue; const q = party(f.owner); q.fleets.push(f); q.ships += n; }
+  for (const f of siegeFleets(world, s)) { const n = countShips(f.ships); if (!n) continue; const q = party(f.owner); q.fleets.push(f); q.ships += n + (flagOf(world, f) ? 1 : 0); }
   const list = [...by.values()];
   for (const a of list) a.enemy = list.some((b) => hostile(world, a.owner, b.owner));
   return list;
