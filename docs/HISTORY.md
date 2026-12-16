@@ -14,6 +14,23 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**An ordered attack counted the admiral's own fleet twice (owner, 16 Dec 2026, first hours of the friends' game: "all of our shipyards
+were built at the same time and the same cost… how come only 4 of our fleets launched?"; then, with the balance data: "one player is
+attacking a 521 credit world and another player won't attack a 421 credit world")**, **on `v3-dev`, not live yet**.
+- Why only some launched (nothing wrong): after the first wave a fleet is 3 ships (up to 6,000 cr) + the ready-made admiral ship (9,803) =
+  13,796–15,806 in his game. An admiral starts no fight worse than 1 : 1.5 (`PLAN_FAIR`), so he needs militia ÷ 1.5. His galaxy (seed 27437,
+  14 seats, rebuilt from the seed: positions and militia ship counts match his screenshot): 2-lane militia worlds 22,805–23,490 (needs
+  15,204–15,660), 3-lane 23,805–24,860 (needs 15,870+), 4-lane 25,017+ (needs 16,678+). Only homes 5, 10, 11, 12, 13 have a 2-lane
+  neighbour; of the claimed ones 5, 10 and 11 launched (13 is Razz: 14,600, too little; 12 unclaimed). The rest go after the second wave.
+- The bug: the fourth launch (home 3, Fenenmir IV; nearest need 16,363) can't happen without an order. `council()` counts a parked admiral's
+  attack order at its target as if he had set off (so defenders see it); his own `warPlan` then took that entry for a friend on the way and
+  judged the attack with twice his strength (debug: M 31,600 for V 15,800 against 25,995), so an order went at once against anything up to
+  3× his fleet, against the 13 Dec rule and the panel's own text ("held too strongly for this fleet for now"). The same for a fair-warning
+  notice (`A.notice`). Which player gave the order isn't in the balance data: assumed, to be confirmed by the owner.
+- Fix: `goingTo` entries carry their admiral (`A`); `side()` in `warPlan` skips his own (`src/world/world.js`). Now: ordered at Morenka
+  (25,995) with 15,800 he stays (muster, order kept) and sets off after the second wave (21,800). Test in `tools/test-world.mjs` (a world held
+  by 2.25× his fleet: he waits). Patch note added. No battle code changed: no replay.
+
 **Choose how many biosphere domes and cloning vats to build (owner, 16 Dec 2026: "can you make it so players can choose how many biosphere
 domes and/or cloning vats they build")**, **live 16 Dec 2026** (owner: "sounds good, make it live!"). Before: buttons for 1 dome, ×10 domes or 1 vat. Now the Citizens
 section has a row each: name and price, a number box, and a Build button with the total (free robbed vats counted first); "Not enough

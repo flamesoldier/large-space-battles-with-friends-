@@ -3545,6 +3545,10 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   const h1 = hold(200), h2 = hold(40);
   ok(all(h1, (r) => r.held && r.A.aim !== r.X && r.A.order.kind === 'attack') === 4, 'ordered to attack a world held by five times his fleet: the order stands, but he doesn\'t throw his fleet at it');
   ok(all(h2, (r) => !r.held && r.A.aim === r.X) === 4, 'ordered to attack a world held by about his own strength: he goes');
+  // 16 Dec 2026: his own order is counted at its target as if he had set off; his own plan took that for a friend on the way and
+  // judged the attack at twice his strength, so he went for anything up to three times his fleet.
+  const h3 = hold(90);
+  ok(all(h3, (r) => r.held && r.A.aim !== r.X && r.A.order.kind === 'attack') === 4, 'ordered to attack a world held by over twice his fleet: he waits for the strength too (he never counts himself twice)');
   const home1 = seeds.map((seed) => {
     const { w, ch } = setup(seed, 4); const [bB, Y, a1, X] = ch;
     const G = adm(w, 0, Y, Y, 3, { yards: true }); G.order = { kind: 'defend', to: Y };

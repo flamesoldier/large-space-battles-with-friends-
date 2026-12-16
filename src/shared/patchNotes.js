@@ -8,6 +8,12 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-16-attack-order-waits', date: '16 Dec 2026', title: 'Attack orders: the admiral waits for the strength',
+    items: [
+      "Fixed: an admiral ordered to attack a world that was held too strongly for the fleet set off at once anyway, into a battle it could not win. Now the order stands and the admiral goes as soon as the fleet has the strength, as the admiral panel has always said (\"it is held too strongly for this fleet for now\"). Fleets already on their way are not called back.",
+    ],
+  },
+  {
     id: '2026-12-16-choose-domes-vats', date: '16 Dec 2026', title: 'Choose how many domes and vats to build',
     items: [
       "Biosphere domes and cloning vats each have a number box now: open Citizens on one of your worlds, type how many you want (up to 100 at a time) and press Build. The button shows the total price before you buy, and counts any free cloning vats your pirates robbed. Prices haven't changed.",

@@ -1815,7 +1815,7 @@ function council(world) {
   const maps = hit && hit.era === era ? hit.maps : new Map(); // reach maps stay good while no time passes and no world changes hands
   const planets = world.planets, units = [], stand = new Map(), coming = new Map(), parked = [], appointed = new Map();
   const comp = new Map(), has = (o, d, cr) => { if (o === null || o === undefined || world.designs[d]?.flagship) return; let m = comp.get(o); if (!m) comp.set(o, (m = new Map())); m.set(d, (m.get(d) || 0) + cr); }; // what each player has in play, by design (credits)
-  const goingTo = (id, o, v, eta, late = eta) => { let x = coming.get(id); if (!x) coming.set(id, (x = [])); x.push({ o, v, eta, late }); };
+  const goingTo = (id, o, v, eta, late = eta, A = null) => { let x = coming.get(id); if (!x) coming.set(id, (x = [])); x.push({ o, v, eta, late, A }); }; // (A: the parked admiral whose order or warning this is, so his own plan doesn't count him twice)
   const add = (id, o, v, mob = 0) => { let x = stand.get(id); if (!x) stand.set(id, (x = new Map())); const y = x.get(o) || { v: 0, mob: 0 }; y.v += v; y.mob += mob; x.set(o, y); };
   for (const P of planets) {
     for (const g of P.garrison) if (g.n > 0) {
@@ -1891,7 +1891,7 @@ function council(world) {
     if (!u.parked || !u.n || to == null || u.node === to || !planets[to] || !hostile(world, planets[to].owner, u.o)) continue;
     const h = C.raid(u)[to];
     // (`late`: the latest he'd get there if he waits out the whole warning; he sets off as soon as the defenders could be there)
-    if (h < Infinity) goingTo(to, u.o, u.v, world.clock + h * HOUR_MS, tier[to] > 0 && PLAN_OPTIONS.notice ? Math.max(world.clock, (u.A.notice?.to === to ? u.A.notice.at : world.clock) + PLAN_NOTICE_HOURS * HOUR_MS) + h * HOUR_MS : undefined);
+    if (h < Infinity) goingTo(to, u.o, u.v, world.clock + h * HOUR_MS, tier[to] > 0 && PLAN_OPTIONS.notice ? Math.max(world.clock, (u.A.notice?.to === to ? u.A.notice.at : world.clock) + PLAN_NOTICE_HOURS * HOUR_MS) + h * HOUR_MS : undefined, u.A);
   }
   councilCache.set(world, C);
   return C;
@@ -1975,7 +1975,8 @@ export function warPlan(world, A, P, all, foe = undefined, guard = undefined) {
   const side = (id, by = Infinity) => {
     let mine = 0, foeV = 0, foeMob = 0, eta = Infinity, late = Infinity;
     for (const [x, y] of C.stand.get(id) || []) { if (allied(world, x, o)) mine += y.v; else if (hostile(world, x, o)) { foeV += y.v * pv(x); foeMob += y.mob * pv(x); if (y.mob > 0) eta = late = world.clock; } }
-    for (const c of C.coming.get(id) || []) { if (c.eta > by) continue; if (allied(world, c.o, o)) mine += c.v; else if (hostile(world, c.o, o)) { foeV += c.v * pv(c.o); foeMob += c.v * pv(c.o); eta = Math.min(eta, c.eta); late = Math.min(late, c.late ?? c.eta); } }
+    for (const c of C.coming.get(id) || []) { if (c.eta > by || c.A === A) continue; // (his own attack order or fair warning is counted there as if he had set off: he is V, not a friend on the way as well. 16 Dec 2026)
+      if (allied(world, c.o, o)) mine += c.v; else if (hostile(world, c.o, o)) { foeV += c.v * pv(c.o); foeMob += c.v * pv(c.o); eta = Math.min(eta, c.eta); late = Math.min(late, c.late ?? c.eta); } }
     return { mine, foe: foeV, mob: foeMob, eta, late };
   };
   const ordered = new Set(Object.values(world.admirals).filter((B) => B.active && B.owner === o && B.order?.kind === 'attack').map((B) => B.order.to)); // (his own order too: he weighs it here when it has to wait)
