@@ -14,6 +14,15 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Choose how many biosphere domes and cloning vats to build (owner, 16 Dec 2026: "can you make it so players can choose how many biosphere
+domes and/or cloning vats they build")**, on `v3-dev`, **not live yet**. Before: buttons for 1 dome, ×10 domes or 1 vat. Now the Citizens
+section has a row each: name and price, a number box, and a Build button with the total (free robbed vats counted first); "Not enough
+credits" shows when it's too dear. The ×10 button is gone (type 10).
+- `buyRow` / `buyQuote` / `buyN` (`src/galaxy/app.js`), `.buy-row` (`index.html`). The number survives panel rebuilds, goes back to 1 after a
+  purchase (no accidental repeat) and on another world. Empty counts as 1, over 100 as 100 (`MAX_BUILDING_ORDER`, unchanged).
+- Page only: the server's `buyBuildings` already took 1 to 100 at once; prices, rules, the save and battles are unchanged. Tutorial line
+  reworded, patch note added. Checked in headless Chrome on computer and phone sizes; no replay (no battle change).
+
 **Militia always pay 15% bounty (owner, 16 Dec 2026: "militia should be like pirates they should always pay 15%. make it live when your
 done, don't bother to add a patch note")**, **live 16 Dec 2026**, no patch note as asked. Before: militia counted as a player with 1 world
 (10% with 1 world, 5% from 4 worlds up). A typical 3-lane militia world (25,040 cr of ships) now pays 3,756 cr whatever your size.

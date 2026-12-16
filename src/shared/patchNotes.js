@@ -8,6 +8,12 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-16-choose-domes-vats', date: '16 Dec 2026', title: 'Choose how many domes and vats to build',
+    items: [
+      "Biosphere domes and cloning vats each have a number box now: open Citizens on one of your worlds, type how many you want (up to 100 at a time) and press Build. The button shows the total price before you buy, and counts any free cloning vats your pirates robbed. Prices haven't changed.",
+    ],
+  },
+  {
     id: '2026-12-16-safe-haven', date: '16 Dec 2026', title: 'The Commonwealth: a safe haven',
     items: [
       "Commonwealth admirals now get +5% ship damage, ship health and income for every species living on their home world. The first one used to give nothing.",

@@ -15,7 +15,7 @@ import { replayPageParts } from './replayFile.js';
 import { BT, HORROR } from '../shared/blocks.js';
 import { decodeDesign, encodeDesign, analyzeDesign, designCost, STANCE_INFO, PLACE_INFO } from '../shared/shipStats.js';
 import { SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, SHIPYARD_CROWDING_VALUE, SHIPYARD_SELL_REFUND, crowdingMult, defensePrice, defenceReadyText, DEFENSE_PRICE_SHARE, MAX_DEFENSE_ORDER, MAX_SHIPYARD_ORDER, crowdingSurcharge, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS, EDIT_HOURS,
-  DOME_PRICE, VAT_PRICE, VAT_RATE, DOME_CAPACITY, AUTO_DOME_HOURS, POP_GROWTH, CITIZEN_TAX, CITIZEN_ROYALTY, BUILDING_PAYBACK_HOURS, REBEL_HOURS as GOV_REBEL_HOURS, COMMONWEALTH_SPECIES_BONUS } from '../shared/economy.js';
+  DOME_PRICE, VAT_PRICE, VAT_RATE, DOME_CAPACITY, AUTO_DOME_HOURS, POP_GROWTH, CITIZEN_TAX, CITIZEN_ROYALTY, BUILDING_PAYBACK_HOURS, MAX_BUILDING_ORDER, REBEL_HOURS as GOV_REBEL_HOURS, COMMONWEALTH_SPECIES_BONUS } from '../shared/economy.js';
 import { speciesAt, popOf, housingOf, refugeesFrom, playerSpecies, citizenRateParts } from '../world/citizens.js';
 import { portraitHTML, shrinkPicture } from './species.js';
 import { flagshipBudget, levelFor, BOONS, ADMIRAL_LEVEL_BONUS } from '../shared/flagship.js';
@@ -1050,6 +1050,29 @@ function tradePanel(P, mine) {
   return html;
 }
 
+// How many domes / vats to build (owner, 16 Dec 2026: "players can choose how many biosphere domes and/or cloning vats they
+// build"): a number box and one Build button each. Kept here so a panel rebuild doesn't lose it; back to 1 on another world.
+let buyN = { planet: -1, dome: 1, vat: 1 };
+const buyCount = (kind, planetId) => (buyN.planet === planetId ? buyN[kind] : 1);
+/** What the Build button says and whether it can be pressed, for `n` of `kind`. */
+function buyQuote(kind, n) {
+  const free = kind === 'vat' ? Math.min(n, me().freeVats || 0) : 0; // vats robbed from merchants (as in buyBuildings)
+  const price = (n - free) * (kind === 'dome' ? DOME_PRICE : VAT_PRICE);
+  const tech = hasTech(world, ui.me, kind === 'dome' ? 'dome' : 'vats');
+  return {
+    text: `Build ${fmt(n)} · ${free ? `${fmt(free)} free${price ? ` + ${fmt(price)} cr` : ''}` : `${fmt(price)} cr`}`,
+    off: !!busy || !tech || me().credits < price, short: tech && me().credits < price, tech,
+  };
+}
+function buyRow(kind, planetId) {
+  const n = buyCount(kind, planetId), q = buyQuote(kind, n), dome = kind === 'dome', name = dome ? 'Biosphere domes' : 'Cloning vats';
+  const each = dome ? `${fmt(DOME_PRICE)} cr each` : `${fmt(VAT_PRICE)} cr each${me().freeVats ? `, ${fmt(me().freeVats)} free` : ''}`;
+  const tip = `${q.tech ? '' : `Not researched yet: research ${name} first (Research button). `}${dome
+    ? `Each makes the air, water and food for ${DOME_CAPACITY} more citizens. Pays for itself in about ${BUILDING_PAYBACK_HOURS} h when it fills with your own species.`
+    : `Each makes ${VAT_RATE} of your own species an hour while there is empty housing. Pays for itself in about ${BUILDING_PAYBACK_HOURS} h. Destroyed if the world is taken.`}`;
+  return `<div class="buy-row" title="${tip}"><span><b>${name}</b> <span class="hint">· ${each}</span></span><input type="number" inputmode="numeric" min="1" max="${MAX_BUILDING_ORDER}" step="1" value="${n}" data-buyn="${kind}" aria-label="How many ${name.toLowerCase()} to build" ${q.tech ? '' : 'disabled'}><button class="small go" data-act="buy" data-kind="${kind}" data-n="${n}" ${q.off ? 'disabled' : ''}>${q.text}</button><span class="why" ${q.short ? '' : 'hidden'}>Not enough credits</span></div>`;
+}
+
 // 3.0 citizens (owner, 7 Dec 2026): who lives here, housing and growth, and (your own worlds) domes and cloning vats.
 function citizensPanel(P, mine) {
   const C = world.citizens?.[P.id];
@@ -1076,9 +1099,7 @@ function citizensPanel(P, mine) {
   const purs = [...new Set(Object.keys(C.p).map((k) => world.species[k]?.owner ?? null).filter((o) => o !== null && royaltyMult(world, o) > 1))];
   html += `<p class="hint">Every citizen pays whoever holds this world ${CITIZEN_TAX} cr/h, and pays the player whose species it is ${CITIZEN_ROYALTY} cr/h on top, wherever it lives${purs.length ? ` (${purs.map((o) => esc(playerName(world, o))).join(', ')}: Purist Regime, ${fmt(CITIZEN_ROYALTY * royaltyMult(world, purs[0]))} cr/h)` : ''}.</p>`;
   if (mine && !me().eliminated) {
-    const cr = me().credits;
-    html += `<div class="row"><button class="small go" data-act="buy" data-kind="dome" data-n="1" ${busy || cr < DOME_PRICE || !hasTech(world, ui.me, 'dome') ? 'disabled' : ''} title="${hasTech(world, ui.me, 'dome') ? '' : 'Not researched yet: research Biosphere domes first (Research button). '}Makes the air, water and food for ${DOME_CAPACITY} more citizens. Pays for itself in about ${BUILDING_PAYBACK_HOURS} h when it fills with your own species.">Biosphere dome · ${fmt(DOME_PRICE)} cr</button><button class="small" data-act="buy" data-kind="dome" data-n="10" ${busy || cr < DOME_PRICE * 10 || !hasTech(world, ui.me, 'dome') ? 'disabled' : ''}>×10 · ${fmt(DOME_PRICE * 10)} cr</button>
-      <button class="small go" data-act="buy" data-kind="vat" data-n="1" ${busy || (cr < VAT_PRICE && !me().freeVats) || !hasTech(world, ui.me, 'vats') ? 'disabled' : ''} title="${hasTech(world, ui.me, 'vats') ? '' : 'Not researched yet: research Cloning vats first (Research button). '}Makes ${VAT_RATE} of your own species an hour while there is empty housing. Pays for itself in about ${BUILDING_PAYBACK_HOURS} h. Destroyed if the world is taken.">Cloning vat · ${me().freeVats ? `free (${fmt(me().freeVats)} left)` : `${fmt(VAT_PRICE)} cr`}</button></div>`;
+    html += buyRow('dome', P.id) + buyRow('vat', P.id);
     html += `<p class="hint">${C.v ? `<b>${fmt(C.v)} cloning vat${C.v === 1 ? '' : 's'}</b> here. ` : ''}Cloning vats are how you bring your own species to a world you took. They need empty housing, so build domes too. Vats are destroyed if the world is taken; domes and citizens stay.</p>`;
   }
   return html;
@@ -1467,6 +1488,7 @@ $('panel').addEventListener('click', (e) => {
   else if (act === 'use-lanes') { move.lanes = true; move.avoid = false; refreshPreview(); renderPanel(true); }
 });
 $('panel').addEventListener('change', (e) => {
+  if (e.target.dataset.buyn) e.target.value = buyCount(e.target.dataset.buyn, sel.id); // an empty or too big number shows what will be built
   if (e.target.dataset.act === 'rally') setRallyPoint(sel.id, e.target.value === '' ? null : Number(e.target.value));
   if (e.target.dataset.act === 'dest') setDest(sel.id, e.target.value === '' ? null : Number(e.target.value));
   if (e.target.dataset.act === 'adm-foe' && e.target.value !== '') setAdmOrder(e.target.dataset.adm, { kind: 'player', to: Number(e.target.value) });
@@ -1474,6 +1496,14 @@ $('panel').addEventListener('change', (e) => {
   if (e.target.dataset.act === 'avoid') { move.avoid = e.target.checked; refreshPreview(); renderPanel(true); }
 });
 $('panel').addEventListener('input', (e) => {
+  const kind = e.target.dataset.buyn;
+  if (kind) { // how many domes / vats: reprice the button without rebuilding the box being typed in
+    if (buyN.planet !== sel.id) buyN = { planet: sel.id, dome: 1, vat: 1 };
+    const n = buyN[kind] = Math.max(1, Math.min(MAX_BUILDING_ORDER, Math.floor(Number(e.target.value)) || 1));
+    const row = e.target.closest('.buy-row'), b = row.querySelector('button'), q = buyQuote(kind, n);
+    b.dataset.n = n; b.textContent = q.text; b.disabled = q.off; row.querySelector('.why').hidden = !q.short;
+    return;
+  }
   const d = e.target.dataset.ship;
   if (!d || !move) return;
   const have = shipsAt(world.planets[move.from], ui.me)[d] || 0;
@@ -1731,6 +1761,7 @@ async function buyHere(planetId, kind, n) {
   if (!r.ok) return toast(r.error, true);
   const what = kind === 'dome' ? (n === 1 ? 'A biosphere dome' : `${n} biosphere domes`) : (n === 1 ? 'A cloning vat' : `${n} cloning vats`);
   toast(`${what} built at ${world.planets[planetId].name} (${r.free ? `${fmt(r.free)} free from robbed merchants, ` : ''}${fmt(r.price)} cr).`);
+  if (buyN.planet === planetId) buyN[kind] = 1; // so a second press can't repeat a big order by accident
   save(); renderPanel(true);
 }
 
