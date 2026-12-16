@@ -15,7 +15,7 @@ the end still applies.
 ## Version 3.0 (started 5 Dec 2026)
 
 **Choose how many biosphere domes and cloning vats to build (owner, 16 Dec 2026: "can you make it so players can choose how many biosphere
-domes and/or cloning vats they build")**, on `v3-dev`, **not live yet**. Before: buttons for 1 dome, ×10 domes or 1 vat. Now the Citizens
+domes and/or cloning vats they build")**, **live 16 Dec 2026** (owner: "sounds good, make it live!"). Before: buttons for 1 dome, ×10 domes or 1 vat. Now the Citizens
 section has a row each: name and price, a number box, and a Build button with the total (free robbed vats counted first); "Not enough
 credits" shows when it's too dear. The ×10 button is gone (type 10).
 - `buyRow` / `buyQuote` / `buyN` (`src/galaxy/app.js`), `.buy-row` (`index.html`). The number survives panel rebuilds, goes back to 1 after a
