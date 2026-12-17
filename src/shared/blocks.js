@@ -194,7 +194,11 @@ export function outerThrust(cells, w, h, hp = null, mark = null) {
 // increase max turn rate"): the raw rate (turnK × torque ÷ I) goes through turnCap × tanh(raw ÷ turnCap) instead of a hard 2.5. Slow
 // ships are unchanged (tanh is straight near 0); each extra thruster helps less near the top; 90% of the new top needs ~2× the turning
 // thrust that reached the old cap. turnCap 3.5 = 301°/s in battle (was 2.5 = 215°/s). tools/turn-rate.mjs measures it.
-export const MOVE = { turnK: 9, damp: 0.5, gimbal: 0.5, turnCap: 3.5 };
+// Swing (owner, 17 Dec 2026: Leigh's Admiral Cube, 39°/s, "seem very agile still… it seems like they turn quickly too"): a hull no longer
+// starts and stops turning at once. It gets up to its turn rate, and comes off it, over MOVE.swing radians of turning (at a steady
+// angular acceleration of rate² ÷ (2 × swing)), so the time to reach full rate is 2 × swing ÷ rate: nothing a player can see for a
+// fast turner (300°/s: 0.2 s), a second or more for a slow one (39°/s: 1.5 s; 18°/s: 3.3 s). 0 = off (the old instant turning).
+export const MOVE = { turnK: 9, damp: 0.5, gimbal: 0.5, turnCap: 3.5, swing: 0.52 };
 /**
  * Thrust by direction for a hull (live blocks only when `hp` is given): { all, fwd, back, up, down (thrust pushing toward −x … ),
  * tp, tn (torque available to turn toward +y / −y), mass, I (moment of inertia about the centre of mass, in blocks), cx, cy }.

@@ -1268,8 +1268,17 @@ export class Battle {
         if ((kf < kl ? kf : kl) < FACE_KEEP) face = null;
       }
     }
-    const da = wrapAngle((face !== null ? face : desired) - e.a), mt = (da > 0 ? mv[MV_TP] : mv[MV_TN]) * DT;
-    e.a = wrapAngle(e.a + (da > mt ? mt : da < -mt ? -mt : da));
+    const da = wrapAngle((face !== null ? face : desired) - e.a), top = da > 0 ? mv[MV_TP] : mv[MV_TN];
+    if (MOVE.swing > 0) {
+      // Swing (17 Dec 2026, see MOVE in blocks.js): the hull's spin (e.va) builds up to its turn rate and comes off it again at a
+      // steady rate, braking in time to stop on the heading it wants, so a slow turner swings round instead of flicking about.
+      const acc = (top * top) / (2 * MOVE.swing), ad = da < 0 ? -da : da;
+      let w = Math.sqrt(2 * acc * ad); if (w > top) w = top; if (da < 0) w = -w;
+      const dv = acc * DT, dw = w - e.va;
+      let va = e.va + (dw > dv ? dv : dw < -dv ? -dv : dw), st = va * DT;
+      if (va * da > 0 && (st < 0 ? -st : st) >= ad) { st = da; va = 0; } // there this tick: stop on it
+      e.va = va; e.a = wrapAngle(e.a + st);
+    } else { const mt = top * DT; e.a = wrapAngle(e.a + (da > mt ? mt : da < -mt ? -mt : da)); }
     e.c = Math.cos(e.a); e.s = Math.sin(e.a);
     // Travelling one way while facing another (strafing past its goal): thrust along the way it's going.
     const tc = face !== null ? Math.cos(desired) : e.c, ts = face !== null ? Math.sin(desired) : e.s;

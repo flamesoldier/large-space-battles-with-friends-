@@ -14,6 +14,23 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Swing: slow turners take time to start and stop a turn (owner, 17 Dec 2026, on the entry below: "39/s is not fast though? 300 is the
+fastest that's a tenth of the fastest turning ship"; the cube that looks too agile: "The big Admiral Cube")**. **On `v3-dev` only, NOT
+live: shown to him, waiting for his word** (no patch note, designer tooltip or `dist/` build yet: do those, `npm test` and the bench when
+he says go; `MOVE.swing: 0` switches it off).
+- Why a 39 deg/s hull looked nimble (re-fight of b705, the Admiral Cube second by second): hulls started and stopped turning at once, so
+  it flicked its nose from full rate one way to full rate the other 55 times in 88 s (37 a minute; Skirmisher range bands and crowd
+  steering each change the heading it wants), at 33 speed (the cap) all the while; and its rate climbed 39 -> 59 once 8% of its blocks
+  were gone (armour shot off beside the mega thrusters opens them to the side: more turning push; not changed, offered to him).
+- Change: `MOVE.swing` 0.52 rad (30 deg) in `blocks.js`; `battle.js` steering (where `e.a` is set) now keeps a spin in `e.va` (was unused
+  on ships) that builds to the turn rate and comes off it at rate^2 / (2 x swing), braking to stop on the heading wanted. Time to full
+  rate = 2 x swing / rate: 300 deg/s 0.2 s, 180 0.33 s, 39 1.5 s, 18 3.3 s. Turn rates themselves unchanged.
+- Measured (`tools/turn-watch.mjs --swing 0` against 0.52, same fight): Admiral Cube swings 37 -> 12 a minute, fastest 59 -> 40 deg/s;
+  Mini Cube 29 -> 16; fight still 88 s, ships left 3:6 -> 3:4. Bench 1000 v 1000 side by side: 244 s both, survivors 85:29 -> 74:46,
+  block deaths 255,391 -> 254,581, 4.30 -> 4.37 MB, compute 16.35 vs 16.30 s. `test-designer` passes. Replays sent:
+  "Cube-turning-BEFORE / AFTER" (3 Mini Cubes + Admiral Cube against 17 militia).
+
+
 **Leigh's cubes and turn rate: measured, nothing changed yet (owner, 17 Dec 2026: "leigh has been building cubes that have a much
 poorer turn rate than other ships but they seem very agile still i know they are fast but it seems like they turn quickly too")**.
 From his balance-data export (66 battles), two new tools: `tools/design-moves.mjs <export> [owner]` (every design's turn rate, speeds and
