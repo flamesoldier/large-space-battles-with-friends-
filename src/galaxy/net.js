@@ -17,6 +17,7 @@ export class Net {
     this.copy = new WorldCopy(); // the pieces of the world the server sent (it sends only what changed)
     this.replays = []; // replay ids (the server sends the list only when it changed)
     this.rv = -1; // version of that list
+    this.cv = 0; this.cm = 0; // chat: version we have, newest message we hold (only a poll moves it: what we send ourselves may overtake someone else's)
     this.state = null; // last snapshot (without the world once we have it)
     this.received = 0; // performance.now() when gameNow was measured
     this.online = true;
@@ -52,7 +53,8 @@ export class Net {
     }
     if (s.replays) { this.replays = s.replays; this.rv = s.rc; }
     s.replays = this.replays;
-    this.state = { ...s, world: undefined, wdelta: undefined };
+    if (s.chat) { this.cv = s.chat.v; for (const m of s.chat.messages) this.cm = Math.max(this.cm, m.id); }
+    this.state = { ...s, world: undefined, wdelta: undefined, chat: undefined };
     this.online = true;
     if (s.build && BUILD && s.build !== BUILD) this.onOutdated?.();
     this.onState?.(s);
@@ -60,7 +62,7 @@ export class Net {
 
   /** First load: resolves true with the state applied, or false when not logged in. */
   async fetchState() {
-    const res = await fetch(`/api/state?wv=${this.wv}&rc=${this.rv}`, { headers: H, credentials: 'same-origin' });
+    const res = await fetch(`/api/state?wv=${this.wv}&rc=${this.rv}&cv=${this.cv}&cm=${this.cm}`, { headers: H, credentials: 'same-origin' });
     if (res.status === 401) return false;
     if (res.status === 503) { this.noGame = true; return false; } // nothing set up on the server yet
     if (!res.ok) throw new Error(`Server error (${res.status})`);
@@ -75,7 +77,7 @@ export class Net {
     let backoff = 1000;
     while (this.polling) {
       try {
-        const res = await fetch(`/api/state?v=${this.v}&wv=${this.wv}&rc=${this.rv}`, { headers: H, credentials: 'same-origin' });
+        const res = await fetch(`/api/state?v=${this.v}&wv=${this.wv}&rc=${this.rv}&cv=${this.cv}&cm=${this.cm}`, { headers: H, credentials: 'same-origin' });
         if (res.status === 401) { this.polling = false; this.onLoggedOut?.(); return; }
         if (!res.ok) throw new Error(String(res.status));
         this.take(await res.json());
@@ -100,6 +102,15 @@ export class Net {
     if (r.outdated) this.onOutdated?.();
     if (r.state) { this.take(r.state); delete r.state; }
     return r;
+  }
+
+  /** Chat: send a message ({ to: 'all' or a player id, text }) or say how far you've read ({ to, id }, '/read'). */
+  async chat(body, what = '') {
+    try {
+      const res = await fetch(`/api/chat${what}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...H }, body: JSON.stringify(body), credentials: 'same-origin' });
+      if (res.status === 401) return { ok: false, error: 'Please log in again.' };
+      return await json(res);
+    } catch { return { ok: false, error: 'Can\'t reach the server, so it wasn\'t sent. Try again.' }; }
   }
 
   /** 3.0: send your species' portrait (base64 of a small PNG/JPEG/WebP): { ok, img } or { ok: false, error }. */

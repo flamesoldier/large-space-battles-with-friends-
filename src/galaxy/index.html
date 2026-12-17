@@ -732,6 +732,7 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
     <button id="trade-btn" title="Trade routes, resources and merchant shipyards" hidden>Trade</button>
     <button id="pirates-btn" title="Hire pirates to rob merchants or join battles. Nobody sees who sent them." hidden>Pirates</button>
     <button id="dip-btn" title="Allies, trading partners, neutrals and enemies">Diplomacy<span class="badge" id="dip-badge" hidden>0</span></button>
+    <button id="chat-btn" title="Talk to everyone, or privately to one player" hidden>Chat<span class="badge" id="chat-badge" hidden>0</span></button>
     <button id="combat-btn" title="Every battle and captured world, with replays">Combat log<span class="badge" id="combat-badge" hidden>0</span></button>
     <button id="lb-btn" title="Every player's worlds, ships, kills, deaths, credits and more, ranked">Leaderboards</button>
     <button id="econ-btn" title="Where your credits came from and what you spent them on">Economy</button>
@@ -776,6 +777,7 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
       <button id="fit" title="Show the whole galaxy">Fit</button>
       <button id="full" class="full" title="Full screen: just the map (Esc to leave)" aria-label="Full screen map" aria-pressed="false"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path class="grow-ico" d="M1.5 5.5v-4h4M10.5 1.5h4v4M14.5 10.5v4h-4M5.5 14.5h-4v-4"/><path class="shrink-ico" d="M5.5 1.5v4h-4M14.5 5.5h-4v-4M10.5 14.5v-4h4M1.5 10.5h4v4"/></svg></button>
     </div>
+    <section id="chat" aria-label="Chat" hidden></section>
   </main>
 
   <aside>

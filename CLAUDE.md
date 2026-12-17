@@ -136,6 +136,7 @@ Galaxy
 - Nobody has a colour until they pick one: joining shows all 18, taken ones with the player's name; bots give theirs up (15 Dec).
 - Bots earn double income. Tutorial: Basic starts on first login; the **Advanced tutorial is his to build**; an
   immigration system comes later.
+- Chat (17 Dec): group and private; messages live in `server/chat.mjs` / `data/chat.json`, **never in the world** (every browser gets all of it).
 - World panel: shipyards first; every section folds and starts closed (open ones remembered per browser); shipyards of one design share a folding box with Edit all (14 Dec).
 - Phones: every phone change sits inside the phone media queries (`PHONE` in `galaxy/app.js`); computers unchanged. Screens live behind the Menu button, the panel folds, tooltips show on a held finger (14 Dec); check with `tools/phone-audit.mjs`.
 

@@ -47,6 +47,7 @@ import { PATCH_NOTES } from '../shared/patchNotes.js';
 import { tutorialPages } from './tutorial.js';
 import { makeGuide, rectOf } from './guide.js';
 import { installHoldTip } from '../shared/holdTip.js';
+import { makeChat } from './chat.js';
 import { endReport } from '../world/stats.js';
 import { endCardHTML, reportArt, savePicture, END_CARD_CSS } from './endCard.js';
 import { leaderboardHTML } from './leaderboard.js';
@@ -785,12 +786,12 @@ addEventListener('pointerdown', (e) => { if ($('app').classList.contains('menu-o
 // The Menu button carries a dot while any screen inside has news, and the connection notes show beside it.
 {
   const sync = () => {
-    $('menu-badge').hidden = !['notes-badge', 'dip-badge', 'combat-badge'].some((id) => !$(id).hidden);
+    $('menu-badge').hidden = !['notes-badge', 'dip-badge', 'chat-badge', 'combat-badge'].some((id) => !$(id).hidden);
     const st = ['net', 'behind'].map((id) => $(id)).find((e) => !e.hidden);
     $('phone-status').hidden = !st; $('phone-status').textContent = st ? st.textContent : '';
   };
   const mo = new MutationObserver(sync);
-  for (const id of ['notes-badge', 'dip-badge', 'combat-badge', 'net', 'behind']) mo.observe($(id), { attributes: true, childList: true, characterData: true, subtree: true });
+  for (const id of ['notes-badge', 'dip-badge', 'chat-badge', 'combat-badge', 'net', 'behind']) mo.observe($(id), { attributes: true, childList: true, characterData: true, subtree: true });
   sync();
 }
 // 3. A phone can't hover: holding a finger on anything that has a tooltip shows it (shared/holdTip.js).
@@ -3728,6 +3729,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) save(
 // ------------------------------------------------------------ online: login and server updates
 // A new copy of the world from the server. Keep what the player is doing (selection, a fleet
 // being planned) as long as it still makes sense, and tell them about things that happened to them.
+const chat = ONLINE ? makeChat({ getWorld: () => world, me: () => ui.me, net, toast, esc, phone: PHONE }) : null; // chat.js; the hot-seat page has nobody to talk to
 function applyServerState(s) {
   $('net').hidden = !!s; // no snapshot = the connection dropped (net.js keeps retrying)
   if (!s) return;
@@ -3743,6 +3745,7 @@ function applyServerState(s) {
     }
     if (!first) { if (move) refreshPreview(); afterEvent(); }
   }
+  chat.update(s.chat);
   showServerBattle(s.status?.battle);
   // The world is behind the clock while a long battle is worked out, then catches up in a burst (owner, 14 Dec 2026:
   // "each time a battle ends the galaxy jumps forward it's hard to tell if the galaxy has caught up or not").

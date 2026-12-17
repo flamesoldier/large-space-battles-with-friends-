@@ -14,6 +14,22 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Chat (owner, 17 Dec 2026: "my game is overdue for a chat function it should be a separate button and it has the ability to chat to each player and
+a group chat with everyone in it")**, **on v3-dev, not live yet**.
+- Chat button in the top bar (first in the phone Menu), with a count of unread messages. Everyone, then a private chat with each player, latest first;
+  bots and seats nobody has joined aren't listed. New messages also show as a toast. Computers: a window over the map, the game stays playable.
+  Phones: full screen, list then conversation with Back. `src/galaxy/chat.js` (window and its styles), `Net.chat` in `net.js`.
+- Private means private: messages are never in the world (every browser gets the world whole) but in `server/chat.mjs` and `data/chat.json`, and the
+  server sends a player only their own conversations. The sender is the session's player. Message ids are times, so gaps in them give nothing away.
+- Sent through the long poll (`cv` / `cm` on `/api/state`): only the people in the conversation are woken, and only new messages are sent. No game
+  lock, so it works during battles. What's read is kept on the server: phone and computer agree.
+- My defaults (he can change them): 500 characters a message, the last 500 messages kept per conversation, 10 messages in 10 s at most; a new game
+  starts with an empty chat; the admin page doesn't show messages (they are readable in the file on the Railway volume); no delete or edit.
+- The tutorial's card hides while the chat is open (it covered it), and comes back after.
+- The game in progress: nothing in the save changes; the chat starts empty.
+- Checked: `tools/test-server.mjs` (new: privacy, impersonation, bad input, flood, read state, instant delivery, restart, new game), storage / sync /
+  ahead / orders tests, and three players in headless Chrome (1440, 1280, a 390 phone). No battle change, so no replay. Patch note added.
+
 **Messages show on top of the ship designer (owner, 17 Dec 2026: "my player says they can't redesign their admiral is there a time when this is not
 allowed?", then "just fix this bug and make it live")**, **live 17 Dec 2026**.
 - Cause: `#toast` (z-index 3) and the `#update` refresh bar (6) sat under the designer's `.overlay` (10), so a refused order from the designer (the

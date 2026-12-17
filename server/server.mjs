@@ -25,6 +25,7 @@ import { randomBytes, timingSafeEqual, createHash, createHmac } from 'node:crypt
 import { gzipSync } from 'node:zlib';
 import { Accounts, sha256, writeJsonAtomic } from './accounts.mjs';
 import { Game, gameExists } from './game.mjs';
+import { Chat, clearChat } from './chat.mjs';
 import { makeNewGame } from './setup.mjs';
 import { makeBot, addLane, addLatePlayer, incomeOf, setSpeciesPortrait, MAX_SEATS, LATE_REACH, LATE_CLEARANCE, LATE_LANE_GAP } from '../src/world/world.js';
 import { STARTING_CREDITS } from '../src/shared/economy.js';
@@ -57,6 +58,7 @@ if (ADMIN_PW && !ADMIN_ON) console.warn('LSB_ADMIN_PASSWORD is too short (10 cha
 // The game can be missing (a fresh install): the site still runs, and /admin makes one.
 let game = gameExists(DATA) ? new Game({ dir: DATA, speed: SPEED }) : null;
 const accounts = new Accounts(join(DATA, 'accounts.json'));
+let chat = new Chat(DATA); // players' messages: never in the world, which every browser gets whole (chat.mjs)
 if (!game) console.warn(`No game yet in ${DATA}. ${ADMIN_ON ? 'Open /admin to make one.' : 'Set LSB_ADMIN_PASSWORD and open /admin, or run: npm run admin -- new-game --players "Ann,Ben"'}`);
 
 // ------------------------------------------------------------------ sessions
@@ -352,6 +354,9 @@ async function replaceGame(opts) {
   }
   let made;
   try { made = makeNewGame(DATA, opts); } catch (e) { if (old) { old.retired = false; old.stopped = false; } throw e; }
+  chat.retire();
+  clearChat(DATA); // anything the old game's chat wrote meanwhile
+  chat = new Chat(DATA);
   game = new Game({ dir: DATA, speed: SPEED });
   // Everyone's player sessions belonged to the old game; admin sessions stay.
   for (const [k, s] of Object.entries(sessions)) if (!s.admin) delete sessions[k];
@@ -519,6 +524,15 @@ async function handle(req, res) {
       if (pid === null) return fail(req, res, 401, 'Please log in again.');
       return uploadPortrait(req, res, pid, body);
     }
+    // Chat (owner, 17 Dec 2026): { to: 'all' or a player id, text }. Who it's from is the session's player. Only the people in the conversation are woken.
+    if (path === '/api/chat' || path === '/api/chat/read') {
+      const pid = sessionPlayer(req);
+      if (pid === null) return fail(req, res, 401, 'Please log in again.');
+      const r = path === '/api/chat' ? chat.send(game.world, pid, body.to, body.text) : { ok: true, players: chat.markRead(pid, body.to, body.id) ? [pid] : [] };
+      if (!r.ok) return fail(req, res, 400, r.error);
+      for (const w of [...game.watchers]) if (r.players.includes(w.pid)) w();
+      return send(req, res, 200, { ok: true, message: r.message });
+    }
     if (path === '/api/act') {
       const pid = sessionPlayer(req);
       if (pid === null) return fail(req, res, 401, 'Please log in again.');
@@ -566,15 +580,20 @@ async function handle(req, res) {
     // Long poll: answer as soon as something changed since the client's version `v`, or after POLL_MS.
     const v = Number(url.searchParams.get('v')), wv = Number(url.searchParams.get('wv'));
     const rc = url.searchParams.has('rc') ? Number(url.searchParams.get('rc')) : -1;
-    if (!Number.isFinite(v) || v !== g.version) return send(req, res, 200, { ...g.snapshot(pid, wv, rc), build: currentBuild() });
+    // Chat: `cv` is the chat version the page has (pages from before chat send none), `cm` the newest message it holds.
+    const cv = url.searchParams.has('cv') ? Number(url.searchParams.get('cv')) : null, cm = Number(url.searchParams.get('cm')) || 0;
+    const chatNews = () => cv !== null && cv !== chat.version(pid);
+    const answer = () => ({ ...g.snapshot(pid, wv, rc), build: currentBuild(), ...(chatNews() ? { chat: chat.since(pid, cm) } : {}) });
+    if (!Number.isFinite(v) || v !== g.version || chatNews()) return send(req, res, 200, answer());
     let done = false;
     const finish = () => {
       if (done) return;
       done = true; g.watchers.delete(finish); clearTimeout(timer);
       if (res.writableEnded || res.destroyed) return;
       if (g !== game) fail(req, res, 401, 'A new game has started. Please log in again.');
-      else send(req, res, 200, { ...g.snapshot(pid, wv, rc), build: currentBuild() });
+      else send(req, res, 200, answer());
     };
+    finish.pid = pid; // chat wakes only the people in the conversation
     const timer = setTimeout(finish, POLL_MS);
     g.watchers.add(finish);
     req.on('close', () => { done = true; g.watchers.delete(finish); clearTimeout(timer); });
@@ -621,10 +640,12 @@ game?.tick();
 
 function shutdown() {
   clearInterval(ticker);
+  chat.flush();
   server.close();
   const g = game;
   const finish = () => {
     try { writeJsonAtomic(SESS_FILE, sessions); } catch { /* best effort */ }
+    chat.flush();
     try { unlinkSync(PID_FILE); } catch { /* already gone */ }
     process.exit(0);
   };

@@ -160,6 +160,33 @@ try {
     ok(mb.body.ok && mb.body.game.players[3].bot && mb.body.game.players[3].name === 'Bot 1', 'admin turns the open seat into Bot 1');
     ok((await p4.state()).status === 401 && (await client().json('POST', '/api/login', { password: seats.body.passwords[3].password })).status === 401, 'its password and session stop working');
     ok(!(await boss.json('POST', '/api/admin/make-bot', { player: 3 })).body.ok && !(await boss.json('POST', '/api/admin/reset-password', { player: 3 })).body.ok, 'no second time, and no password for a bot');
+    { // ---- chat (owner, 17 Dec 2026): a group chat, private chats nobody else is sent. Cat 0, Dan 1, Eve 2, Bot 3.
+      const say = (c, to, text, more = {}) => c.json('POST', '/api/chat', { to, text, ...more });
+      const news = async (c, cm = 0) => (await c.json('GET', `/api/state?cv=0&cm=${cm}`)).body.chat;
+      ok((await say(client(), 'all', 'hi')).status === 401, 'chat needs a login');
+      const hello = await say(cat2, 'all', '  hello\nall ');
+      ok(hello.body.ok && hello.body.message.text === 'hello all' && hello.body.message.from === 0, 'a message to everyone, on one line');
+      const secret = await say(cat2, 1, 'SECRET-PLAN attack Eve', { from: 2, player: 2 });
+      ok(secret.body.ok && secret.body.message.from === 0, 'a private message comes from the session\'s player, whatever the request says');
+      const dan = await news(p2), eve = await news(p3);
+      ok(dan.messages.length === 2 && dan.messages[1].to === 1 && dan.messages[1].text.startsWith('SECRET-PLAN'), 'Dan gets both');
+      ok(eve.messages.length === 1 && eve.messages[0].to === 'all', 'Eve gets only the group message');
+      ok(!(await (await p3.req('GET', '/api/state?v=-1&wv=-1&cv=0&cm=0')).text()).includes('SECRET-PLAN') && !readFileSync(join(DATA, 'game.json'), 'utf8').includes('SECRET-PLAN'), 'the private one is nowhere in what Eve is sent, nor in the world');
+      ok((await p2.state()).body.chat === undefined, 'a page from before chat is sent none');
+      ok((await news(p2, dan.messages[0].id)).messages.length === 1, 'only messages the page doesn\'t have are sent');
+      ok((await p2.json('POST', '/api/chat/read', { to: 0, id: 9e15 })).body.ok && (await news(p2)).read['0'] === dan.messages[1].id && !(await news(p3)).read['0'], 'what Dan has read is kept, for Dan only');
+      const cv = (await news(p2)).v, waiting = (async () => { // a page waiting for news hears of a message at once
+        for (;;) { const b = (await p2.json('GET', `/api/state?v=${(await p2.state()).body.v}&cv=${cv}&cm=${dan.messages[1].id}`)).body; if (b.chat) return b.chat; }
+      })();
+      await sleep(200); const t0 = Date.now();
+      await say(p3, 1, 'psst');
+      ok((await waiting).messages[0].text === 'psst' && Date.now() - t0 < 2000, 'a waiting page gets a new message straight away');
+      for (const [to, text] of [[3, 'hi bot'], [0, 'me'], [99, 'x'], [-1, 'x'], ['1', 'x'], ['__proto__', 'x'], [null, 'x'], ['all', '   '], ['all', 5], ['all', 'x'.repeat(501)]]) ok((await say(cat2, to, text)).status === 400, `refused: to ${to}, ${String(text).slice(0, 8)}`);
+      let k = 0; while (k < 20 && (await say(p3, 'all', `spam ${k}`)).body.ok) k++;
+      ok(k >= 5 && k < 11, 'a flood of messages is stopped');
+      await sleep(500);
+      ok(readFileSync(join(DATA, 'chat.json'), 'utf8').includes('SECRET-PLAN'), 'messages are saved');
+    }
     {
       const st = (await boss.json('GET', '/api/admin/state')).body.game;
       ok(st.map && st.map.planets.length === st.worlds && st.map.lanes.length, 'admin state has the map');
@@ -598,11 +625,14 @@ try {
   ok((await client().json('POST', '/api/login', { password: newBen })).status === 200, 'other addresses are unaffected');
 
   // ---- restart: the world, sessions and time carry on
+  ok((await ann.json('GET', '/api/state?cv=0&cm=0')).body.chat.messages.length === 0, 'a new game starts with an empty chat');
+  ok((await ann.json('POST', '/api/chat', { to: 'all', text: 'see you after the restart' })).body.ok, 'Ann says something');
   const before = (await ann.state()).body;
   await stopServer();
   await startServer();
   const again = (await ann.state()).body;
   ok(again.me === 0, 'sessions survive a restart');
+  ok((await ann.json('GET', '/api/state?cv=0&cm=0')).body.chat.messages[0].text === 'see you after the restart', 'and so do messages');
   ok(again.world.log.some((e) => e.battle?.id === battle.battle.id) && again.gameNow >= before.gameNow, 'the world and its clock survive a restart');
   ok(/running/.test((() => { try { admin('new-game', '--players', 'X,Y', '--force'); return ''; } catch (e) { return String(e.stderr); } })()), 'new-game refuses while the server runs');
 } finally {

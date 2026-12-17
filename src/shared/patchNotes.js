@@ -8,6 +8,15 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-17-chat', date: '17 Dec 2026', title: 'Chat',
+    items: [
+      "New Chat button: talk to everyone at once, or privately to any one player. Only the two of you can read a private chat.",
+      "A number on the Chat button shows how many messages you haven't read, and new ones pop up on screen while you play. Messages wait for you until you log in.",
+      "On a computer the chat sits over the map, so you can keep playing with it open. On a phone it's in the Menu and fills the screen.",
+      "Links in messages can be clicked: paste one from a battle's Share button to show everyone the replay.",
+    ],
+  },
+  {
     id: '2026-12-17-designer-messages', date: '17 Dec 2026', title: 'Messages show in the ship designer',
     items: [
       "Fixed: messages were hidden behind the ship designer, so pressing Use as admiral's ship (or Build shipyard) could seem to do nothing. You now see why on top of the designer, for example when the admiral's battle is being worked out right now: try again when it's over.",

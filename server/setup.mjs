@@ -6,6 +6,7 @@ import { createWorld } from '../src/world/world.js';
 import { MIN_PLAYERS, MAX_PLAYERS, NEUTRAL_COLOR, DEFAULT_PLANETS_PER_PLAYER } from '../src/world/rules.js';
 import { Accounts } from './accounts.mjs';
 import { Game } from './game.mjs';
+import { clearChat } from './chat.mjs';
 
 /**
  * Replace whatever game is in `dir` with a new one and give every player a new password.
@@ -33,6 +34,7 @@ export function makeNewGame(dir, { count, names, teams = [], seed, worlds, bots 
   const world = createWorld({ players: seats, seed, planetsPerPlayer });
   rmSync(join(dir, 'replays'), { recursive: true, force: true });
   rmSync(join(dir, 'accounts.json'), { force: true });
+  clearChat(dir);
   Game.create(dir, world);
   const accounts = new Accounts(join(dir, 'accounts.json'));
   const passwords = world.players.filter((p) => !p.bot).map((p) => [p.id, accounts.setPassword(p.id)]);

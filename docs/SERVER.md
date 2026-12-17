@@ -197,6 +197,8 @@ its clock and everyone's sessions carry on across restarts, and time the server 
   - `POST /api/act {type, ...}`: `fleet {from, to, ships, lanes, avoid}`, `build {planet,
     design}`, `sell {planet, yard}`, `propose|accept|decline|break {player}`. Every field is
     checked; the player always comes from the session.
+  - `POST /api/chat {to: "all" | player id, text}` and `POST /api/chat/read {to, id}`: player chat (`server/chat.mjs`, saved in
+    `data/chat.json`, never in the world). New messages arrive with `/api/state` (`cv`, `cm`), each player getting only their own.
   - `GET /api/replay/<id>` replay bytes, with title and sides in `X-Replay-Meta`.
   - `/admin` page and `/api/admin/{login,logout,state,new-game,reset-password}` (own cookie,
     `lsb_admin`). A new game replaces the running one in place: the old one finishes what it's
