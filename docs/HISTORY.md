@@ -14,6 +14,23 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Tried and turned down: Front line and Artillery holding again, with open ranks (owner, 17 Dec 2026: "I've had complaints from players that
+there is no difference between artillery and front line and the other stances… front line seems the same as raider i still want to keep the new
+dog fighting battles")**, **never live; taken back off `v3-dev` the same day** (his, on the replays: "that's a lot less cool of a battle", then
+"ok it's better how it is now we will just leave it"). **The 14 Dec movement stands** (Front line and short-ranged Artillery fight on the move).
+- What was built (commit `522e0c7` on `v3-dev`, reverted; the code is there if wanted): `MELEE.line` off so Front line held at 45% of main gun
+  range and every Artillery ship at 60% of its longest weapon; holders parted for close-in ships 7 s / 160+ blocks ahead of them (`MELEE.open`,
+  in `threadGap`, a wider gap between holders for 90 ticks); Front line dogfought an enemy close-in ship within 150 of it. He had picked "hold
+  like before, but the formation must be penetrable by close-in ships (backing away, spreading out or dogfighting, whatever looks coolest)".
+- Measured (`tools/melee.mjs`, mix over 40-160 s, seeds 1-3, moving -> holding): `mixed` 0.37 -> 0.26, `heavy` 0.43 -> 0.34, `line` 0.23 -> 0.11;
+  2,576 ships 0.19 -> 0.15; close-in life after contact 36-41 -> 27-30 s (`mixed`). Plain holding with no parting or defending: 0.25 / 0.30 /
+  0.09, so **the parting and dogfighting added almost nothing; holding itself is what loses the mixing.** New side v plain holding: even.
+- Front line v Raider as live (told to him): Front line passes about a quarter of gun range off, 150-350 blocks past each target then the
+  next one ahead; a Raider skims the hull (7-30 blocks) and runs right out the far side of the formation before turning; Raiders go in as
+  columns ahead of the main body; Front line holds against defences and giant hulls. Alike on screen in a crowd. Offered and not taken up:
+  Front line pushing through as a line abreast, slower, re-forming on the far side.
+- Replays sent: `Stances-1-BEFORE-mixed-fleet`, `Stances-2-AFTER-mixed-fleet`, `Stances-3-BEFORE-line-only`, `Stances-4-AFTER-line-only`.
+
 **Fleet credits include the admiral's own ship (owner, 16 Dec 2026, screenshot of Battle here: "Flamesoldier 3 ships, 5,676 cr": "it doesn't
 look like admiral credits is included in fleet credits my fleet should be at least 15,000 credits. once this is fixed make it live")**, **live 16 Dec 2026**.
 - Cause: the admiral's ship isn't in `fleet.ships`, and every total on the page added up only those. His fleet: 5,676 + 9,803 (ready-made) =
