@@ -91,6 +91,7 @@ Battles and weapons
 - Thrusters push only from the outside of the hull, through empty space only (15 Dec: other thrusters block them; a mega / giga / tera
   unit sees out through its own blocks); placement decides movement (forward/back/sideways/turn). Thruster 20 thrust / 40 cr; each size up
   (mega 2×2, giga 3×3, tera 4×4) is 10× the thrust, price and weight of the one below. Huge ships may still struggle for speed (his: "that's ok").
+- Frame, armour and heavy armour weigh 4/9 per credit of price (17 Dec), so thrusters never change which gives more health per credit: change a price, change its weight.
 - Turn rate has a soft cap (15 Dec, `MOVE.turnCap` 3.5 = 301°/s): each turning thruster helps less near the top.
 - Debris stays solid, hittable and clearly visible all battle; wrecks split when shot through.
 - Stances (Front line, Artillery, Skirmisher, Charge, Flanker, Raider) and Start positions, changeable for ships in
@@ -163,3 +164,4 @@ Galaxy
 - A battle that keeps crashing its worker (out of memory) is retried forever and holds the game up.
 - Open seats nobody takes have undefended home worlds. No fog of war (every browser gets the whole world).
 - The hot-seat page's replay store reads every stored replay to prune; heavy with giant replays.
+- About 1 ship in 60 can wedge on the corner of its own side's defences and stay there (17 Dec, HISTORY.md).

@@ -83,6 +83,10 @@ function build(budget, level) {
   return best;
 }
 
+// The weights the builder lays ships out with: frame and armour as they were before 17 Dec 2026 (owner: "i don't want to make any
+// design changes to admiral ships or any ships just a simple weight change"), so the ready-made ships stay block for block the same.
+const layMass = (t) => (t === BT.FRAME ? 1 : t === BT.ARMOR ? 2 : BLOCKS[t].mass);
+
 /** Lay out one hull w × h and fill it with guns until the budget is spent. */
 function shape(w, h, budget, level) {
   const cy = (h - 1) / 2, cells = new Uint8Array(w * h);
@@ -117,13 +121,13 @@ function shape(w, h, budget, level) {
   const order = [...pairs.filter((_, k) => k % 2 === 0), ...pairs.filter((_, k) => k % 2 === 1)];
   // Running cost and mass, kept up to date by put() (whole-hull sums each step were slow for big hulls).
   let cost = 0, mass = 0, thrust = 0;
-  for (const t of cells) if (t) { cost += BLOCKS[t].cost; mass += BLOCKS[t].mass; thrust += BLOCKS[t].thrust || 0; }
+  for (const t of cells) if (t) { cost += BLOCKS[t].cost; mass += layMass(t); thrust += BLOCKS[t].thrust || 0; }
   const put = (i, t) => {
     const o = cells[i];
     if (o === t) return;
-    if (o) { cost -= BLOCKS[o].cost; mass -= BLOCKS[o].mass; thrust -= BLOCKS[o].thrust || 0; }
+    if (o) { cost -= BLOCKS[o].cost; mass -= layMass(o); thrust -= BLOCKS[o].thrust || 0; }
     cells[i] = t;
-    if (t) { cost += BLOCKS[t].cost; mass += BLOCKS[t].mass; thrust += BLOCKS[t].thrust || 0; }
+    if (t) { cost += BLOCKS[t].cost; mass += layMass(t); thrust += BLOCKS[t].thrust || 0; }
   };
   // Thrust, one step at a time as the ship gets heavier (15 Dec 2026: thrusters no longer push through each other, so no more
   // stacked back columns): first a thruster on the rearmost block of each row (middle rows first), then gigathrusters and mega

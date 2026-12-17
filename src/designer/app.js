@@ -109,7 +109,7 @@ function blockTitle(t) {
   if (!t) return 'Erase blocks (right drag also erases)';
   const B = BLOCKS[t], n = MULTIBLOCK[t]?.size;
   let s = n ? `${B.name}: ${n}×${n} unit, ${nf(B.cost * n * n)} cr, ${B.hp} hp per block.`
-    : `${B.name}: ${B.cost} cr, ${B.hp} hp, mass ${B.mass}${isThruster(t) ? `, thrust ${B.thrust}` : ''}.`;
+    : `${B.name}: ${B.cost} cr, ${B.hp} hp, mass ${+B.mass.toFixed(2)}${isThruster(t) ? `, thrust ${+B.thrust.toFixed(1)}` : ''}.`;
   if (BLOCK_HINT[t]) s += ` ${BLOCK_HINT[t](WEAPON[t])}`;
   return s;
 }

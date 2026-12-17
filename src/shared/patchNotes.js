@@ -8,6 +8,12 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-17-lighter-frame-armour', date: '17 Dec 2026', title: 'Lighter frame and armour',
+    items: [
+      "Frame and armour weigh less. Heavy armour is the same. Frame: 0.44 (was 1). Armour: 1.33 (was 2). Heavy armour: 4.",
+    ],
+  },
+  {
     id: '2026-12-16-admiral-ship-credits', date: '16 Dec 2026', title: 'Fleet credits include the admiral\'s ship',
     items: [
       "Fixed: the credits and ship count shown for a fleet left out the admiral's own ship (worth up to 10,000 cr at level 1). It is now counted everywhere a fleet's strength is shown: the Battle here box, fleets and worlds on the map, the admiral panel (new Whole fleet line), and Force value on the leaderboard. Only the numbers shown change: the admiral's ship was always in the battle.",

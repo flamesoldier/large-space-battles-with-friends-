@@ -744,7 +744,9 @@ const resolve = (scen) => {
   // Who holds the world follows the owner's rule.
   const holds = (q) => q.survived > 0 && !q.routed;
   const defends = (o) => o === A || allied(w, o, A);
-  const kept = bt.players.some((q) => holds(q) && defends(q.id));
+  // (an owner's ally only holds the world against its own enemies: owner, 28 Nov 2026)
+  const atk = bt.players.filter((q) => holds(q) && !defends(q.id));
+  const kept = bt.players.some((q) => holds(q) && defends(q.id) && (!atk.length || atk.some((z) => !allied(w, q.id, z.id))));
   let expect = A;
   if (!kept) {
     const cands = bt.players.filter((q) => holds(q) && !defends(q.id));
@@ -1767,7 +1769,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(nb.length >= 2, `Bo's home has two lane neighbours that aren't homes (${nb.length})`);
   const [nDi, nAnn] = nb.map((id) => g.planets[id]);
   nDi.owner = 3; nDi.garrison = []; nAnn.owner = 0; nAnn.garrison = [];
-  const dCy = registerDesign(g, 2, { ...makeDesign('destroyer', 21), name: 'CyD' });
+  const dCy = registerDesign(g, 2, { ...makeDesign('battleship', 21), name: 'CyD' }); // slower than Ann's, so her fleet sets off first
   const dDi = registerDesign(g, 3, { ...makeDesign('destroyer', 22), name: 'DiD' });
   const dAnn = registerDesign(g, 0, { ...makeDesign('destroyer', 23), name: 'AnnD' });
   ok(setDestination(g, 3, nDi.id, H.id).ok, "Di's world sends its fleets to Bo's world");
@@ -2279,11 +2281,14 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
       { team: 0, side: 0, owner: 0, design: 'F', n: 1, flag: 'a1' }, { team: 1, side: 1, owner: 1, design: 'E', n: 40 },
     ], (id) => (id === 'F' ? fl : foe), 7);
     const b = new Battle({ designs: scen.designs, ships: scen.ships, seed: scen.seed, maxTime: 240, ...battleOptions(scen) });
+    let cut = -1; // pieces already shot off when it goes
+    const tp = b.teleport.bind(b);
+    b.teleport = (e) => { if (e.flag) cut = b.ents.filter((c) => c.parent === e.id).length; tp(e); };
     b.run();
     const res = readBattle(b, scen), rep = b.toReplay();
     const fe = b.byId[scen.groups[0].start];
     ok(fe.dead && res.groups[0].survived === 0 && rep.meta.teleports?.length === 1 && rep.meta.teleports[0][0] === fe.id, `40 cruisers vs a flagship: it teleports out (at ${(rep.meta.teleports?.[0]?.[1] ?? 0) / 10} s)`);
-    ok(!b.ents.some((e) => e.parent === fe.id), 'and leaves no wreck');
+    ok(cut === b.ents.filter((e) => e.parent === fe.id).length && fe.alive === 0, 'and leaves no wreck (only pieces already cut off its hull stay)');
     ok(res.groups.every((g) => g.dealt !== undefined), 'battle results say how much damage each group did');
   }
   // 2.0 saves (no admirals) keep 2.0 rules: covered by the 2.0 tests above, which run on worlds without admirals.

@@ -64,9 +64,9 @@ export const flakBurstValue = (W) => W.damage * W.radius * 0.58; // 0.58 since 6
 
 export const BLOCKS = {
   [BT.HUB]: { name: 'Hub', hp: 60, mass: 4, cost: 40 }, // fragile on purpose (owner): a hit hub and the ship falls apart
-  [BT.ARMOR]: { name: 'Armour', hp: 110, mass: 2, cost: 3 },
+  [BT.ARMOR]: { name: 'Armour', hp: 110, mass: 4 / 3, cost: 3 }, // weight follows price, 4/9 a credit for all three armours (owner, 17 Dec 2026; was 2): health per credit stays 135 : 110 : 90 (frame : armour : heavy) with the thrusters to carry it counted, at any speed
   [BT.HEAVY]: { name: 'Heavy armour', hp: 270, mass: 4, cost: 9 }, // owner, 6 Dec 2026 (3.0): 9 cr and 270 hp before the doubling (was 7 / 240): it made armour not worth it
-  [BT.FRAME]: { name: 'Frame', hp: 45, mass: 1, cost: 1 },
+  [BT.FRAME]: { name: 'Frame', hp: 45, mass: 4 / 9, cost: 1 }, // was 1 (see Armour)
   // Owner, 15 Dec 2026: "we make it so thrusters don't work through each other but they cost twice as much but are twice as effective
   // make mega thruster a 4 block square each square has twice the health of a thruster make a gigathruster 9 block square with 5 times
   // the thrust and cost of mega thruster and twice the health mega thruster". Thruster thrust 10 → 20, cost 20 → 40. Same day, second

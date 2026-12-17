@@ -14,6 +14,31 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Frame and armour weigh what they cost (owner, 17 Dec 2026, after seeing each block's price with its thrusters counted: "health per credit should
+be better for armour and frame than heavy armour i didn't even think about this can the weight of armour and frame be reduced so that the health per
+credit ratio is the same as the health per credit price only")**, **live 17 Dec 2026** (owner: "make it live").
+- Cause: carrying 1 mass at top speed (33) takes 1.55 cr of thrusters (0.75 at half speed; every thruster size alike), so with thrusters counted frame /
+  armour / heavy gave 53 / 54 / 53 health per credit (price only: 135 / 110 / 90).
+- Change (`BLOCKS` in `src/shared/blocks.js`): mass = 4/9 a credit for all three: frame 1 → 4/9, armour 2 → 4/3, heavy stays 4. Thrusters then add the
+  same 69% to each, so the ratio holds at any speed: 80 / 65 / 53 at top speed. The designer's tooltip rounds the mass to 2 decimals.
+- Measured, median of 20 generated ships, speed and turn rate: cruiser 20.1 → 27.7, 44 → 61°/s; battleship 12.2 → 16.5, 16 → 23; titan 7.1 → 10, 5 → 8;
+  corvette, frigate and destroyer were at top speed already (destroyer turn 121 → 156). His 27×29 Mini Cube 31.7 → 33, 28 → 39°/s.
+- No ship's design changes (owner, 17 Dec 2026: "i don't want to make any design changes to admiral ships or any ships just a simple weight change";
+  faster ships are fine): `makeFlagship` lays ships out with the old weights (`layMass`, `src/shared/flagship.js`), or levels 1-3 would have come out
+  different. Checked block for block against the old code: ready-made admiral ships levels 1-12, 20 generated ships of every class.
+- Battles: Morenka (b296) fought again with 5 seeds: he wins all 5 both ways, 64–81 s → 60–81 s. Bench 1,000 v 1,000: survivors 87 : 38 → 85 : 29,
+  block deaths 255,965 → 255,391, replay 4.25 → 4.30 MB, compute 16.2 → 19.2 s (one run each, side by side).
+- `test-designer`: the far-from-the-middle check's window 10,500–11,500 → 9,500–12,500 (lighter destroyers chase further; still well past the old 8,191 limit).
+- Found, **not fixed** (older than this change): in the test's maze of own defences a ship can wedge nose first on a wall's corner for good (pushing
+  at 12-17 speed, not moving). Destroyers 1-40, 8 each: 6 of 320 stuck with the old weights, 5 of 320 with the new. The test's ship (destroyer 7) became
+  one of them, so it now uses destroyer 5, which gets through with both.
+- `test-designer`, Umbra holding on: the test destroys two hull blocks under her; she may now creep into the gap just after (as designed).
+- `test-world`, free-for-all: its own copy of who holds a world lacked the 28 Nov rule (an owner's ally only holds it against its own enemies); added.
+- `test-world`, neutral ground (2.0 rules): Cy's ship is a battleship now (both destroyers reached top speed, so the tie-break sent the other fleet).
+- `test-world`, admiral teleport: "leaves no wreck" now counts the pieces before and after the teleport (the cut that disarms the ship can also
+  sever pieces; what is already cut off the hub's hull has always stayed behind).
+- Replays sent: Morenka BEFORE / AFTER (seed 1). Patch note added.
+
 **Tried and turned down: Front line and Artillery holding again, with open ranks (owner, 17 Dec 2026: "I've had complaints from players that
 there is no difference between artillery and front line and the other stances… front line seems the same as raider i still want to keep the new
 dog fighting battles")**, **never live; taken back off `v3-dev` the same day** (his, on the replays: "that's a lot less cool of a battle", then
