@@ -14,6 +14,21 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Leigh's cubes and turn rate: measured, nothing changed yet (owner, 17 Dec 2026: "leigh has been building cubes that have a much
+poorer turn rate than other ships but they seem very agile still i know they are fast but it seems like they turn quickly too")**.
+From his balance-data export (66 battles), two new tools: `tools/design-moves.mjs <export> [owner]` (every design's turn rate, speeds and
+accelerations each way) and `tools/turn-watch.mjs <export> "d46x3,d418x1" "d2x7,d1x6,d3x4"` (fights those designs and watches every
+hull's heading each tick against its turn rate at that moment; `--out` writes a replay). Found: (1) the cubes don't turn poorly for
+their size: Mini Cube frigates (9x9, back thrusters) 179-194 deg/s, frigates in his galaxy 105-282 (median ~172); Admiral Cube
+battleship (27x29, mass 792, 4 mega thrusters wide apart on the stern) 39 deg/s, the other battleships 18-22 (a square has the least
+inertia for its mass, and wide-set stern engines turn it); (2) no hull ever turned faster than its turn rate (re-fight of b705, 88 s:
+0 ticks over for the cubes); (3) the rate rises as blocks are shot off (refit: less mass and inertia): Admiral Cube 39 shown, 51
+average in that fight, 59 at most; Mini Cube 179 -> 202; (4) every ship here is at the 33 speed cap with the top acceleration (3.0),
+and dampers stop a skid in ~0.5 s, so a hull's course follows its nose almost at once, whatever its mass; (5) Skirmishers are turning
+100% of the time (kiting bands). Above ~150 deg/s (a quarter turn in 0.6 s) differences can't be seen. Options put to him; his answer
+goes in the next entry.
+
+
 **Chat fits above the phone keyboard (owner, 17 Dec 2026, with screenshots of two Pixels: "It's working on my phone a pixel but on my friends phone also
 a Pixel the text field is slightly hidden by the keyboard")**, **live 17 Dec 2026** ("yes go live thankyou").
 - His own was wrong as well, the other way: the window stopped short of the keyboard with the map showing under it. The height came from
