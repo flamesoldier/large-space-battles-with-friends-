@@ -14,6 +14,43 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Front line and Artillery hold again; open ranks (owner, 17 Dec 2026: "I've had complaints from players that there is no difference between
+artillery and front line and the other stances we can make artillery act like artillery with all its weapons not just long range. front line
+seems the same as raider i still want to keep the new dog fighting battles they are so cool but can we make front line more unique and more close
+to what is says it is whilst keeping dog fighting and intermixed battles")**, **built on `v3-dev`, NOT live yet** (waiting for his "make it live").
+Changes his 14 Dec decision (Front line and short-ranged Artillery on the move), so asked first (offered: hold then push in waves / slow grind
+forward / hold like before, and for Artillery always hold / leave). His answers: Front line "maybe hold like before but it needs to move out of
+the way if enemy comes at it a formation of front line ships needs to be able to be penetrated by the close range stances. artillery also needs
+to be able to be penetrated by close range stances"; Artillery "they should hold but the formation needs to be able to be penetrated by close
+range ships (backing away different from running away like skirmisher or spreading out when enemies come near to increase the size of holes in
+the formation or dog fight if enemies come close whatever works the best and looks the coolest)".
+- **What changed (`src/sim/battle.js`).** `MELEE.line` now **false** (the long passes of 14 Dec stay in the code behind it, like the dance), so
+  `lineMoves()` is false for everyone: Front line holds at 45% of its main gun range and **every** Artillery ship at 60% of its longest weapon
+  (the under-250 rule, `MELEE_ZONE`, no longer applies), drifting sideways and backing off under 60% of their distance as before 14 Dec.
+  New `MELEE.open` (**true**): (1) **the line parts**: a threading close-in ship (`threadGap`) asks every holder on its path `OPEN_LOOK` 7 s ahead
+  (at least `OPEN_MIN` 160 blocks; it was `THREAD_LOOK` 2.5 s, 40-75 blocks) to slide off a lane `OPEN_PAD` 12 wider each side, friend and foe;
+  a holder asked keeps `OPEN_GAP` 75 from other holders for `OPEN_HOLD` 90 ticks (new slot `MV_OPEN` in `e.mv`, no new entity field; the
+  neighbour list only reaches `NEAR_MARGIN` 50, so small ships open less than 75). (2) **Front line defends its line** (`guards()`, in the
+  targeting pass and `steerMelee`): the nearest enemy close-in ship within `GUARD_REACH` 150 of a Front line ship becomes its `goal` and it
+  fights it like a Charge ship's dogfight (on its tail, wide arcs, guns on it; point-blank passes on a slow one) until it is dead, disarmed or
+  `GUARD_DROP` 230 away, then holds again. Artillery never does. Defences and giant hulls: unchanged.
+- **Measured (`tools/melee.mjs`, mix / in over 40-160 s, seeds 1-3; before = 14-17 Dec movement, `--moving`).** `mixed`: mix 0.37 -> **0.26**
+  (0.38 0.35 0.38 -> 0.26 0.27 0.26), close-in median life after contact 36-41 -> 27-30 s, got inside 70% -> 68-76%. `heavy`: mix 0.43 ->
+  **0.34**, life 43-47 -> 39-44 s. `line` (no close-in ships): mix 0.23 -> **0.11**, in 0.22 -> 0.03-0.18: two lines again, as he chose.
+  Plain holding with nobody parting or defending (`--hold`, seed 1): mixed 0.25, heavy 0.30, line 0.09, so **parting and defending add little to
+  the mix number (heavy +0.04); what brings mixing down is holding itself.** At size (`mixed --scale 7`, 2,576 ships, 40-200 s): mix 0.19 ->
+  0.15, in 0.45 -> 0.44, close-in life 39 -> 31 s. **Not re-fought on a real battle** (no replay page uploaded this time; `tools/refight.mjs`
+  default is now this movement, `--moving` the 14-17 Dec one, `--hold` plain holding).
+  Fighting well, new side against a plain-holding side on equal fleets (`--open-team`, value still armed, new - old, 3 seeds x both sides):
+  `mixed` +8 -4 -4 -9 +13 -2, `heavy` -7 -2 -10 -1 +5 +15: even, inside the noise. Bench 1,000 v 1,000: 11.9 s compute, survivors 76 v 67,
+  262,499 block deaths, 4.36 MB (battles change shot for shot). `test-designer`'s melee test: 82 holders parted, 59 Front line ships took on an
+  intruder (heavy, seed 1), no Artillery ship on the move.
+- Player text: `STANCE_INFO` hints for Front line and Artillery (`src/shared/shipStats.js`); patch note `2026-12-17-front-line-artillery`.
+  Tools: `melee.mjs` `--moving`, `--open-team`; `--hold` and `--old` switch parting off too. `dist/` rebuilt. Tests run: `test-designer` only
+  (he asked to keep testing light); `npm test` in full still to run before it goes live.
+- Replays sent: `Stances-1-BEFORE-mixed-fleet`, `Stances-2-AFTER-mixed-fleet` (`mixed` x1.5, seed 1, 552 ships), `Stances-3-BEFORE-line-only`,
+  `Stances-4-AFTER-line-only` (`line` x1.5).
+
 **Fleet credits include the admiral's own ship (owner, 16 Dec 2026, screenshot of Battle here: "Flamesoldier 3 ships, 5,676 cr": "it doesn't
 look like admiral credits is included in fleet credits my fleet should be at least 15,000 credits. once this is fixed make it live")**, **live 16 Dec 2026**.
 - Cause: the admiral's ship isn't in `fleet.ships`, and every total on the page added up only those. His fleet: 5,676 + 9,803 (ready-made) =

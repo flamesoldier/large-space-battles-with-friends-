@@ -4,7 +4,7 @@
 // A replay keeps every design and where every ship started, but not which ships were defences (taken here as: no
 // thrusters), admirals' bonuses (left out) or the battle's seed, so the old movement is fought again too as the baseline.
 //
-//   node tools/refight.mjs <replay page .html | packed replay> out.bin [--old] [--hold] [--stance "paladin=line,machine gun=flank"]
+//   node tools/refight.mjs <replay page .html | packed replay> out.bin [--old] [--hold] [--moving] [--stance "paladin=line,machine gun=flank"]
 //        [--seed 1] [--time 900] [--list] [--horrors angel|dragon|witch --hside 0 --hcount 20]
 //   --horrors (owner, 14 Dec 2026: "make 20 ships that sit at the back with a horror block covered in 2 layers of armour and see how much
 //   they change the battle result"): adds hcount still ships (a hub and a 20×20 summoning unit inside two layers of armour, no thrusters,
@@ -21,7 +21,7 @@ import { measure } from './melee.mjs';
 const args = process.argv.slice(2);
 const flag = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const [src, out] = args;
-MELEE.on = !args.includes('--old'); MELEE.line = !args.includes('--hold'); MELEE.team = -1; MELEE.lineTeam = -1;
+MELEE.on = !args.includes('--old'); MELEE.line = args.includes('--moving'); MELEE.open = !MELEE.line && MELEE.on && !args.includes('--hold'); MELEE.team = -1; MELEE.lineTeam = -1; // default: today's movement (17 Dec 2026: holding, open ranks); --moving 14-17 Dec; --hold holding without parting
 
 let bytes = readFileSync(src);
 if (src.endsWith('.html')) { // the game's replay page: the gzipped replay sits in <script id="lsb-replay">

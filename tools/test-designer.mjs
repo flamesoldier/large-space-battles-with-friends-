@@ -953,27 +953,37 @@ DANCE.on = false;
   // with Front line on the move as well (MELEE.line) far more ships are in among the enemy than with the old movement.
   {
     const run = (on, line) => {
-      MELEE.on = on; MELEE.line = line;
+      MELEE.on = on; MELEE.line = line; MELEE.open = on && !line;
       const scen = meleeScenario('heavy', 1), bb = new Battle({ designs: scen.designs, ships: scen.ships, seed: scen.seed, maxTime: 900, ...battleOptions(scen) });
       let round = 0, through = 0, dog = 0, inS = 0, n = 0;
-      const seen = new Set();
+      const seen = new Set(), guard = new Set(), parted = new Set(), artMoved = new Set();
       while (bb.step() && bb.tick <= 1000) {
         for (const l of bb.armed) for (const e of l) {
-          if (e.fixed || seen.has(e.id)) continue;
+          if (e.fixed) continue;
+          if (e.stance === 'line' && e.goal && e.goal.closeIn) guard.add(e.id);
+          if (!e.closeIn && e.mv[12] > bb.now) parted.add(e.id); // MV_OPEN
+          if (e.stance === 'standoff' && e.knife) artMoved.add(e.id);
+          if (seen.has(e.id)) continue;
           if ((e.stance === 'flank' && e.runPhase === 2) || (e.stance === 'raid' && e.runPhase === 2)) { seen.add(e.id); if (e.stance === 'flank') round++; else through++; }
           else if (e.stance === 'charge' && e.goal && e.goal.closeIn) { seen.add(e.id); dog++; }
         }
         if (bb.tick >= 400 && bb.tick % 100 === 0) { const m = measure(bb, null); if (m) { inS += m.in; n++; } }
       }
-      return { round, through, dog, in: inS / n };
+      return { round, through, dog, in: inS / n, guard: guard.size, parted: parted.size, artMoved: artMoved.size };
     };
     const old = run(false, false), A = run(true, false), B = run(true, true);
-    MELEE.on = true; MELEE.line = true;
+    MELEE.on = true; MELEE.line = false; MELEE.open = true;
     assert.ok(A.round >= 8, `flankers go round the enemy's wing (${A.round})`);
     assert.ok(A.through >= 8, `raiders come out the far side of the formation (${A.through})`);
     assert.ok(A.dog >= 10, `Charge ships dogfight enemy close-in ships (${A.dog})`);
     assert.ok(old.round === 0 && old.through === 0, 'the old movement did neither of the first two');
     assert.ok(B.in > old.in * 1.3 && B.in > A.in * 1.3, `with Front line on the move far more ships are in among the enemy (${old.in.toFixed(2)} old, ${A.in.toFixed(2)}, ${B.in.toFixed(2)})`);
+    // Open ranks (owner, 17 Dec 2026): Front line and every Artillery ship hold again; holders part for close-in ships coming
+    // at them, and Front line takes on the ones that get in among it. Artillery never fights on the move.
+    assert.ok(A.parted >= 10 && old.parted === 0 && B.parted === 0, `holding ships part for close-in ships (${A.parted})`);
+    assert.ok(A.guard >= 5 && old.guard === 0, `Front line takes on close-in ships that break into its line (${A.guard})`);
+    assert.equal(A.artMoved, 0, 'no Artillery ship fights on the move');
+    console.log(`  open ranks: ${A.parted} holding ships parted for close-in ships, ${A.guard} Front line ships took on one that broke in`);
     console.log(`  the melee: ${A.round} flankers round the wing, ${A.through} raiders out the far side, ${A.dog} Charge ships dogfighting; ships in among the enemy 40-100 s: ${old.in.toFixed(2)} old, ${A.in.toFixed(2)} new, ${B.in.toFixed(2)} with Front line on the move`);
   }
   // Enemy ships make way too (owner, 22 Nov 2026: "enemy ships can cooperate… to make the battle look good"): an enemy

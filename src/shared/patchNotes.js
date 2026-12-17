@@ -8,6 +8,16 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-17-front-line-artillery', date: '17 Dec 2026', title: 'Front line and Artillery hold their ground again',
+    items: [
+      "Front line no longer flies through the enemy like a Raider. It moves up to 45% of its main gun range and holds there, guns on the enemy, as a line.",
+      "Artillery always acts like Artillery now, whatever its weapons: it holds at 60% of its longest weapon's range and backs away slowly if pressed. Before, an Artillery ship with only short-ranged weapons fought on the move.",
+      "A holding line can be broken into: Front line and Artillery ships slide aside to open a lane when Charge ships, Flankers or Raiders come at them.",
+      "Front line defends its line: a Front line ship turns on an enemy Charge ship, Flanker or Raider that gets in among it and dogfights it, then goes back to its place. Artillery does not; it keeps its distance.",
+      "What this means for your fleets: the swirling fights now come from Charge, Flanker and Raider ships. A fleet of only Front line and Artillery fights as a line again. Change stances any time from Fleet stances; it applies from the next battle.",
+    ],
+  },
+  {
     id: '2026-12-16-admiral-ship-credits', date: '16 Dec 2026', title: 'Fleet credits include the admiral\'s ship',
     items: [
       "Fixed: the credits and ship count shown for a fleet left out the admiral's own ship (worth up to 10,000 cr at level 1). It is now counted everywhere a fleet's strength is shown: the Battle here box, fleets and worlds on the map, the admiral panel (new Whole fleet line), and Force value on the leaderboard. Only the numbers shown change: the admiral's ship was always in the battle.",
