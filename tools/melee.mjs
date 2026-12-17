@@ -21,10 +21,8 @@ import { BATTLE_MAX_TIME } from '../src/world/rules.js';
 const args = process.argv.slice(2);
 const flag = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const pos = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--')));
-if (flag('--old')) { MELEE.on = false; MELEE.line = false; MELEE.open = false; } // the movement before 14 Dec 2026
-if (args.includes('--hold')) { MELEE.line = false; MELEE.open = false; } // Front line holds its distance, nobody parts (before 14 Dec 2026)
-if (args.includes('--moving')) { MELEE.line = true; MELEE.open = false; } // Front line and short-ranged Artillery fight on the move (14-17 Dec 2026)
-if (flag('--open-team')) MELEE.openTeam = Number(flag('--open-team')); // only this side parts for close-in ships and defends its line (17 Dec 2026)
+if (flag('--old')) { MELEE.on = false; MELEE.line = false; } // the movement before 14 Dec 2026
+if (args.includes('--hold')) MELEE.line = false; // Front line holds its distance (before 14 Dec 2026)
 if (flag('--team')) MELEE.team = Number(flag('--team')); // only this side uses the new movement
 if (flag('--line-team')) { MELEE.line = true; MELEE.lineTeam = Number(flag('--line-team')); } // only this side's Front line fights on the move
 const NAME = pos[0] || 'mixed', SEED = Number(pos[1] || 1), EVERY = Number(flag('--every', 10)), UNTIL = Number(flag('--until', 240)), SCALE = Number(flag('--scale', 1));

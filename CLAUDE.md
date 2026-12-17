@@ -83,12 +83,11 @@ Battles and weapons
   closing, 15-minute limit. **No "mutual exhaustion" rule.**
 - Block health ×3 and battle speed ×1.5 (`BLOCK_HP_MULT`, `BATTLE_SPEED_MULT`); **galaxy map speed = battle speed**.
   Missiles about twice the fastest ship. The "dance" movement exists but is **off** (he didn't like it).
-- **Front line and Artillery hold; close-in ships do the mixing** (17 Dec, replaces 14 Dec "fleets fight on the move"; players couldn't tell
-  the stances apart): Front line holds at 45% of main gun range, **every** Artillery ship at 60% of its longest weapon whatever its weapons.
-  Holding lines must stay penetrable: holders part for close-in ships (`MELEE.open`) and Front line dogfights ones that break in; Artillery
-  backs away. Flankers sweep round the wing, Raiders run right through and back, Charge dogfights; they fly wide arcs, form columns and go in
-  with the main body. The 14 Dec long passes stay in the code, off (`MELEE.line`). Measure movement with `tools/melee.mjs` **and at real
-  size** (`tools/refight.mjs` re-fights a replay page he uploads; small battles hide crowding).
+- **Fleets fight on the move** (14 Dec, `MELEE` in battle.js; his: "whatever it takes to get it looking cool it was the number 1 complaint of
+  my players"): Front line, and Artillery with a stance distance under 250, make long passes right through the enemy (defences and giant hulls
+  they still fight holding); long-ranged Artillery and Skirmisher as before. Flankers on the ends sweep round the wing, Raiders run right through
+  and back, Charge dogfights enemy close-in ships first; close-in ships fly wide arcs, form columns and go in with the main body. Measure
+  movement with `tools/melee.mjs` **and at real size** (`tools/refight.mjs` re-fights a replay page he uploads; small battles hide crowding).
 - Thrusters push only from the outside of the hull, through empty space only (15 Dec: other thrusters block them; a mega / giga / tera
   unit sees out through its own blocks); placement decides movement (forward/back/sideways/turn). Thruster 20 thrust / 40 cr; each size up
   (mega 2×2, giga 3×3, tera 4×4) is 10× the thrust, price and weight of the one below. Huge ships may still struggle for speed (his: "that's ok").

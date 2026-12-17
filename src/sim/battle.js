@@ -150,7 +150,7 @@ const LANCE_SPEED = WEAPON[BT.LANCE].speed;
 // Shrapnel against plating (owner, 15 Nov 2026): frame, armour and heavy armour take only this share of its damage.
 const FRAG_VS = WEAPON[BT.FLAK].vs;
 // e.mv slots (3.0 thruster placement, 9 Dec 2026): reverse / sideways speeds, turn rate each way, per-tick blend factors each way.
-const MV_BACK = 0, MV_UP = 1, MV_DOWN = 2, MV_TP = 3, MV_TN = 4, MV_KF = 5, MV_KB = 6, MV_KU = 7, MV_KD = 8, MV_KSTOP = 9, MV_HD = 10, MV_HDT = 11, MV_OPEN = 12, MV_N = 13; // MV_HD / MV_HDT: a close-in ship's course and the tick it was set (see MELEE)
+const MV_BACK = 0, MV_UP = 1, MV_DOWN = 2, MV_TP = 3, MV_TN = 4, MV_KF = 5, MV_KB = 6, MV_KU = 7, MV_KD = 8, MV_KSTOP = 9, MV_HD = 10, MV_HDT = 11, MV_N = 12; // MV_HD / MV_HDT: a close-in ship's course and the tick it was set (see MELEE)
 const LANCE_COOK_SCALE = BLOCKS[BT.LANCE].hp / COOKOFF.refHp;
 const LANCE_PAD = 20; // lanceCount: how far past a beam line's box ships are looked for
 const LANCE_ALLY_MARGIN = 0; // 0: ~1 in 3 shots hits an ally first, 4 enemies killed per ally (owner wants friendly fire); 5: almost never, but it holds fire far more
@@ -166,7 +166,7 @@ const close = (e, d, s, l, f, n) => Math.max(14, Math.min(60, n * 0.5));
 export const STANCES = {
   charge:   { label: 'Charge',      range: (e) => e.radius + 14 },            // dive in, point blank
   brawl:    { label: 'Brawler',     range: (e, d, s) => s * 0.4 },           // close range, inside enemy guns
-  line:     { label: 'Front line',  range: (e, d) => d * 0.45 },             // holds the front, in range of all its guns; takes on close-in ships that break in (see GUARD_REACH)
+  line:     { label: 'Front line',  range: (e, d) => d * 0.45 },             // holds the front, in range of all its guns
   standoff: { label: 'Artillery',   range: (e, d, s, l, f) => f * 0.6 },     // hangs back at 60% of its longest weapon, holds there guns on target
   skirmish: { label: 'Skirmisher',  range: (e, d, s, l, f) => f * 0.6 },     // the old artillery: turns and opens the range when pressed (kiting)
   escort:   { label: 'Escort',      range: (e, d) => d * 0.6 },              // screen a big friendly ship
@@ -188,22 +188,7 @@ export const STANCES = {
 // guns away from the way it's going when its thrusters can still carry it that way), and what they're going for is measured
 // against the enemy formation as it stood (each side's `fU` axis and spread, teamStats).
 // MELEE.team is for tests: only that side uses it (new against old on the same fleets).
-export const MELEE = { on: true, team: -1, line: false, lineTeam: -1, open: true, openTeam: -1 }; // team / lineTeam / openTeam are for tests: only that side uses it
-// Open ranks (MELEE.open; owner, 17 Dec 2026, after players said Front line looked like Raider and short-ranged Artillery
-// didn't act like Artillery: "hold like before but it needs to move out of the way if enemy comes at it a formation of front
-// line ships needs to be able to be penetrated by the close range stances. artillery also"). Front line and every Artillery
-// ship hold their distance again (MELEE.line off; the long passes stay in the code behind it), and a line of holders parts
-// for close-in ships coming at it: a threading close-in ship asks every holder on its path OPEN_LOOK seconds ahead (at
-// least OPEN_MIN blocks; it used to be THREAD_LOOK, a hull or two) to slide off a lane OPEN_PAD wider each side, and a
-// holder asked keeps OPEN_GAP from its neighbours for OPEN_HOLD ticks, so the hole spreads along the line and stays open
-// for the ships behind the first.
-const OPEN_LOOK = 7, OPEN_MIN = 160, OPEN_PAD = 12, OPEN_GAP = 75, OPEN_HOLD = 90;
-// ...and Front line defends its line (his: "or dog fight if enemies come close whatever works the best and looks the
-// coolest"): an enemy close-in ship within GUARD_REACH of a holding Front line ship is taken on like a Charge ship's
-// dogfight (on its tail, wide arcs, guns on it; a slow one gets point-blank passes) until it is dead or GUARD_DROP away,
-// then the ship goes back to its distance. Artillery never does: it parts, and backs away when pressed.
-const GUARD_REACH = 150, GUARD_DROP = 230;
-const guards = (e) => MELEE.open && MELEE.on && e.stance === 'line' && !e.fixed && !e.still && (MELEE.team < 0 || MELEE.team === e.team) && (MELEE.openTeam < 0 || MELEE.openTeam === e.team);
+export const MELEE = { on: true, team: -1, line: true, lineTeam: -1 };
 // Which ships fight on the move like that: Front line, and Artillery whose stance distance is inside the melee anyway (a
 // short-ranged ship on Artillery, like the 664 point-blank "Tanky Paladins" of the Selenar Prime battle, which stood as a wall).
 const MELEE_ZONE = 250;
@@ -953,21 +938,7 @@ export class Battle {
       // Guns fire at the goal too (it goes first), as well as at whatever is nearest.
       const g = e.goal;
       if (g && !best.includes(g)) { best.unshift(g); if (best.length > maxT) best.pop(); }
-    } else if (guards(e)) {
-      // Front line defending its line (see GUARD_REACH): the nearest enemy close-in ship that has come in among it.
-      let g = e.goal;
-      if (g && (g.dead || !armedShip(g) || (g.x - e.x) ** 2 + (g.y - e.y) ** 2 > (GUARD_DROP + g.radius) ** 2)) g = null;
-      if (!g) {
-        let bd = Infinity;
-        for (const o of best) {
-          if (!o.closeIn || o.fixed || !armedShip(o)) continue;
-          const dd = Math.hypot(o.x - e.x, o.y - e.y) - o.radius;
-          if (dd < GUARD_REACH && dd < bd) { bd = dd; g = o; }
-        }
-        if (g) { e.runPhase = 0; e.runT = 0; }
-      }
-      e.goal = g;
-    } else if (e.goal && e.stance === 'line') e.goal = null;
+    }
   }
 
   /**
@@ -1219,7 +1190,7 @@ export class Battle {
       const qx = sx - e.x, qy = sy - e.y, qd = Math.hypot(qx, qy);
       desired = qd > 6 ? Math.atan2(qy, qx) : Math.atan2(ey, ex);
       slow = qd < 25;
-    } else if (!disarmed && (e.stance === 'flank' || e.stance === 'raid' || ((e.stance === 'charge' || lineMoves(e) || guards(e)) && e.goal && !e.goal.dead))) {
+    } else if (!disarmed && (e.stance === 'flank' || e.stance === 'raid' || ((e.stance === 'charge' || lineMoves(e)) && e.goal && !e.goal.dead))) {
       // Charge ships circle their goal point blank at full speed like flankers, instead of stopping beside it (owner,
       // 22 Nov 2026: "in a totally close-in… scenario ships should be going at full speed all the time unless slowing
       // down turning").
@@ -1583,8 +1554,7 @@ export class Battle {
     const L = Math.max(40, e.maxSpeed * THREAD_LOOK), hw = e.bhh + 2, ob = this._ob, near = this._near;
     const g = e.goal || (e.stance === 'charge' || e.stance === 'brawl' ? e.targets[0] : null); // what it's going for doesn't count as in the way
     // Looks further than its neighbour list reaches: its own grid query, out to L ahead.
-    const L2 = MELEE.open && e.closeIn ? Math.max(OPEN_MIN, e.maxSpeed * OPEN_LOOK) : L; // how far ahead holders are asked to make way (see OPEN_LOOK)
-    const R = L2 + e.radius;
+    const R = L + e.radius;
     near.length = 0;
     this.grid.queryBox(e.x - R, e.y - R, e.x + R, e.y + R, this._collect);
     let n = 0;
@@ -1617,13 +1587,11 @@ export class Battle {
     for (const o of near) {
       if (o.kind !== SHIP || o.dead || o.closeIn || (o.knife && !e.closeIn) || o.fixed || o === g) continue; // (Front line on a pass makes way for close-in ships, not for other Front line)
       const px = o.x - e.x, py = o.y - e.y, t = px * dx + py * dy;
-      if (t < 0 || t > L2) continue;
-      const open = L2 > L && !o.knife && (MELEE.openTeam < 0 || MELEE.openTeam === o.team);
-      const cr = px * dy - py * dx, rad = o.radius * 0.75 + hw + 6 + (open ? OPEN_PAD : 0), lat = Math.abs(cr);
+      if (t < 0 || t > L) continue;
+      const cr = px * dy - py * dx, rad = o.radius * 0.75 + hw + 6, lat = Math.abs(cr);
       if (lat >= rad) continue;
-      const k = (1 - lat / rad) * (1 - 0.5 * t / L2) * (cr >= 0 ? 1 : -1);
+      const k = (1 - lat / rad) * (1 - 0.5 * t / L) * (cr >= 0 ? 1 : -1);
       o.wayX += dy * k; o.wayY -= dx * k;
-      if (open) o.mv[MV_OPEN] = this.now + OPEN_HOLD;
     }
     near.length = 0;
   }
@@ -1641,11 +1609,10 @@ export class Battle {
     // It looks SPACING_LOOK ahead: two ships closing on each other start moving apart before they touch.
     const near = e.nbr, er = e.radius * 0.7;
     const skip = e.goal || (e.stance === 'charge' ? e.targets[0] : null);
-    const wide = e.mv[MV_OPEN] > this.now; // parting for a close-in ship (see OPEN_LOOK): more room between holders
     let sx = 0, sy = 0;
     for (const o of near) {
       if (o === e || o.kind !== SHIP || o.dead) continue;
-      const gap = o === skip ? SPACING_GAP * SPACING_GOAL : wide && !o.closeIn && !o.fixed ? OPEN_GAP : SPACING_GAP;
+      const gap = o === skip ? SPACING_GAP * SPACING_GOAL : SPACING_GAP;
       if (o.tiles) { // a big hollow hull: keep clear of its real blocks, not a circle round it
         const reach = er + gap, t = this.nearTile(o, e.x, e.y, reach);
         if (t < 0) continue;
@@ -1714,8 +1681,7 @@ export class Battle {
     const sd = this.fDep[t], sl = this.fLat[t];
     this._thread = true;
     e.runT += DT;
-    const guard = !e.closeIn && !lineMoves(e); // Front line on a close-in ship that broke into its line (see GUARD_REACH)
-    if (!e.closeIn && !guard) { // Front line (and short-ranged Artillery) on the move (MELEE.line): long passes right through the enemy (see LINE_PASS)
+    if (!e.closeIn) { // Front line (and short-ranged Artillery): long passes right through the enemy (see LINE_PASS)
       const g = e.goal, dx = g.x - e.x, dy = g.y - e.y, dc = Math.hypot(dx, dy) || 1;
       if (e.runPhase === 0) {
         const side = g.radius * 0.7 + e.radius + pr * LINE_PASS;
@@ -1755,7 +1721,7 @@ export class Battle {
       return to + e.orbit * (Math.PI / 2 - 0.9 * k);
     }
     const g = e.goal;
-    if (!guard && e.runPhase === 0 && dep < -(sd * 1.2 + 60)) { const h = this.laneIn(e, g); if (h !== null) return h; }
+    if (e.runPhase === 0 && dep < -(sd * 1.2 + 60)) { const h = this.laneIn(e, g); if (h !== null) return h; }
     if (!g || g.dead) return desired;
     const dx = g.x - e.x, dy = g.y - e.y, dc = Math.hypot(dx, dy) || 1, to = Math.atan2(dy, dx);
     if (e.stance === 'raid') {
@@ -1793,8 +1759,8 @@ export class Battle {
       return Math.atan2(ay - e.y, ax - e.x);
     }
     if (dc > g.radius + CHARGE_OUT + e.radius * 2 || e.runT > RAID_OUT_T) {
-      e.runPhase = 0; e.runT = 0; e.orbit = -e.orbit;
-      if (!guard) { e.goal = null; this.pickGoal(e); } // (a guard keeps its mark and comes round again)
+      e.runPhase = 0; e.runT = 0; e.orbit = -e.orbit; e.goal = null;
+      this.pickGoal(e);
       return e.runA;
     }
     return e.runA;
