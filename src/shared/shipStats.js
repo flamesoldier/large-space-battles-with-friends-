@@ -7,7 +7,7 @@
 // the two agree; if you change the formulas in battle.js, change them here too.
 
 import { bayRoute } from './bayRoute.js';
-import { BT, BLOCKS, WEAPON, MULTIBLOCK, isMerchantBlock, HULL_CLASSES, MAX_BLOCKS, MAX_W, MAX_H, COOKOFF, RIFT_POP, HORROR_POD, ANGEL, DRAGON, WITCH, SUPPORT, SUMMON_BREAK, SHIELD, shieldRegen as shieldRegenOf, shieldCap, isWeapon, isThruster, outerThrust, thrustInfo, moveStats, flakBurstValue, BATTLE_SPEED_MULT } from './blocks.js';
+import { turnTime, BT, BLOCKS, WEAPON, MULTIBLOCK, isMerchantBlock, HULL_CLASSES, MAX_BLOCKS, MAX_W, MAX_H, COOKOFF, RIFT_POP, HORROR_POD, ANGEL, DRAGON, WITCH, SUPPORT, SUMMON_BREAK, SHIELD, shieldRegen as shieldRegenOf, shieldCap, isWeapon, isThruster, outerThrust, thrustInfo, moveStats, flakBurstValue, BATTLE_SPEED_MULT } from './blocks.js';
 import { lineOfFire, openDegrees } from './arcs.js';
 
 // Escort and Brawler were taken out (owner, Nov 2026). A design saved with either loads as Front
@@ -233,7 +233,7 @@ export function analyzeDesign(d) {
     shield, shieldRegen, gens, pods, angels, dragons, witches, // horror pods (8 Dec 2026)
     unitGroups: groups.filter((g) => !isWeapon(g.type)), // every unit that isn't a gun (guns carry their group in `weapons`), so the designer draws them all: never list types here (15 Dec 2026: twice new units were missed and showed as plain blocks)
     cargo: groups.filter((g) => g.type === BT.CARGO && g.ok).length, clones: groups.filter((g) => g.type === BT.CLONE && g.ok).length, // trade: whole merchant units
-    blocks, cost: Math.round(cost), mass, hp, thrust, thrOut, thrIn, maxSpeed, travelSpeed, turn, turnDeg: (turn * 180) / Math.PI, move: mob, thrustBy: ti,
+    blocks, cost: Math.round(cost), mass, hp, thrust, thrOut, thrIn, maxSpeed, travelSpeed, turn, turnDeg: (turn * 180) / Math.PI, quarterTurn: turnTime(turn, Math.PI / 2), move: mob, thrustBy: ti,
     hullClass: cls, byType, weapons, fire, dps, alpha,
     minRange: ranges.length ? ranges.reduce((a, b) => Math.min(a, b)) : 0, maxRange: ranges.length ? ranges.reduce((a, b) => Math.max(a, b)) : 0, // not Math.min(...): a giant ship can have more guns than a call takes arguments
     loose, badGroups, errors, warnings, ok: errors.length === 0,

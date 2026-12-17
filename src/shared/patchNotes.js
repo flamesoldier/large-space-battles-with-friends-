@@ -8,6 +8,15 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-17-swing', date: '17 Dec 2026', title: 'Big ships swing round slowly',
+    items: [
+      "Ships no longer start and stop turning in an instant: they build up to their turn rate, and the slower the turn rate, the longer that takes. A 300°/s ship still turns almost at once (a quarter turn in half a second). A 40°/s ship now takes about 6 seconds to swing a quarter of the way round, and a 20°/s ship about 13.",
+      "So a nimble ship now clearly out-turns a heavy one: big slow-turning ships are easier to get behind and take longer to bring their guns round.",
+      "The ship designer shows the new number, Quarter turn, under Turn rate. To make a ship handle better, raise its turn rate: thrusters further from the middle, or a lighter, more compact hull.",
+      "Unchanged: turn rates themselves, and a ship that gets shot up still gets lighter and turns faster.",
+    ],
+  },
+  {
     id: '2026-12-17-chat-keyboard', date: '17 Dec 2026', title: 'Chat fits above the phone keyboard',
     items: [
       "Fixed: on some phones the keyboard covered part of the box you type in, and on others the chat stopped short of the keyboard.",

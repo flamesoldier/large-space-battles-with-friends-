@@ -2967,7 +2967,17 @@ export class Renderer {
       o.room = 99; // how far ahead of her, the way she faces the hull, the nearest block she strikes is (she leans in no further)
       for (let k = B.k0; k <= B.k1; k++) { m.beamAt(F.atkI[k], late ? B.t1 + 1 : t, bm); o.room = Math.min(o.room, (bm.x1 - px) * Math.cos(af) + (bm.y1 - py) * Math.sin(af)); }
       am = creatureAt(F, f, t <= (B.t0 + B.t1) / 2 ? B.t0 - WR.inT : B.t1 + WR.outT, p) && Math.hypot(p.vx, p.vy) > 0.5 ? Math.atan2(p.vy, p.vx) : af;
-      am += wrapA(af - am) * o.w;
+      // Which way round she turns to the hull is settled by where its blocks are at her first strike (17 Dec 2026): flying in past
+      // them, they could cross the line dead behind the way she came, and the shorter way round flipped mid-turn (she spun the
+      // other way in one frame).
+      let d = wrapA(af - am);
+      if (!late && o.w < 1 && creatureAt(F, f, B.t0, p)) {
+        let gx = 0, gy = 0;
+        for (let k = B.k0; k <= B.k1; k++) { m.beamAt(F.atkI[k], B.t0, bm); gx += bm.x1; gy += bm.y1; }
+        const d0 = wrapA(Math.atan2(gy / nb - p.y, gx / nb - p.x) - am);
+        d = d0 + wrapA(d - d0);
+      }
+      am += d * o.w;
       o.k0 = B.k0; o.k1 = B.k1; o.bt0 = B.t0; o.bt1 = B.t1;
     } else {
       const sure = sm01((o.sp - 1.2) / 1.6); // she crawls at 4 blocks a tick; under 1.2 she isn't crawling (a ship may be carrying her)

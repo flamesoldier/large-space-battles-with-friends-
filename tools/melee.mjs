@@ -9,7 +9,8 @@
 //   speed  mean speed as a share of top speed;  turn: mean heading change, degrees a second (how much they wheel about)
 //   alive  armed ships left per side, and close-in (Charge/Flanker/Raider) ships left
 //
-//   node tools/melee.mjs [scenario=mixed] [seed=1] [--every 10] [--until 240] [--scale 1] [--replay out.bin]
+//   node tools/melee.mjs [scenario=mixed] [seed=1] [--every 10] [--until 240] [--scale 1] [--replay out.bin] [--swing 0]
+//   --swing: MOVE.swing for this run (0 = hulls start and stop turning at once, as before 17 Dec 2026)
 //   scenarios: mixed (all six stances, small close-in ships), heavy (close-in stances on big ships too), closein (only Charge/Flanker/Raider), line (Front line + Artillery only)
 import { writeFileSync } from 'node:fs';
 import { Battle, MELEE } from '../src/sim/battle.js';
@@ -17,9 +18,11 @@ import { makeDesign } from '../src/shared/designs.js';
 import { makeBattleScenario, battleOptions } from '../src/world/battleSetup.js';
 import { packReplay } from '../src/shared/replayFormat.js';
 import { BATTLE_MAX_TIME } from '../src/world/rules.js';
+import { MOVE } from '../src/shared/blocks.js';
 
 const args = process.argv.slice(2);
 const flag = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
+if (flag('--swing', null) !== null) MOVE.swing = Number(flag('--swing'));
 const pos = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--')));
 if (flag('--old')) { MELEE.on = false; MELEE.line = false; } // the movement before 14 Dec 2026
 if (args.includes('--hold')) MELEE.line = false; // Front line holds its distance (before 14 Dec 2026)

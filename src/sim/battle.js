@@ -11,7 +11,7 @@
 //    their position at any time with a formula and nothing has to be recorded.
 //  * Everything is recorded as events + low-rate transform samples (see toReplay()).
 
-import { BT, BLOCKS, WEAPON, MULTIBLOCK, COOKOFF, FLAK_POP, RIFT_POP, HORROR, HORROR_POD, HORROR_DEATH, HORROR_MOUTHS, HORROR_MOUTH_R, horrorMouthAngle, ANGEL, DRAGON, WITCH, SUPPORT, SUMMON_BREAK, SHIELD, shieldRegen, shieldCap, isWeapon, isThruster, thrustInfo, moveStats, MOVE, flakBurstValue } from '../shared/blocks.js';
+import { BT, BLOCKS, WEAPON, MULTIBLOCK, COOKOFF, FLAK_POP, RIFT_POP, HORROR, HORROR_POD, HORROR_DEATH, HORROR_MOUTHS, HORROR_MOUTH_R, horrorMouthAngle, ANGEL, DRAGON, WITCH, SUPPORT, SUMMON_BREAK, SHIELD, shieldRegen, shieldCap, isWeapon, isThruster, thrustInfo, moveStats, MOVE, swingOf, flakBurstValue } from '../shared/blocks.js';
 import { riftParticle, riftSpeedStep } from '../shared/rift.js';
 import { lineOfFire, updateLineOfFire, binOf, binOpen, binAngle, ARC_BINS } from '../shared/arcs.js';
 import { bayRoute } from '../shared/bayRoute.js';
@@ -150,7 +150,7 @@ const LANCE_SPEED = WEAPON[BT.LANCE].speed;
 // Shrapnel against plating (owner, 15 Nov 2026): frame, armour and heavy armour take only this share of its damage.
 const FRAG_VS = WEAPON[BT.FLAK].vs;
 // e.mv slots (3.0 thruster placement, 9 Dec 2026): reverse / sideways speeds, turn rate each way, per-tick blend factors each way.
-const MV_BACK = 0, MV_UP = 1, MV_DOWN = 2, MV_TP = 3, MV_TN = 4, MV_KF = 5, MV_KB = 6, MV_KU = 7, MV_KD = 8, MV_KSTOP = 9, MV_HD = 10, MV_HDT = 11, MV_N = 12; // MV_HD / MV_HDT: a close-in ship's course and the tick it was set (see MELEE)
+const MV_BACK = 0, MV_UP = 1, MV_DOWN = 2, MV_TP = 3, MV_TN = 4, MV_KF = 5, MV_KB = 6, MV_KU = 7, MV_KD = 8, MV_KSTOP = 9, MV_HD = 10, MV_HDT = 11, MV_AP = 12, MV_AN = 13, MV_N = 14; // MV_HD / MV_HDT: a close-in ship's course and the tick it was set (see MELEE)
 const LANCE_COOK_SCALE = BLOCKS[BT.LANCE].hp / COOKOFF.refHp;
 const LANCE_PAD = 20; // lanceCount: how far past a beam line's box ships are looked for
 const LANCE_ALLY_MARGIN = 0; // 0: ~1 in 3 shots hits an ally first, 4 enemies killed per ally (owner wants friendly fire); 5: almost never, but it holds fire far more
@@ -673,6 +673,7 @@ export class Battle {
     e.maxSpeed = mob.maxSpeed; e.turn = mob.turn; e.agility = mob.agility;
     const mv = e.mv || (e.mv = new Float64Array(MV_N)), kOf = (r) => 1 - Math.exp(-r * DT);
     mv[MV_BACK] = mob.backSpeed; mv[MV_UP] = mob.upSpeed; mv[MV_DOWN] = mob.downSpeed; mv[MV_TP] = mob.turnP; mv[MV_TN] = mob.turnN;
+    { const sp = swingOf(mob.turnP), sn = swingOf(mob.turnN); mv[MV_AP] = sp > 0 ? (mob.turnP * mob.turnP) / (2 * sp) : 0; mv[MV_AN] = sn > 0 ? (mob.turnN * mob.turnN) / (2 * sn) : 0; } // swing: how fast its spin builds each way (0 = at once)
     mv[MV_KF] = kOf(mob.agility); mv[MV_KB] = kOf(mob.backAg); mv[MV_KU] = kOf(mob.upAg); mv[MV_KD] = kOf(mob.downAg); mv[MV_KSTOP] = kOf(MOVE.damp * mob.agility);
     e.reach = range || 60;
     e.prefRange = STANCES[e.stance].range(e, range || 60, shortest === Infinity ? 60 : shortest, longest || 60, far || 60, near === Infinity ? 60 : near);
@@ -1269,10 +1270,12 @@ export class Battle {
       }
     }
     const da = wrapAngle((face !== null ? face : desired) - e.a), top = da > 0 ? mv[MV_TP] : mv[MV_TN];
-    if (MOVE.swing > 0) {
+    const acc = da > 0 ? mv[MV_AP] : mv[MV_AN];
+    if (acc > 0) {
       // Swing (17 Dec 2026, see MOVE in blocks.js): the hull's spin (e.va) builds up to its turn rate and comes off it again at a
-      // steady rate, braking in time to stop on the heading it wants, so a slow turner swings round instead of flicking about.
-      const acc = (top * top) / (2 * MOVE.swing), ad = da < 0 ? -da : da;
+      // steady rate (set in refit, slower for slow turners), braking in time to stop on the heading it wants, so a slow turner
+      // swings round instead of flicking about.
+      const ad = da < 0 ? -da : da;
       let w = Math.sqrt(2 * acc * ad); if (w > top) w = top; if (da < 0) w = -w;
       const dv = acc * DT, dw = w - e.va;
       let va = e.va + (dw > dv ? dv : dw < -dv ? -dv : dw), st = va * DT;

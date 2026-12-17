@@ -194,11 +194,25 @@ export function outerThrust(cells, w, h, hp = null, mark = null) {
 // increase max turn rate"): the raw rate (turnK × torque ÷ I) goes through turnCap × tanh(raw ÷ turnCap) instead of a hard 2.5. Slow
 // ships are unchanged (tanh is straight near 0); each extra thruster helps less near the top; 90% of the new top needs ~2× the turning
 // thrust that reached the old cap. turnCap 3.5 = 301°/s in battle (was 2.5 = 215°/s). tools/turn-rate.mjs measures it.
-// Swing (owner, 17 Dec 2026: Leigh's Admiral Cube, 39°/s, "seem very agile still… it seems like they turn quickly too"): a hull no longer
-// starts and stops turning at once. It gets up to its turn rate, and comes off it, over MOVE.swing radians of turning (at a steady
-// angular acceleration of rate² ÷ (2 × swing)), so the time to reach full rate is 2 × swing ÷ rate: nothing a player can see for a
-// fast turner (300°/s: 0.2 s), a second or more for a slow one (39°/s: 1.5 s; 18°/s: 3.3 s). 0 = off (the old instant turning).
-export const MOVE = { turnK: 9, damp: 0.5, gimbal: 0.5, turnCap: 3.5, swing: 0.52 };
+// Swing (owner, 17 Dec 2026: Leigh's Admiral Cube, 39°/s, "seem very agile still… it seems like they turn quickly too"; then, shown a
+// first version: "Make it even harder to reach a full turn they still seem agile so a 300/s needs to very clearly out manuavuer something
+// that's about 10 times slower turn rate at 39/s"): a hull no longer starts and stops turning at once. It gets up to its turn rate, and
+// comes off it, over swingOf(rate) radians of turning, at a steady angular acceleration of rate² ÷ (2 × that angle). The angle is
+// MOVE.swing for a ship at the top turn rate and grows as the rate falls (× √(top ÷ rate), at most MOVE.swingMax), so a slow turner is
+// slower to turn AND slower to get going: quarter turn 300°/s 0.5 s (0.3 before), 180°/s 0.9 s, 39°/s 6.3 s (2.3), 18°/s 14 s (5).
+// MOVE.swing 0 = off (the old instant turning). turnTime() is the same sum for the designer.
+export const MOVE = { turnK: 9, damp: 0.5, gimbal: 0.5, turnCap: 3.5, swing: 0.52, swingMax: 1.57 };
+/** The angle (radians) a hull turns through while it gets up to turn rate `rate` (battle radians a second); 0 when swing is off. */
+export function swingOf(rate) {
+  if (!(MOVE.swing > 0)) return 0;
+  const th = MOVE.swing * Math.sqrt((MOVE.turnCap * BATTLE_SPEED_MULT) / Math.max(rate, 1e-6));
+  return th < MOVE.swingMax ? th : MOVE.swingMax;
+}
+/** Seconds to turn through `angle` radians from rest to rest at turn rate `rate` (battle radians a second). */
+export function turnTime(rate, angle) {
+  const th = swingOf(rate);
+  return angle >= 2 * th ? (angle + 2 * th) / rate : (2 * Math.sqrt(2 * th * angle)) / rate;
+}
 /**
  * Thrust by direction for a hull (live blocks only when `hp` is given): { all, fwd, back, up, down (thrust pushing toward −x … ),
  * tp, tn (torque available to turn toward +y / −y), mass, I (moment of inertia about the centre of mass, in blocks), cx, cy }.

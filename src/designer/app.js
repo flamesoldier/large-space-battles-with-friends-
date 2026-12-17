@@ -276,6 +276,7 @@ function refresh(force = false) {
   const mv = a.move;
   $('s-dirs').textContent = mv ? `${mv.backSpeed.toFixed(1)} · ${Math.min(mv.upSpeed, mv.downSpeed).toFixed(1)}${mv.upSpeed !== mv.downSpeed ? `–${Math.max(mv.upSpeed, mv.downSpeed).toFixed(1)}` : ''} /s in battle` : '';
   $('s-turn').textContent = `${a.turnDeg.toFixed(0)}°/s`;
+  $('s-qturn').textContent = `${a.quarterTurn.toFixed(1)} s`;
   $('s-hp').textContent = fmt(a.hp);
   $('s-shield').textContent = a.shield ? `${fmt(a.shield)} (+${fmt(a.shieldRegen)}/s)` : '—';
   $('s-dps').textContent = a.dps ? `${a.dps.toFixed(0)} (${fmt(a.alpha)} volley)` : '—';

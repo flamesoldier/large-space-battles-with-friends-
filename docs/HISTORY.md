@@ -14,22 +14,35 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
-**Swing: slow turners take time to start and stop a turn (owner, 17 Dec 2026, on the entry below: "39/s is not fast though? 300 is the
-fastest that's a tenth of the fastest turning ship"; the cube that looks too agile: "The big Admiral Cube")**. **On `v3-dev` only, NOT
-live: shown to him, waiting for his word** (no patch note, designer tooltip or `dist/` build yet: do those, `npm test` and the bench when
-he says go; `MOVE.swing: 0` switches it off).
+**Swing: a ship builds up to its turn rate, the slower it turns the longer that takes (owner, 17 Dec 2026, on the entry below: "39/s is
+not fast though? 300 is the fastest that's a tenth of the fastest turning ship"; the cube that looks too agile: "The big Admiral Cube";
+then, shown a first version (30 deg of build-up for every ship: 39 deg/s reached full rate in 1.5 s): "I like ships being shot up and
+getting faster that's cool. Make it even harder to reach a full turn they still seem agile so a 300/s needs to very clearly out manuavuer
+something that's about 10 times slower turn rate at 39/s")**. **On `v3-dev`, built and tested, NOT live: waiting for "make it live".**
 - Why a 39 deg/s hull looked nimble (re-fight of b705, the Admiral Cube second by second): hulls started and stopped turning at once, so
-  it flicked its nose from full rate one way to full rate the other 55 times in 88 s (37 a minute; Skirmisher range bands and crowd
-  steering each change the heading it wants), at 33 speed (the cap) all the while; and its rate climbed 39 -> 59 once 8% of its blocks
-  were gone (armour shot off beside the mega thrusters opens them to the side: more turning push; not changed, offered to him).
-- Change: `MOVE.swing` 0.52 rad (30 deg) in `blocks.js`; `battle.js` steering (where `e.a` is set) now keeps a spin in `e.va` (was unused
-  on ships) that builds to the turn rate and comes off it at rate^2 / (2 x swing), braking to stop on the heading wanted. Time to full
-  rate = 2 x swing / rate: 300 deg/s 0.2 s, 180 0.33 s, 39 1.5 s, 18 3.3 s. Turn rates themselves unchanged.
-- Measured (`tools/turn-watch.mjs --swing 0` against 0.52, same fight): Admiral Cube swings 37 -> 12 a minute, fastest 59 -> 40 deg/s;
-  Mini Cube 29 -> 16; fight still 88 s, ships left 3:6 -> 3:4. Bench 1000 v 1000 side by side: 244 s both, survivors 85:29 -> 74:46,
-  block deaths 255,391 -> 254,581, 4.30 -> 4.37 MB, compute 16.35 vs 16.30 s. `test-designer` passes. Replays sent:
-  "Cube-turning-BEFORE / AFTER" (3 Mini Cubes + Admiral Cube against 17 militia).
-
+  it flicked its nose from full rate one way to full rate the other 55 times in 88 s (Skirmisher range bands and crowd steering each
+  change the heading it wants), at 33 speed (the cap) all the while; and its rate climbed 39 -> 59 once 8% of its blocks were gone
+  (armour shot off beside the mega thrusters opens them to the side). **He likes ships turning faster as they're shot up: kept.**
+- Change: `MOVE.swing` 0.52 rad (30 deg) and `MOVE.swingMax` 1.57 (90 deg), `swingOf(rate)` and `turnTime(rate, angle)` in `blocks.js`:
+  a hull gets up to its turn rate, and comes off it, over swing x sqrt(top rate / its rate) of turning (at most swingMax), at a steady
+  rate^2 / (2 x that angle). `battle.js`: `refit` puts the two accelerations in `mv` (`MV_AP`, `MV_AN`; they rise with the turn rate as
+  blocks are lost), the steering (where `e.a` is set) keeps a spin in `e.va` (was unused on ships) and brakes to stop on the heading
+  wanted. `MOVE.swing` 0 = off. Turn rates themselves unchanged.
+- Quarter turn from rest to rest, was -> now: 301 deg/s 0.3 -> 0.5 s; 180 0.5 -> 0.9; 143 0.6 -> 1.2; 100 0.9 -> 1.9; 58 1.6 -> 3.8;
+  39 2.3 -> 6.3; 20 4.5 -> 12.7; 18 5 -> 14.1; 8 11.3 -> 31.8. 300 against 39: 7.7x apart before, 12.6x now.
+- Designer: new stat row **Quarter turn** (`analyzeDesign().quarterTurn`, `#s-qturn`) under Turn rate, tooltips say why; patch note
+  `2026-12-17-swing` ("Big ships swing round slowly").
+- Measured (`tools/turn-watch.mjs`, `--swing 0` against now, 3 Mini Cubes + Admiral Cube v 17 militia): Admiral Cube's average hull
+  turning 21 -> 11 deg/s, time at its full rate 18% -> 0%, changes of turn direction 37 -> 15 a minute, fastest 59 -> 42; fight 88 -> 75 s,
+  ships left 3:6 -> 4:4. `tools/melee.mjs mixed 1` (`--swing 0` against now): mix 0.31 -> 0.39, in 0.37 -> 0.49, past 0.23 -> 0.30,
+  close-in ships got inside 67% -> 79% (a rout at 169 s instead of the 240 s limit). Bench 1000 v 1000 side by side: 244 s both,
+  survivors 85:29 -> 98:44, block deaths 255,391 -> 248,825, 4.30 -> 4.28 MB, compute 14.73 vs 15.86 s (more ships alive).
+- `npm test` first failed one Umbra check ("no joint of hers leaps": 8.4 blocks in 0.2 ticks at t 259.6): an old drawing edge case in
+  `renderer.js` `witchFace()`, reached because the test battle plays differently: flying in past the blocks she was about to strike,
+  they crossed the line dead behind the way she came and the shorter way round flipped mid-turn (her heading jumped 3.4 rad in one
+  frame). **Fixed** (drawing only): the way round is settled by where the blocks are at her first strike. `npm test` passes.
+- Replays sent: "Cube-turning-BEFORE" / "Cube-turning-AFTER" (first version) / "Cube-turning-AFTER-2" (this one); the pages open
+  between the fleets (press Fit).
 
 **Leigh's cubes and turn rate: measured, nothing changed yet (owner, 17 Dec 2026: "leigh has been building cubes that have a much
 poorer turn rate than other ships but they seem very agile still i know they are fast but it seems like they turn quickly too")**.
