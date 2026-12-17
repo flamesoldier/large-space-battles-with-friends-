@@ -31,7 +31,7 @@ body:has(#chat:not([hidden])):not(:has(.overlay:not([hidden]), dialog[open], #ar
 #chat-form { display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--line); }
 #chat-form input { flex: 1; min-width: 0; font-family: var(--display); font-size: 14px; }
 @media (max-width: 640px), (pointer: coarse) and (max-height: 500px) {
-  #chat { position: fixed; inset: 0 0 auto 0; width: auto; height: 100dvh; z-index: 28; border: 0; grid-template-columns: minmax(0, 1fr);
+  #chat { position: fixed; inset: 0; width: auto; height: auto; z-index: 28; border: 0; grid-template-columns: minmax(0, 1fr);
     padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
   #chat > header b { font-size: 16px; }
   #chat-list { border-right: 0; padding: 6px; }
@@ -110,7 +110,7 @@ export function makeChat({ getWorld, me, net, toast, esc, phone }) {
     if (box.hidden) return;
     const html = list.map((r) => { const u = unread(r); return `<button data-room="${r}" aria-current="${r === room}"><span class="swatch${r === 'all' ? ' all' : ''}"${r === 'all' ? '' : ` style="background:${esc(W.players[r].color)}"`}></span><span class="nm">${esc(nameOf(r))}</span>${u ? `<span class="badge" aria-label="${u} new">${u > 99 ? '99+' : u}</span>` : ''}</button>`; }).join('');
     if (html !== listSig) { const top = $('chat-list').scrollTop; $('chat-list').innerHTML = listSig = html; $('chat-list').scrollTop = top; }
-    $('chat-title').innerHTML = inRoom() ? `${esc(nameOf(room))}<small>${room === 'all' ? 'every player sees this' : 'private: only the two of you'}</small>` : 'Chat';
+    $('chat-title').innerHTML = inRoom() ? `${esc(nameOf(room))}<small>${room === 'all' ? 'every player sees this' : 'private, just you two'}</small>` : 'Chat';
 
     let prev = null;
     const log = (rooms.get(room) || []).map((m) => {
@@ -141,17 +141,32 @@ export function makeChat({ getWorld, me, net, toast, esc, phone }) {
     render();
     if (!phone.matches) $('chat-text').focus();
   }
-  function close() { box.hidden = true; btn.focus(); render(); }
-  // A phone's keyboard covers the bottom of the page: keep the window in the part that can be seen.
+  function close() { box.hidden = true; fitPhone(); btn.focus(); render(); }
+  // Phones: the keyboard mustn't cover the box you type in. While the chat is open, Chrome and Firefox are asked to make
+  // the page itself shorter when the keyboard opens (interactive-widget), which counts the keyboard's extra rows
+  // (passwords, suggestions) too; the window is pinned to the page's top and bottom, so it fits by itself. iPhones don't
+  // know that setting and lay the keyboard over the page: there the window takes the height that can still be seen,
+  // measured again and again while it's open, because the event alone can come before the keyboard has settled.
+  const meta = document.querySelector('meta[name=viewport]'), normal = meta?.content;
+  let fitted = '';
   function fitPhone() {
-    const v = window.visualViewport;
-    if (!v || box.hidden) return;
-    box.style.height = phone.matches ? `${v.height}px` : '';
-    box.style.top = phone.matches ? `${v.offsetTop}px` : '';
-    if (phone.matches) $('chat-log').scrollTop = $('chat-log').scrollHeight;
+    const v = window.visualViewport, on = phone.matches && !box.hidden;
+    const want = on ? `${normal}, interactive-widget=resizes-content` : normal;
+    if (meta && meta.content !== want) meta.content = want;
+    const seenH = v ? v.height * v.scale : innerHeight, covered = on && innerHeight - seenH > 100; // a keyboard over the page, not an address bar
+    const now = covered ? `${Math.round(v.offsetTop)}|${Math.floor(seenH)}` : on ? `${innerHeight}` : '';
+    if (now === fitted) return;
+    const log = $('chat-log'), bottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40 || fitted === '';
+    fitted = now;
+    box.style.top = covered ? `${Math.round(v.offsetTop)}px` : '';
+    box.style.bottom = covered ? 'auto' : '';
+    box.style.height = covered ? `${Math.floor(seenH)}px` : '';
+    if (on && bottom) log.scrollTop = log.scrollHeight;
   }
   window.visualViewport?.addEventListener('resize', fitPhone);
-  window.visualViewport?.addEventListener('scroll', () => { if (phone.matches && !box.hidden) box.style.top = `${window.visualViewport.offsetTop}px`; });
+  window.visualViewport?.addEventListener('scroll', fitPhone);
+  addEventListener('resize', fitPhone);
+  setInterval(() => { if (!box.hidden && phone.matches) fitPhone(); }, 250);
 
   btn.addEventListener('click', () => (box.hidden ? open() : close()));
   $('chat-close').addEventListener('click', close);

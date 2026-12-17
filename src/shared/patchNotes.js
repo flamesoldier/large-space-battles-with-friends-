@@ -8,6 +8,12 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-17-chat-keyboard', date: '17 Dec 2026', title: 'Chat fits above the phone keyboard',
+    items: [
+      "Fixed: on some phones the keyboard covered part of the box you type in, and on others the chat stopped short of the keyboard.",
+    ],
+  },
+  {
     id: '2026-12-17-chat', date: '17 Dec 2026', title: 'Chat',
     items: [
       "New Chat button: talk to everyone at once, or privately to any one player. Only the two of you can read a private chat.",

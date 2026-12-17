@@ -14,6 +14,16 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Chat fits above the phone keyboard (owner, 17 Dec 2026, with screenshots of two Pixels: "It's working on my phone a pixel but on my friends phone also
+a Pixel the text field is slightly hidden by the keyboard")**, **on v3-dev, not live yet**.
+- His own was wrong as well, the other way: the window stopped short of the keyboard with the map showing under it. The height came from
+  `visualViewport` at its resize event, which was not the final visible height on either phone.
+- Now (`fitPhone`, `src/galaxy/chat.js`): while the chat is open on a phone the viewport meta gets `interactive-widget=resizes-content`, so Chrome shrinks the
+  page itself and the window is pinned top and bottom; put back on closing, so nothing else changes. Where the keyboard still lies over the page
+  (iPhones) the height that can be seen is used, re-measured 4 times a second while open.
+- Also: the private chat's heading is shorter ("private, just you two"), it was cut off.
+- Checked in headless Chrome at phone size with a pretend keyboard, both ways; a real keyboard can't be tested here: he checks on the Pixels.
+
 **Chat (owner, 17 Dec 2026: "my game is overdue for a chat function it should be a separate button and it has the ability to chat to each player and
 a group chat with everyone in it")**, **live 17 Dec 2026** ("Good job, make it live").
 - Chat button in the top bar (first in the phone Menu), with a count of unread messages. Everyone, then a private chat with each player, latest first;
