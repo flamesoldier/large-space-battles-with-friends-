@@ -15,7 +15,7 @@ the end still applies.
 ## Version 3.0 (started 5 Dec 2026)
 
 **Chat (owner, 17 Dec 2026: "my game is overdue for a chat function it should be a separate button and it has the ability to chat to each player and
-a group chat with everyone in it")**, **on v3-dev, not live yet**.
+a group chat with everyone in it")**, **live 17 Dec 2026** ("Good job, make it live").
 - Chat button in the top bar (first in the phone Menu), with a count of unread messages. Everyone, then a private chat with each player, latest first;
   bots and seats nobody has joined aren't listed. New messages also show as a toast. Computers: a window over the map, the game stays playable.
   Phones: full screen, list then conversation with Back. `src/galaxy/chat.js` (window and its styles), `Net.chat` in `net.js`.
