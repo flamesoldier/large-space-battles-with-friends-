@@ -18,7 +18,7 @@ the end still applies.
 not fast though? 300 is the fastest that's a tenth of the fastest turning ship"; the cube that looks too agile: "The big Admiral Cube";
 then, shown a first version (30 deg of build-up for every ship: 39 deg/s reached full rate in 1.5 s): "I like ships being shot up and
 getting faster that's cool. Make it even harder to reach a full turn they still seem agile so a 300/s needs to very clearly out manuavuer
-something that's about 10 times slower turn rate at 39/s")**. **On `v3-dev`, built and tested, NOT live: waiting for "make it live".**
+something that's about 10 times slower turn rate at 39/s")**. **Live 17 Dec 2026** (owner: "patch notes should be added acceleration to turning rate, turning rate matters more now and make it live good job"; the patch note was reworded to that: title "Turning now has acceleration").
 - Why a 39 deg/s hull looked nimble (re-fight of b705, the Admiral Cube second by second): hulls started and stopped turning at once, so
   it flicked its nose from full rate one way to full rate the other 55 times in 88 s (Skirmisher range bands and crowd steering each
   change the heading it wants), at 33 speed (the cap) all the while; and its rate climbed 39 -> 59 once 8% of its blocks were gone
