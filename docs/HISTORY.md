@@ -15,7 +15,7 @@ the end still applies.
 ## Version 3.0 (started 5 Dec 2026)
 
 **Chat fits above the phone keyboard (owner, 17 Dec 2026, with screenshots of two Pixels: "It's working on my phone a pixel but on my friends phone also
-a Pixel the text field is slightly hidden by the keyboard")**, **on v3-dev, not live yet**.
+a Pixel the text field is slightly hidden by the keyboard")**, **live 17 Dec 2026** ("yes go live thankyou").
 - His own was wrong as well, the other way: the window stopped short of the keyboard with the map showing under it. The height came from
   `visualViewport` at its resize event, which was not the final visible height on either phone.
 - Now (`fitPhone`, `src/galaxy/chat.js`): while the chat is open on a phone the viewport meta gets `interactive-widget=resizes-content`, so Chrome shrinks the
