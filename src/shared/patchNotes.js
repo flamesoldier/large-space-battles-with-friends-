@@ -8,6 +8,13 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-17-designer-messages', date: '17 Dec 2026', title: 'Messages show in the ship designer',
+    items: [
+      "Fixed: messages were hidden behind the ship designer, so pressing Use as admiral's ship (or Build shipyard) could seem to do nothing. You now see why on top of the designer, for example when the admiral's battle is being worked out right now: try again when it's over.",
+      "The bar that asks you to refresh after an update now shows on top of the designer too. Press Save first to keep your design.",
+    ],
+  },
+  {
     id: '2026-12-17-tolls-on-top', date: '17 Dec 2026', title: 'Tolls no longer cost you anything',
     items: [
       "Tolls no longer come out of your trade income. A trip through another player's worlds now pays you its full amount, and that player still earns their 5% toll for each of their worlds on the route, as extra money on top. Trips already out are paid in full too. Calling at your allies' and trading partners' worlds is now pure gain for both of you.",

@@ -14,6 +14,16 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Messages show on top of the ship designer (owner, 17 Dec 2026: "my player says they can't redesign their admiral is there a time when this is not
+allowed?", then "just fix this bug and make it live")**, **live 17 Dec 2026**.
+- Cause: `#toast` (z-index 3) and the `#update` refresh bar (6) sat under the designer's `.overlay` (10), so a refused order from the designer (the
+  admiral's battle being worked out, `actDuringBattle`; a page out of date after an update) looked like a button that does nothing.
+- Now: `openDesigner` / `closeDesigner` put the class `designing` on the body; with it both are fixed below the designer's toolbar at z-index 11 (so Save isn't covered)
+  (`src/galaxy/index.html`). The refresh bar also says to press Save first there, as refreshing closes the designer.
+- Found, not changed (offered): the admiral designer opens on the ready-made ship, whose cannons and point defence a new player hasn't researched, so
+  its button is greyed out until those blocks come off.
+- Checked: headless Chrome, both visible and on top at 1280, 1000, 760 and 390 wide, Save not covered; `npm test`. No battle, rule or save change.
+
 **Tolls are paid on top; no hourly rate in the route planner (owner, 17 Dec 2026, with a screenshot of the planner's "Each trip" box: "hourly rate is
 just confusing people you can remove it. also tolls should not reduce the trade income its just extra money for other players( canonically its already
 compensated for by getting more trade from another empires planets) once this fix is done make it live")**, **live 17 Dec 2026**.

@@ -2256,12 +2256,14 @@ function openDesigner(planetId, mode = 'yard', arg = null) {
     ? `Designing a defence for ${world.planets[planetId].name}: no thrusters, it never moves. Nothing is spent until you press Build defence.`
     : `Designing a ship for a new shipyard at ${world.planets[planetId].name}. Nothing is spent until you press Build shipyard.`;
   $('designer-overlay').hidden = false;
+  document.body.classList.add('designing'); // messages and the refresh bar show on top of it (index.html)
   $('designer-frame').srcdoc = pageDoc(DESIGNER_PAGE);
   clearInterval(designerTimer);
   designerTimer = setInterval(() => { if (designerFor !== null) $('designer-frame').contentWindow?.postMessage(designerInfo(), '*'); }, 2000);
 }
 function closeDesigner() {
   designerFor = null; clearInterval(designerTimer);
+  document.body.classList.remove('designing');
   $('designer-overlay').hidden = true; $('designer-frame').srcdoc = '';
 }
 $('designer-close').addEventListener('click', closeDesigner);
