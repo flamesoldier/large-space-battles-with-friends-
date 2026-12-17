@@ -405,6 +405,7 @@ dialog {
 .order { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: center; border: 1px solid var(--line); padding: 7px 10px; }
 .order label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted, #9aa); }
 .order select { width: 100%; }
+.orders h4 { margin: 6px 0 0; }
 .order .nm b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 640px) { .order { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .order .nm { grid-column: 1 / -1; } }
 .notes { max-height: 70vh; overflow-y: auto; padding-right: 6px; }
@@ -818,7 +819,7 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
       <h3 id="orders-title">Fleet stances</h3>
       <button class="small" id="orders-close">Close</button>
     </div>
-    <p class="sub">Every design you have in play. A change applies to every ship of that design at once (in shipyards, at your worlds and in flight) from the next battle that starts. A battle already being fought keeps the old orders.</p>
+    <p class="sub">Every design you have in play. A change applies to every ship of that design at once (in shipyards, at your worlds and in flight) from the next battle that starts. A battle already being fought keeps the old orders. Each admiral's ship has its own, below your designs.</p>
     <div id="orders-list" class="orders"></div>
     <p class="hint">Hover a stance or start position for what it does. Defences never move, so they only have a start position (which rows they stand in).</p>
   </dialog>

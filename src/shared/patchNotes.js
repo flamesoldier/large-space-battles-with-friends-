@@ -8,6 +8,15 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-18-admiral-stances', date: '18 Dec 2026', title: 'Stances and start positions for admirals\' ships',
+    items: [
+      "Every admiral's ship can now have its own stance (Front line, Artillery, Skirmisher, Charge, Flanker or Raider) and start position (Front, Middle, Back or a flank). Set them in Fleet stances at the top of the screen, under your designs, or on the admiral's own panel.",
+      "All admirals, in Fleet stances, sets every one of your admirals' ships at once.",
+      "It works for ready-made ships too, and stays with the admiral when they level up. Redesigning an admiral's ship uses the stance and start position you pick in the designer.",
+      "A change counts from the admiral's next battle. Nothing changes until you pick something.",
+    ],
+  },
+  {
     id: '2026-12-17-swing', date: '17 Dec 2026', title: 'Turning now has acceleration',
     items: [
       "Added acceleration to turning: a ship now builds up to its turn rate instead of turning at full rate the instant it starts, and slows its turn the same way.",

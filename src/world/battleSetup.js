@@ -32,17 +32,23 @@ export function makeBattleScenario(groups, designOf, seed, opts = null) {
   const out = [], ships = [], fixedInfo = new Map(); // fixed ship → { wid, owner }, for arranged defences
   for (const g of groups) {
     if (g.n <= 0) continue;
-    if (!index.has(g.design)) { index.set(g.design, designs.length); designs.push(designOf(g.design)); }
+    // An admiral's own stance / start position (18 Dec 2026): the same design again with those, so ships sharing it keep theirs.
+    const key = g.stance || g.place ? `${g.design}|${g.stance || ''}|${g.place || ''}` : g.design;
+    if (!index.has(key)) {
+      index.set(key, designs.length);
+      const d = designOf(g.design);
+      designs.push(key === g.design ? d : { ...d, ...(g.stance ? { stance: g.stance } : {}), ...(g.place ? { place: g.place } : {}) });
+    }
     const team = g.team ?? g.side;
     out.push({ ...g, team, start: ships.length });
     for (let k = 0; k < g.n; k++) {
       if (!g.fixed) {
-        const sh = g.flag ? { design: index.get(g.design), team, flag: true } : g.merchant ? { design: index.get(g.design), team, cargo: true } : { design: index.get(g.design), team };
+        const sh = g.flag ? { design: index.get(key), team, flag: true } : g.merchant ? { design: index.get(key), team, cargo: true } : { design: index.get(key), team };
         if (g.dmgK) { sh.dmgK = g.dmgK; sh.hpK = g.hpK; } // 3.0: an admiral's bonus for his own fleet (world.js admiralBonus)
         ships.push(sh);
         continue;
       }
-      const sh = { design: index.get(g.design), team, fixed: true };
+      const sh = { design: index.get(key), team, fixed: true };
       fixedInfo.set(sh, { wid: g.design, owner: g.owner });
       ships.push(sh);
     }

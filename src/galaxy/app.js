@@ -26,7 +26,7 @@ import {
   createWorld, advanceTo, dueEvent, planEvent, applyEvent, siegeAt, siegeParties, hostile, defendersAt, buildShipyard, editShipyard, editShipyards, quoteEditAll, editableYards, quoteEdit, quoteShipyard,
   sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, nextHop, pinned, holdReason, previewFleet, shipsAt, incomeOf, allied, playerName, designOf, fleetValue, fleetWorth, fleetCount, worthOf, countShips, fmtHours,
   sellValue, nextSaleAt, yardListValue, YARD_MS, HOLD_MS, upgradeWorld, yardIdle,
-  admiralOf, admiralsOf, admiralBonus, setAdmiralOrder, renameAdmiral, setFlagship, setFlagshipDefault, defaultShip, admiralWaits, admiralShips, waitingFor, admiralNextMove, attackOnHold,
+  admiralOf, admiralsOf, admiralBonus, setAdmiralOrder, setAdmiralStance, admiralStance, renameAdmiral, setFlagship, setFlagshipDefault, defaultShip, admiralWaits, admiralShips, waitingFor, admiralNextMove, attackOnHold,
   proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, proposalsFor, hasProposed, giveCredits,
   isOpenSeat, colorChoices, renameDesign, setDesignOrders, renamePlanet, setLayout, layoutAt, saveBlueprint, deleteBlueprint, buildDefense, defenseProblem, cancelSale, jobsAt,
   worldIncome, buyBuildings, renameSpecies, setSpeciesPortrait, homeChoices, mayChooseHome, chooseHome, TRAITS, TRAIT_KEYS, traitOf, mayChooseTrait, chooseTrait,
@@ -1226,7 +1226,7 @@ function admiralPanel(P) {
   if (A.fleet !== null) html += `<div class="row"><button class="small" data-act="fleet" data-fleet="${A.fleet}">Show the fleet</button></div>`;
   else if (A.at !== null && A.at !== P.id) html += `<div class="row"><button class="small" data-act="goto" data-planet="${A.at}">Show ${esc(world.planets[A.at].name)}</button></div>`;
   if (own && !me().eliminated) {
-    html += admiralOrderRows(A);
+    html += admiralOrderRows(A) + admiralStanceRow(A);
     html += `<div class="row"><button class="small go" data-act="adm-ship" data-adm="${A.id}" ${busy ? 'disabled' : ''} title="Design the admiral's ship: free, worth up to ${fmt(flagshipBudget(A.level))} cr at level ${A.level}">Redesign the admiral's ship…</button>${A.custom ? `<button class="small" data-act="adm-ready" data-adm="${A.id}" ${busy ? 'disabled' : ''} title="Go back to the ready-made ship for the admiral's level">Ready-made ship</button>` : ''}</div>`;
     { const dfl = defaultShip(world, A.owner, A.level); // 15 Dec 2026: a player's own ship for every admiral reaching a level
       if (A.custom && dfl !== A.ship) html += `<div class="row"><button class="small" data-act="adm-dflt" data-adm="${A.id}" ${busy ? 'disabled' : ''} title="Your level ${A.level} admirals on the ready-made ship or the old default change to this ship, and so does every admiral reaching level ${A.level} from now on${A.level === 1 ? ' (and new admirals)' : ''}. Ships you redesigned by hand stay as they are.">Use this ship as the default design for level ${A.level}</button></div>`;
@@ -1352,6 +1352,14 @@ function admiralOrderRows(A) {
        ${foes.length ? `<label class="rally">Fight a player <select data-act="adm-foe" data-adm="${A.id}" ${busy ? 'disabled' : ''}><option value="">Choose…</option>${foes.map((q) => `<option value="${q.id}" ${A.order?.kind === 'player' && A.order.to === q.id ? 'selected' : ''}>${esc(q.name)}</option>`).join('')}</select></label>` : ''}`;
 }
 
+/** An admiral's ship's stance and start position (owner, 18 Dec 2026), also in Fleet stances. */
+function admiralStanceRow(A) {
+  if (A.owner !== ui.me || me().eliminated) return '';
+  const s = admiralStance(world, A);
+  const sel = (key, info, cur) => `<select data-act="adm-stance" data-key="${key}" data-adm="${A.id}" ${busy ? 'disabled' : ''} title="${esc(info[cur].hint)}">${stanceOptions(info, cur)}</select>`;
+  return `<div class="row"><label class="rally">Ship's stance ${sel('stance', STANCE_INFO, s.stance)}</label><label class="rally">Starts ${sel('place', PLACE_INFO, s.place)}</label></div>`;
+}
+
 /** Your admirals from other worlds parked at this one: who they are and their orders, so they can be ordered from here too. */
 function visitingAdmirals(P) {
   if (!world.admirals) return '';
@@ -1362,7 +1370,7 @@ function visitingAdmirals(P) {
     const ships = admiralShips(world, A);
     html += `<div class="route"><b>Admiral ${esc(A.name)}</b> <span class="tag">level ${A.level}</span> <span class="hint">of ${esc(world.planets[A.planet].name)}</span></div>
       <dl class="kv"><dt>Orders</dt><dd>${ORDER_TEXT(A)}</dd>${admiralPlanText(A)}<dt>Ships with the admiral</dt><dd>${countShips(ships) ? forceText(countShips(ships), fleetValue(world, ships)) : 'no ships'}</dd><dt>Whole fleet</dt><dd>${forceText(countShips(ships) + 1, fleetValue(world, ships) + worthOf(world, A.ship))} <span class="hint">with the admiral's ship</span></dd></dl>`;
-    html += admiralOrderRows(A);
+    html += admiralOrderRows(A) + admiralStanceRow(A);
     html += `<div class="row"><button class="small" data-act="goto" data-planet="${A.planet}">Show the admiral's home</button></div>`;
   }
   return html;
@@ -1500,6 +1508,7 @@ $('panel').addEventListener('change', (e) => {
   if (e.target.dataset.act === 'rally') setRallyPoint(sel.id, e.target.value === '' ? null : Number(e.target.value));
   if (e.target.dataset.act === 'dest') setDest(sel.id, e.target.value === '' ? null : Number(e.target.value));
   if (e.target.dataset.act === 'adm-foe' && e.target.value !== '') setAdmOrder(e.target.dataset.adm, { kind: 'player', to: Number(e.target.value) });
+  if (e.target.dataset.act === 'adm-stance') setAdmStance(e.target.dataset.adm, { [e.target.dataset.key]: e.target.value });
   if (e.target.dataset.act === 'lanes') { move.lanes = e.target.checked; refreshPreview(); renderPanel(true); }
   if (e.target.dataset.act === 'avoid') { move.avoid = e.target.checked; refreshPreview(); renderPanel(true); }
 });
@@ -1664,6 +1673,16 @@ async function setAdmOrder(aid, order) {
   const A = world.admirals[aid];
   toast(`Admiral ${A.name}: ${ORDER_TEXT(A).replace(/<[^>]+>/g, '')}.`);
   save(); renderPanel(true); renderEvents();
+}
+async function setAdmStance(aid, o) { // one admiral's ship, or 'all'
+  if (busy) return false;
+  const r = await perform({ type: 'admiralStance', admiral: aid, ...o }, () => setAdmiralStance(world, ui.me, aid, o));
+  if (!r.ok) { toast(r.error, true); renderPanel(true); return false; }
+  const whose = aid === 'all' ? 'Every admiral\'s ship' : `Admiral ${world.admirals[aid].name}'s ship`;
+  toast(o.stance !== undefined ? `${whose} now fights as ${STANCE_INFO[o.stance].label}, from its next battle.`
+    : `${whose} now starts at ${PLACE_INFO[o.place].label.toLowerCase()}, from its next battle.`);
+  save(); renderPanel(true);
+  return true;
 }
 async function setFlag(aid, design) {
   if (busy) return false;
@@ -2228,7 +2247,7 @@ function designerInfo(withDesigns = false) {
   if (P && designerMode === 'medit') { const y = (P.myards || []).find((x) => x.id === designerArg); if (y) Object.assign(info, { editFrom: quoteMerchantEdit(world, y, designOf(world, y.design)).from, editName: world.designs[y.design].name }); }
   if (P && designerMode === 'flagship') {
     const A = world.admirals[designerArg];
-    if (A) Object.assign(info, { admiral: A.name, level: A.level, budget: flagshipBudget(A.level) }, withDesigns ? { start: world.designs[A.ship].data } : {});
+    if (A) Object.assign(info, { admiral: A.name, level: A.level, budget: flagshipBudget(A.level) }, withDesigns ? { start: { ...world.designs[A.ship].data, ...admiralStance(world, A) } } : {});
   }
   // Every design in play in this galaxy (yours and other players'), so test battles can be fought
   // against the ships people are really building. Sent once, when the designer opens.
@@ -2855,18 +2874,32 @@ function ordersInPlay() {
   return [...by.values()].filter((r) => world.designs[r.id]?.owner === ui.me)
     .sort((a, b) => b.yards - a.yards || b.ships - a.ships || world.designs[a.id].name.localeCompare(world.designs[b.id].name));
 }
+const stanceOptions = (info, cur, hint = 'hint') => Object.entries(info).map(([k, v]) => `<option value="${k}" title="${esc(v[hint] || v.hint)}"${k === cur ? ' selected' : ''}>${esc(v.label)}</option>`).join('');
+/** Admirals' ships in Fleet stances (owner, 18 Dec 2026): each has its own, plus a row that sets them all at once. */
+function admiralStanceRows() {
+  const list = world.admirals ? admiralsOf(world, ui.me).filter((A) => A.active) : [];
+  if (!list.length) return '';
+  const row = (id, name, hint, s) => {
+    const sel = (key, info) => `<select data-ord="${key}" data-adm="${esc(id)}" title="${esc(info[s[key]]?.hint || 'Your admirals\' ships differ. Pick one to set them all.')}">${s[key] ? '' : '<option value="" selected disabled>Mixed</option>'}${stanceOptions(info, s[key])}</select>`;
+    return `<div class="order"><div class="nm"><b title="${esc(name)}">${esc(name)}</b><span class="hint">${hint}</span></div><label>Stance${sel('stance', STANCE_INFO)}</label><label>Start${sel('place', PLACE_INFO)}</label></div>`;
+  };
+  const all = list.map((A) => admiralStance(world, A)), same = (k) => (all.every((s) => s[k] === all[0][k]) ? all[0][k] : null);
+  return '<h4>Admirals\' ships</h4>'
+    + (list.length > 1 ? row('all', 'All admirals', `sets all ${list.length} at once`, { stance: same('stance'), place: same('place') }) : '')
+    + list.map((A, k) => row(A.id, `Admiral ${A.name}`, `${esc(world.designs[A.ship]?.name ?? '?')} · level ${A.level} · ${esc(world.planets[A.planet].name)}`, all[k])).join('');
+}
 function renderOrders() {
-  const rows = ordersInPlay();
-  if (!rows.length) { $('orders-list').innerHTML = '<p class="hint">You have no ships, shipyards or defences in play yet.</p>'; return; }
-  const opts = (info, cur, hint) => Object.entries(info).map(([k, v]) => `<option value="${k}" title="${esc(v[hint] || v.hint)}"${k === cur ? ' selected' : ''}>${esc(v.label)}</option>`).join('');
-  $('orders-list').innerHTML = rows.map((r) => {
+  const rows = ordersInPlay(), admirals = admiralStanceRows();
+  if (!rows.length && !admirals) { $('orders-list').innerHTML = '<p class="hint">You have no ships, shipyards or defences in play yet.</p>'; return; }
+  const opts = stanceOptions;
+  $('orders-list').innerHTML = (admirals && rows.length ? '<h4>Designs</h4>' : '') + rows.map((r) => {
     const D = world.designs[r.id], d = designOf(world, r.id), fixed = !!D.fixed;
     const what = [r.ships ? `${fmt(r.ships)} ${fixed ? (r.ships === 1 ? 'defence' : 'defences') : (r.ships === 1 ? 'ship' : 'ships')}` : '', r.yards ? `${r.yards} shipyard${r.yards === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
     const place = PLACE_INFO[d.place] ? d.place : 'auto';
     const stance = fixed ? '<label>Stance<select disabled title="Defences never move"><option>None</option></select></label>'
       : `<label>Stance<select data-ord="stance" data-d="${esc(r.id)}" title="${esc(STANCE_INFO[d.stance]?.hint || '')}">${opts(STANCE_INFO, d.stance)}</select></label>`;
     return `<div class="order"><div class="nm"><b title="${esc(D.name)}">${esc(D.name)}</b><span class="hint">${esc(D.cls || '')}${fixed ? ' defence' : ''} · ${what}</span></div>${stance}<label>Start<select data-ord="place" data-d="${esc(r.id)}" title="${esc(PLACE_INFO[place][fixed ? 'defHint' : 'hint'])}">${opts(PLACE_INFO, place, fixed ? 'defHint' : 'hint')}</select></label></div>`;
-  }).join('');
+  }).join('') + admirals;
 }
 $('orders-btn').addEventListener('click', () => { renderOrders(); $('orders').showModal(); });
 $('orders-close').addEventListener('click', () => $('orders').close());
@@ -2874,6 +2907,7 @@ $('orders-list').addEventListener('change', async (e) => {
   const el = e.target.closest('[data-ord]');
   if (!el) return;
   const id = el.dataset.d, key = el.dataset.ord, value = el.value, o = { [key]: value };
+  if (el.dataset.adm) { el.disabled = true; await setAdmStance(el.dataset.adm, o); renderOrders(); return; }
   el.disabled = true;
   const r = await perform({ type: 'orders', design: id, ...o }, () => setDesignOrders(world, ui.me, id, o));
   if (!r.ok) { toast(r.error, true); renderOrders(); return; }

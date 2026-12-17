@@ -14,6 +14,21 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Admirals' ships get their own stance and start position (owner, 18 Dec 2026: "is there a way to give my admiral ships stances and
+positions?")**. **On v3-dev, NOT live: awaiting the owner.** Before: only inside Redesign the admiral's ship (the designer's stance and start
+boxes); Fleet stances didn't list admirals' ships, ready-made ones were always Front line / Auto, and a level-up put it back.
+- Now kept on the admiral (`A.stance`, `A.place`; absent = the design's, so no `upgradeWorld` default and nothing changes in the running game
+  until a player picks). `setAdmiralStance(world, pid, aid | 'all', { stance, place })`, `admiralStance(world, A)` in `world.js`; server action
+  `admiralStance`. Stays through level-ups, ready-made and level-default ships; a redesign by hand clears it (the designer opens on the current
+  ones and its choice counts). From the next battle; private (no log). New admirals start on their design's.
+- Battle: `planEvent` puts `stance` / `place` on the admiral's group only where they differ from the design's; `makeBattleScenario` adds the
+  design once more with them, so admirals sharing a design differ. Sim untouched (no bench).
+- Page: `admiralStanceRows` in Fleet stances under the designs (an "All admirals" row first with 2+, "Mixed" where they differ);
+  `admiralStanceRow` in the admiral's panel and for visiting admirals. Patch note `2026-12-18-admiral-stances`.
+- Measured (`tools/admiral-stance-demo.mjs`, level 4 ready-made ship, 60 v 60, 4 seeds, Front line / Auto -> Artillery / Back): starts 49-132 ->
+  158-218 blocks behind its fleet's middle; nearest enemy in the first 90 s, median: 112 -> 208, 103 -> 117, 144 -> 165, 114 -> 110; his side's
+  survivors 5, 6, 7, 7 -> 2, 1, 4, 5 (few seeds, but holding the ready-made ship back may cost its fleet). Replays sent: seed 5 before / after.
+
 **Swing: a ship builds up to its turn rate, the slower it turns the longer that takes (owner, 17 Dec 2026, on the entry below: "39/s is
 not fast though? 300 is the fastest that's a tenth of the fastest turning ship"; the cube that looks too agile: "The big Admiral Cube";
 then, shown a first version (30 deg of build-up for every ship: 39 deg/s reached full rate in 1.5 s): "I like ships being shot up and

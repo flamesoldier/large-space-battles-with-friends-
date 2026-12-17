@@ -8,7 +8,7 @@ import {
   createWorld as createWorld0, advanceTo, runWorld, buildShipyard, editShipyard, editShipyards, quoteEdit, quoteShipyard, sendFleet, previewFleet,
   colorChoices, claimPlayer, shipsAt, incomeOf, allied, YARD_MS, HOLD_MS, designOf, upgradeWorld,
   proposeAlliance, acceptAlliance, breakAlliance, proposalsFor, dueEvent, siegeAt, renameDesign, renamePlanet,
-  buildDefense, setLayout, saveBlueprint, deleteBlueprint, planEvent, applyEvent, registerDesign, jobsAt, setAdmiralOrder, renameAdmiral, setFlagship, setFlagshipDefault, defaultShip, grantAdmiral, admiralOf, admiralWaits, admiralShips, waitingFor, payBounties, payKillBounties, giveCredits, worthOf, fleetValue, stopFleet, setRally, rallyAll,
+  buildDefense, setLayout, saveBlueprint, deleteBlueprint, planEvent, applyEvent, registerDesign, jobsAt, setAdmiralOrder, setAdmiralStance, admiralStance, renameAdmiral, setFlagship, setFlagshipDefault, defaultShip, grantAdmiral, admiralOf, admiralWaits, admiralShips, waitingFor, payBounties, payKillBounties, giveCredits, worthOf, fleetValue, stopFleet, setRally, rallyAll,
   checkWin, nextHop, isLocked, pinned, togetherDraw, setDesignOrders, dispatchAll, holdReason, addShips, setDestination, destinationAll, countShips, makeBot, fleetSpeed, retreatPlan, addLane, addLatePlayer, lateSpotProblem, MAX_SEATS,
   buyBuildings, renameSpecies, setSpeciesPortrait, homeChoices, mayChooseHome, chooseHome, worldIncome, warPlan, admiralNextMove,
   applyAdmiralBonuses, admiralBonus, admiralPower, BOON_SHARE,
@@ -1923,6 +1923,31 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     const s = w.sieges.find((x) => x.planet === T.id);
     ok(s && s.together.length === 1 && s.together[0][0] === 0, 'an ally who arrives later is not in the draw');
   }
+}
+
+// ---- 18 Dec 2026 (owner): each admiral's ship has its own stance and start position.
+{
+  const w = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 6 });
+  const H = w.planets[w.players[0].home], G = w.planets.find((p) => p.owner === null);
+  const d = { ...makeDesign('destroyer', 4), name: 'Runner', stance: 'line' };
+  w.players[0].credits = w.players[1].credits = 1e7; G.owner = 0; G.garrison = [];
+  ok(buildShipyard(w, 0, H.id, d).ok && buildShipyard(w, 0, G.id, d).ok, 'two worlds with admirals');
+  const A = admiralOf(w, H), B = admiralOf(w, G);
+  ok(A.ship === B.ship && admiralStance(w, A).stance === 'line' && admiralStance(w, A).place === 'auto', 'same ready-made ship, Front line and Auto until changed');
+  const battle = () => { const s = { id: 1, planet: H.id, start: w.clock, end: w.clock, leader: 1, fleets: [] }; B.at = H.id; addShips(H, 1, registerDesign(w, 1, d), 3); const b = planEvent(w, { kind: 'siege', siege: s }); return b.battle; };
+  const before = battle();
+  ok(before && before.groups.filter((g) => g.flag).length === 2 && before.groups.every((g) => !g.stance && !g.place), 'nothing in the battle changes until a player picks something');
+  ok(setAdmiralStance(w, 0, A.id, { stance: 'standoff', place: 'back' }).ok, 'set for one admiral');
+  const b2 = battle(), des = (id) => b2.designs[b2.ships[b2.groups.find((g) => g.flag === id).start].design];
+  ok(des(A.id).stance === 'standoff' && des(A.id).place === 'back' && des(B.id).stance === 'line' && (des(B.id).place || 'auto') === 'auto', 'it fights that way; the other admiral with the same design keeps theirs');
+  grantAdmiral(w, A, 200000);
+  ok(A.level === 2 && A.stance === 'standoff' && admiralStance(w, A).place === 'back', 'kept on levelling up to a new ready-made ship');
+  ok(setFlagship(w, 0, A.id, { ...d, stance: 'charge' }).ok && admiralStance(w, A).stance === 'charge' && admiralStance(w, A).place === 'auto', 'a redesign takes what the designer shows');
+  ok(setAdmiralStance(w, 0, 'all', { stance: 'raid' }).n === 2 && [A, B].every((x) => admiralStance(w, x).stance === 'raid'), 'all at once');
+  ok(!setAdmiralStance(w, 1, A.id, { stance: 'line' }).ok && !setAdmiralStance(w, 1, 'all', { stance: 'line' }).ok && !setAdmiralStance(w, 0, '__proto__', { stance: 'line' }).ok, 'only your own admirals');
+  ok(!setAdmiralStance(w, 0, A.id, { stance: 'constructor' }).ok && !setAdmiralStance(w, 0, A.id, { place: 'left' }).ok && A.stance === 'raid', 'unknown ones refused');
+  const re = upgradeWorld(JSON.parse(JSON.stringify(w)));
+  ok(admiralStance(re, re.admirals[A.id]).stance === 'raid', 'the save keeps it');
 }
 
 // ---- 25 Nov 2026 (owner, a player's request): fleet stances. A design's stance and start position

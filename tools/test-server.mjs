@@ -346,6 +346,10 @@ try {
   ok(r.body.ok && r.body.state.world.designs[dId].name === 'Ann Destroyer', 'Ann renames her own design');
   r = await ann.act({ type: 'rename', design: '__proto__', name: 'x' });
   ok(!r.body.ok, 'odd design ids are refused');
+  r = await ben.act({ type: 'admiralStance', admiral: adm.id, stance: 'raid' });
+  ok(!r.body.ok, 'Ben can\'t change how Ann\'s admiral fights');
+  r = await ann.act({ type: 'admiralStance', admiral: adm.id, stance: 'raid', place: 'top' });
+  ok(r.body.ok && r.body.state.world.admirals[adm.id].stance === 'raid' && r.body.state.world.admirals[adm.id].place === 'top', 'Ann sets her admiral\'s stance and start position');
   // Fleet stances (owner, 25 Nov 2026): only the owner changes a design's orders.
   r = await ben.act({ type: 'orders', design: dId, stance: 'raid' });
   ok(!r.body.ok, 'Ben can\'t change the stance of Ann\'s design');

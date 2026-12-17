@@ -2470,6 +2470,7 @@ export function setFlagship(world, pid, aid, design) {
   try { id = registerDesign(world, pid, design); } catch (e) { return { ok: false, error: e.message }; }
   world.designs[id].flagship = true;
   A.ship = id; A.custom = true; A.dflt = false;
+  delete A.stance; delete A.place; // the new ship fights the way the designer showed (setAdmiralStance)
   log(world, 'admiral', `${playerName(world, pid)} gave Admiral ${A.name} a new ship: ${world.designs[id].name} (${a.cost.toLocaleString()} cr).`, { planet: A.planet, players: [pid], admiral: A.id });
   return { ok: true };
 }
@@ -2501,6 +2502,29 @@ export function setFlagshipDefault(world, pid, aid, on) {
   return { ok: true, n };
 }
 
+/**
+ * An admiral's own stance and start position for their ship (owner, 18 Dec 2026). Kept on the admiral (A.stance, A.place; absent =
+ * as the ship was designed), so it stays through level-ups and new default ships, and admirals sharing one design can differ.
+ * A redesign by hand takes what the designer shows. `aid` 'all' = every admiral of the player in play. From their next battle.
+ * No log entry (orders are private, like fleet stances).
+ */
+export function setAdmiralStance(world, pid, aid, { stance, place } = {}) {
+  let list;
+  if (aid === 'all') list = admiralsOf(world, pid).filter((A) => A.active);
+  else { const { A, error } = ownAdmiral(world, pid, aid); if (error) return { ok: false, error }; list = [A]; }
+  if (!list.length) return { ok: false, error: 'You have no admirals yet.' };
+  if (stance !== undefined && (typeof stance !== 'string' || !Object.hasOwn(STANCE_INFO, stance))) return { ok: false, error: 'No such stance.' };
+  if (place !== undefined && (typeof place !== 'string' || !Object.hasOwn(PLACE_INFO, place))) return { ok: false, error: 'No such start position.' };
+  for (const A of list) { if (stance !== undefined) A.stance = stance; if (place !== undefined) A.place = place; }
+  return { ok: true, n: list.length, ...admiralStance(world, list[0]) };
+}
+
+/** How an admiral's ship fights: { stance, place }, their own or else the design's. */
+export function admiralStance(world, A) {
+  const d = world.designs[A.ship]?.data || {};
+  return { stance: A.stance ?? (STANCE_INFO[d.stance] ? d.stance : 'line'), place: A.place ?? (PLACE_INFO[d.place] ? d.place : 'auto') };
+}
+
 /** The player's default ship for a level, if they set one and it still fits that level's budget; else null. */
 export function defaultShip(world, pid, level) {
   const id = world.flagshipDefaults?.[pid]?.[level];
@@ -2520,6 +2544,13 @@ export function grantAdmiral(world, A, cr) {
   else if (!A.custom || A.dflt) { A.ship = readyShip(world, A.owner, L); A.custom = false; A.dflt = false; } // a default ship grows like a ready-made one
   log(world, 'admiral', `Admiral ${A.name} reached level ${L}: the admiral's ship can now be worth ${flagshipBudget(L).toLocaleString()} cr${dflt ? `; the admiral now commands your level ${L} ship, ${world.designs[dflt].name}` : A.custom ? ' (redesign it to use it)' : ''}.`,
     { planet: A.planet, players: [A.owner], admiral: A.id });
+}
+
+/** For a battle group: the admiral's stance and start position, only where they differ from the design's. */
+function ownStance(world, A) {
+  if (A.stance === undefined && A.place === undefined) return {};
+  const d = designOf(world, A.ship), s = admiralStance(world, A);
+  return { ...(s.stance !== d.stance ? { stance: s.stance } : {}), ...(s.place !== (d.place || 'auto') ? { place: s.place } : {}) };
 }
 
 /** Admirals parked at world P (any owner). */
@@ -2882,7 +2913,7 @@ export function planEvent(world, ev, { lite = false } = {}) {
     for (const g of q.stacks) groups.push({ team, side, owner: q.owner, design: g.design, n: g.n, garrison: true, color, ...(world.designs[g.design]?.fixed ? { fixed: true } : {}), ...(g.goal !== undefined ? { goal: g.goal } : {}), ...(g.adm !== undefined ? { adm: g.adm } : {}) });
     for (const f of q.fleets) for (const [design, n] of Object.entries(f.ships)) if (n > 0) groups.push({ team, side, owner: q.owner, design, n, fleet: f.id, color, ...(f.adm ? { adm: f.adm } : {}) });
     // 3.0: admirals' flagships, one ship each (`flag`: it teleports out instead of being destroyed).
-    for (const A of [...(q.flags || []), ...q.fleets.filter((f) => f.adm).map((f) => world.admirals[f.adm])]) if (A) groups.push({ team, side, owner: q.owner, design: A.ship, n: 1, flag: A.id, adm: A.id, color });
+    for (const A of [...(q.flags || []), ...q.fleets.filter((f) => f.adm).map((f) => world.admirals[f.adm])]) if (A) groups.push({ team, side, owner: q.owner, design: A.ship, n: 1, flag: A.id, adm: A.id, color, ...ownStance(world, A) });
   });
   // Starting positions (owner, 26 Nov 2026: "all players just spawn with their own fleets"): every
   // player starts in a spot of their own, so nobody ever starts mixed in with anyone else (two of the

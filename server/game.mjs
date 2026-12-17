@@ -19,7 +19,7 @@ import { join } from 'node:path';
 import { gzip } from 'node:zlib';
 import { availableParallelism, totalmem } from 'node:os';
 import {
-  advanceTo, dueEvent, planEvent, applyEvent, upgradeWorld, worthOf, sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, dispatchAll, buildShipyard, editShipyard, editShipyards, cancelSale, setAdmiralOrder, renameAdmiral, setFlagship, setFlagshipDefault, renameDesign, setDesignOrders, renamePlanet, setLayout, saveBlueprint, deleteBlueprint, buildDefense, giveCredits,
+  advanceTo, dueEvent, planEvent, applyEvent, upgradeWorld, worthOf, sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, dispatchAll, buildShipyard, editShipyard, editShipyards, cancelSale, setAdmiralOrder, setAdmiralStance, renameAdmiral, setFlagship, setFlagshipDefault, renameDesign, setDesignOrders, renamePlanet, setLayout, saveBlueprint, deleteBlueprint, buildDefense, giveCredits,
   proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, dropRelation, buildMerchantYard, editMerchantYard, setRoute, playerName, claimPlayer, buyBuildings, chooseHome, renameSpecies, chooseTrait, chooseResearch, chooseGovernment, purgeSpecies, inciteRebellion,
   hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates,
 } from '../src/world/world.js';
@@ -695,6 +695,13 @@ export class Game {
       case 'renameAdmiral': {
         if (typeof a.admiral !== 'string') return { ok: false, error: 'No such admiral.' };
         return renameAdmiral(W, pid, a.admiral, typeof a.name === 'string' ? a.name.slice(0, 100) : '');
+      }
+      case 'admiralStance': { // 18 Dec 2026: an admiral's ship's own stance and start position { admiral: id | 'all', stance?, place? }
+        if (typeof a.admiral !== 'string') return { ok: false, error: 'No such admiral.' };
+        const o = {};
+        if (a.stance !== undefined) o.stance = a.stance;
+        if (a.place !== undefined) o.place = a.place;
+        return setAdmiralStance(W, pid, a.admiral, o);
       }
       case 'flagship': { // 3.0: redesign an admiral's ship; design null = the ready-made one
         if (typeof a.admiral !== 'string') return { ok: false, error: 'No such admiral.' };
