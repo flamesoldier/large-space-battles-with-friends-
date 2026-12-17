@@ -8,6 +8,13 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-17-tolls-on-top', date: '17 Dec 2026', title: 'Tolls no longer cost you anything',
+    items: [
+      "Tolls no longer come out of your trade income. A trip through another player's worlds now pays you its full amount, and that player still earns their 5% toll for each of their worlds on the route, as extra money on top. Trips already out are paid in full too. Calling at your allies' and trading partners' worlds is now pure gain for both of you.",
+      "The trade route planner no longer shows an hourly rate: it shows what each trip pays you, and what tolls the other players earn.",
+    ],
+  },
+  {
     id: '2026-12-17-lighter-frame-armour', date: '17 Dec 2026', title: 'Lighter frame and armour',
     items: [
       "Frame and armour weigh less. Heavy armour is the same. Frame: 0.44 (was 1). Armour: 1.33 (was 2). Heavy armour: 4.",

@@ -43,7 +43,7 @@ export const LB_COLS = [
   { k: 'bounty', h: 'Bounty', g: 'Economy', tip: 'Bounty earned all game', v: (r) => r.bounty, c: (r) => `${short(r.bounty)} cr` },
   { k: 'built', h: 'Built', g: 'Economy', tip: 'Ships their shipyards built', v: (r) => r.built, c: (r) => `${fmt(r.built)}` },
   { k: 'builtDefences', h: 'Defences built', g: 'Economy', tip: 'Defences built all game', v: (r) => r.builtDefences, c: (r) => fmt(r.builtDefences) },
-  { k: 'trade', h: 'Trade', g: 'Economy', tip: 'Credits their merchants brought home, after tolls', v: (r) => r.trade || 0, c: (r) => (r.trade ? `${short(r.trade)} cr` : '–') },
+  { k: 'trade', h: 'Trade', g: 'Economy', tip: 'Credits their merchants brought home', v: (r) => r.trade || 0, c: (r) => (r.trade ? `${short(r.trade)} cr` : '–') },
   { k: 'tolls', h: 'Tolls', g: 'Economy', tip: "Credits paid to them by other players' merchants", v: (r) => r.tolls || 0, c: (r) => (r.tolls ? `${short(r.tolls)} cr` : '–') },
   { k: 'summons', h: 'Summoned', g: 'Strange powers', tip: 'Dimension horrors summoned in their battles', v: (r) => r.summons || 0, c: (r) => (r.summons ? fmt(r.summons) : '–') },
   { k: 'pods', h: 'Horror pods', g: 'Strange powers', tip: 'Horror pods aboard the ships they took to battle', v: (r) => r.pods || 0, c: (r) => (r.pods ? fmt(r.pods) : '–') },

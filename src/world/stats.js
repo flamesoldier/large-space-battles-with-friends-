@@ -144,7 +144,7 @@ export function noteBounty(world, pid, cr) { const s = playerStats(world, pid); 
 // spent of different types of things". world.money = { since, p: { [playerId]: { start, in: { kind: cr }, out: { kind: cr } } } }:
 // `since` = game time counting started (0 for games made since; older saves count from their first load with it),
 // `start` = the player's credits then (starting credits, or a late player's), so start + Σ in − Σ out = credits now.
-// Kinds in MONEY_IN / MONEY_OUT; trade is what came home after tolls (tolls are counted as the other worlds' income).
+// Kinds in MONEY_IN / MONEY_OUT; trade is what came home (tolls are paid on top and counted as the other worlds' income).
 
 export const MONEY_IN = ['tax', 'royalty', 'trade', 'tolls', 'bounty', 'loot', 'giftsIn', 'sales'];
 export const MONEY_OUT = ['yards', 'yardEdits', 'merchant', 'defences', 'domes', 'vats', 'pirates', 'giftsOut'];

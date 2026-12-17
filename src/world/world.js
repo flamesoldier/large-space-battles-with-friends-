@@ -943,6 +943,8 @@ function launch(world, owner, from, to, ships, plan, retreat) {
 
 /** Bring a saved world up to date with the current rules (older saves had no per-leg stops). */
 export function upgradeWorld(world) {
+  // 17 Dec 2026: tolls no longer come out of a trip's pay (trade.js); trips already out when this went live pay in full too.
+  for (const T of world.trips || []) if (T.profit > T.net) T.net = T.profit;
   // Colour swap (26 Nov 2026, owner): games already moved to the new colours by the first version of the remap
   // below trade four pairs of colours, once (world.colorFix). Worlds still on old colours have none of these, so
   // this changes nothing for them and the corrected RECOLOR below does the job. New games are made with the flag.

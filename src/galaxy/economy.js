@@ -8,7 +8,7 @@ import { moneyReport } from '../world/stats.js';
 export const MONEY_LABEL = {
   tax: ['Tax from your worlds', 'What the citizens on worlds you hold pay you'],
   royalty: ['Royalties from your species', 'What your own species pays you, wherever it lives'],
-  trade: ['Trade', 'What your merchants brought home, after tolls'],
+  trade: ['Trade', 'What your merchants brought home'],
   tolls: ['Tolls', 'What other players\' merchants paid you for passing your worlds'],
   bounty: ['Bounty', 'Paid after battles for what you destroyed'],
   loot: ['Pirate loot', 'What your pirates took from other players\' merchants'],

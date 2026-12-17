@@ -8,7 +8,8 @@
 // MERCHANT_INTERVAL_MIN the world's merchant shipyards make MERCHANT_SHIPS ships each, which set off at once along the
 // route and back. Nothing is tracked on the way: the trip is worked out when it starts (credits, tolls, citizens) and
 // paid when the timer runs out (`world.trips`). More cargo holds earn more; a route where one world makes a resource
-// another wants earns far more; every world on the route held by someone else takes a toll out of the profit; Cloning
+// another wants earns far more; every world on the route held by someone else is paid a toll on top (17 Dec 2026: extra
+// money for its owner, nothing off the trip's pay); Cloning
 // vats make citizens of the owner's species at every world on the route. Every number is a placeholder (economy.js).
 //
 // Data (only in galaxies made since this went in; older saves have no `world.goods` and no trade):
@@ -324,7 +325,9 @@ export function quoteTrip(world, pid, planetId, stops = null, extra = null) {
     if (o !== pid && o !== null) owed.set(o, (owed.get(o) || 0) + Math.round(profit * TOLL_SHARE));
   }
   const tolls = [...owed];
-  const net = profit - tolls.reduce((s, [, c]) => s + c, 0);
+  // 17 Dec 2026 (owner: "tolls should not reduce the trade income its just extra money for other players"): the trip's
+  // owner gets the whole profit; each toll is paid to the other world's owner on top. `net` stays = what the owner gets.
+  const net = profit;
   let dist = 0;
   for (let k = 1; k < live.length; k++) { const a = world.planets[live[k - 1]], b = world.planets[live[k]]; dist += Math.hypot(a.x - b.x, a.y - b.y); }
   const ls = F.speed > 0 ? laneSpeed(travelSpeed(F.speed)) : 0;
@@ -377,7 +380,7 @@ export function merchantsLeave(world, planetId, cut = null) {
   return T;
 }
 
-/** A trip comes home: its owner gets the profit less tolls, the tolls go to the worlds' owners, the vats' citizens appear. */
+/** A trip comes home: its owner gets the whole profit, the tolls go to the worlds' owners on top, the vats' citizens appear. */
 export function tripReturns(world, tripId) {
   const k = world.trips.findIndex((x) => x.id === tripId);
   if (k < 0) return null;

@@ -2550,7 +2550,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   tw.goods[n1].m = ['he3']; tw.goods[n2].w = ['he3']; tw.goods[ah].w = []; tw.goods[ah].m = ['ice']; tw.goods[n1].w = []; tw.goods[n2].m = ['ore'];
   const q = T.quoteTrip(tw, 0, ah);
   const holds = E.MERCHANT_SHIPS * 1, profit = holds * (E.TRADE_BASE + E.RESOURCE_VALUE.rare), toll = Math.round(profit * E.TOLL_SHARE);
-  ok(q.ok && q.matches.length === 1 && q.holds === holds && q.profit === profit && q.tolls.length === 1 && q.tolls[0][0] === 1 && q.tolls[0][1] === toll && q.net === profit - toll, `quote: ${holds} holds × (${E.TRADE_BASE} + ${E.RESOURCE_VALUE.rare}) = ${profit}, ${toll} toll to Bo`);
+  ok(q.ok && q.matches.length === 1 && q.holds === holds && q.profit === profit && q.tolls.length === 1 && q.tolls[0][0] === 1 && q.tolls[0][1] === toll && q.net === profit, `quote: ${holds} holds × (${E.TRADE_BASE} + ${E.RESOURCE_VALUE.rare}) = ${profit}, all Ann's; ${toll} toll to Bo on top`);
   ok(q.clones === E.MERCHANT_SHIPS * E.CLONES_PER_VAT && q.hours > 0 && Number.isFinite(q.hours), 'the vats ship makes citizens; the trip has a length');
   const noMatch = T.quoteTrip(tw, 0, ah, [ah, n1]);
   ok(noMatch.profit === holds * E.TRADE_BASE && noMatch.tolls.length === 0, 'without a match each hold earns only the base');
@@ -2566,7 +2566,11 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(!(A.trade?.trips), 'nothing is paid before they get home');
   const aMid = A.credits, bMid = tw.players[1].credits;
   runWorld(tw, back, () => { throw new Error('no battles here'); });
-  ok(A.trade.trips === 1 && A.trade.earned === q.net && Math.abs(A.credits - aMid - q.net) < 1, 'home: Ann is paid profit less tolls');
+  ok(A.trade.trips === 1 && A.trade.earned === profit && Math.abs(A.credits - aMid - profit) < 1, 'home: Ann is paid the whole profit (17 Dec 2026: tolls come on top)');
+  { // a trip that left under the old rule (pay less tolls) is paid in full after an upgrade
+    const old = { trips: [{ profit: 800, net: 640, tolls: [[1, 160]] }] };
+    upgradeWorld(structuredClone({ ...tw, trips: old.trips })).trips.forEach((T) => ok(T.net === 800, 'a trip already out when tolls changed pays in full'));
+  }
   ok(tw.players[1].trade.tolls === toll && Math.abs(tw.players[1].credits - bMid - toll) < 1, 'Bo is paid the toll');
   ok(Math.abs((tw.citizens[n2].p[playerSpecies(0)] || 0) - popBefore - q.clones) < 1e-6 && tw.citizens[ah].p[playerSpecies(0)] > 0, 'the vats\' citizens appear at every world on the route');
   const many = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 75 }), mh = many.players[0].home, mn = [...T.worldLanes(many).get(mh)][0];

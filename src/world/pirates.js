@@ -6,8 +6,8 @@
 // A pirate fleet is a bag of hired ships with an order:
 //   - intercept the merchants of a world (another player's): every time that world's merchants set off with pirates
 //     waiting, the departure is a battle (merchants against every pirate fleet waiting there, each its own side, all at
-//     war: a free-for-all). Pirates who destroy or rout the merchants take the whole trip's pay (tolls included: nobody
-//     is paid them) and a free cloning vat for every vat unit aboard; the route's citizens are never made. Merchants who
+//     war: a free-for-all). Pirates who destroy or rout the merchants take the whole trip's pay (nobody is paid its
+//     tolls) and a free cloning vat for every vat unit aboard; the route's citizens are never made. Merchants who
 //     hold out sail on with what's left of their cargo holds and vats. A pirate fleet keeps intercepting until recalled
 //     or beaten (beaten: its survivors go back to its owner's pirate screen, with no orders).
 //   - join an upcoming battle (a siege still in its hold) on a chosen player's side: they start with that player's

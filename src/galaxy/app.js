@@ -1046,13 +1046,13 @@ function tradePanel(P, mine) {
     const R = world.routes?.[P.id], q = R ? quoteTrip(world, ui.me, P.id) : null, out = (world.trips || []).filter((T) => T.from === P.id);
     if (R) {
       html += `<p class="hint"><b>Route:</b> ${R.stops.map((id) => esc(world.planets[id].name)).join(' → ')} and back.</p>`;
-      if (q?.ok) html += `<p class="hint">${Y.length ? `Every ${MERCHANT_INTERVAL_MIN} min ${fmt(q.ships)} ships set off (next in <span data-arrive="${P.mnext}"></span>), take ${fmtHours(q.hours)} there and back and bring <b>${fmt(q.net)} cr</b>${q.tolls.length ? ` (after ${fmt(q.profit - q.net)} cr of tolls)` : ''}${q.clones ? ` and ${fmt(q.clones)} of your citizens at each world` : ''}.` : 'Build a merchant shipyard here to start trading on it.'}${q.blocked ? ` <b>Blocked part way:</b> they only sail as far as ${esc(world.planets[q.stops[q.stops.length - 1]].name)} now.` : ''}</p>`;
+      if (q?.ok) html += `<p class="hint">${Y.length ? `Every ${MERCHANT_INTERVAL_MIN} min ${fmt(q.ships)} ships set off (next in <span data-arrive="${P.mnext}"></span>), take ${fmtHours(q.hours)} there and back and bring <b>${fmt(q.net)} cr</b>${q.tolls.length ? ` (other players earn ${fmt(q.tolls.reduce((a, [, c]) => a + c, 0))} cr of tolls on top)` : ''}${q.clones ? ` and ${fmt(q.clones)} of your citizens at each world` : ''}.` : 'Build a merchant shipyard here to start trading on it.'}${q.blocked ? ` <b>Blocked part way:</b> they only sail as far as ${esc(world.planets[q.stops[q.stops.length - 1]].name)} now.` : ''}</p>`;
       else if (q) html += `<p class="hint"><b>${esc(q.error)}</b> No merchants sail until the route is open again.</p>`;
     } else html += `<p class="hint">${Y.length ? '<b>No trade route yet:</b> plan one on the trade map, or the merchant ships stay in port.' : `Merchant ships carry cargo along a trade route you choose and come back with credits. Routes through a world that makes a resource and one that wants it earn far more.`}</p>`;
     if (out.length) html += `<p class="hint">${out.length} trip${out.length === 1 ? '' : 's'} out: the next one is back in <span data-arrive="${Math.min(...out.map((T) => T.back))}"></span>.</p>`;
     html += `<div class="row"><button class="small go" data-act="trade-map" ${busy ? 'disabled' : ''}>${R ? 'Change route on the trade map…' : 'Create a route on the trade map…'}</button></div>`;
   } else if (P.owner !== null && P.myards?.length && piratesOn(world) && !me().eliminated) html += `<p class="hint">${esc(playerName(world, P.owner))} has ${fmt(P.myards.length)} merchant shipyard${P.myards.length === 1 ? '' : 's'} here: their merchants set off next in <span data-arrive="${P.mnext}"></span>.</p><div class="row"><button class="small" data-act="pirates" data-planet="${P.id}">Send pirates after them…</button></div>`;
-  if (!mine && P.owner !== null && mayTradeAt(world, ui.me, P.id)) html += `<p class="hint">Your merchants may call here (${P.owner === ui.me ? 'yours' : allied(world, P.owner, ui.me) ? 'an ally' : 'a trading partner'}); ${esc(playerName(world, P.owner))} takes a ${Math.round(TOLL_SHARE * 100)}% toll of each trip's profit.</p>`;
+  if (!mine && P.owner !== null && mayTradeAt(world, ui.me, P.id)) html += `<p class="hint">Your merchants may call here (${P.owner === ui.me ? 'yours' : allied(world, P.owner, ui.me) ? 'an ally' : 'a trading partner'}); ${esc(playerName(world, P.owner))} earns a toll worth ${Math.round(TOLL_SHARE * 100)}% of each trip's profit, paid on top (it costs you nothing).</p>`;
   return html;
 }
 
@@ -2643,9 +2643,10 @@ function tradeSide() {
       h += `<tr><td>Ships</td><td>${fmt(q.ships)} every ${MERCHANT_INTERVAL_MIN} min, ${fmt(q.holds)} cargo hold${q.holds === 1 ? '' : 's'}</td></tr>`;
       h += `<tr><td>There and back</td><td>${fmtHours(q.hours)}</td></tr>`;
       h += `<tr><td>A cargo hold earns</td><td>${fmt(q.perHold)} cr (${TRADE_BASE} + resources)</td></tr>`;
-      h += `<tr><td>Profit</td><td>${fmt(q.profit)} cr</td></tr>`;
-      if (q.tolls.length) h += `<tr><td>Tolls</td><td>${q.tolls.map(([o, c]) => `${esc(playerName(world, o))} ${fmt(c)}`).join(', ')} cr</td></tr>`;
-      h += `<tr><td><b>You get</b></td><td><b>${fmt(q.net)} cr</b> a trip${Number.isFinite(q.hours) ? ` · about ${fmt((q.net * 60) / MERCHANT_INTERVAL_MIN)} cr/h once trips come back` : ''}</td></tr>`;
+      // 17 Dec 2026 (owner: "hourly rate is just confusing people you can remove it. also tolls should not reduce the trade income"):
+      // no cr/h, no separate Profit line (it is what you get); tolls are shown as extra money the other players earn.
+      h += `<tr><td><b>You get</b></td><td><b>${fmt(q.net)} cr</b> a trip</td></tr>`;
+      if (q.tolls.length) h += `<tr><td>Tolls earned by others</td><td>${q.tolls.map(([o, c]) => `${esc(playerName(world, o))} ${fmt(c)}`).join(', ')} cr <span class="hint">(extra, not taken from you)</span></td></tr>`;
       if (q.clones) h += `<tr><td>Cloning vats</td><td>${fmt(q.clones)} of your citizens at each of the ${q.stops.length} worlds</td></tr>`;
       h += `</table>`;
     }
@@ -2665,7 +2666,7 @@ function tradeSide() {
   h += `<h4>Resources</h4><table>${resourcesIn(world).map((x) => {
     const mk = world.planets.filter((Q) => goodsAt(world, Q.id).m.includes(x.key)).length, wt = world.planets.filter((Q) => goodsAt(world, Q.id).w.includes(x.key)).length;
     return `<tr class="res-row${tradeRes === x.key ? ' on' : ''}" data-tres="${x.key}"><td>${resChip(x.key)}</td><td>+${fmt(RESOURCE_VALUE[x.tier])} cr</td><td>${mk} make</td><td>${wt} want</td></tr>`;
-  }).join('')}</table><p class="hint">${tradeRes ? `<b>${esc(RESOURCE[tradeRes].name)}</b>: the worlds that want it glow orange. ` : ''}A world on a route that wants a resource another world on it makes adds that resource's value to every cargo hold, each trip. Every world held by another player takes a ${Math.round(TOLL_SHARE * 100)}% toll. Placeholder numbers, to be balanced.</p>`;
+  }).join('')}</table><p class="hint">${tradeRes ? `<b>${esc(RESOURCE[tradeRes].name)}</b>: the worlds that want it glow orange. ` : ''}A world on a route that wants a resource another world on it makes adds that resource's value to every cargo hold, each trip. Every world held by another player earns its owner a ${Math.round(TOLL_SHARE * 100)}% toll on top of your pay. Placeholder numbers, to be balanced.</p>`;
   return h;
 }
 // 12 Dec 2026 (owner: "the trade button at the top just takes the player to the same screen as the plan a trade route button
@@ -3161,7 +3162,7 @@ function tourTick() {
         ? { key: 'tr-save', rect: () => rectOf(saveB()), el: saveB, count: n(4, 6), title: 'Save the route',
           html: `<p>Your route: ${tradeDraft.map((id) => esc(world.planets[id].name)).join(' → ')} and back. Resources made on it that another stop wants are <b style="color:#5ee08a">ticked green</b>; each match adds to what every cargo hold earns.</p><p>Add more worlds if you like, then ${CLICK.toLowerCase()} <b>Save route</b>.</p>` }
         : { key: 'tr-add', rect: () => rectOf($('trade-map')), light: true, count: n(4, 6), title: 'Plan a route',
-          html: `<p>A route starts at your world and goes along hyperlanes, world to world, then comes back the same way. ${CLICK} a world with a <b style="color:#5ee08a">green ring and Add</b> to add it; ${CLICK.toLowerCase()} the last stop again (<b style="color:#ff5a5a">Remove</b>) to take it off.</p><p>Look for worlds that <b style="color:#ff9f43">glow orange</b>: they want what a world on your route makes. You can stop at your own, your allies' and your trading partners' worlds (they take a ${Math.round(TOLL_SHARE * 100)}% toll).</p>` };
+          html: `<p>A route starts at your world and goes along hyperlanes, world to world, then comes back the same way. ${CLICK} a world with a <b style="color:#5ee08a">green ring and Add</b> to add it; ${CLICK.toLowerCase()} the last stop again (<b style="color:#ff5a5a">Remove</b>) to take it off.</p><p>Look for worlds that <b style="color:#ff9f43">glow orange</b>: they want what a world on your route makes. You can stop at your own, your allies' and your trading partners' worlds (they earn a ${Math.round(TOLL_SHARE * 100)}% toll on top, at no cost to you).</p>` };
     } else if (isOpen('trade') && T.stage === 0) {
       s = { key: 'tr-map', rect: () => rectOf($('trade-map')), light: true, count: n(2, 6), title: 'Every world makes something',
         html: `<p>Each world <b>makes one resource</b> and <b>wants three</b>. The mark beside a world shows how rare what it makes is: a grey ring is common, a blue triangle uncommon, a gold star rare (worth the most).</p><p>Merchant ships sail a route you choose and come back with credits. A route through a world that makes something and one that wants it earns far more. ${CLICK} any world to see who wants what it makes.</p>`,

@@ -126,7 +126,7 @@ Galaxy
   admiral ships are exempt; pirates can be hired from any design.
 - Economy: start 20,000 cr and 1,000 home citizens = 2,000 cr/h (15 Dec, to curb income snowballing); citizens pay tax + royalties; biosphere domes, cloning vats (pay back in 40 h; a free dome every 18 h); empty worlds stay empty;
   dynamic bounty 5–15% (10% even; pirates and militia always 15%, 16 Dec) by worlds ratio, paid for what each player destroys; species traits (Warlords / Peaceful) chosen once.
-- Trade: each world makes one resource and wants three (common/uncommon/rare); no route length cap; merchant
+- Trade: each world makes one resource and wants three (common/uncommon/rare); no route length cap; tolls are paid on top, never out of the trip's pay (17 Dec); merchant
   shipyards make 1 ship every 90 min at 3× its price; Build merchant shipyard is greyed out until the world has a
   route (13 Dec). Piracy is anonymous on screen until the galaxy is won: **only the final
   end screen** names who hired the most (Pirate king, 15 Dec); destroying pirates may show anywhere.

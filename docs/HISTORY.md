@@ -14,6 +14,20 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Tolls are paid on top; no hourly rate in the route planner (owner, 17 Dec 2026, with a screenshot of the planner's "Each trip" box: "hourly rate is
+just confusing people you can remove it. also tolls should not reduce the trade income its just extra money for other players( canonically its already
+compensated for by getting more trade from another empires planets) once this fix is done make it live")**, **live 17 Dec 2026**.
+- Rule (`quoteTrip`, `src/world/trade.js`): `net = profit`. Each world on the route held by another player still earns its owner `TOLL_SHARE` (5%) of
+  the profit, now new money on top instead of taken from the trip. His screenshot: 800 cr trip, 160 cr of tolls: he got 640, now gets 800; the other
+  player gets 160 either way. So trade through other players' worlds brings more money into the galaxy than before (his call).
+- The game in progress: `upgradeWorld()` sets `net = profit` on trips already out, so they pay in full when they come home. Nothing else in the save changes.
+- Pirates: unchanged in credits (they take the trip's profit, nobody is paid its tolls); the tutorial no longer says "tolls included".
+- Route planner (`tradeSide`, `src/galaxy/app.js`): "about N cr/h once trips come back" removed; the Profit row removed (it is the same number as
+  You get); the Tolls row is now "Tolls earned by others … (extra, not taken from you)" under You get. Wording that said tolls are taken from the trip
+  changed on the world panel, the Trade screen's hint, the route tour, the tutorial, and the Trade tips on the economy screen and leaderboard.
+- Checked: `npm run build`, `tools/test-world.mjs` (1,426,983 checks; the quote and trip-home checks now expect the whole profit, plus a new check
+  that a trip already out is paid in full after an upgrade). No battle change, so no replay. Patch note added.
+
 **Frame and armour weigh what they cost (owner, 17 Dec 2026, after seeing each block's price with its thrusters counted: "health per credit should
 be better for armour and frame than heavy armour i didn't even think about this can the weight of armour and frame be reduced so that the health per
 credit ratio is the same as the health per credit price only")**, **live 17 Dec 2026** (owner: "make it live").
