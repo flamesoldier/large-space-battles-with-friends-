@@ -8,10 +8,11 @@
 
 export const PATCH_NOTES = [
   {
-    id: '2026-12-18-running-merchants', date: '18 Dec 2026', title: 'Pirates: running away no longer saves the cargo',
+    id: '2026-12-18-running-merchants', date: '18 Dec 2026', title: 'Pirates: running away no longer saves the cargo; stalled battles last longer',
     items: [
       "Fixed: an unarmed merchant ship that outran the pirates until the battle ended kept its cargo and sailed on. Now, if the pirates still hold the field and none of your armed merchant ships are left fighting, the pirates win and take the trip's loot, even from ships that got away.",
       "Running still helps: if your armed merchant ships beat the pirates, or are still fighting when time runs out, the ships that ran sail on with their cargo.",
+      "All battles: a battle where nobody is doing damage or closing in now ends after 60 seconds instead of 20, so a chase has longer to play out.",
     ],
   },
   {

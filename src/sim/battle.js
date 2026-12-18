@@ -248,6 +248,9 @@ const DANCE_PERIOD = 30; // seconds at most for a couple to go once round: far-a
  * still considered a weapon even if it doesn't attack"), so a ship stripped of its guns but holding a pod isn't a disarmed
  * hulk: it stays in the battle until it is destroyed and its pods burst.
  */
+/** Ticks (0.1 s) with no damage and nobody closing before a battle ends as stalled (owner, 18 Dec 2026: 60 s, was 20 s). */
+export const STALL_TICKS = 600;
+
 export function armedShip(e) { return e.weapons.length > 0 || (e.pods !== null && e.pods.up > 0); }
 
 export class Battle {
@@ -771,11 +774,11 @@ export class Battle {
     this.perf.peakProjectiles = Math.max(this.perf.peakProjectiles, this.P.n);
     this.perf.peakEntities = Math.max(this.perf.peakEntities, this.ents.length);
 
-    // End when a side has no warships left, when the fleets have disengaged (20 s with no
+    // End when a side has no warships left, when the fleets have disengaged (60 s with no (STALL_TICKS; 20 s until 18 Dec 2026, owner: "make it 60 seconds of no damage before a battle ends")
     // damage dealt), or at the time limit. Ships still flying in count as engaging (owner, 19 Nov
     // 2026: a 2.0 battle whose fleets started far apart "ended" at 34 s before anyone met, because
     // the 20 s were counted from the start).
-    const stalled = this.tick > 300 && this.now - Math.max(this.lastDamage || 0, this.lastClosing) > 200;
+    const stalled = this.tick > 300 && this.now - Math.max(this.lastDamage || 0, this.lastClosing) > STALL_TICKS;
     // Rout: a side down to <20% of its starting value (credits) still able to fight, and outgunned
     // 2:1 by value by its enemies together (against it plus its allies). By value, not ship count
     // (owner, Nov 2026), so a swarm of cheap ships dying fast doesn't make the big ships run. It breaks and runs (its ships flee like disarmed hulks and no longer

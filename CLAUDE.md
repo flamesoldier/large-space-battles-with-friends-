@@ -79,8 +79,8 @@ Battles and weapons
 - Friendly fire off (allied hulls block shots), except plasma (carves allies), cook-offs, rift blasts and horror pod /
   horror death bursts (hurt everyone).
 - Firing arcs = line of fire through the ship's own grid, never a fixed cone. Giant ships wanted ("even ridiculous").
-- Battle end: rout by **value** (under 20% still armed and outgunned 2:1 counting allies), stalled 20 s with nobody
-  closing, 15-minute limit. **No "mutual exhaustion" rule.**
+- Battle end: rout by **value** (under 20% still armed and outgunned 2:1 counting allies), stalled 60 s with nobody
+  closing (18 Dec; was 20 s), 15-minute limit. **No "mutual exhaustion" rule.**
 - Block health ×3 and battle speed ×1.5 (`BLOCK_HP_MULT`, `BATTLE_SPEED_MULT`); **galaxy map speed = battle speed**.
   Missiles about twice the fastest ship. The "dance" movement exists but is **off** (he didn't like it).
 - **Fleets fight on the move** (14 Dec, `MELEE` in battle.js; his: "whatever it takes to get it looking cool it was the number 1 complaint of
