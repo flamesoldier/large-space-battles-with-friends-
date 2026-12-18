@@ -14,6 +14,20 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Pod and horror death bursts hit fighters (owner, 19 Dec 2026: "horror pods and the horrors don't do damage to fighters can you fix
+this")**, **not live yet** (on `v3-dev`).
+- Cause: `K_VOID` projectiles (a pod's burst, and `horrorBurst` when a horror dies) only checked hulls and wrecks (`sweep`), so they flew
+  straight through fighters; their blast only reached fighters within 8 blocks of where they went off on a hull. Measured (6 pod
+  gunships vs 6 carriers, `/tmp` script, seed 2): bursts did 439 damage to fighters in a whole battle, 0 kills.
+- Horror creatures' bolts already hit fighters (same test: 128–253 fighters killed by bolts), but a mouth shoots a ship in its third
+  first, a fighter only when none is there; left as it was, asked him.
+- Change (`battle.js`): the `K_VOID` branch also looks for the first fighter on the step (`fighterOnSegment(…, anyone = true)`: any side's
+  fighter or angel/dragon/witch, never a horror, `Fi.hor === 1`) before the hull it would hit; the blast (unchanged, `voidDmg`, hurts
+  everyone) goes off centred on that fighter. Rift engine projectiles unchanged (still fly through fighters).
+- After: bursts did 72,260 damage to fighters, 123 kills, same test. Patch note `2026-12-19-pod-bursts-hit-fighters`.
+- `tools/weapon-roles.mjs --replay-pods ratio seed out.bin [target]` now takes a target fleet (e.g. `carriers`). Replays sent:
+  `pods-vs-fighters-before.html` / `pods-vs-fighters-after.html` (`--replay-pods 0.5 1 … carriers`, old and new code).
+
 **Purist Regime: purge wording (owner, 19 Dec 2026: "change the text for purist regime it reads like you can only purge a species once on
 one planet but you can do it as much as the player wants")**, text only, **live 19 Dec 2026**.
 The rules were already unlimited (`purgeProblem()` in `src/world/world.js`: any species but your own, on any world you hold, whenever some

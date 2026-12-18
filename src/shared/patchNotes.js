@@ -8,6 +8,12 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-19-pod-bursts-hit-fighters', date: '19 Dec 2026', title: 'Horror pods: their bursts now hit fighters',
+    items: [
+      "Fixed: the green burst of projectiles from a horror pod (and from a horror when it dies) flew straight through fighters without harming them. Each projectile now explodes on the first fighter in its way, whoever it belongs to, so fighter swarms near a bursting pod take real losses, your own included. Horrors are still immune to it.",
+    ],
+  },
+  {
     id: '2026-12-19-purist-wording', date: '19 Dec 2026', title: 'Purist Regime: clearer description of purging',
     items: [
       "Purist Regime: the Government screen, the tutorial and the world panel now say it plainly: you can purge any species but your own from any of your worlds, as often as you like. Nothing about the rules changed; the old text just made it sound like a one-time choice.",
