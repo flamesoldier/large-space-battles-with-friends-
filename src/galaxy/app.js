@@ -1080,16 +1080,22 @@ function buyRow(kind, planetId) {
   return `<div class="buy-row" title="${tip}"><span><b>${name}</b> <span class="hint">· ${each}</span></span><input type="number" inputmode="numeric" min="1" max="${MAX_BUILDING_ORDER}" step="1" value="${n}" data-buyn="${kind}" aria-label="How many ${name.toLowerCase()} to build" ${q.tech ? '' : 'disabled'}><button class="small go" data-act="buy" data-kind="${kind}" data-n="${n}" ${q.off ? 'disabled' : ''}>${q.text}</button><span class="why" ${q.short ? '' : 'hidden'}>Not enough credits</span></div>`;
 }
 
-// 3.0 citizens (owner, 7 Dec 2026): who lives here, housing and growth, and (your own worlds) domes and cloning vats.
-function citizensPanel(P, mine) {
-  const C = world.citizens?.[P.id];
-  if (!C) return '';
+/** A world's housing and growth right now (citizens an hour, vats included): the world panel and the Population list. */
+function popNow(P, C) {
   const tot = popOf(C), house = housingOf(C), room = Math.max(0, house - tot);
   const gRate = growthOf(world, P.owner);
   // 3.0 Liberation Front (11 Dec 2026): its species is born twice as fast (vats and its share of the growth).
   const libs = Object.keys(C.p).map((k) => world.species[k]?.owner ?? null).filter((o) => o !== null && birthMult(world, o) > 1);
-  const vatMake = (mine || P.owner !== null ? Math.min(room, C.v * VAT_RATE) : 0) * (P.owner !== null ? birthMult(world, P.owner) : 1);
+  const vatMake = (P.owner !== null ? Math.min(room, C.v * VAT_RATE) : 0) * (P.owner !== null ? birthMult(world, P.owner) : 1);
   const grow = Math.min(room, vatMake + (tot > 0 ? 1 : 0) * Math.max(0, room - vatMake) * gRate * (libs.length ? (Object.entries(C.p).reduce((a, [k, n]) => a + n * birthMult(world, world.species[k]?.owner ?? null), 0) / Math.max(1, tot)) : 1));
+  return { tot, house, room, gRate, libs, vatMake, grow };
+}
+
+// 3.0 citizens (owner, 7 Dec 2026): who lives here, housing and growth, and (your own worlds) domes and cloning vats.
+function citizensPanel(P, mine) {
+  const C = world.citizens?.[P.id];
+  if (!C) return '';
+  const { tot, house, room, gRate, libs, grow } = popNow(P, C);
   const domeMs = AUTO_DOME_HOURS * HOUR_MS, nextDome = (Math.floor(world.clock / domeMs) + 1) * domeMs;
   const list = speciesAt(world, P.id);
   let html = `<h2>Citizens (${fmt(tot)})</h2>`;
@@ -1816,6 +1822,7 @@ function renderSpecies() {
     html += `<div class="sp-card big">${portraitHTML(world, speciesFocus, 128)}<div><h2>${esc(focus.name)}</h2><p class="hint" style="font-size:13px;color:var(--ink)">${focus.owner === null ? 'Natives of this galaxy. They pay no royalties to anyone, only tax to whoever holds their world.' : `${who(focus.owner)}'s species. Wherever they live, each pays ${who(focus.owner)} ${CITIZEN_ROYALTY} cr/h in royalties.`}</p>
       <p class="hint">${fmt(c.n)} citizens on ${c.at.length} world${c.at.length === 1 ? '' : 's'}${c.at.length ? `: ${c.at.slice(0, 8).map(({ P, n }) => `${esc(P.name)} ${fmt(n)}`).join(', ')}${c.at.length > 8 ? '…' : ''}` : ''}</p></div></div>`;
   }
+  html += populationHTML();
   if (S) {
     const c = speciesCensus(mineKey), roy = c.n * CITIZEN_ROYALTY;
     html += `<h2>Your species</h2><div class="sp-card big">${portraitHTML(world, mineKey, 128)}<div><h2>${esc(S.name)}</h2>
@@ -1837,6 +1844,57 @@ function renderSpecies() {
   $('species-body').innerHTML = html;
 }
 $('species-btn').addEventListener('click', () => openSpecies());
+
+// Population (owner, 18 Dec 2026: "a population menu (combine it with species) … that shows how pop growth/housing/and
+// the ability to buy domes and vats cause it's tedious having to go to each world and see if they need more housing"):
+// every world you hold in one list, fullest first, with its growth and Build buttons for domes and vats.
+let popN = 1; // how many domes / vats each button in the list builds (back to 1 after a build, as on the world panel)
+const popLevel = (g) => (g.room < 1 ? 'full' : g.room < g.house * 0.1 ? 'near' : 'ok');
+function populationHTML() {
+  if (me().eliminated) return '';
+  const rows = [];
+  for (const P of world.planets) {
+    const C = P.owner === ui.me ? world.citizens?.[P.id] : null;
+    if (C) rows.push({ P, C, g: popNow(P, C) });
+  }
+  if (!rows.length) return '';
+  const rank = { full: 0, near: 1, ok: 2 };
+  rows.sort((a, b) => rank[popLevel(a.g)] - rank[popLevel(b.g)] || b.g.tot / Math.max(1, b.g.house) - a.g.tot / Math.max(1, a.g.house));
+  const sum = (f) => rows.reduce((a, r) => a + f(r), 0);
+  const tot = sum((r) => r.g.tot), house = sum((r) => r.g.house), grow = sum((r) => r.g.grow);
+  const nFull = rows.filter((r) => popLevel(r.g) === 'full').length, nNear = rows.filter((r) => popLevel(r.g) === 'near').length;
+  const domeMs = AUTO_DOME_HOURS * HOUR_MS, nextDome = (Math.floor(world.clock / domeMs) + 1) * domeMs;
+  const dq = buyQuote('dome', popN), vq = buyQuote('vat', popN);
+  let h = `<h2>Your worlds' population</h2>
+    <p class="hint">${fmt(tot)} citizens in housing for ${fmt(house)} on ${rows.length} world${rows.length === 1 ? '' : 's'}, growing about <b>+${fmt(grow)}</b> an hour. ${nFull ? `<b class="pop-full">${nFull} full</b>${nNear ? ', ' : ''}` : ''}${nNear ? `<b class="pop-near">${nNear} nearly full</b>` : ''}${nFull || nNear ? ': they grow again when they get more domes. ' : 'None are full. '}Every world gets a free dome every ${AUTO_DOME_HOURS} h (next in <span data-arrive="${nextDome}"></span>).</p>
+    <div class="pop-build"><label>Each button builds <input type="number" id="pop-n" inputmode="numeric" min="1" max="${MAX_BUILDING_ORDER}" step="1" value="${popN}" aria-label="How many domes or vats each button builds"></label>
+      <span class="hint">Dome ${fmt(DOME_PRICE)} cr (housing for ${DOME_CAPACITY})${dq.tech ? '' : ', not researched yet'} · Vat ${fmt(VAT_PRICE)} cr (${VAT_RATE} of your species an hour)${vq.tech ? '' : ', not researched yet'}${me().freeVats ? ` · ${fmt(me().freeVats)} free vat${me().freeVats === 1 ? '' : 's'}` : ''}</span></div>
+    <div class="pop-list"><div class="pop-row pop-headrow"><span>World</span><span>Citizens / housing</span><span>Growth</span><span>Build</span></div>`;
+  for (const { P, C, g } of rows) {
+    const lv = popLevel(g), pct = Math.min(100, Math.round((g.tot / Math.max(1, g.house)) * 100));
+    const state = lv === 'full' ? '<b class="pop-full">Full</b>' : lv === 'near' ? `<b class="pop-near">Room for ${fmt(g.room)}</b>` : `Room for ${fmt(g.room)}`;
+    const growTxt = g.grow <= 0 ? (lv === 'full' ? 'needs domes' : g.tot <= 0 ? 'nobody to grow: build a vat' : '0') : `+${g.grow < 10 ? g.grow.toFixed(1) : fmt(g.grow)}/h`;
+    h += `<div class="pop-row ${lv}"><span><button class="linkish" data-pgoto="${P.id}" title="Show this world on the map">${esc(P.name)}</button><br><span class="hint">${fmt(C.d)} dome${C.d === 1 ? '' : 's'} · ${fmt(C.v)} vat${C.v === 1 ? '' : 's'}</span></span>
+      <span>${fmt(g.tot)} / ${fmt(g.house)} <span class="hint">${state}</span><span class="pop-bar"><i style="width:${pct}%"></i></span></span>
+      <span>${growTxt}</span>
+      <span class="pop-btns"><button class="small go" data-pbuy="dome" data-planet="${P.id}" ${dq.off ? 'disabled' : ''} title="${dq.tech ? `${dq.text} (biosphere dome${popN === 1 ? '' : 's'})` : 'Research Biosphere domes first'}">+${fmt(popN)} dome${popN === 1 ? '' : 's'}</button><button class="small" data-pbuy="vat" data-planet="${P.id}" ${vq.off ? 'disabled' : ''} title="${vq.tech ? `${vq.text} (cloning vat${popN === 1 ? '' : 's'})` : 'Research Cloning vats first'}">+${fmt(popN)} vat${popN === 1 ? '' : 's'}</button></span></div>`;
+  }
+  h += `</div><p class="hint">${dq.short || vq.short ? 'Greyed out: not enough credits. ' : ''}Cloning vats need empty housing to work and are destroyed if the world is taken; domes and citizens stay.</p>`;
+  return h;
+}
+// Keep the list up to date while the window is open (citizens grow, free domes go up, credits come in).
+let popSig = '';
+function refreshSpecies() {
+  const d = $('species');
+  if (!d.open || d.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+  const sig = [busy, Math.floor(me().credits / 500), Object.keys(world.research?.p?.[ui.me]?.done || {}).length, me().freeVats || 0,
+    ...world.planets.filter((P) => P.owner === ui.me).map((P) => { const C = world.citizens?.[P.id]; return C ? `${P.id}:${C.d}:${C.v}:${Math.floor(popOf(C))}` : ''; })].join('|');
+  if (sig === popSig) return;
+  popSig = sig;
+  const top = $('species-body').scrollTop;
+  renderSpecies();
+  $('species-body').scrollTop = top;
+}
 
 // ------------------------------------------------------------ 3.0 research (owner, 7 Dec 2026)
 // A tree that researches itself (weapons first, in a random order fixed per game) unless you pick what's next. Point
@@ -1949,11 +2007,28 @@ $('species-close').addEventListener('click', () => $('species').close());
 $('species-body').addEventListener('click', (e) => {
   const card = e.target.closest('[data-sp]');
   if (card) { speciesFocus = card.dataset.sp; renderSpecies(); $('species-body').scrollTop = 0; return; }
+  const pb = e.target.closest('[data-pbuy]');
+  if (pb) return buyHere(Number(pb.dataset.planet), pb.dataset.pbuy, popN).then(() => { popN = 1; popSig = ''; refreshSpecies(); });
+  const pg = e.target.closest('[data-pgoto]');
+  if (pg) { const P = world.planets[Number(pg.dataset.pgoto)]; $('species').close(); cam.x = P.x; cam.y = P.y; cam.zoom = Math.max(cam.zoom, 1.6); return select({ kind: 'planet', id: P.id }); }
   if (e.target.id === 'sp-trait') { $('species').close(); return maybeOfferTrait(); }
   if (e.target.id === 'sp-rename') return openRename(null, null, null, true);
   if (e.target.id === 'sp-upload') return $('sp-file').click();
   if (e.target.id === 'sp-unpic') { setSpeciesPortrait(world, ui.me, null); save(); renderSpecies(); }
 });
+$('species-body').addEventListener('input', (e) => {
+  if (e.target.id !== 'pop-n') return;
+  const n = Math.floor(Number(e.target.value));
+  if (!(n >= 1 && n <= MAX_BUILDING_ORDER)) return;
+  popN = n; // the buttons change in place, so the box keeps the typing (the whole list redraws when it loses focus)
+  for (const b of $('species-body').querySelectorAll('[data-pbuy]')) {
+    const q = buyQuote(b.dataset.pbuy, n), dome = b.dataset.pbuy === 'dome';
+    b.textContent = `+${fmt(n)} ${dome ? 'dome' : 'vat'}${n === 1 ? '' : 's'}`;
+    b.disabled = q.off;
+    if (q.tech) b.title = `${q.text} (${dome ? 'biosphere dome' : 'cloning vat'}${n === 1 ? '' : 's'})`;
+  }
+});
+$('species-body').addEventListener('change', (e) => { if (e.target.id === 'pop-n') { e.target.value = popN; popSig = ''; } });
 $('sp-file').addEventListener('change', async () => {
   const f = $('sp-file').files[0];
   $('sp-file').value = '';
@@ -3767,7 +3842,7 @@ function loop(now) {
   keyPan(now);
   pump(now);
   draw(now);
-  if (world && now - lastPanel > 250) { lastPanel = now; updateTop(); renderPanel(); maybeAutoGuide(); }
+  if (world && now - lastPanel > 250) { lastPanel = now; updateTop(); renderPanel(); refreshSpecies(); maybeAutoGuide(); }
   guideTick();
   if (world && !busy && now - lastSave > 3000) { lastSave = now; save(); }
   requestAnimationFrame(loop);

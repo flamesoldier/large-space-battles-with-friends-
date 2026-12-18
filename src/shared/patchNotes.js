@@ -8,6 +8,14 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-18-population', date: '18 Dec 2026', title: 'Species and population: every world\'s housing in one list',
+    items: [
+      "The Species button is now Species and population. Its window lists every world you hold: citizens, housing, how fast it's growing, and how many domes and cloning vats it has.",
+      "Full worlds are shown first in red, nearly full ones in amber, so you can see at a glance where more housing is needed.",
+      "Build biosphere domes and cloning vats right from the list: set how many each button builds, then press +dome or +vat on any world. Tap a world's name to jump to it on the map.",
+    ],
+  },
+  {
     id: '2026-12-18-running-merchants', date: '18 Dec 2026', title: 'Pirates: running away no longer saves the cargo; stalled battles last longer',
     items: [
       "Fixed: an unarmed merchant ship that outran the pirates until the battle ended kept its cargo and sailed on. Now, if the pirates still hold the field and none of your armed merchant ships are left fighting, the pirates win and take the trip's loot, even from ships that got away.",

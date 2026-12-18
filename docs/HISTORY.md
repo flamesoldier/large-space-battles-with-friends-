@@ -14,6 +14,18 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Population list in the Species window (owner, 18 Dec 2026: "can we have a population menu(combine it with species) of some sort that shows how pop growth/housing/and the ability to buy domes and vats cause it's tedious having to go to each world and see if they need more housing").**
+- The top button and window are now **Species and population**. Under the picked species (if any), before "Your species": *Your worlds' population*: a summary line
+  (citizens / housing on all your worlds, total growth an hour, how many full / nearly full, when the next free dome goes up), a "Each button builds [n]" box with
+  dome and vat prices, then one row per world you hold: name (click = close the window and show it on the map), domes · vats, citizens / housing with a bar, Full /
+  Room for N (amber under 10% room, red when full), growth an hour (vats included; "needs domes" / "nobody to grow: build a vat"), and **+n dome / +n vat** buttons.
+  Full worlds first, then fullest. Count goes back to 1 after a build (as on the world panel).
+- Code: `populationHTML()`, `refreshSpecies()` (redraws while open when a count, credits/500, research or vats change; not while typing in the box), `popNow()`
+  (growth maths moved out of `citizensPanel` so both agree) in `src/galaxy/app.js`; CSS `.pop-*` in `src/galaxy/index.html` (phone: buttons on their own line);
+  Basic tutorial text names the new button. Builds go through the existing `buy` action (`buyBuildings`), so no server or save change.
+- Checked in headless Chrome at computer and phone size (no page errors; +3 domes built from the list took the right credits). Patch note `2026-12-18-population`.
+  Not live yet.
+
 **Fix: unarmed merchants outrunning pirates kept their cargo (owner, 18 Dec 2026: "merchant fleets that get away from pirates still count as losing (in theory pirates could just keep chasing and get all loot eventually the only way to stop pirates from getting loot is to destroy them) running away is still good for unarmored merchant ships in case the merchant ships win and then the merchant fleet can keep more resources"; then "if the time runs out merchants win that's fine")**. LIVE 18 Dec 2026.
 - His screenshot: 1 pirate vs 1 unarmed merchant, 296 s, nothing lost, "got away from pirates… This trip now pays 3,168 cr". The merchant outran the pirate,
   so the battle ended **stalled** before `escapeMerchants` marked it escaped; still in the battle, it counted as present, so `ambushEnds` let the merchants hold.

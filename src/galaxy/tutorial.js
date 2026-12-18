@@ -85,7 +85,7 @@ export function tutorialPages(click = 'Click') {
       <p>${click} any world to see its panel on the right: who holds it, its income, its ships and its shipyards. ${click} empty space to go back to your overview.</p>` },
 
     { title: 'Citizens and species', art: ART.income, html: `
-      <p>Every player is their own <b>species</b>. You get a random species name and a blank portrait: press <b>Species</b> at the top to rename them and upload a picture of what they look like. Everyone can see it.</p>
+      <p>Every player is their own <b>species</b>. You get a random species name and a blank portrait: press <b>Species and population</b> at the top to rename them and upload a picture of what they look like. Everyone can see it.</p>
       <p>When you start you also choose what your species is good at, for good: <b>Warlords</b> get ${Math.round(TRAITS.warlords.bounty * 100)}% more bounty, <b>Peaceful</b> species ${Math.round(TRAITS.peaceful.income * 100)}% more tax and royalty income, on top of every other bonus.</p>
       <ul><li>Every citizen pays <b>${n(CITIZEN_TAX)} cr/h tax</b> to whoever holds its world, and <b>${n(CITIZEN_ROYALTY)} cr/h royalties</b> to the player whose species it is, <b>wherever it lives</b>. So your own citizens on your own worlds pay you double, and if someone takes a world full of your citizens, they get the tax but you keep the royalties.</li>
       <li>Only your home world starts with your species. Every militia world has its own native species, who pay no royalties to anyone.</li>
