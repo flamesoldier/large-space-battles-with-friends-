@@ -8,13 +8,6 @@
 
 export const PATCH_NOTES = [
   {
-    id: '2026-12-18-pirates-keep-chasing', date: '18 Dec 2026', title: 'Pirates: only beating them saves the cargo',
-    items: [
-      "Pirates who are still fighting when a merchant battle ends now always win and take the whole trip's loot, even if some of your merchant ships are still fighting too, or got away.",
-      "To keep your cargo you have to destroy the pirates or make them run. Unarmed merchant ships still run away: if your armed merchants then beat the pirates, the ships that got away sail on with their cargo.",
-    ],
-  },
-  {
     id: '2026-12-18-empty-merchants', date: '18 Dec 2026', title: 'Merchant ships no longer need cargo',
     items: [
       "Merchant ships can now be built with no cargo holds or cloning vats at all. Any of your ship designs can go in a merchant shipyard, guns and all.",

@@ -14,13 +14,6 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
-**Pirates win whenever they hold the field (owner, 18 Dec 2026: "merchant fleets that get away from pirates still count as losing (in theory pirates could just keep chasing and get all loot eventually the only way to stop pirates from getting loot is to destroy them) running away is still good for unarmored merchant ships in case the merchant ships win and then the merchant fleet can keep more resources")**. Not live yet (on v3-dev). Replaces the 7 Dec rule (pirates won only once no merchant was left in the fight).
-- `ambushEnds()` (`src/world/pirates.js`): a pirate side holding the field at the end (survived, not routed) wins outright; the `mPresent === 0` condition is gone.
-  So a battle ending on the time limit / stall, or merchants routed but alive, now goes to the pirates (before: merchants sailed with what was left).
-  Merchants keep cargo only when every pirate side is destroyed or routed; then every surviving merchant ship, escaped ones too, sails (unchanged).
-  Routed pirates count as beaten (sensible default, not asked). Battle sim unchanged (`escapeMerchants` as before): no replay.
-- Story text: "beat" when merchants survived, "N ships survived/got away empty-handed". Tutorial Pirates page updated. Patch note `2026-12-18-pirates-keep-chasing`.
-
 **Merchant ships without cargo (owner, 18 Dec 2026: "merchant fleets should be able to be built without a cargo hold or cloning vats (so pirates attack a fully armed merchant fleet with no cargo by as a trap) make it live when your done")**. **LIVE 18 Dec 2026 (owner: "make it live").** No battle or save-format change; applies to the running game at once.
 - `merchantProblem()` (`src/shared/shipStats.js`): dropped "needs at least one whole Cargo hold or Cloning vats unit"; thrusters on the outside still required.
 - `registerDesign()` (`src/world/world.js`) takes `merchant` (5th arg) and only reuses a design entry of the same kind, so a warship design put in a

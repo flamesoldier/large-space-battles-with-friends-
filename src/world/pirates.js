@@ -303,16 +303,15 @@ export function ambushEnds(world, planetId, plan, result) {
     mShips += g.n; mLeft += g.survived; mEscaped += g.escaped || 0; holdsLeft += g.holdsLeft || 0; vatsLeft += g.vatsLeft || 0;
     const c = worthOf(world, g.design); mValue += g.n * c; mLost += (g.n - g.survived) * c;
   }
-  // Owner's rule (18 Dec 2026, was 7 Dec): pirates win whenever a pirate side still holds the field at the end (not destroyed
-  // or routed), whether merchants got away or are still fighting ("pirates could just keep chasing and get all loot
-  // eventually; the only way to stop pirates from getting loot is to destroy them"): they take all the loot and the trip
-  // doesn't sail. Only when every pirate side is beaten does every surviving merchant ship (escaped ones too, so running
-  // still pays for unarmed ships when armed ones win) set off on the route with the cargo it still has.
+  // Owner's rule (7 Dec 2026): pirates win when a pirate side still holds the field and no merchant ship is left in the
+  // fight (destroyed or escaped): they take all the loot and the trip doesn't sail, even if ships got away. Otherwise
+  // every surviving merchant ship (escaped ones too) sets off on the route with the cargo it still has.
+  const mPresent = mLeft - mEscaped;
   // What each pirate side destroyed of the merchants (the loot goes to the pirate side holding the field that did most).
   const took = new Map();
   for (const g of result.groups) if (g.merchant && g.killedBy) g.killedBy.forEach((n, t) => { if (t > 0 && n > 0) took.set(t, (took.get(t) || 0) + n * worthOf(world, g.design)); });
   let winner = null;
-  {
+  if (mPresent === 0) {
     const cands = [...losses.values()].filter((o) => holds(o.team));
     cands.sort((a, b) => (took.get(b.team) || 0) - (took.get(a.team) || 0) || b.survived - a.survived);
     winner = cands[0] || null;
@@ -338,7 +337,7 @@ export function ambushEnds(world, planetId, plan, result) {
     W.stats.loot += Q.profit; W.stats.vats += Q.vats;
     const vatText = Q.vats ? `, ${Q.vats} cloning vat unit${Q.vats > 1 ? 's' : ''} (${gotVats ? `${gotVats} free cloning vat${gotVats > 1 ? 's' : ''}; ` : ''}${VATS_PER_FREE_VAT > 1 || pl?.vatLoot ? `${fmtNum(pl?.vatLoot || 0)} of ${VATS_PER_FREE_VAT} toward the next` : 'one for each unit'})` : '';
     W.last = { t: world.clock, text: `Robbed ${playerName(world, owner)}'s merchants at ${P.name}: +${fmtCr(Q.profit)}${vatText}.` };
-    story = `Pirates ${mLeft ? 'beat' : 'destroyed'} ${playerName(world, owner)}'s merchant fleet as it left ${P.name} and took its cargo: ${[Q.profit > 0 ? `${fmtCr(Q.profit)} of trade lost` : '', Q.vats ? `${Q.vats} cloning vat unit${Q.vats > 1 ? 's' : ''} taken, no citizens made` : ''].filter(Boolean).join(', ') || 'nothing of value'}.${mLeft ? ` ${mLeft} ship${mLeft > 1 ? 's' : ''} ${mEscaped === mLeft ? 'got away' : 'survived'} empty-handed; the trip is off.` : ''}`;
+    story = `Pirates ${mEscaped ? 'beat' : 'destroyed'} ${playerName(world, owner)}'s merchant fleet as it left ${P.name} and took its cargo: ${[Q.profit > 0 ? `${fmtCr(Q.profit)} of trade lost` : '', Q.vats ? `${Q.vats} cloning vat unit${Q.vats > 1 ? 's' : ''} taken, no citizens made` : ''].filter(Boolean).join(', ') || 'nothing of value'}.${mEscaped ? ` ${mEscaped} ship${mEscaped > 1 ? 's' : ''} got away empty-handed; the trip is off.` : ''}`;
   } else {
     const left = { ships: mLeft, holds: Math.min(Q.holds, holdsLeft), vats: Math.min(Q.vats, vatsLeft) };
     const T = merchantsHold ? merchantsLeave(world, P.id, { left }) : merchantsLeave(world, P.id, { taken: true });
