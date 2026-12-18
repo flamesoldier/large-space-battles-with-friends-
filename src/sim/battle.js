@@ -3426,10 +3426,9 @@ export class Battle {
         // Rift projectile: explodes on the first ship (friend or foe) or wreck it meets; since 12 Dec 2026 the blast hurts
         // every side like a horror pod's (owner: "the doomsday engine should damage the players own ships like the doomsday
         // horrors do"; before: "hit friendly ships but do no damage", 22 Nov 2026). Horrors are immune.
-        const rhit = this.sweep(x0, y0, x1, y1, -1);
-        if (this.fobjs.length) this.voidThrough(x0, y0, x1, y1, rhit ? this.hitT : 1, P.dmg[i], P.team[i]);
-        if (rhit) {
-          const t = this.hitT, hx = x0 + (x1 - x0) * t, hy = y0 + (y1 - y0) * t;
+        const rhit = this.sweep(x0, y0, x1, y1, -1), fj = this.voidFighter(x0, y0, x1, y1, rhit);
+        if (rhit || fj >= 0) {
+          const t = fj >= 0 ? this._ft : this.hitT, hx = fj >= 0 ? this.Fi.x[fj] : x0 + (x1 - x0) * t, hy = fj >= 0 ? this.Fi.y[fj] : y0 + (y1 - y0) * t;
           this.voidDmg = true; this.blast(hx, hy, RIFT_W.splash, P.dmg[i], P.team[i], true, false, P.team[i]); this.voidDmg = false;
           this.shotEnd(rec, this.now - 1 + t, 1);
           this.recExplosion(hx, hy, 11); // 11: green rift blast
@@ -3439,14 +3438,14 @@ export class Battle {
       } else if (kind === K_VOID) {
         // A horror pod's burst (8 Dec 2026): like a rift projectile, but its blast hurts every side (owner: "the projectiles
         // damage both friendly and non friendly ships"), never horrors. It flies out through its own ship's hull and wreckage
-        // (sweepOrg), else nearly all of it would go off on the ship it burst from. Since 19 Dec 2026 it tears through every fighter
-        // in its way (voidThrough). A horror's death burst is the same projectile.
+        // (sweepOrg), else nearly all of it would go off on the ship it burst from. Since 19 Dec 2026 it also goes off on the first
+        // fighter in its way (voidFighter). A horror's death burst is the same projectile.
         this.sweepOrg = P.owner[i];
         const hit = this.sweep(x0, y0, x1, y1, P.owner[i]);
         this.sweepOrg = -1;
-        if (this.fobjs.length) this.voidThrough(x0, y0, x1, y1, hit ? this.hitT : 1, P.dmg[i], -1);
-        if (hit) {
-          const t = this.hitT, hx = x0 + (x1 - x0) * t, hy = y0 + (y1 - y0) * t;
+        const fj = this.voidFighter(x0, y0, x1, y1, hit);
+        if (hit || fj >= 0) {
+          const t = fj >= 0 ? this._ft : this.hitT, hx = fj >= 0 ? this.Fi.x[fj] : x0 + (x1 - x0) * t, hy = fj >= 0 ? this.Fi.y[fj] : y0 + (y1 - y0) * t;
           this.voidDmg = true; this.blast(hx, hy, HORROR_POD.splash, P.dmg[i], -1, true); this.voidDmg = false;
           this.shotEnd(rec, this.now - 1 + t, 1);
           this.recExplosion(hx, hy, 11);
@@ -4475,12 +4474,12 @@ export class Battle {
   }
 
   /** First enemy fighter the segment passes within FIGHTER_R of, before param tMax; sets _ft. */
-  fighterOnSegment(x0, y0, x1, y1, team, tMax) {
+  fighterOnSegment(x0, y0, x1, y1, team, tMax, anyone = false) { // anyone: any side's fighter or creature, never a horror (interdimensional shots, 19 Dec 2026)
     const Fi = this.Fi, R = this.hN || this.aN || this.dN || this.wN ? Math.max(HORROR.r, ANGEL.r, DRAGON.r, WITCH.r) : FIGHTER_R, sdx = x1 - x0, sdy = y1 - y0, len2 = sdx * sdx + sdy * sdy || 1e-9;
     let best = -1, bt = tMax;
     this.fgrid.queryBox(Math.min(x0, x1) - R, Math.min(y0, y1) - R, Math.max(x0, x1) + R, Math.max(y0, y1) + R, (o) => {
       const j = o.i;
-      if (Fi.hp[j] <= 0 || !this.fighterFoe(j, team)) return;
+      if (Fi.hp[j] <= 0 || (anyone ? Fi.hor[j] === 1 : !this.fighterFoe(j, team))) return;
       let t = ((Fi.x[j] - x0) * sdx + (Fi.y[j] - y0) * sdy) / len2;
       t = t < 0 ? 0 : t > 1 ? 1 : t;
       const r = o.radius; // a horror is bigger than a fighter
@@ -4492,18 +4491,13 @@ export class Battle {
   }
 
   /**
-   * An interdimensional projectile (a pod's or horror's burst, a rift engine's) tears through every fighter it passes, any side's, up
-   * to where it ends (tEnd of the step), doing its full damage to each and flying on (owner, 19 Dec 2026: "horror pods and the horrors
-   * don't do damage to fighters"; then "i was imagining a whole wave of fighters wiped out by a burst"). Horrors are immune. `by`: whose
-   * damage it counts as (-1 for a pod's, as its blast).
+   * An interdimensional projectile (a pod's or horror's burst, a rift engine's) goes off on the first fighter in its way, any side's,
+   * before the hull it would hit (`hit`: sweep found one, at hitT); never on a horror (owner, 19 Dec 2026: "horror pods and the horrors
+   * don't do damage to fighters"; they flew straight through fighters; then "they should still burst on fighters"). Its blast is the
+   * usual one, centred on that fighter. Returns the fighter (_ft: where on the step), or -1.
    */
-  voidThrough(x0, y0, x1, y1, tEnd, dmg, by) {
-    const Fi = this.Fi, dx = x1 - x0, dy = y1 - y0, len2 = dx * dx + dy * dy || 1e-9;
-    this.dmgBy = by;
-    this.fightersOnSegment(x0, y0, x0 + dx * tEnd, y0 + dy * tEnd, (j) => {
-      if (Fi.hor[j] === 1 || (Fi.x[j] - x0) * dx + (Fi.y[j] - y0) * dy < 0) return; // behind the step's start: last step's
-      this.hurtFighter(j, dmg);
-    });
+  voidFighter(x0, y0, x1, y1, hit) {
+    return this.fobjs.length ? this.fighterOnSegment(x0, y0, x1, y1, -1, hit ? this.hitT : 1, true) : -1;
   }
 
   /** Call fn(j) for every live fighter the segment passes within FIGHTER_R of. */

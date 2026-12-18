@@ -8,9 +8,9 @@
 
 export const PATCH_NOTES = [
   {
-    id: '2026-12-19-pod-bursts-hit-fighters', date: '19 Dec 2026', title: 'Horror pods and Rift Engines: their bursts tear through fighters',
+    id: '2026-12-19-pod-bursts-hit-fighters', date: '19 Dec 2026', title: 'Horror pods and Rift Engines: their bursts now hit fighters',
     items: [
-      "Fixed: the green projectiles from a horror pod's burst, a horror's death and a Doomsday Interdimensional Rift Engine flew straight through fighters without harming them. They now tear through every fighter in their path, whoever it belongs to (your own included), and fly on, so a burst can wipe out a whole wave of fighters. Each projectile does the same damage to a fighter as to a block; damage to ships is unchanged. Horrors are still immune.",
+      "Fixed: the green projectiles from a horror pod's burst, a horror's death and a Doomsday Interdimensional Rift Engine flew straight through fighters without harming them. Each one now explodes on the first fighter in its way, whoever it belongs to (your own included), hurting every fighter and ship close by. Horrors are still immune.",
     ],
   },
   {

@@ -14,6 +14,20 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Bursts go off on fighters again, rift too (owner, 19 Dec 2026, on the entry below: "No they should still burst on fighters maybe I
+haven't balanced pod damage since the health increase, how much do the horror attacks do and how much does a pod burst do? Maybe the pod
+bursts just need higher damage and aoe can you show me pods bursting near ships?")**, **not live yet** (on `v3-dev`). Supersedes the
+pass-through below (never live).
+- `voidFighter()` (`battle.js`): a `K_VOID` or `K_RIFT` projectile goes off on the first fighter in its way (any side's, never a horror:
+  `fighterOnSegment(…, anyone = true)`) before the hull it would hit; the usual blast, centred on that fighter. `voidThrough` removed.
+- Numbers told to him: pod burst 120 projectiles (horror death 60, rift 2,000), each a blast of 150 at the centre falling off (f²) to 0 at
+  8 blocks, ~5,000 hp spread over a solid hull, never kills a whole armour block (330) in one hit; horror bolt 1,800 spent on the nearest
+  blocks (4 blocks), 3 mouths ~1 a second; fighter 600 hp (fighters didn't get the ×3). Pods came 8 Dec, after health ×3 (6 Dec), but
+  copied the rift's 150 / 8 blast, set before it. Per projectile on solid armour (flat calc, `/tmp`): 300/10 = 3.1× hull damage, 600/10
+  = 5.9× (21 armour blocks destroyed), 600/12 = 8.5×, 1,200/12 = 13× (kills fighters within 3.5 blocks).
+- Pods vs carriers seed 1: bursts killed 82 fighters. Replay sent: `pods-near-ships.html` (`--replay-pods 0.4 1 … mixed`; pods burst at
+  50, 57, 65, 65, 66, 67, 75 s). Asked him for burst numbers.
+
 **Interdimensional projectiles tear through fighters; rift too (owner, 19 Dec 2026, on the entry below: "nice make rift engine do damage
 to fighters too, they didn't seem to do much damage to fighters? i was imagining a whole wave of fighters wiped out by a burst(aoe not big
 enough? the damage seems high?) i don't want damage to ships increased noticeably though and my rule that damage has to be the same for
