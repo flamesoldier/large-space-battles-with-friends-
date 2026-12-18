@@ -591,8 +591,8 @@ canvas.addEventListener('pointerup', (e) => {
   if (destPick !== null) {
     const from = destPick;
     // 3.0: picking a world for an admiral's Attack / Defend order (the world he's at counts too).
-    if (admPick && hit?.kind === 'planet') { const o = admPick; destPick = null; admPick = null; setAdmOrder(o.aid, { kind: o.kind, to: hit.id }); renderPanel(true); return; }
-    if (!hit && admPick) { destPick = null; admPick = null; renderPanel(true); return; }
+    if (admPick && hit?.kind === 'planet') { const o = admPick; destPick = null; admPick = null; setAdmOrder(o.aid, { kind: o.kind, to: hit.id }).then(ordersReturn); renderPanel(true); return; }
+    if (!hit && admPick) { destPick = null; admPick = null; renderPanel(true); ordersReturn(); return; }
     if (hit?.kind === 'planet' && hit.id !== from) { destPick = null; setDest(from, hit.id); renderPanel(true); return; }
     if (!hit || (hit.kind === 'planet' && hit.id === from)) { destPick = null; renderPanel(true); } // empty space or the world itself: cancel
     return;
@@ -643,7 +643,7 @@ addEventListener('keydown', (e) => {
   if (e.target.closest?.('input, select, textarea, dialog') || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
   if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) { keys.add(k); if (k.startsWith('arrow')) e.preventDefault(); }
-  if (k === 'escape' && destPick !== null) { destPick = null; admPick = null; renderPanel(true); }
+  if (k === 'escape' && destPick !== null) { destPick = null; admPick = null; renderPanel(true); ordersReturn(); }
   else if (k === 'escape' && move) { cancelMove(); }
   else if (k === 'escape' && mapOnly) setMapOnly(false);
   else if (k === 'escape' && sel) select(null);
@@ -1352,7 +1352,7 @@ function admiralOrderRows(A) {
        ${foes.length ? `<label class="rally">Fight a player <select data-act="adm-foe" data-adm="${A.id}" ${busy ? 'disabled' : ''}><option value="">Choose…</option>${foes.map((q) => `<option value="${q.id}" ${A.order?.kind === 'player' && A.order.to === q.id ? 'selected' : ''}>${esc(q.name)}</option>`).join('')}</select></label>` : ''}`;
 }
 
-/** An admiral's ship's stance and start position (owner, 18 Dec 2026), also in Fleet stances. */
+/** An admiral's ship's stance and start position (owner, 18 Dec 2026), also in Fleet and admirals. */
 function admiralStanceRow(A) {
   if (A.owner !== ui.me || me().eliminated) return '';
   const s = admiralStance(world, A);
@@ -1477,7 +1477,7 @@ $('panel').addEventListener('click', (e) => {
   else if (act === 'edit-all') openYardDialog(sel.id, 'editall', b.dataset.design);
   else if (act === 'adm-order') setAdmOrder(b.dataset.adm, { kind: b.dataset.kind });
   else if (act === 'adm-pick') { const A = world.admirals[b.dataset.adm]; admPick = { aid: A.id, kind: b.dataset.kind }; destPick = A.at ?? world.fleets.find((f) => f.id === A.fleet)?.legs.at(-1).to ?? A.planet; renderPanel(true); }
-  else if (act === 'adm-pick-cancel') { admPick = null; destPick = null; renderPanel(true); }
+  else if (act === 'adm-pick-cancel') { admPick = null; destPick = null; renderPanel(true); ordersReturn(); }
   else if (act === 'adm-rename') openRename(null, null, b.dataset.adm);
   else if (act === 'adm-ship') openDesigner(sel.id, 'flagship', b.dataset.adm);
   else if (act === 'adm-ready') setFlag(b.dataset.adm, null);
@@ -2875,17 +2875,22 @@ function ordersInPlay() {
     .sort((a, b) => b.yards - a.yards || b.ships - a.ships || world.designs[a.id].name.localeCompare(world.designs[b.id].name));
 }
 const stanceOptions = (info, cur, hint = 'hint') => Object.entries(info).map(([k, v]) => `<option value="${k}" title="${esc(v[hint] || v.hint)}"${k === cur ? ' selected' : ''}>${esc(v.label)}</option>`).join('');
-/** Admirals' ships in Fleet stances (owner, 18 Dec 2026): each has its own, plus a row that sets them all at once. */
+/**
+ * Admirals in Fleet and admirals (owner, 18 Dec 2026: "another place you can command admirals ... the full list of admirals you can quickly
+ * scroll down"): each with where they are, their orders and order buttons, and their ship's stance; an "All admirals" row sets every ship's.
+ */
 function admiralStanceRows() {
   const list = world.admirals ? admiralsOf(world, ui.me).filter((A) => A.active) : [];
   if (!list.length) return '';
   const row = (id, name, hint, s) => {
     const sel = (key, info) => `<select data-ord="${key}" data-adm="${esc(id)}" title="${esc(info[s[key]]?.hint || 'Your admirals\' ships differ. Pick one to set them all.')}">${s[key] ? '' : '<option value="" selected disabled>Mixed</option>'}${stanceOptions(info, s[key])}</select>`;
-    return `<div class="order"><div class="nm"><b title="${esc(name)}">${esc(name)}</b><span class="hint">${hint}</span></div><label>Stance${sel('stance', STANCE_INFO)}</label><label>Start${sel('place', PLACE_INFO)}</label></div>`;
+    const A = world.admirals[id];
+    const more = A ? `<div class="ords"><dl class="kv"><dt>Where</dt><dd>${admiralWhere(A)}</dd><dt>Orders</dt><dd>${ORDER_TEXT(A)}</dd>${admiralPlanText(A)}</dl>${admiralOrderRows(A)}<div class="row"><button class="small" data-act="goto" data-planet="${A.at ?? A.planet}">Show on the map</button></div></div>` : '';
+    return `<div class="order${A ? ' adm' : ''}"><div class="nm"><b title="${esc(name)}">${esc(name)}</b><span class="hint">${hint}</span></div><label>Ship's stance${sel('stance', STANCE_INFO)}</label><label>Start${sel('place', PLACE_INFO)}</label>${more}</div>`;
   };
   const all = list.map((A) => admiralStance(world, A)), same = (k) => (all.every((s) => s[k] === all[0][k]) ? all[0][k] : null);
-  return '<h4>Admirals\' ships</h4>'
-    + (list.length > 1 ? row('all', 'All admirals', `sets all ${list.length} at once`, { stance: same('stance'), place: same('place') }) : '')
+  return '<h4>Admirals</h4>'
+    + (list.length > 1 ? row('all', 'All admirals\' ships', `sets the stance of all ${list.length} at once`, { stance: same('stance'), place: same('place') }) : '')
     + list.map((A, k) => row(A.id, `Admiral ${A.name}`, `${esc(world.designs[A.ship]?.name ?? '?')} · level ${A.level} · ${esc(world.planets[A.planet].name)}`, all[k])).join('');
 }
 function renderOrders() {
@@ -2902,8 +2907,30 @@ function renderOrders() {
   }).join('') + admirals;
 }
 $('orders-btn').addEventListener('click', () => { renderOrders(); $('orders').showModal(); });
+// Admirals' orders from Fleet and admirals (18 Dec 2026). Attack… / Defend… close the window to pick the world on the map, then it opens again
+// where it was (ordersBack holds the scroll position).
+let ordersBack = null;
+function ordersReturn() {
+  if (ordersBack === null || admPick) return;
+  const y = ordersBack; ordersBack = null;
+  renderOrders(); $('orders').showModal(); $('orders-list').scrollTop = y;
+}
+$('orders-list').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-act]');
+  if (!b || b.disabled) return;
+  const act = b.dataset.act, y = $('orders-list').scrollTop;
+  if (act === 'adm-order') { await setAdmOrder(b.dataset.adm, { kind: b.dataset.kind }); renderOrders(); $('orders-list').scrollTop = y; }
+  else if (act === 'adm-pick') {
+    const A = world.admirals[b.dataset.adm];
+    ordersBack = y; $('orders').close();
+    const P = world.planets[A.at ?? A.planet]; cam.x = P.x; cam.y = P.y; select({ kind: 'planet', id: A.planet });
+    admPick = { aid: A.id, kind: b.dataset.kind }; destPick = A.at ?? world.fleets.find((f) => f.id === A.fleet)?.legs.at(-1).to ?? A.planet; renderPanel(true);
+    toast(`${CLICK} the world Admiral ${A.name} should ${b.dataset.kind === 'attack' ? 'attack' : 'defend'}. Esc or empty space to cancel.`);
+  } else if (act === 'goto') { $('orders').close(); const P = world.planets[Number(b.dataset.planet)]; cam.x = P.x; cam.y = P.y; cam.zoom = Math.max(cam.zoom, 1.6); select({ kind: 'planet', id: P.id }); }
+});
 $('orders-close').addEventListener('click', () => $('orders').close());
 $('orders-list').addEventListener('change', async (e) => {
+  if (e.target.dataset.act === 'adm-foe' && e.target.value !== '') { const y = $('orders-list').scrollTop; await setAdmOrder(e.target.dataset.adm, { kind: 'player', to: Number(e.target.value) }); renderOrders(); $('orders-list').scrollTop = y; return; }
   const el = e.target.closest('[data-ord]');
   if (!el) return;
   const id = el.dataset.d, key = el.dataset.ord, value = el.value, o = { [key]: value };

@@ -14,6 +14,17 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Fleet stances renamed Fleet and admirals; admirals commanded from it (owner, 18 Dec 2026: "can you make it be called fleet and admirals,
+and can it be even another place you can command admirals it would be handy because it has the full list of admirals you can quickly scroll
+down and see which admirals are doing things you don't want and change them")**. **On v3-dev, NOT live.** Page only (no rules or save change).
+- Button, window title, tutorial line, today's patch note (`2026-12-18-admiral-stances`, retitled "Fleet and admirals: command every admiral
+  from one list"). Old patch notes keep the old name.
+- Each admiral's row (`admiralStanceRows` in `src/galaxy/app.js`): ship's stance and start, then Where (`admiralWhere`), Orders (`ORDER_TEXT`),
+  Heading for (`admiralPlanText`), the panel's order buttons (`admiralOrderRows`: Independent command, Attack…, Defend…, Come home, Fight a
+  player) and Show on the map. Clicks handled on `#orders-list`; Attack… / Defend… close the window, centre the admiral's world and pick on
+  the map; `ordersReturn()` reopens the window at the same scroll after the pick or a cancel (map click, empty space, Esc, Cancel).
+- Checked in headless Chrome at computer and phone sizes: Fight a player and Defend (pick on the map, window back) set the orders; no errors.
+
 **Admirals' ships get their own stance and start position (owner, 18 Dec 2026: "is there a way to give my admiral ships stances and
 positions?")**. **On v3-dev, NOT live: awaiting the owner.** Before: only inside Redesign the admiral's ship (the designer's stance and start
 boxes); Fleet stances didn't list admirals' ships, ready-made ones were always Front line / Auto, and a level-up put it back.

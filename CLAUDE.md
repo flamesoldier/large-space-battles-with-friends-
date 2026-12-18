@@ -96,7 +96,7 @@ Battles and weapons
 - Hulls swing (17 Dec, `MOVE.swing`): a ship builds up to its turn rate, the slower it turns the longer (a 300°/s ship must clearly out-turn a 39°/s one); ships turning faster as they're shot up stays (his: "that's cool").
 - Debris stays solid, hittable and clearly visible all battle; wrecks split when shot through.
 - Stances (Front line, Artillery, Skirmisher, Charge, Flanker, Raider) and Start positions, changeable for ships in
-  play from Fleet stances; each admiral's ship has its own (18 Dec). Escort/Brawler/Interceptor removed.
+  play from Fleet and admirals (18 Dec: also lists every admiral with their orders, changeable there); each admiral's ship has its own. Escort/Brawler/Interceptor removed.
 - Horrors: angel/dragon/witch are horrors from another dimension, **named on screen Dimension Aurora / Inferno / Umbra Horror**
   (never angel/dragon/witch in player text); their units are fragile (killing the unit tears the
   creature back); **no strike reaches past an intact block**; the witch has no hat, no back legs, no violet glow when

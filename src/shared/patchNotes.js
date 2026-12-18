@@ -8,10 +8,11 @@
 
 export const PATCH_NOTES = [
   {
-    id: '2026-12-18-admiral-stances', date: '18 Dec 2026', title: 'Stances and start positions for admirals\' ships',
+    id: '2026-12-18-admiral-stances', date: '18 Dec 2026', title: 'Fleet and admirals: command every admiral from one list',
     items: [
-      "Every admiral's ship can now have its own stance (Front line, Artillery, Skirmisher, Charge, Flanker or Raider) and start position (Front, Middle, Back or a flank). Set them in Fleet stances at the top of the screen, under your designs, or on the admiral's own panel.",
-      "All admirals, in Fleet stances, sets every one of your admirals' ships at once.",
+      "Every admiral's ship can now have its own stance (Front line, Artillery, Skirmisher, Charge, Flanker or Raider) and start position (Front, Middle, Back or a flank). Set them in Fleet and admirals at the top of the screen, under your designs, or on the admiral's own panel.",
+      "Fleet stances is now called Fleet and admirals. It lists every admiral with where they are, their orders and where they're heading, and you can give orders there: Independent command, Attack, Defend, Come home or Fight a player. Attack and Defend close the list so you can pick the world on the map, then it opens again where you were.",
+      "All admirals' ships, in Fleet and admirals, sets the stance of every one at once.",
       "It works for ready-made ships too, and stays with the admiral when they level up. Redesigning an admiral's ship uses the stance and start position you pick in the designer.",
       "A change counts from the admiral's next battle. Nothing changes until you pick something.",
     ],

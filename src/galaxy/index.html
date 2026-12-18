@@ -406,6 +406,9 @@ dialog {
 .order label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted, #9aa); }
 .order select { width: 100%; }
 .orders h4 { margin: 6px 0 0; }
+.order.adm .ords { grid-column: 1 / -1; font-size: 13px; }
+.order.adm .ords .kv { margin: 0 0 4px; }
+.order.adm .ords .row { margin: 4px 0; }
 .order .nm b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 640px) { .order { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .order .nm { grid-column: 1 / -1; } }
 .notes { max-height: 70vh; overflow-y: auto; padding-right: 6px; }
@@ -727,7 +730,7 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
     <button id="tut-btn" title="How to play: the guided Basic tutorial (build your first shipyard), glowing tours of defences, research, trade and pirates, or the Advanced tutorial (everything else)">Tutorial</button>
     <button id="research-btn" title="Your research: what you can build, and what you're researching next" hidden>Research<span class="rs-now" id="research-now"></span></button>
     <button id="sim-btn" title="Test any designs against each other in a practice battle. Nothing is spent.">Battle simulator</button>
-    <button id="orders-btn" title="Change the stance and start position of every ship of a design you have in play">Fleet stances</button>
+    <button id="orders-btn" title="Stances and start positions of your designs in play, and every admiral: where they are, their orders and their ship">Fleet and admirals</button>
     <button id="notes-btn" title="What's changed in each update">Patch notes<span class="badge" id="notes-badge" hidden>new</span></button>
     <button id="species-btn" title="Your species (name and picture) and everyone else's">Species</button>
     <button id="trade-btn" title="Trade routes, resources and merchant shipyards" hidden>Trade</button>
@@ -816,10 +819,10 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
 
   <dialog id="orders" aria-labelledby="orders-title">
     <div class="head">
-      <h3 id="orders-title">Fleet stances</h3>
+      <h3 id="orders-title">Fleet and admirals</h3>
       <button class="small" id="orders-close">Close</button>
     </div>
-    <p class="sub">Every design you have in play. A change applies to every ship of that design at once (in shipyards, at your worlds and in flight) from the next battle that starts. A battle already being fought keeps the old orders. Each admiral's ship has its own, below your designs.</p>
+    <p class="sub">Every design you have in play. A change applies to every ship of that design at once (in shipyards, at your worlds and in flight) from the next battle that starts. A battle already being fought keeps the old orders. Below your designs, every admiral: where they are, their orders (change them here too) and their own ship's stance.</p>
     <div id="orders-list" class="orders"></div>
     <p class="hint">Hover a stance or start position for what it does. Defences never move, so they only have a start position (which rows they stand in).</p>
   </dialog>
