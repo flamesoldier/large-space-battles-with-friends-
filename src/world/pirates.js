@@ -304,7 +304,7 @@ export function ambushEnds(world, planetId, plan, result) {
     const c = worthOf(world, g.design); mValue += g.n * c; mLost += (g.n - g.survived) * c;
   }
   // Owner's rule (7 Dec 2026): pirates win when a pirate side still holds the field and no merchant ship is left in the
-  // fight (destroyed or escaped): they take all the loot and the trip doesn't sail, even if ships got away. Otherwise
+  // fight (destroyed or escaped; 18 Dec 2026: unarmed ones still running at the end count as escaped): they take all the loot and the trip doesn't sail, even if ships got away. Otherwise
   // every surviving merchant ship (escaped ones too) sets off on the route with the cargo it still has.
   const mPresent = mLeft - mEscaped;
   // What each pirate side destroyed of the merchants (the loot goes to the pirate side holding the field that did most).

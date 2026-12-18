@@ -14,6 +14,14 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Fix: unarmed merchants outrunning pirates kept their cargo (owner, 18 Dec 2026: "merchant fleets that get away from pirates still count as losing (in theory pirates could just keep chasing and get all loot eventually the only way to stop pirates from getting loot is to destroy them) running away is still good for unarmored merchant ships in case the merchant ships win and then the merchant fleet can keep more resources"; then "if the time runs out merchants win that's fine")**. Not live yet (v3-dev).
+- His screenshot: 1 pirate vs 1 unarmed merchant, 296 s, nothing lost, "got away from pirates… This trip now pays 3,168 cr". The merchant outran the pirate,
+  so the battle ended **stalled** before `escapeMerchants` marked it escaped; still in the battle, it counted as present, so `ambushEnds` let the merchants hold.
+- A first attempt (pirates holding the field always win, even against armed merchants at the time limit) was wrong for him and reverted (commit 3b48f23).
+- Fix (`readBattle`, `src/world/battleSetup.js`): a merchant ship still in the battle at the end with no weapons counts as `escaped`. So pirates holding the field win
+  unless an **armed** merchant is still fighting (time limit / stall with armed merchants: merchants hold, as before); when merchants hold, the runners sail with their cargo.
+- Tutorial Pirates page wording; patch note `2026-12-18-running-merchants`.
+
 **Merchant ships without cargo (owner, 18 Dec 2026: "merchant fleets should be able to be built without a cargo hold or cloning vats (so pirates attack a fully armed merchant fleet with no cargo by as a trap) make it live when your done")**. **LIVE 18 Dec 2026 (owner: "make it live").** No battle or save-format change; applies to the running game at once.
 - `merchantProblem()` (`src/shared/shipStats.js`): dropped "needs at least one whole Cargo hold or Cloning vats unit"; thrusters on the outside still required.
 - `registerDesign()` (`src/world/world.js`) takes `merchant` (5th arg) and only reuses a design entry of the same kind, so a warship design put in a

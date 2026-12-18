@@ -567,6 +567,7 @@ export function readBattle(battle, scen) {
       if (g.merchant && e.escaped) { survived++; escaped++; cargoLeft += e.cargoLeft; vatsLeft += e.vatsLeft; continue; } // got away from the pirates
       if (!e.dead && (armedShip(e) || g.merchant)) { // 3.0 piracy: a merchant ship survives while its hull does
         survived++;
+        if (g.merchant && !armedShip(e)) escaped++; // 18 Dec 2026 (owner): an unarmed merchant still running when the battle ends (the pirates couldn't catch it before it stalled) got away too: it doesn't keep the merchants in the fight, so pirates holding the field win
         if (g.merchant) for (let i = 0; i < e.types.length; i++) if (e.hp[i] > 0) { if (e.types[i] === BT.CARGO) cargoLeft++; else if (e.types[i] === BT.CLONE) vatsLeft++; }
         continue;
       }
