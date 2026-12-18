@@ -16,7 +16,10 @@ the end still applies.
 
 **Pod and horror death bursts doubled (owner, 19 Dec 2026, on the numbers below: "i don't want to buff rift engine damage though, damn but
 i want them to do the same damage, can you make horror pods have twice as many projectiles on death of the pod and death of the horror what
-does that look like?")**, **not live yet** (on `v3-dev`).
+does that look like?"; then "thats much better, make it live and say in the patch notes that horror pods bursts were underwhelming for
+something that was supposed to be a destructive suicide unit that damages your own ships and enemies")**, **live 19 Dec 2026** together
+with the bursts going off on fighters (entry below). Before going live: `npm test` passes; `npm run bench -- 1000` identical to before
+today's changes (248,825 block deaths, 4.28 MB gzip: the bench has no pods or rifts).
 - `blocks.js`: `HORROR_POD.count` 120 → **240**, `HORROR_DEATH.count` 60 → **120**; damage 150 / splash 8 unchanged (= the rift's, which is
   unchanged). Pod tooltip and designer warning read the count.
 - Pod ships vs equal-credit-share mixed fleets (`weapon-roles` `fight`, pod side's score = enemy share lost − own share lost), ×1 → ×2:
@@ -29,7 +32,7 @@ does that look like?")**, **not live yet** (on `v3-dev`).
 **Bursts go off on fighters again, rift too (owner, 19 Dec 2026, on the entry below: "No they should still burst on fighters maybe I
 haven't balanced pod damage since the health increase, how much do the horror attacks do and how much does a pod burst do? Maybe the pod
 bursts just need higher damage and aoe can you show me pods bursting near ships?")**, **not live yet** (on `v3-dev`). Supersedes the
-pass-through below (never live).
+pass-through below (never live). **Live 19 Dec 2026** with the doubling above.
 - `voidFighter()` (`battle.js`): a `K_VOID` or `K_RIFT` projectile goes off on the first fighter in its way (any side's, never a horror:
   `fighterOnSegment(…, anyone = true)`) before the hull it would hit; the usual blast, centred on that fighter. `voidThrough` removed.
 - Numbers told to him: pod burst 120 projectiles (horror death 60, rift 2,000), each a blast of 150 at the centre falling off (f²) to 0 at
