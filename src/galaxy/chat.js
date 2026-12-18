@@ -29,6 +29,11 @@ body:has(#chat:not([hidden])):not(:has(.overlay:not([hidden]), dialog[open], #ar
 #chat-log a { color: var(--azure); }
 #chat-err { color: var(--bad); font-size: 12.5px; padding: 0 12px 6px; }
 #chat-form { display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--line); }
+#chat-log img.emo { height: 1.8em; vertical-align: -0.5em; }
+#chat-log img.emo.big { height: 56px; vertical-align: middle; }
+#chat-emo-btn { padding: 2px 6px; } #chat-emo-btn img { height: 22px; display: block; }
+#chat-emo { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 8px 8px; }
+#chat-emo button { padding: 4px; background: none; } #chat-emo img { height: 40px; display: block; }
 #chat-form input { flex: 1; min-width: 0; font-family: var(--display); font-size: 14px; }
 @media (max-width: 640px), (pointer: coarse) and (max-height: 500px) {
   #chat { position: fixed; inset: 0; width: auto; height: auto; z-index: 28; border: 0; grid-template-columns: minmax(0, 1fr);
@@ -45,13 +50,30 @@ body:has(#chat:not([hidden])):not(:has(.overlay:not([hidden]), dialog[open], #ar
 }
 `;
 
+// Custom chat emoji (owner, 18 Dec 2026, a friend's idea: a snake in a space helmet). Typed as :name: (that's all that is
+// sent and stored, so the server and the save are untouched); the chat shows the picture. Add more here.
+const EMOJI = {
+  spacesnake: { name: 'Space snake', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M10 57Q6 50 15 50H44Q55 50 53 42Q51 36 41 37Q32 38 32 33" fill="none" stroke="#2f8a3d" stroke-width="10" stroke-linecap="round"/><path d="M10 57Q6 50 15 50H44Q55 50 53 42Q51 36 41 37Q32 38 32 33" fill="none" stroke="#5cc96b" stroke-width="7" stroke-linecap="round"/><path d="M14 50H44Q53 50 52 43" fill="none" stroke="#f2d65c" stroke-width="2.4" stroke-dasharray="3 3"/><circle cx="32" cy="20" r="15" fill="#123049"/><circle cx="32" cy="20" r="15" fill="#8fdcff" fill-opacity=".28"/><path d="M32 34V25" stroke="#5cc96b" stroke-width="8" stroke-linecap="round"/><ellipse cx="32" cy="21.5" rx="8.5" ry="7" fill="#5cc96b" stroke="#2f8a3d" stroke-width="1.5"/><circle cx="28.5" cy="19.5" r="2.8" fill="#fff"/><circle cx="35.5" cy="19.5" r="2.8" fill="#fff"/><circle cx="29" cy="20" r="1.4" fill="#111"/><circle cx="36" cy="20" r="1.4" fill="#111"/><path d="M32 27.5V31M32 31L30.4 32.8M32 31L33.6 32.8" stroke="#e8394a" stroke-width="1.3" stroke-linecap="round" fill="none"/><circle cx="32" cy="20" r="15" fill="none" stroke="#d8ecff" stroke-width="2.2"/><path d="M22 14Q25 8 31 7" stroke="#fff" stroke-opacity=".8" stroke-width="2.2" stroke-linecap="round" fill="none"/><path d="M42 7.5L46 2.5" stroke="#9aa7b8" stroke-width="1.6"/><circle cx="46.3" cy="2.6" r="2" fill="#ff5d5d"/><rect x="21" y="32" width="22" height="5.5" rx="2.75" fill="#a9b5c4" stroke="#5d6876" stroke-width="1.2"/><circle cx="26" cy="34.75" r="1" fill="#5d6876"/><circle cx="32" cy="34.75" r="1" fill="#5d6876"/><circle cx="38" cy="34.75" r="1" fill="#5d6876"/></svg>' },
+};
+const emoSrc = (k) => `data:image/svg+xml,${encodeURIComponent(EMOJI[k].svg)}`;
+const EMO_RE = /:([a-z0-9]+):/g;
+/** Pictures for :name: in a message already through esc() (and link()). A message that's only emoji shows them big. */
+function emoji(html) {
+  const only = html.replace(EMO_RE, (m, k) => (EMOJI[k] ? '' : m)).trim() === '' && EMO_RE.test(html);
+  EMO_RE.lastIndex = 0;
+  return html.replace(EMO_RE, (m, k) => (EMOJI[k] ? `<img class="emo${only ? ' big' : ''}" src="${emoSrc(k)}" alt="${m}" title="${EMOJI[k].name}">` : m));
+}
+/** Text for a pop-up: the name in place of the code. */
+const emojiText = (t) => t.replace(EMO_RE, (m, k) => (EMOJI[k] ? `[${EMOJI[k].name}]` : m));
+
 const HTML = `
   <header><button class="small" id="chat-back" aria-label="Back to the list of players">‹ Back</button><b id="chat-title"></b><button class="small" id="chat-close">Close</button></header>
   <nav id="chat-list" aria-label="Conversations"></nav>
   <div id="chat-room">
     <div id="chat-log" role="log" aria-live="polite" tabindex="0"></div>
     <div id="chat-err" role="alert" hidden></div>
-    <form id="chat-form"><input type="text" id="chat-text" maxlength="500" autocomplete="off" enterkeyhint="send"><button class="go" id="chat-send">Send</button></form>
+    <form id="chat-form"><input type="text" id="chat-text" maxlength="500" autocomplete="off" enterkeyhint="send"><button type="button" class="small" id="chat-emo-btn" aria-label="Emoji" aria-expanded="false" title="Emoji"><img class="emo" src="${emoSrc('spacesnake')}" alt=""></button><button class="go" id="chat-send">Send</button></form>
+    <div id="chat-emo" hidden>${Object.keys(EMOJI).map((k) => `<button type="button" data-emo="${k}" title="${EMOJI[k].name} (:${k}:)" aria-label="${EMOJI[k].name}"><img src="${emoSrc(k)}" alt=""></button>`).join('')}</div>
   </div>`;
 
 /** getWorld, me(): the world and your player id now. net: the server link. toast(text). phone: the phone media query. */
@@ -116,7 +138,7 @@ export function makeChat({ getWorld, me, net, toast, esc, phone }) {
     const log = (rooms.get(room) || []).map((m) => {
       const p = W.players[m.from], head = !prev || prev.from !== m.from || m.id - prev.id > 5 * 60000;
       prev = m;
-      return `${head ? `<div class="by"><span style="color:${esc(p?.color ?? '#fff')}">${m.from === me() ? 'You' : esc(p?.name ?? '?')}</span><time>${esc(when(m.id))}</time></div>` : ''}<p class="msg">${link(esc(m.text))}</p>`;
+      return `${head ? `<div class="by"><span style="color:${esc(p?.color ?? '#fff')}">${m.from === me() ? 'You' : esc(p?.name ?? '?')}</span><time>${esc(when(m.id))}</time></div>` : ''}<p class="msg">${emoji(link(esc(m.text)))}</p>`;
     }).join('') || `<p class="none">${room === 'all' ? 'No messages yet. Say hello to everyone.' : `No messages with ${esc(nameOf(room))} yet.`}</p>`;
     if (`${room}|${log}` !== logSig) {
       const el = $('chat-log'), same = logSig.startsWith(`${room}|`), bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
@@ -170,6 +192,18 @@ export function makeChat({ getWorld, me, net, toast, esc, phone }) {
 
   btn.addEventListener('click', () => (box.hidden ? open() : close()));
   $('chat-close').addEventListener('click', close);
+  const emoOpen = (on) => { $('chat-emo').hidden = !on; $('chat-emo-btn').setAttribute('aria-expanded', String(on)); };
+  $('chat-emo-btn').addEventListener('click', () => emoOpen($('chat-emo').hidden));
+  $('chat-emo').addEventListener('click', (e) => { // put it where the cursor is
+    const b = e.target.closest('[data-emo]'), t = $('chat-text');
+    if (!b || t.disabled) return;
+    const code = `:${b.dataset.emo}:`, a = t.selectionStart ?? t.value.length, z = t.selectionEnd ?? a;
+    const pre = t.value.slice(0, a), add = `${pre && !/\s$/.test(pre) ? ' ' : ''}${code} `;
+    t.value = (pre + add + t.value.slice(z)).slice(0, 500);
+    t.selectionStart = t.selectionEnd = Math.min(500, pre.length + add.length);
+    emoOpen(false);
+    if (!phone.matches) t.focus();
+  });
   $('chat-back').addEventListener('click', () => { box.classList.remove('in-room'); error(); render(); });
   $('chat-list').addEventListener('click', (e) => { const b = e.target.closest('[data-room]'); if (b) pick(b.dataset.room); });
   box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
@@ -198,7 +232,7 @@ export function makeChat({ getWorld, me, net, toast, esc, phone }) {
         for (const [r, id] of Object.entries(news.read)) read[r] = Math.max(read[r] || 0, id);
         for (const m of news.messages) { const r = add(m); if (r !== null && m.from !== me()) note = { r, m }; }
         if (loaded && note && !(note.r === room && seen())) {
-          const t = note.m.text.length > 90 ? `${note.m.text.slice(0, 90)}…` : note.m.text;
+          const tx = emojiText(note.m.text), t = tx.length > 90 ? `${tx.slice(0, 90)}…` : tx;
           toast(`${getWorld().players[note.m.from]?.name ?? '?'} ${note.r === 'all' ? 'to everyone' : 'to you'}: ${t}`);
         }
         loaded = true;

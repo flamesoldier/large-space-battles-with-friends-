@@ -14,6 +14,14 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Chat emoji: the space snake (owner, 18 Dec 2026: "my friend wants an emoji for the chat. a snake with a space helmet")**. **Not live yet** (on `v3-dev`). Page only: no server, rules or save change.
+- `src/galaxy/chat.js`: `EMOJI` table (one entry, `spacesnake`, an inline SVG drawn for it: green coiled snake, glass dome helmet with
+  antenna and metal collar). Messages are still plain text; `:spacesnake:` is what's sent and stored, and `emoji()` swaps it for the picture
+  after `esc()`/`link()` (unknown `:codes:` stay text). A message that's only emoji shows them 56 px high; inline 1.8em.
+- Snake button beside Send opens a tray of the emoji (`#chat-emo`); a tap inserts the code at the cursor. Pop-ups (toasts) show "[Space snake]".
+- More emoji: add a line to `EMOJI` (lowercase letters/digits name, SVG). Checked in headless Chrome with a stub chat (no tests needed).
+- Patch note `2026-12-18-space-snake`.
+
 **Fleet stances renamed Fleet and admirals; admirals commanded from it (owner, 18 Dec 2026: "can you make it be called fleet and admirals,
 and can it be even another place you can command admirals it would be handy because it has the full list of admirals you can quickly scroll
 down and see which admirals are doing things you don't want and change them")**. **LIVE 18 Dec 2026, 13:1x Sydney (owner: "make it live").** Page only (no rules or save change).

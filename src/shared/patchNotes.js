@@ -8,6 +8,13 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-18-space-snake', date: '18 Dec 2026', title: 'Chat: the space snake emoji',
+    items: [
+      "New in chat: the space snake, a snake in a space helmet. Tap the snake button next to Send to add it to your message, or type :spacesnake:.",
+      "Send it on its own and it shows big.",
+    ],
+  },
+  {
     id: '2026-12-18-admiral-stances', date: '18 Dec 2026', title: 'Fleet and admirals: command every admiral from one list',
     items: [
       "Every admiral's ship can now have its own stance (Front line, Artillery, Skirmisher, Charge, Flanker or Raider) and start position (Front, Middle, Back or a flank). Set them in Fleet and admirals at the top of the screen, under your designs, or on the admiral's own panel.",
