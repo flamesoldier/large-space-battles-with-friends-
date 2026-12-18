@@ -19,7 +19,7 @@ import { join } from 'node:path';
 import { gzip } from 'node:zlib';
 import { availableParallelism, totalmem } from 'node:os';
 import {
-  advanceTo, dueEvent, planEvent, applyEvent, upgradeWorld, worthOf, sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, dispatchAll, buildShipyard, editShipyard, editShipyards, cancelSale, setAdmiralOrder, setAdmiralStance, renameAdmiral, setFlagship, setFlagshipDefault, renameDesign, setDesignOrders, renamePlanet, setLayout, saveBlueprint, deleteBlueprint, buildDefense, giveCredits,
+  advanceTo, dueEvent, planEvent, applyEvent, upgradeWorld, worthOf, traceAdmirals, admiralStates, sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, dispatchAll, buildShipyard, editShipyard, editShipyards, cancelSale, setAdmiralOrder, setAdmiralStance, renameAdmiral, setFlagship, setFlagshipDefault, renameDesign, setDesignOrders, renamePlanet, setLayout, saveBlueprint, deleteBlueprint, buildDefense, giveCredits,
   proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, dropRelation, buildMerchantYard, editMerchantYard, setRoute, playerName, claimPlayer, buyBuildings, chooseHome, renameSpecies, chooseTrait, chooseResearch, chooseGovernment, purgeSpecies, inciteRebellion,
   hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates,
 } from '../src/world/world.js';
@@ -127,6 +127,7 @@ export class Game {
     // old one stays on the volume. Never part of the world, never sent to players.
     this.balanceFile = join(dir, `balance-${this.world.seed}.jsonl`);
     this.balanceInfo = { battles: 0, snapshots: 0, bytes: this.fileSizeAt(this.balanceFile), lastSnap: null, error: null };
+    traceAdmirals(this.world, (rec) => this.recordBalance(rec)); // 18 Dec 2026: every admiral's move, one line each (the live world only: copies made for looking ahead are not traced)
     try {
       if (this.balanceInfo.bytes) for (const line of readFileSync(this.balanceFile, 'utf8').split('\n')) {
         if (line.startsWith('{"kind":"battle"')) this.balanceInfo.battles++;
@@ -233,7 +234,7 @@ export class Game {
       const line = `${JSON.stringify(rec)}\n`;
       appendFileSync(this.balanceFile, line);
       this.balanceInfo.bytes += Buffer.byteLength(line);
-      if (rec.kind === 'battle') this.balanceInfo.battles++; else { this.balanceInfo.snapshots++; this.balanceInfo.lastSnap = rec.t; }
+      if (rec.kind === 'battle') this.balanceInfo.battles++; else if (rec.kind === 'snapshot') { this.balanceInfo.snapshots++; this.balanceInfo.lastSnap = rec.t; }
       this.balanceInfo.error = null;
     } catch (e) {
       if (!this.balanceInfo.error) this.log(`[${new Date().toISOString()}] Couldn't record balance data: ${e?.message || e}`);
@@ -245,7 +246,7 @@ export class Game {
   snapshotIfDue() {
     const last = this.balanceInfo.lastSnap;
     if (last !== null && Math.floor(this.world.clock / HOUR_MS) <= Math.floor(last / HOUR_MS)) return;
-    try { this.recordBalance(snapshotRecord(this.world)); } catch (e) { this.log(`Balance snapshot failed: ${e?.message || e}`); }
+    try { this.recordBalance({ ...snapshotRecord(this.world), admirals: admiralStates(this.world) }); } catch (e) { this.log(`Balance snapshot failed: ${e?.message || e}`); }
   }
 
   /** Everything recorded for this galaxy, ready to download (admin page): a promise of the file's text. Built in a worker. */

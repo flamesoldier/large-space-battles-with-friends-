@@ -2189,6 +2189,31 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     dispatchAll(ws);
     ok(As.at === null && ws.fleets.some((f) => f.adm === As.id), 'with no enemy there he goes home');
   }
+  {
+    // 18 Dec 2026 (owner's live game: a beaten fleet three times the besiegers flew home through its own world as the siege began):
+    // a fleet flying on through a world of its own side lands there when a siege with its enemies in it is under way.
+    const mk = (siege) => {
+      const wp = structuredClone(w), Ap = wp.admirals[A.id], d = Object.keys(f1.ships)[0];
+      const Q = wp.planets.find((p) => p.id !== home && p.owner === null);
+      Q.owner = 0; Q.garrison = [];
+      wp.fleets = wp.fleets.filter((f) => f.adm !== Ap.id);
+      if (siege) {
+        wp.fleets.push({ id: 88888, owner: 1, ships: { [d]: 1 }, from: Q.id, to: Q.id, legs: [], leg: 0, wait: 99999, next: Infinity, adm: null, goal: null });
+        wp.sieges.push({ id: 99999, planet: Q.id, fleets: [88888], startsAt: wp.clock + HOLD_MS, leader: 1, against: 0, opened: wp.clock });
+      }
+      wp.fleets.push({ id: 88889, owner: 0, ships: { [d]: 5 }, from: home, to: home, legs: [{ from: home, to: Q.id, lane: true, hours: 1, at: wp.clock + 1000 }, { from: Q.id, to: home, lane: true, hours: 1, at: wp.clock + HOUR_MS }],
+        leg: 0, next: wp.clock + 1000, wait: null, speed: 1, retreat: true, depart: wp.clock, arrive: wp.clock + HOUR_MS, adm: Ap.id });
+      Object.assign(Ap, { at: null, fleet: 88889, recall: false, aim: home });
+      const ev = dueEvent(wp, wp.clock + 2000), plan = planEvent(wp, ev);
+      advanceTo(wp, ev.at);
+      const entry = applyEvent(wp, ev, plan, null);
+      return { wp, Ap, Q, plan, entry, ev };
+    };
+    const a = mk(true), b = mk(false);
+    ok(a.ev.kind === 'fleet' && a.plan.kind === 'join' && a.Ap.at === a.Q.id && a.Ap.fleet === null && countShips(admiralShips(a.wp, a.Ap)) === 5, 'flying home through his own world under siege, he lands there with his ships');
+    ok(admiralWaits(a.wp, a.Ap) === 'held' && a.Ap.recall && /stopped at/.test(a.entry?.text || ''), 'he is held for its battle, goes on home afterwards, and the log says so');
+    ok(b.plan.kind === 'pass' && b.Ap.at === null && b.wp.fleets.some((f) => f.adm === b.Ap.id && f.leg === 1), 'with no siege there he flies on');
+  }
 
   // Beaten: home with the survivors. Ships made unkillable-ish by forcing Ann to lose every battle.
   const w2 = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 32 });
@@ -3985,6 +4010,33 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   const row = standings(w).find((r) => r.id === 0);
   ok(row.ships === 4 && row.fleetValue === Math.round(plain + flag), 'so does Force value');
   ok(T.fleetWorth(w, { ships: { [hull]: 3 } }) === plain, 'a fleet without an admiral: just its ships');
+}
+
+// ---- 18 Dec 2026 (owner: "admirals not going the way they should… going back and forth doing nothing or waiting for no reason"):
+// whole galaxies with every order button in use (tools/admiral-audit.mjs), every admiral followed hop by hop.
+{
+  const { audit } = await import('./admiral-audit.mjs');
+  const W3 = await import('../src/world/world.js');
+  const o = { players: 6, worlds: 15, days: 6, yards: 3, login: 24, orders: 'all' };
+  const run = () => { const t = { triple: 0, back: 0, passed: 0, stuck: 0, muster: 0 }; for (const seed of [3, 4, 5]) { const r = audit(seed, o); t.triple += r.triple; t.back += r.backForth.length; t.passed += r.passed.filter((x) => x.how === 'besieged').length; t.stuck += r.stuck.length; t.muster += r.spells.filter((x) => x.why === 'muster' && x.hours >= 12).length; } return t; };
+  const on = run();
+  W3.PLAN_OPTIONS.noTurn = false;
+  const off = run();
+  W3.PLAN_OPTIONS.noTurn = true;
+  ok(on.passed === 0 && on.stuck === 0, 'no fleet flies on through its own world under siege; no admiral with somewhere to go stays put');
+  ok(on.triple * 4 <= off.triple && on.back * 2 <= off.back, `no turning straight back: X → Y → X ${on.back} times (${off.back} without the rule), X → Y → X → Y ${on.triple} (${off.triple})`);
+  ok(on.muster === 0, 'ordered to fight a player and too weak, no admiral waits half a day away from the ships built at home');
+  console.log(`  admiral audit: back and forth ${on.back} (was ${off.back}), three in a row ${on.triple} (was ${off.triple})`);
+  // The admirals' journal for the balance data: told of every move in the world it was asked to watch, and of no other world's.
+  const { playGame } = await import('./sim-war.mjs');
+  const recs = [], seen = new Set();
+  let states = null, copyRecs = 0;
+  playGame(3, { ...o, days: 4, pre: (w) => { if (!seen.size) { W3.traceAdmirals(w, (r) => recs.push(r)); const c = structuredClone(w); c.clock += 1; W3.dispatchAll(c); copyRecs = recs.length; } seen.add(w); if (w.clock > 3 * 24 * HOUR_MS && !states) states = W3.admiralStates(w); } });
+  const go = recs.filter((r) => r.what === 'go');
+  ok(seen.size === 1 && copyRecs === 0 && go.length > 50 && go.every((r) => r.kind === 'admiral' && r.a && Number.isInteger(r.from) && Number.isInteger(r.hop) && r.n >= 0 && r.val > 0), `the journal has every admiral's set-off (${go.length}); a copy of the world writes nothing`);
+  ok(go.some((r) => Array.isArray(r.odds) && r.odds.length === 3 && r.odds[0] > 0) && go.some((r) => r.why === 'gather') && go.some((r) => r.order), 'with why, the odds he counted on and his player\'s order');
+  ok(recs.some((r) => r.what === 'home') && recs.some((r) => r.what === 'order' && r.order) && JSON.stringify(recs).length / recs.length < 220, `and being sent home and orders given (${recs.length} lines, ${Math.round(JSON.stringify(recs).length / recs.length)} bytes each)`);
+  ok(Array.isArray(states) && states.every((x) => x.a && Number.isInteger(x.at) && typeof x.why === 'string' && x.n > 0), `each hour: who is parked with ships, and why (${states?.length} then)`);
 }
 
 console.log(`world: ${checks} checks passed`);

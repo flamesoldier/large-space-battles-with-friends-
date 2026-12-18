@@ -197,6 +197,13 @@ export function playGame(seed, opt = {}) {
         if (x < 0.25) W.setAdmiralOrder(w, pid, A.id, { kind: 'defend', to: A.planet });
         else if (x < 0.5) { const foes = w.planets.filter((P) => P.owner !== null && P.owner !== pid && W.hostile(w, pid, P.owner)); if (foes.length) W.setAdmiralOrder(w, pid, A.id, { kind: 'attack', to: foes[Math.floor(r() * foes.length)].id }); }
         else W.setAdmiralOrder(w, pid, A.id, { kind: 'none' });
+      } else if (o.orders === 'all') { // every button a player has, Fight a player and Come home too (tools/admiral-audit.mjs)
+        const x = r(), foes = w.planets.filter((P) => P.owner !== null && P.owner !== pid && W.hostile(w, pid, P.owner));
+        if (x < 0.15) W.setAdmiralOrder(w, pid, A.id, { kind: 'defend', to: A.planet });
+        else if (x < 0.35) { if (foes.length) W.setAdmiralOrder(w, pid, A.id, { kind: 'attack', to: foes[Math.floor(r() * foes.length)].id }); }
+        else if (x < 0.6) { if (foes.length) W.setAdmiralOrder(w, pid, A.id, { kind: 'player', to: foes[Math.floor(r() * foes.length)].owner }); }
+        else if (x < 0.7) W.setAdmiralOrder(w, pid, A.id, { kind: 'home' });
+        else W.setAdmiralOrder(w, pid, A.id, { kind: 'none' });
       }
     }
   };

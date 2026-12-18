@@ -14,6 +14,54 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Admirals: fleets going home stop at their own besieged worlds; no turning straight back; Fight a player gathers; the admirals'
+journal (owner, 18 Dec 2026, his live game's balance data and three screenshots: "why would his ships be leaving at about the same time the
+battle started the green ships had about 3 times the value of purple ships? also can you try and find other bugs with the admirals.
+like admirals not going the way they should of, or going back and forth doing nothing or waiting for no reason etc if you need different
+information in the balance data make that change too")**, **on `v3-dev`, not live yet**.
+*What happened in his game (day 3, 07:05–07:12):* Tiff's four admirals (202 ships, 408,858 cr) attacked Xaniophe (Leigh: 57 ships and
+defences, 506,229 cr) and were beaten at 06:05 (b3285; lost 303,659 against 62,226). Admiral Brann Bronzebeard's 18 Drones and his own
+ship (77,929 cr) were flying home Xaniophe → Coremir II → Quinorlon II → Ironforge. Leigh's Admiral Aldric Goss (9 Mini Cubes + his ship,
+30,016 cr) followed and opened a siege at Coremir II (Tiff's, 6 ships) at 07:05; Brann's fleet reached Coremir II minutes later and flew
+straight on. Cause: `planEvent` gave every fleet at a friendly stop that isn't its last `pass`; the 18 Dec siege hold only held ships
+parked there. And nobody's plans saw a fleet going home at all (`u.retreat` skipped everywhere, no `coming` entry), so Goss counted
+6 ships at Coremir II. Goss shows "Coming home…" because Leigh pressed Come home after he had set off (a Come home never turns a fleet
+in flight; at Coremir II the siege hold keeps him for the battle).
+*Changes (all `src/world/world.js`):*
+1. `passStops()` in `planEvent`: a fleet flying on through a world of its own side lands (`join`) when `siegeHeld` there (a siege with
+   its enemies in it). `fleetArrives`: a retreating admiral stopped like this gets `A.recall = true` (he goes on home after the battle),
+   and the log says "…stopped at X on its way to Y: X is under attack, and nobody leaves a world under siege."
+2. `council()`: a fleet going home is put in `coming` at home and (`pass: true`) at every world of its side on the way; `side(id, by, open)`
+   counts a `pass` entry only for a battle whose siege is open when it gets there (hostile: his own arrival ≤ its eta ≤ the battle;
+   friendly: the enemy's eta ≤ its eta). `attackOdds` likewise. Switch: `PLAN_OPTIONS.homeSeen`.
+3. No turning straight back: `A.came = { from, to, n }` set when he sets off (cleared by any siege ending where he is, and when sent
+   home); in `warPlan` a candidate whose first hop is `A.came.from` goes to `pickBack` unless `turnOk` (why defend / repel, a siege at
+   the target, or an enemy on its last lane to a world of his side: `pinned`); `pickBack` is used only when nothing else is picked.
+   Gathering back the way he came the same, unless the waiting ships would double his fleet. Switch: `PLAN_OPTIONS.noTurn`.
+   `admiralRoute` (Attack order): once turned for home to gather he finishes the trip (`homeward`).
+4. `admiralRoute`, Fight a player: `warPlan` never weighed going home with `foe` set, so a too-weak admiral sat on `muster` wherever
+   he was (seed 4: one ship for 41 h with 285,936 cr waiting at home). Away from home with ≥ `PLAN_GATHER` of his fleet waiting: home.
+5. Balance data: `traceAdmirals(world, fn)` / `noteAdmiral` (a WeakMap on the live world object: copies for look-ahead write nothing):
+   one `kind: 'admiral'` line per go / home / stop / order / turned / gone, with why, the order and the odds he counted on
+   (`odds: [his side, enemy, hours to battle]`); hourly snapshots get `admirals[]` (who is parked with ships and why,
+   `admiralStates`); the download carries `world` (the whole saved game, for replaying a situation with the game's own code).
+   `server/game.mjs` hooks it up; admiral lines aren't counted as snapshots. Fields: `src/world/balance.js`.
+*New tool:* `tools/admiral-audit.mjs` (whole galaxies via `sim-war.mjs`, every admiral followed hop by hop: passed a besieged own world,
+X → Y → X with nothing done, three in a row, stuck, idle spells by reason, attacks rated hopeless at battle time);
+`sim-war.mjs --orders all` (random none / attack / defend / fight a player / come home at each login).
+*Measured* (8 players, 15 worlds, 3 shipyard worlds, 8 days). Audit, 8 galaxies, no orders: flew on through own besieged world 38 → 0;
+X → Y → X 1,367 → 455 (109 → 36 per 100 admiral-days); three in a row 262 → 29. With every order button in use: 1,096 → 554, 219 → 35;
+spells of 12 h+ on `muster` 22 → 1 (parked hours on muster 1,147 → 349). `sim-war`, 48 galaxies, no orders, old → new: player battles
+3,629 → 3,714; within 1.5 : 1 true strength 71% → 69% (inside the noise: 73 → 69 on 16 galaxies, 70 → 69 on the other 32); shipyard
+worlds lost 112 → 92; fleets disbanded 106 → 83. Orders `all`, 16 galaxies: shipyard worlds lost 81 → 66, close 47% → 47%.
+*Not done, asked:* (a) `PLAN_OPTIONS.stopNear` (off): stop too when an enemy is on its last lane to that world but no siege has
+started (122 such passes in 8 galaxies; 16 galaxies with it on: battles 1,243 → 1,316, shipyard worlds lost 30 → 24; it would also make
+a Come home wait there, which changes the 18 Dec "no enemy there: free to go"). (b) Come home turning a fleet round in flight.
+*Also seen in his data, no change:* Tiff's admirals (Fight Leigh) lost 480,000 cr for 69,000 in four attacks on Leigh's fortified
+worlds at 0.56–0.81 of the defenders' credits; the balance file couldn't show what they counted on when they set off (defences are
+built at once, so they can appear after an attacker commits). The journal's `odds` will show it next time.
+Tests: `test-world` (the siege stop, the audit on 3 galaxies, the journal), `test-server` (journal and `world` in the download).
+
 **Follow-up (owner, 18 Dec 2026: "my start from doesn't have any of my designs on it i want my current shipyard designs to be on it for
 both normal shipyards and merchant in case i want to turn a normal ship into a merchant ship… make it glow bright red instead that will
 stand out more than blue")**, **live 18 Dec 2026**. `designerInfo()` now also sends the other kind's shipyard designs (yours, in a shipyard or

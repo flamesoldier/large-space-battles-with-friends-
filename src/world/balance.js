@@ -19,7 +19,24 @@
 //                  (damage to enemy fighters), missiles (shot down), units (guns of that type in the
 //                  battle), cost (what those guns cost) }
 // A snapshot line (`kind: 'snapshot'`): t, players[] { id, name, credits, income, worlds, designs:
-// { design: { ships, yards, built } } } (built = ships made by the shipyards it has now).
+// { design: { ships, yards, built } } } (built = ships made by the shipyards it has now), and (18 Dec 2026)
+// admirals[]: every admiral parked with ships: { a, o (owner), at (world), why (why he isn't moving: home /
+// defend / meet / guard / muster / intercept / prepare / pinned / siege / held / nothing, or 'leaving'),
+// n (ships), v (credits he leads), home (credits waiting for him at home), order, to, recall }.
+//
+// An admiral line (`kind: 'admiral'`, 18 Dec 2026: every move of every admiral, to find ones going the wrong
+// way, back and forth or waiting; world.js noteAdmiral): t, a (admiral id), o (owner), what:
+//   go      set off: from, hop (next world), target (where he's heading), why (engage / join / take / support /
+//           press / defend / repel / gather / cover / intercept, null = his order's own route), n (ships), val
+//           (credits with his own ship), order + to (his player's order), odds [his side with him, the enemy,
+//           hours to the battle] (true strength as his council counted it), expect (admirals he expects to meet)
+//   home    sent home from `from` with n ships (recall: his player called him; else beaten, alone or cut off)
+//   stop    flying home, he stopped at world `at` because it was under siege
+//   order   his player's order (order, to), given while he was parked at `at` (absent: in flight)
+//   turned  turned back in flight (he would have reached `from` after its battle started), to `back`
+//   gone    his fleet is gone (why)
+// The download also carries `world`: the whole saved game at that moment, so the exact situation can be
+// replayed with the game's own code (which admiral would go where, and why).
 
 import { BT, BLOCKS, MULTIBLOCK } from '../shared/blocks.js';
 import { W_TYPES, armedShip } from '../sim/battle.js';
@@ -239,5 +256,6 @@ export function exportBalance(world, lines, extra = {}) {
     designs: designCatalogue(world),
     battleLog: (world.log || []).filter((e) => e.battle).map((e) => ({ t: e.t, text: e.text, battle: e.battle })),
     records: lines,
+    world, // 18 Dec 2026: the saved game as it stood (for replaying what the admirals would do, and why)
   };
 }

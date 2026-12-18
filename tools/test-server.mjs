@@ -494,6 +494,13 @@ try {
     ok(data.records.some((x) => x.kind === 'snapshot' && x.players.length === 2 && x.players.every((p) => typeof p.credits === 'number')), 'hourly economy snapshots are recorded');
     ok(data.designs[rec.groups[0].design]?.blockCounts && data.summary.weapons.length && data.summary.designs.length, 'with a catalogue of every design and summary tables');
     ok(!JSON.stringify((await ann.state()).body).includes('lostTo'), 'none of it is sent to players');
+    // 18 Dec 2026: the admirals' journal (every move, with why) and the saved game itself, for finding admirals that misbehave.
+    const moves = data.records.filter((x) => x.kind === 'admiral');
+    ok(data.world?.planets?.length && data.world.admirals && data.world.clock === data.clock, 'the download carries the saved game as it stood');
+    ok(data.records.filter((x) => x.kind === 'snapshot').every((x) => x.t === 0 || Array.isArray(x.admirals)) && moves.every((x) => typeof x.t === 'number' && x.a && x.what), `with every admiral's moves (${moves.length}) and, each hour, who is parked and why`);
+    const info2 = (await boss.json('GET', '/api/admin/state')).body.game.balance;
+    const snaps = data.records.filter((x) => x.kind === 'snapshot').length;
+    ok(info2.snapshots >= snaps && info2.snapshots <= snaps + 3, `admirals' lines are not counted as snapshots (${info2.snapshots} counted, ${snaps} in the file, ${moves.length} admiral lines)`);
   }
 
   // ---- 3.0: diplomacy levels and trade (owner, 7 Dec 2026)

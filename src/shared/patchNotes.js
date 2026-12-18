@@ -8,6 +8,16 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-18-admirals-back-and-forth', date: '18 Dec 2026', title: 'Admirals: fleets heading home stop to defend, and no more flying back and forth',
+    items: [
+      "Fixed: a fleet on its way home (beaten in a battle, or called with Come home) flew straight on through one of its own worlds even while an enemy was besieging it. It now lands there and fights: nobody leaves a world under siege. After the battle the admiral carries on home. The events list says when a fleet stops like this.",
+      "Admirals now reckon with enemy fleets that are flying home: such a fleet will be at its home world when it lands, and will stop to fight at any of its own worlds that is attacked on its way.",
+      "Fixed: admirals flying back and forth between two worlds without doing anything. An admiral who has just arrived from a world no longer turns straight back to it, unless shipyards need defending there, a battle there is already certain, or there is nothing else to do.",
+      "Fixed: an admiral ordered to Fight a player who was too weak for anything of theirs waited where they stood, sometimes for more than a day, while the ships built at home piled up. They now go home and collect those ships, as with every other order.",
+      "An admiral with an Attack order who has turned for home to collect ships now finishes the trip instead of turning round again halfway.",
+    ],
+  },
+  {
     id: '2026-12-18-trade-highlight', date: '18 Dec 2026', title: 'Trade: light up one route; merchant ships in Start from',
     items: [
       "Trade screen: click a route in the list (or its home world on the map) and that route glows bright red on the map, drawn on top of the others, so you can tell your routes apart. Click it again to switch it off.",
