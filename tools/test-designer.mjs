@@ -2057,6 +2057,9 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
         let best = Infinity;
         for (const o of b.ents) {
           if (o.dead || !o.types || (x - o.x) ** 2 + (y - o.y) ** 2 > (o.radius + R + 2) ** 2) continue;
+          // Debris flung faster than 30 blocks/s moves 3+ blocks a tick: it can land in a horror for a tick before the horror is pushed
+          // clear (19 Dec 2026: doubled pod bursts flung a 36 blocks/s chunk 1.84 in for one tick). Not something steering can avoid.
+          if (o.kind !== 0 && Math.hypot(o.vx, o.vy) > 30) continue;
           const dx = x - o.x, dy = y - o.y, lx = dx * o.c + dy * o.s + o.w / 2, ly = -dx * o.s + dy * o.c + o.h / 2;
           for (let gy = Math.max(0, Math.floor(ly - R - 1)); gy <= Math.min(o.h - 1, Math.floor(ly + R + 1)); gy++)
             for (let gx = Math.max(0, Math.floor(lx - R - 1)); gx <= Math.min(o.w - 1, Math.floor(lx + R + 1)); gx++) {

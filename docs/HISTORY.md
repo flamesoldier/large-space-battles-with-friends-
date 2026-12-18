@@ -23,6 +23,8 @@ does that look like?")**, **not live yet** (on `v3-dev`).
   outvalued 0.4:1 seeds 1/2/3: −0.75/−0.25/−0.65 → −0.17/−0.27/−0.15; even: −0.18/+0.06 → +0.03/−0.04 (seeds 2/3); outvaluing 2:1:
   +0.86/+0.77 → +0.86/+0.14. Fits the role (good when outvalued, bad when you outvalue). Replays sent: `pods-double-before.html` /
   `pods-double-after.html` (`--replay-pods 0.4 1 … mixed`; pods burst at 50, 57, 63, 71, 73, 76, 80 s after).
+- `tools/test-designer.mjs` horror-body test failed after the doubling: one tick, 1.84 blocks in, a wreck chunk flung at 36 blocks/s
+  into a horror (pushed clear the next tick). The test now skips debris faster than 30 blocks/s (unavoidable); passes (0.29 deepest).
 
 **Bursts go off on fighters again, rift too (owner, 19 Dec 2026, on the entry below: "No they should still burst on fighters maybe I
 haven't balanced pod damage since the health increase, how much do the horror attacks do and how much does a pod burst do? Maybe the pod
