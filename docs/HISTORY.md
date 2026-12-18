@@ -24,7 +24,7 @@ the end still applies.
   (growth maths moved out of `citizensPanel` so both agree) in `src/galaxy/app.js`; CSS `.pop-*` in `src/galaxy/index.html` (phone: buttons on their own line);
   Basic tutorial text names the new button. Builds go through the existing `buy` action (`buyBuildings`), so no server or save change.
 - Checked in headless Chrome at computer and phone size (no page errors; +3 domes built from the list took the right credits). Patch note `2026-12-18-population`.
-  Not live yet.
+  **Live 18 Dec 2026** (owner: "great work, make it live"; `npm test` passed).
 
 **Fix: unarmed merchants outrunning pirates kept their cargo (owner, 18 Dec 2026: "merchant fleets that get away from pirates still count as losing (in theory pirates could just keep chasing and get all loot eventually the only way to stop pirates from getting loot is to destroy them) running away is still good for unarmored merchant ships in case the merchant ships win and then the merchant fleet can keep more resources"; then "if the time runs out merchants win that's fine")**. LIVE 18 Dec 2026.
 - His screenshot: 1 pirate vs 1 unarmed merchant, 296 s, nothing lost, "got away from pirates… This trip now pays 3,168 cr". The merchant outran the pirate,
