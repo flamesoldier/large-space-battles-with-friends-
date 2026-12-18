@@ -14,7 +14,7 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
-**Chat emoji: the space snake (owner, 18 Dec 2026: "my friend wants an emoji for the chat. a snake with a space helmet")**. **Not live yet** (on `v3-dev`). Page only: no server, rules or save change.
+**Chat emoji: the space snake (owner, 18 Dec 2026: "my friend wants an emoji for the chat. a snake with a space helmet")**. **LIVE 18 Dec 2026, 15:4x Sydney (owner: "make it live").** Page only: no server, rules or save change.
 - `src/galaxy/chat.js`: `EMOJI` table (one entry, `spacesnake`, an inline SVG drawn for it: green coiled snake, glass dome helmet with
   antenna and metal collar). Messages are still plain text; `:spacesnake:` is what's sent and stored, and `emoji()` swaps it for the picture
   after `esc()`/`link()` (unknown `:codes:` stay text). A message that's only emoji shows them 56 px high; inline 1.8em.
