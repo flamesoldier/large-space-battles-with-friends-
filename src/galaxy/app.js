@@ -2327,7 +2327,7 @@ function designerInfo(withDesigns = false) {
   // Every design in play in this galaxy (yours and other players'), so test battles can be fought
   // against the ships people are really building. Sent once, when the designer opens.
   if (withDesigns) {
-    const myYards = new Set(world.planets.filter((p) => p.owner === ui.me).flatMap((p) => p.yards.map((y) => y.design)));
+    const myYards = new Set(world.planets.filter((p) => p.owner === ui.me).flatMap((p) => [...p.yards, ...(p.myards || [])].map((y) => y.design))); // 18 Dec 2026: merchant shipyards' ships too
     info.designs = Object.values(world.designs).filter((d) => !!d.merchant === (designerMode === 'merchant' || designerMode === 'medit')).map((d) => ({ name: d.name, owner: d.owner === null ? 'Militia' : playerName(world, d.owner), mine: d.owner === ui.me, yard: myYards.has(d.id), defence: d.owner === ui.me && !!d.fixed, fixed: !!d.fixed, data: d.data }));
   }
   return info;
@@ -2592,10 +2592,10 @@ function renderDiplomacy() {
 // worlds joined to the last stop by a hyperlane (yours, an ally's or a trading partner's) to add them; click the last
 // stop to take it off. The side panel shows each stop's resources and what a trip would bring, worked out by the same
 // code as the real trips (quoteTrip). Click a resource in the key to light up the worlds making and wanting it.
-let tradeHome = null, tradeDraft = [], tradeFocus = null, tradeRes = null;
+let tradeHome = null, tradeDraft = [], tradeFocus = null, tradeRes = null, tradeHi = null; // tradeHi: the route picked on the overview (18 Dec 2026)
 function openTradeMap(planetId = null) {
   if (!tradeOn(world)) return;
-  tradeHome = null; tradeDraft = []; tradeFocus = null;
+  tradeHome = null; tradeDraft = []; tradeFocus = null; tradeHi = null;
   if (planetId !== null && world.planets[planetId]?.owner === ui.me) editRoute(planetId);
   renderTradeMap();
   if (!$('trade').open) $('trade').showModal();
@@ -2637,7 +2637,12 @@ function renderTradeMap() {
   const lanes = world.lanes.map(([a, b]) => { const A = world.planets[a], B = world.planets[b]; return `<line x1="${A.x}" y1="${A.y}" x2="${B.x}" y2="${B.y}"/>`; }).join('');
   const path = (stops, cls, w) => stops.length > 1 ? `<polyline points="${stops.map((id) => `${world.planets[id].x},${world.planets[id].y}`).join(' ')}" fill="none" stroke="${cls}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round" opacity="0.9"/>` : '';
   let routes = '';
-  for (const [id, Rt] of Object.entries(world.routes || {})) if (Rt.owner === ui.me && Number(id) !== tradeHome) routes += path(Rt.stops, tradeHome === null ? 'rgba(255,209,102,0.85)' : 'rgba(255,209,102,0.45)', R * (tradeHome === null ? 0.009 : 0.006));
+  // 18 Dec 2026 (owner: "i can't tell them apart i want it so i can click on each one and it highlights the trade route by
+  // changing the colour of that route"): on the overview, the route picked (its row, or its home world) turns cyan and is drawn
+  // on top, thicker; the others fade.
+  const hi = tradeHome === null && world.routes?.[tradeHi]?.owner === ui.me ? tradeHi : null;
+  for (const [id, Rt] of Object.entries(world.routes || {})) if (Rt.owner === ui.me && Number(id) !== tradeHome && Number(id) !== hi) routes += path(Rt.stops, tradeHome !== null || hi !== null ? 'rgba(255,209,102,0.4)' : 'rgba(255,209,102,0.85)', R * (tradeHome === null ? 0.009 : 0.006));
+  if (hi !== null) routes += path(world.routes[hi].stops, '#3ee0ff', R * 0.014);
   routes += path(tradeDraft, '#ffd166', R * 0.011);
   // 11 Dec 2026 (owner: "only highlight other planets that need that resource not make that resource… its hard to tell the
   // next available planet for the trade route and the need that resource symbol apart"): worlds that want the resource get a
@@ -2713,7 +2718,7 @@ function tradeSide() {
       h += `<table class="route-tab"><tr><th>World</th><th>Stops</th><th>Matches</th><th>A trip</th><th></th></tr>${trading.map((Q) => {
         const Rt = world.routes?.[Q.id], q = Rt ? quoteTrip(world, ui.me, Q.id) : null, ny = Q.myards?.length || 0;
         const trip = !Rt ? '<span class="hint">no route</span>' : !q?.ok ? `<span class="hint">${esc(q?.error || '?')}</span>` : !ny ? '<span class="hint">no merchant shipyard</span>' : `<b>${fmt(q.net)} cr</b> <span class="hint">· ${fmtHours(q.hours)}</span>`;
-        return `<tr><td><b>${esc(Q.name)}</b><br><span class="hint">${fmt(ny)} merchant shipyard${ny === 1 ? '' : 's'}</span></td><td>${Rt ? Rt.stops.length - 1 : '—'}</td><td>${q?.ok ? `${q.matches.length} <span class="hint">(+${fmt(q.perHold - TRADE_BASE)} cr a hold)</span>` : '—'}</td><td>${trip}</td><td><button class="small route-btn" data-tw="${Q.id}">${Rt ? 'Change route' : 'Create route'}</button></td></tr>`;
+        return `<tr class="${Rt ? 'route-row' : ''}${Q.id === tradeHi ? ' hi' : ''}" ${Rt ? `data-thi="${Q.id}" title="Click to light this route up on the map"` : ''}><td><b>${esc(Q.name)}</b><br><span class="hint">${fmt(ny)} merchant shipyard${ny === 1 ? '' : 's'}</span></td><td>${Rt ? Rt.stops.length - 1 : '—'}</td><td>${q?.ok ? `${q.matches.length} <span class="hint">(+${fmt(q.perHold - TRADE_BASE)} cr a hold)</span>` : '—'}</td><td>${trip}</td><td><button class="small route-btn" data-tw="${Q.id}">${Rt ? 'Change route' : 'Create route'}</button></td></tr>`;
       }).join('')}</table>`;
     } else h += `<p class="hint">None of your worlds trade yet. ${CLICK} one of your worlds on this map and press <b>Create its route</b>, then build a merchant shipyard there (its Trade section on the galaxy map) to send ships along it.</p>`;
     if (out.length) {
@@ -2776,6 +2781,7 @@ $('trade-map').addEventListener('click', (e) => {
   const id = Number(t.dataset.w), P = world.planets[id];
   tradeFocus = id;
   tradeRes = goodsAt(world, id).m[0] ?? tradeRes; // ring every world that wants what this one makes
+  if (tradeHome === null && world.routes?.[id]?.owner === ui.me) tradeHi = id; // one of your routes' home world: light its route up
   if (tradeHome !== null && id === tradeDraft[tradeDraft.length - 1] && tradeDraft.length > 1) tradeDraft.pop();
   else if (tradeHome !== null && tradeNext().has(id)) tradeDraft.push(id);
   else if (P.owner === ui.me && tradeHome !== null && tradeDraft.length <= 1) editRoute(id); // another of your worlds: plan its route instead
@@ -2784,6 +2790,8 @@ $('trade-map').addEventListener('click', (e) => {
 $('trade-side').addEventListener('click', async (e) => {
   const rw = e.target.closest('[data-tw]');
   if (rw) { editRoute(Number(rw.dataset.tw)); renderTradeMap(); return; }
+  const hr = e.target.closest('[data-thi]');
+  if (hr) { const id = Number(hr.dataset.thi); tradeHi = tradeHi === id ? null : id; renderTradeMap(); return; }
   const wf = e.target.closest('[data-tfocus]');
   if (wf) { tradeFocus = Number(wf.dataset.tfocus); renderTradeMap(); return; }
   const rs = e.target.closest('[data-tres]');

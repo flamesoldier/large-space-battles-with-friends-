@@ -8,6 +8,13 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-18-trade-highlight', date: '18 Dec 2026', title: 'Trade: light up one route; merchant ships in Start from',
+    items: [
+      "Trade screen: click a route in the list (or its home world on the map) and that route lights up bright blue on the map, drawn on top of the others, so you can tell your routes apart. Click it again to switch it off.",
+      "Designing a merchant ship: Start from now lists the merchant ships your merchant shipyards already make (under Your merchant shipyards), so you can copy and change one.",
+    ],
+  },
+  {
     id: '2026-12-18-siege-hold', date: '18 Dec 2026', title: 'Fixed: admirals slipping away from a siege',
     items: [
       "Fixed: an admiral could slip away from a world under siege, for example when called home with Come home, or when heading home after losing their ships. Once a siege starts at a world, any admiral or ship there with an enemy in that siege now stays until its battle is over. Ships with no enemy there are still free to go.",

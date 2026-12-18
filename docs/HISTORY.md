@@ -14,6 +14,15 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Trade route highlight + merchant ships in Start from (owner, 18 Dec 2026: "the start from menu of merchant ships should include
+other merchant ships from merchant shipyards i have. on the trade screen it helpfully has all my trade routes but i can't tell them
+apart i want it so i can click on each one and it highlights the trade route by changing the colour of that route")**, not live yet.
+Start from: `designerInfo()` (galaxy/app.js) now marks `yard` for designs in `P.myards` as well as `P.yards`; in the merchant
+designer the group is labelled "Your merchant shipyards" (`addYardTemplates(list, defence, merchant)`, designer/app.js). Trade
+overview: `tradeHi` = the picked route's home world; clicking its row in the route table (`data-thi`) toggles it, clicking a route's
+home world on the map picks it; `renderTradeMap()` draws it cyan `#3ee0ff`, width R·0.014, on top, others fade to 0.4. Reset when
+the trade map opens. CSS rows `.route-row` / `.hi` in galaxy/index.html. Patch note `2026-12-18-trade-highlight`.
+
 **Siege hold only with enemies there (owner, 18 Dec 2026: "Sorry I think I've said before it's ok if ships with no enemies leave but if it does have enemies then it definitely can't leave. Can you fix this bug then make it live")**, **live 18 Dec 2026**.
 Narrows the entry below: `siegeHeld(world, P, who)` = a siege at P **and** `enemyHere(world, P, who)` (horrors, a hostile
 garrison stack, or any hostile siege fleet, even one with no ships left besides an admiral's flagship). Callers pass the player

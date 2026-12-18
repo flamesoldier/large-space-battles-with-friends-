@@ -172,7 +172,7 @@ tpl.addEventListener('change', () => {
 
 // Opened from the galaxy: "Start from" also lists the designs your shipyards build, and in the
 // defence designer the defences you've already built come first.
-function addYardTemplates(list, defence = false) {
+function addYardTemplates(list, defence = false, merchant = false) {
   const group = (label, pick) => {
     const mine = list.map((o, k) => [o, k]).filter(([o]) => pick(o));
     if (!mine.length) return null;
@@ -184,7 +184,7 @@ function addYardTemplates(list, defence = false) {
   const blank = [...tpl.options].find((o) => o.value === 'blank');
   const defs = defence && group('Your defences', (o) => o.defence);
   if (defs) tpl.insertBefore(defs, blank);
-  const yards = group('Your shipyards', (o) => o.yard);
+  const yards = group(merchant ? 'Your merchant shipyards' : 'Your shipyards', (o) => o.yard); // 18 Dec 2026: merchant ships from your merchant shipyards
   if (yards) tpl.insertBefore(yards, blank);
 }
 
@@ -1996,7 +1996,7 @@ function syncEmbedMode() {
 if (window.parent !== window) {
   addEventListener('message', (e) => {
     if (e.source !== window.parent || e.data?.type !== 'lsb-designer-embed') return;
-    if (e.data.designs && !embed?.designs?.length) addYardTemplates(e.data.designs, e.data.mode === 'defense');
+    if (e.data.designs && !embed?.designs?.length) addYardTemplates(e.data.designs, e.data.mode === 'defense', e.data.mode === 'merchant');
     embed = { ...e.data, designs: e.data.designs || embed?.designs || [] }; // designs come with the first message only
     if (e.data.mode !== 'sim') applyResearch(e.data.locked); // 3.0 research
     if (e.data.guide === 'basic' && e.data.mode === 'yard' && !guideStarted) startGuide(); // the guided tutorial (11 Dec 2026)
