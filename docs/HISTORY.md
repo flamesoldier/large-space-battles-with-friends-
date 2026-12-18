@@ -15,7 +15,7 @@ the end still applies.
 ## Version 3.0 (started 5 Dec 2026)
 
 **Purist Regime: purge wording (owner, 19 Dec 2026: "change the text for purist regime it reads like you can only purge a species once on
-one planet but you can do it as much as the player wants")**, text only, not live yet.
+one planet but you can do it as much as the player wants")**, text only, **live 19 Dec 2026**.
 The rules were already unlimited (`purgeProblem()` in `src/world/world.js`: any species but your own, on any world you hold, whenever some
 live there). Reworded to say so: the Government card (`short` and `what` in `src/world/government.js`), the Basic tutorial
 (`src/galaxy/tutorial.js`) and the Citizens hint in the world panel (`rebellionRows()` in `src/galaxy/app.js`). Patch note
