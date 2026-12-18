@@ -8,6 +8,13 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-18-empty-merchants', date: '18 Dec 2026', title: 'Merchant ships no longer need cargo',
+    items: [
+      "Merchant ships can now be built with no cargo holds or cloning vats at all. Any of your ship designs can go in a merchant shipyard, guns and all.",
+      "An empty merchant fleet earns nothing on its trips, but it sails like any other, so pirates who ambush a well-armed one may find they've sprung a trap.",
+    ],
+  },
+  {
     id: '2026-12-18-space-snake', date: '18 Dec 2026', title: 'Chat: the space snake emoji',
     items: [
       "New in chat: the space snake, a snake in a space helmet. Tap the snake button next to Send to add it to your message, or type :spacesnake:.",

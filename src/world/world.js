@@ -232,10 +232,10 @@ export function designOf(world, id) {
  * Store a design for a player (or null for militia) and return its id. The same ship saved
  * twice by the same player gets the same id. Throws if the design isn't valid.
  */
-export function registerDesign(world, owner, design, fixed = false) {
+export function registerDesign(world, owner, design, fixed = false, merchant = false) { // merchant (18 Dec 2026): a merchant design is its own entry, even with a warship's exact cells (merchants may carry no cargo)
   const data = encodeDesign(design);
   for (const [id, e] of Object.entries(world.designs))
-    if (e.owner === owner && !!e.fixed === fixed && e.data.cells === data.cells && e.data.w === data.w && e.data.stance === data.stance && (e.data.place || 'auto') === (data.place || 'auto') && e.name === data.name) return id;
+    if (e.owner === owner && !!e.fixed === fixed && !!e.merchant === merchant && e.data.cells === data.cells && e.data.w === data.w && e.data.stance === data.stance && (e.data.place || 'auto') === (data.place || 'auto') && e.name === data.name) return id;
   const a = analyzeDesign(design);
   if (!a.ok) throw new Error(`“${design.name}” can't be built: ${a.errors[0]}`);
   const id = `d${newId(world)}`;

@@ -182,7 +182,7 @@ export function buildMerchantYard(world, pid, planetId, design, count = 1) {
   const why = needTech(world, pid, 'merchant') || merchantProblem(design) || researchProblem(world, pid, design); // 3.0 research
   if (why) return { ok: false, error: why };
   let id;
-  try { id = registerDesign(world, pid, design); } catch (e) { return { ok: false, error: e.message }; }
+  try { id = registerDesign(world, pid, design, false, true); } catch (e) { return { ok: false, error: e.message }; }
   const a = analyzeDesign(design), D = world.designs[id];
   D.merchant = true; D.cargo = a.cargo; D.clones = a.clones;
   const each = merchantYardPrice(design), price = each * n;
@@ -222,7 +222,7 @@ export function editMerchantYard(world, pid, planetId, yardId, design) {
   const why = merchantProblem(design) || researchProblem(world, pid, design);
   if (why) return { ok: false, error: why };
   let id;
-  try { id = registerDesign(world, pid, design); } catch (e) { return { ok: false, error: e.message }; }
+  try { id = registerDesign(world, pid, design, false, true); } catch (e) { return { ok: false, error: e.message }; }
   if (id === y.design) return { ok: false, error: 'That merchant shipyard already makes this ship.' };
   const q = quoteMerchantEdit(world, y, design);
   if (pl.credits + 1e-6 < q.price) return { ok: false, error: `Needs ${Math.round(q.price).toLocaleString()} credits; you have ${Math.floor(pl.credits).toLocaleString()}.` };

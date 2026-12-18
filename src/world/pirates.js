@@ -346,7 +346,7 @@ export function ambushEnds(world, planetId, plan, result) {
       const parts = [];
       if (T && Q.net > 0) parts.push(`pays ${fmtCr(T.net)} (was ${fmtCr(Q.net)})`);
       if (T && Q.clones > 0) parts.push(`makes ${Math.round(T.clones * T.stops.length).toLocaleString()} citizens (was ${Math.round(Q.clones * T.stops.length).toLocaleString()})`);
-      const pay = !T ? ' Too little cargo was left to sail.' : T.net < Q.net || T.clones < Q.clones ? ` This trip now ${parts.join(' and ')}.` : ' Their cargo is intact.';
+      const pay = !(Q.holds + Q.vats > 0) ? ' They carried no cargo.' : !T ? ' Too little cargo was left to sail.' : T.net < Q.net || T.clones < Q.clones ? ` This trip now ${parts.join(' and ')}.` : ' Their cargo is intact.';
       story = `${playerName(world, owner)}'s merchants ${pirStill ? 'got away from' : 'fought off'} pirates as they left ${P.name}: ${mLeft} of ${mShips} ship${mShips === 1 ? '' : 's'} made it.${pay}`;
     } else story = `Pirates and ${playerName(world, owner)}'s merchants destroyed each other as the merchants left ${P.name}; nobody took the cargo.`;
   }

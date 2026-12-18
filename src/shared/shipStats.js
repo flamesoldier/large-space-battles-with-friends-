@@ -240,11 +240,10 @@ export function analyzeDesign(d) {
   };
 }
 
-/** Why a design can't be a merchant ship (trade, 7 Dec 2026), or null: at least one whole Cargo hold or Cloning vats unit, and thrusters. */
+/** Why a design can't be a merchant ship (trade, 7 Dec 2026), or null: thrusters on the outside. Cargo holds and cloning vats are optional (18 Dec 2026, owner: an armed merchant fleet with no cargo is a trap for pirates). */
 export function merchantProblem(design) {
   const a = analyzeDesign(design);
   if (!a.ok) return a.errors[0];
-  if (!a.cargo && !a.clones) return 'A merchant ship needs at least one whole Cargo hold or Cloning vats unit (10×10).';
   if (!design.cells.some(isThruster)) return 'A merchant ship needs thrusters to travel.';
   if (!outerThrust(design.cells, design.w, design.h)) return 'A merchant ship needs thrusters on the outside of its hull to travel.';
   return null;

@@ -14,6 +14,15 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Merchant ships without cargo (owner, 18 Dec 2026: "merchant fleets should be able to be built without a cargo hold or cloning vats (so pirates attack a fully armed merchant fleet with no cargo by as a trap) make it live when your done")**. **LIVE 18 Dec 2026 (owner: "make it live").** No battle or save-format change; applies to the running game at once.
+- `merchantProblem()` (`src/shared/shipStats.js`): dropped "needs at least one whole Cargo hold or Cloning vats unit"; thrusters on the outside still required.
+- `registerDesign()` (`src/world/world.js`) takes `merchant` (5th arg) and only reuses a design entry of the same kind, so a warship design put in a
+  merchant shipyard gets its own `merchant: true` entry instead of turning the warship entry into a merchant (trade.js passes `true`). Old saves: merchant entries already carry `merchant`.
+- Merchant shipyard picker (`src/galaxy/app.js`): library designs no longer need holds/vats to be listed for merchant shipyards (warship shipyards still refuse them). Hints updated.
+- Battles unchanged: an armed merchant already fights instead of running (`escapeMerchants` skips ships with guns). Empty trips sail and pay 0;
+  an ambush fought off by an empty fleet reads "They carried no cargo." (`ambushEnds`, pirates.js). Pirates who win get nothing.
+- Patch note `2026-12-18-empty-merchants`. Checked with `npm test` only (no replay: battles don't look or play differently).
+
 **Chat emoji: the space snake (owner, 18 Dec 2026: "my friend wants an emoji for the chat. a snake with a space helmet")**. **LIVE 18 Dec 2026, 15:4x Sydney (owner: "make it live").** Page only: no server, rules or save change.
 - `src/galaxy/chat.js`: `EMOJI` table (one entry, `spacesnake`, an inline SVG drawn for it: green coiled snake, glass dome helmet with
   antenna and metal collar). Messages are still plain text; `:spacesnake:` is what's sent and stored, and `emoji()` swaps it for the picture

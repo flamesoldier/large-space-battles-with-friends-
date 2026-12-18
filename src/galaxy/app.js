@@ -2078,7 +2078,7 @@ function openYardDialog(planetId, mode = yardMode, editId = yardEdit) {
   $('yard-info').innerHTML = medit
     ? `Pick the merchant ship this merchant shipyard makes instead. You pay the difference in price if the new one is dearer (a merchant shipyard costs ${MERCHANT_YARD_MULT}× its ship) and get nothing back if it's cheaper. The next merchants to set off are the new ship. You have <b>${fmt(me().credits)}</b> credits.`
     : mer
-    ? `A merchant shipyard costs ${MERCHANT_YARD_MULT}× the ship it makes and makes ${MERCHANT_SHIPS === 1 ? 'one' : MERCHANT_SHIPS} every ${MERCHANT_INTERVAL_MIN} min, which sail ${esc(P.name)}'s trade route and come back with credits (more merchant shipyards here make the fleet bigger; one route per world). Merchant ships carry Cargo holds and/or Cloning vats and need thrusters. Destroyed if the world falls. You have <b>${fmt(me().credits)}</b> credits.`
+    ? `A merchant shipyard costs ${MERCHANT_YARD_MULT}× the ship it makes and makes ${MERCHANT_SHIPS === 1 ? 'one' : MERCHANT_SHIPS} every ${MERCHANT_INTERVAL_MIN} min, which sail ${esc(P.name)}'s trade route and come back with credits (more merchant shipyards here make the fleet bigger; one route per world). Merchant ships carry Cargo holds and/or Cloning vats, or nothing at all (an armed fleet with empty holds makes a trap for pirates), and need thrusters. Any of your ship designs can be a merchant ship. Destroyed if the world falls. You have <b>${fmt(me().credits)}</b> credits.`
     : def
     ? `A defence is <b>${defenceReadyText(fmtHours)}</b> (paid now) and costs <b>${Math.round(DEFENSE_PRICE_SHARE * 100)}%</b> of its blocks' price, paid once. It can't have thrusters, never moves or turns (its front, the right-hand side in the designer, always faces the enemy) and never leaves ${esc(P.name)}. Destroyed is gone for good, and all of them, finished or not, are lost if the world falls. You have <b>${fmt(me().credits)}</b> credits.`
     : eAll
@@ -2110,7 +2110,7 @@ function openYardDialog(planetId, mode = yardMode, editId = yardEdit) {
     try {
       const d = decodeDesign(o), key = `${tag}${d.name}|${o.cells}`;
       if (seen.has(key) || !analyzeDesign(d).ok) return;
-      if (mer !== d.cells.some((t) => t === BT.CARGO || t === BT.CLONE)) return; // merchant designs only for merchant shipyards, and only there
+      if (!mer && d.cells.some((t) => t === BT.CARGO || t === BT.CLONE)) return; // cargo / vat designs only for merchant shipyards; any ship may be a merchant (18 Dec 2026: no cargo needed, a trap for pirates)
       all.push({ design: d, src: 'Library', key, lib: k });
     } catch { /* skip broken entries */ }
   });
@@ -3253,7 +3253,7 @@ function tourTick() {
       const researched = hasTech(world, ui.me, 'merchant'), routedHere = !!world.routes?.[P.id];
       if (isOpen('yard-dlg')) {
         s = { key: 'tr-design', rect: () => rectOf($('yard-design')), el: () => $('yard-design'), count: n(6, 6), title: 'Its merchant ship',
-          html: `<p>A merchant shipyard costs <b>${MERCHANT_YARD_MULT}× its ship's price</b> and makes ${MERCHANT_SHIPS === 1 ? 'one merchant ship' : `${MERCHANT_SHIPS} merchant ships`} every ${MERCHANT_INTERVAL_MIN} minutes. Merchant ships carry <b>cargo holds</b> (credits) and/or <b>cloning vats</b> (your citizens at every stop), and need thrusters.</p><p>Pick one of your merchant ships, or ${CLICK.toLowerCase()} <b>Design a new merchant ship…</b></p>` };
+          html: `<p>A merchant shipyard costs <b>${MERCHANT_YARD_MULT}× its ship's price</b> and makes ${MERCHANT_SHIPS === 1 ? 'one merchant ship' : `${MERCHANT_SHIPS} merchant ships`} every ${MERCHANT_INTERVAL_MIN} minutes. Merchant ships carry <b>cargo holds</b> (credits) and/or <b>cloning vats</b> (your citizens at every stop), or nothing (a well-armed empty fleet is a trap for pirates), and need thrusters.</p><p>Pick one of your merchant ships, or ${CLICK.toLowerCase()} <b>Design a new merchant ship…</b></p>` };
       } else if (selMine?.id === P.id) {
         const b = () => document.querySelector('#panel [data-act="mbuild"]');
         s = { key: `tr-mbuild-${researched}-${routedHere}`, rect: () => rectOf(b()), el: b, count: n(6, 6), title: 'Build a merchant shipyard',

@@ -2544,7 +2544,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   const A = tw.players[0], ah = A.home;
   ok(!buildShipyard(tw, 0, ah, hauler).ok, 'a warship shipyard refuses cargo holds');
   ok(T.defenseProblem(hauler), 'defences can\'t carry cargo holds');
-  ok(!T.buildMerchantYard(tw, 0, ah, noCargo).ok && T.merchantProblem(noCargo), 'a merchant ship needs a cargo hold or cloning vats');
+  ok(!T.merchantProblem(noCargo), 'a merchant ship needs no cargo hold or cloning vats (18 Dec 2026: a pirate trap)');
   ok(!T.buildMerchantYard(tw, 1, ah, hauler).ok, 'only on your own world');
   const c0 = A.credits, r1 = T.buildMerchantYard(tw, 0, ah, hauler);
   ok(r1.ok && Math.abs(c0 - A.credits - E.merchantYardPrice(hauler)) < 1e-6 && Math.abs(E.merchantYardPrice(hauler) - 3 * designCost(hauler)) < 1e-6 && tw.designs[r1.yard.design].merchant && tw.designs[r1.yard.design].cargo === 1, `a merchant shipyard costs ${E.MERCHANT_YARD_MULT}× its ship (${E.merchantYardPrice(hauler)} cr)`);
@@ -2921,7 +2921,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     const c2 = pl.credits;
     ok(T.editMerchantYard(yw, 0, home, y0.id, mer2).ok && pl.credits === c2 && yw.designs[y0.design].name === 'Hauler 2', 'and back to the cheaper one for nothing');
     ok(!T.editMerchantYard(yw, 0, home, y0.id, mer2).ok, 'not to the ship it already makes');
-    ok(!T.editMerchantYard(yw, 0, home, y0.id, laserShip).ok, 'not to a warship');
+    { const wid = registerDesign(yw, 0, laserShip), mid = registerDesign(yw, 0, laserShip, false, true); ok(!T.merchantProblem(laserShip) && wid !== mid && !yw.designs[wid].merchant && registerDesign(yw, 0, laserShip) === wid, 'a warship design can be a merchant (18 Dec 2026), as its own design entry'); }
     ok(!T.editMerchantYard(yw, 1, home, y0.id, big).ok && !T.editMerchantYard(yw, 0, home, 'm999999', big).ok, 'not someone else\'s or a missing one');
     ok(T.editMerchantYard(yw, 0, home, yw.planets[home].myards[1].id, big).ok && T.fleetOf(yw, yw.planets[home]).holds === 4 * (yw.designs[y0.design].cargo || 0), 'the next departure sails the ships the yards make now');
   }
