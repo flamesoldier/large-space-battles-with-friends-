@@ -184,8 +184,11 @@ function addYardTemplates(list, defence = false, merchant = false) {
   const blank = [...tpl.options].find((o) => o.value === 'blank');
   const defs = defence && group('Your defences', (o) => o.defence);
   if (defs) tpl.insertBefore(defs, blank);
-  const yards = group(merchant ? 'Your merchant shipyards' : 'Your shipyards', (o) => o.yard); // 18 Dec 2026: merchant ships from your merchant shipyards
-  if (yards) tpl.insertBefore(yards, blank);
+  // 18 Dec 2026 (owner): ship and merchant designers both list your shipyards' and your merchant shipyards' ships,
+  // so a warship can become a merchant ship (and back); this designer's own kind first.
+  const war = !defence && group('Your shipyards', (o) => o.yard && !o.merchant), mer = !defence && group('Your merchant shipyards', (o) => o.yard && o.merchant);
+  for (const g of merchant ? [mer, war] : [war, mer]) if (g) tpl.insertBefore(g, blank);
+  if (defence) { const yards = group('Your shipyards', (o) => o.yard); if (yards) tpl.insertBefore(yards, blank); }
 }
 
 // Defence designer: the ready-made Aegis fortresses (owner, 12 Nov 2026), after your own defences.
@@ -1363,7 +1366,7 @@ let sideChoices = [];
 function buildSideChoices() {
   sideChoices = [];
   (embed?.designs || []).forEach((o) => {
-    if (!o.mine) return;
+    if (!o.mine || o.startOnly) return;
     try { const d = { ...decodeDesign(o.data), name: o.name }; if (analyzeDesign(d).ok) sideChoices.push({ label: `${o.defence ? 'Your defence' : 'Your ship'}: ${o.name} (${fmt(designCost(d))} cr)`, get: () => d, fixed: !!o.defence }); } catch { /* skip */ }
   });
   library().forEach((o) => { try { const d = decodeDesign(o); if (analyzeDesign(d).ok) sideChoices.push({ label: `Saved: ${d.name} (${fmt(designCost(d))} cr)`, get: () => d, fixed: false }); } catch { /* skip */ } });
@@ -1406,6 +1409,7 @@ function openTest() {
   opp.add(new Option('A copy of this design', 'self'));
   // Opened from the galaxy: the ships really in play there, yours and everyone else's.
   (embed?.designs || []).forEach((o, k) => {
+    if (o.startOnly) return; // the other kind of shipyard's ships: only for Start from
     try { const d = decodeDesign(o.data); if (analyzeDesign(d).ok) opp.add(new Option(`In this game: ${o.name} (${o.mine ? 'yours' : o.owner}, ${fmt(designCost(d))} cr)`, `g${k}`)); } catch { /* skip */ }
   });
   library().forEach((o, k) => { try { const d = decodeDesign(o); if (analyzeDesign(d).ok) opp.add(new Option(`Saved: ${d.name} (${fmt(designCost(d))} cr)`, String(k))); } catch { /* skip */ } });
@@ -1546,6 +1550,7 @@ function buildSimChoices() {
   // Every ship in this galaxy, yours and everyone else's (designs in play are valid already).
   const defs = [];
   (embed?.designs || []).forEach((o) => {
+    if (o.startOnly) return;
     try {
       const d = { ...decodeDesign(o.data), name: o.name };
       // A design in play is a defence only if it was built as one (owner, 2 Dec 2026: a friend's shipyard ship with no

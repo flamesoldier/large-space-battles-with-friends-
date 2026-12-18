@@ -14,6 +14,13 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Follow-up (owner, 18 Dec 2026: "my start from doesn't have any of my designs on it i want my current shipyard designs to be on it for
+both normal shipyards and merchant in case i want to turn a normal ship into a merchant ship… make it glow bright red instead that will
+stand out more than blue")**, not live yet. `designerInfo()` now also sends the other kind's shipyard designs (yours, in a shipyard or
+merchant shipyard) with `merchant` and `startOnly` (startOnly ones skipped by the designer's test-battle lists); `addYardTemplates`
+shows "Your shipyards" and "Your merchant shipyards" in both ship and merchant designers (own kind first; defence designer as before).
+Loading keeps the design's name. Highlighted route: `#ff2a2a` in `<g class="route-hi">` with a red drop-shadow glow; table row red.
+
 **Trade route highlight + merchant ships in Start from (owner, 18 Dec 2026: "the start from menu of merchant ships should include
 other merchant ships from merchant shipyards i have. on the trade screen it helpfully has all my trade routes but i can't tell them
 apart i want it so i can click on each one and it highlights the trade route by changing the colour of that route")**, not live yet.

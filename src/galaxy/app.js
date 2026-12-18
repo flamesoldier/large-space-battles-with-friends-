@@ -2328,7 +2328,9 @@ function designerInfo(withDesigns = false) {
   // against the ships people are really building. Sent once, when the designer opens.
   if (withDesigns) {
     const myYards = new Set(world.planets.filter((p) => p.owner === ui.me).flatMap((p) => [...p.yards, ...(p.myards || [])].map((y) => y.design))); // 18 Dec 2026: merchant shipyards' ships too
-    info.designs = Object.values(world.designs).filter((d) => !!d.merchant === (designerMode === 'merchant' || designerMode === 'medit')).map((d) => ({ name: d.name, owner: d.owner === null ? 'Militia' : playerName(world, d.owner), mine: d.owner === ui.me, yard: myYards.has(d.id), defence: d.owner === ui.me && !!d.fixed, fixed: !!d.fixed, data: d.data }));
+    const mer = designerMode === 'merchant' || designerMode === 'medit', ship = mer || ['yard', 'edit', 'editall', 'flagship'].includes(designerMode);
+    // 18 Dec 2026 (owner): the other kind's shipyard ships come too, marked startOnly (Start from only, not test battles).
+    info.designs = Object.values(world.designs).filter((d) => !!d.merchant === mer || (ship && myYards.has(d.id))).map((d) => ({ name: d.name, owner: d.owner === null ? 'Militia' : playerName(world, d.owner), mine: d.owner === ui.me, yard: myYards.has(d.id), merchant: !!d.merchant, startOnly: !!d.merchant !== mer, defence: d.owner === ui.me && !!d.fixed, fixed: !!d.fixed, data: d.data }));
   }
   return info;
 }
@@ -2642,7 +2644,7 @@ function renderTradeMap() {
   // on top, thicker; the others fade.
   const hi = tradeHome === null && world.routes?.[tradeHi]?.owner === ui.me ? tradeHi : null;
   for (const [id, Rt] of Object.entries(world.routes || {})) if (Rt.owner === ui.me && Number(id) !== tradeHome && Number(id) !== hi) routes += path(Rt.stops, tradeHome !== null || hi !== null ? 'rgba(255,209,102,0.4)' : 'rgba(255,209,102,0.85)', R * (tradeHome === null ? 0.009 : 0.006));
-  if (hi !== null) routes += path(world.routes[hi].stops, '#3ee0ff', R * 0.014);
+  if (hi !== null) routes += `<g class="route-hi">${path(world.routes[hi].stops, '#ff2a2a', R * 0.014)}</g>`; // 18 Dec: bright red glow (was blue)
   routes += path(tradeDraft, '#ffd166', R * 0.011);
   // 11 Dec 2026 (owner: "only highlight other planets that need that resource not make that resource… its hard to tell the
   // next available planet for the trade route and the need that resource symbol apart"): worlds that want the resource get a
