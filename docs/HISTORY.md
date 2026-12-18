@@ -14,6 +14,16 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Pod and horror death bursts doubled (owner, 19 Dec 2026, on the numbers below: "i don't want to buff rift engine damage though, damn but
+i want them to do the same damage, can you make horror pods have twice as many projectiles on death of the pod and death of the horror what
+does that look like?")**, **not live yet** (on `v3-dev`).
+- `blocks.js`: `HORROR_POD.count` 120 → **240**, `HORROR_DEATH.count` 60 → **120**; damage 150 / splash 8 unchanged (= the rift's, which is
+  unchanged). Pod tooltip and designer warning read the count.
+- Pod ships vs equal-credit-share mixed fleets (`weapon-roles` `fight`, pod side's score = enemy share lost − own share lost), ×1 → ×2:
+  outvalued 0.4:1 seeds 1/2/3: −0.75/−0.25/−0.65 → −0.17/−0.27/−0.15; even: −0.18/+0.06 → +0.03/−0.04 (seeds 2/3); outvaluing 2:1:
+  +0.86/+0.77 → +0.86/+0.14. Fits the role (good when outvalued, bad when you outvalue). Replays sent: `pods-double-before.html` /
+  `pods-double-after.html` (`--replay-pods 0.4 1 … mixed`; pods burst at 50, 57, 63, 71, 73, 76, 80 s after).
+
 **Bursts go off on fighters again, rift too (owner, 19 Dec 2026, on the entry below: "No they should still burst on fighters maybe I
 haven't balanced pod damage since the health increase, how much do the horror attacks do and how much does a pod burst do? Maybe the pod
 bursts just need higher damage and aoe can you show me pods bursting near ships?")**, **not live yet** (on `v3-dev`). Supersedes the

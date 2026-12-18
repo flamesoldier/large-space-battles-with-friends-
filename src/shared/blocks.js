@@ -294,7 +294,7 @@ export const RIFT_POP = { after: 50, radius: 70, damage: 900 };
 // peak, falling off over `splash` blocks, like a rift projectile) on the first ship or wreck they meet, hurting every side, its own
 // ship's wreckage too. Then one horror (HORROR) comes through where it was. The numbers are my first guesses (owner's answers: the
 // horror is a big fighter-like creature worth about 5,000 cr).
-export const HORROR_POD = { after: 25, count: 120, damage: 150, splash: 8, life: 5 }; // they fly at the rift projectiles' speed (WEAPON[BT.RIFT].speed), so the replay draws them as rift shots
+export const HORROR_POD = { after: 25, count: 240, damage: 150, splash: 8, life: 5 }; // they fly at the rift projectiles' speed (WEAPON[BT.RIFT].speed), so the replay draws them as rift shots
 // The horror (owner's answers, 8 Dec 2026: "Big fighter-like creature", "About 5,000 cr (cruiser size)"; second round the same day:
 // green, "slowly fly round shooting green projectiles", "similar to your design but chunkier and slower", speed "About 20"). Not
 // made of blocks: one pool of hit points like a fighter, in the fighters' list, on a side of its own at war with every fleet (and
@@ -306,7 +306,7 @@ export const HORROR_POD = { after: 25, count: 120, damage: 150, splash: 8, life:
 // and the galaxy (credits).
 // A horror bursts when it dies (owner, 8 Dec 2026, fourth round: "when they die they could explode in projectiles too"): the
 // same interdimensional projectiles as a pod's burst (they hurt every side and wrecks, never horrors), fewer of them. My first guess.
-export const HORROR_DEATH = { count: 60, damage: 150, life: 5 };
+export const HORROR_DEATH = { count: 120, damage: 150, life: 5 };
 // The horror's three mouths (owner, 13 Dec 2026: "the horror itself being a blob with multiple mouths i thought it would make sense to fire
 // like that from the 3 angles… so they can still fire at one ship the same but when surrounded they have even more dps"): each big mouth
 // on its rim fires its own bolts, only at things in its third of the circle round it. The mass turns slowly by itself, so the mouths
