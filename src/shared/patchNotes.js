@@ -8,11 +8,11 @@
 
 export const PATCH_NOTES = [
   {
-    id: '2026-12-18-siege-hold', date: '18 Dec 2026', title: 'Fixed: nobody can leave a world under siege',
+    id: '2026-12-18-siege-hold', date: '18 Dec 2026', title: 'Fixed: admirals slipping away from a siege',
     items: [
-      "Fixed: an admiral could slip away from a world under siege, for example when called home with Come home, or when heading home after losing their ships. Once a siege starts at a world, every admiral and ship there now stays until its battle is over.",
+      "Fixed: an admiral could slip away from a world under siege, for example when called home with Come home, or when heading home after losing their ships. Once a siege starts at a world, any admiral or ship there with an enemy in that siege now stays until its battle is over. Ships with no enemy there are still free to go.",
       "A Come home order given during a siege isn't lost: the admiral sets off for home as soon as the battle is over.",
-      "The world panel and Fleet and admirals now say when ships are held by a siege.",
+      "The world panel and Fleet and admirals now say when your ships are held by a siege.",
     ],
   },
   {

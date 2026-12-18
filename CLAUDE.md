@@ -117,7 +117,7 @@ Galaxy
   player / Come home still think. **The war council is secret**: admirals of every player arrange even battles by
   learned strength per design, protect shipyard worlds, give fair warning (12 h) before attacking core worlds, the
   defender has the edge, but worlds can still be taken. **Nothing players see may say admirals seek even fights.**
-- **Nobody leaves a world once a siege starts there** (18 Dec): admirals (a Come home waits for the battle), garrisons, hand-sent fleets.
+- **Once a siege starts, nobody with an enemy at that world leaves** (18 Dec): admirals (a Come home waits for the battle), garrisons, hand-sent fleets; no enemy there: free to go.
 - Turn-taking locks last 12 h. A shared ally's world is neutral ground; an owner's ally only holds a world against its
   own enemies. Allies arriving together draw lots weighted by everything each brings. Every player has their own start
   spot; 3+ player battles line up head on with the biggest attacker facing the holder.

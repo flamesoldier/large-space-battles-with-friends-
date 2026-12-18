@@ -14,7 +14,14 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
-**Nobody leaves a world under siege (owner, 18 Dec 2026: "my player said an admiral left a siege at a planet admirals or anyone can't leave once a siege starts")**, not live yet (v3-dev).
+**Siege hold only with enemies there (owner, 18 Dec 2026: "Sorry I think I've said before it's ok if ships with no enemies leave but if it does have enemies then it definitely can't leave. Can you fix this bug then make it live")**, **live 18 Dec 2026**.
+Narrows the entry below: `siegeHeld(world, P, who)` = a siege at P **and** `enemyHere(world, P, who)` (horrors, a hostile
+garrison stack, or any hostile siege fleet, even one with no ships left besides an admiral's flagship). Callers pass the player
+(`mayLeave`/`holdReason` who, `admiralRound`/`admiralWaits` A.owner, `sendFleet` pid). Texts now say "with your enemies in it".
+Test: recalled admiral held while Bo's fleet is in the siege, no hand-sent ships; Bo's fleet removed (siege still there) → he goes
+home. `test-world` 1,427,000 checks passed; full `npm test` before going live.
+
+**Nobody leaves a world under siege (superseded above: only with enemies there) (owner, 18 Dec 2026: "my player said an admiral left a siege at a planet admirals or anyone can't leave once a siege starts")**, live 18 Dec 2026 with the change above.
 Cause: a world's siege only held ships there through `pinned()`, which needs an enemy fleet *with ships* in the siege and is
 skipped by the `settleSwap` tie-break; and a parked admiral going home (`admiralPlan` → `{ home }`: Come home / `A.recall`,
 or no ships left) went straight to `sendAdmiralHome()` with no check at all. Fix (`src/world/world.js`): new

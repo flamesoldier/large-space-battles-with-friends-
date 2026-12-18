@@ -2176,14 +2176,18 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     Q.owner = 0; Q.garrison = [{ owner: 0, design: d, n: 4, adm: As.id }];
     ws.fleets = ws.fleets.filter((f) => f.adm !== As.id);
     Object.assign(As, { at: Q.id, fleet: null, recall: true });
-    ws.sieges.push({ id: 99999, planet: Q.id, fleets: [], startsAt: ws.clock + HOLD_MS });
+    // Nobody with an enemy there leaves once a siege starts (no enemy there: free to go, owner 18 Dec 2026).
+    ws.fleets.push({ id: 88888, owner: 1, ships: { [d]: 1 }, from: Q.id, to: Q.id, legs: [], leg: 0, wait: 99999, next: Infinity, adm: null, goal: null });
+    ws.sieges.push({ id: 99999, planet: Q.id, fleets: [88888], startsAt: ws.clock + HOLD_MS });
+    ok((await import('../src/world/world.js')).hostile(ws, 0, 1), 'Ann and Bo are at war here');
     ok(admiralWaits(ws, As) === 'held' && holdReason(ws, Q, 0, { [d]: 4 }) === 'held', 'under siege: he and the ships there are held');
     dispatchAll(ws);
     ok(As.at === Q.id && !ws.fleets.some((f) => f.adm === As.id), 'called home during a siege, he stays for its battle');
     ok(!sendFleet(ws, 0, Q.id, home, { [d]: 1 }).ok, 'no ships can be sent out of a world under siege');
-    ws.sieges = [];
+    ws.fleets = ws.fleets.filter((f) => f.id !== 88888); ws.sieges[ws.sieges.length - 1].fleets = [];
+    ok(admiralWaits(ws, As) !== 'held', 'a siege with no enemy of his in it holds nothing');
     dispatchAll(ws);
-    ok(As.at === null && ws.fleets.some((f) => f.adm === As.id), 'once the siege is gone he goes home');
+    ok(As.at === null && ws.fleets.some((f) => f.adm === As.id), 'with no enemy there he goes home');
   }
 
   // Beaten: home with the survivors. Ships made unkillable-ish by forcing Ann to lose every battle.
