@@ -20,7 +20,7 @@ this")**, **not live yet** (on `v3-dev`).
   straight through fighters; their blast only reached fighters within 8 blocks of where they went off on a hull. Measured (6 pod
   gunships vs 6 carriers, `/tmp` script, seed 2): bursts did 439 damage to fighters in a whole battle, 0 kills.
 - Horror creatures' bolts already hit fighters (same test: 128–253 fighters killed by bolts), but a mouth shoots a ship in its third
-  first, a fighter only when none is there; left as it was, asked him.
+  first, a fighter only when none is there; asked him whether close fighters should come first: "Leave as is".
 - Change (`battle.js`): the `K_VOID` branch also looks for the first fighter on the step (`fighterOnSegment(…, anyone = true)`: any side's
   fighter or angel/dragon/witch, never a horror, `Fi.hor === 1`) before the hull it would hit; the blast (unchanged, `voidDmg`, hurts
   everyone) goes off centred on that fighter. Rift engine projectiles unchanged (still fly through fighters).
