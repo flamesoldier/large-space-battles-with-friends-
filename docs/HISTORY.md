@@ -18,7 +18,15 @@ the end still applies.
 journal (owner, 18 Dec 2026, his live game's balance data and three screenshots: "why would his ships be leaving at about the same time the
 battle started the green ships had about 3 times the value of purple ships? also can you try and find other bugs with the admirals.
 like admirals not going the way they should of, or going back and forth doing nothing or waiting for no reason etc if you need different
-information in the balance data make that change too")**, **on `v3-dev`, not live yet**.
+information in the balance data make that change too")**, **live 18 Dec 2026** (with the white flag below).
+*His answer (18 Dec, on seeing it):* "admirals are allowed to build strength as that is doing something if they actually are building
+strength by waiting for reinforcements. they are also allowed to go back forth a little but there would have to be a good reason to turn
+around going back and forth 3 times in a row sounds like a huge waste… to make it more obvious which ships are retreating can you put a
+small white flag next to their fleet on the galaxy map and make it live. save the choices for later as i don't have time now".
+*White flag:* `retreatFlag()` in `src/galaxy/app.js`, drawn upright beside the chevron of every fleet with `f.retreat` (beaten, or called
+home: the panel tags both "retreating"); a line in the map key (`index.html` `.legend`). Checked in headless Chrome on the offline page
+with a sim world holding two retreating fleets and one attacking (flags on the two, none on the third).
+*Still to ask him (saved for later at his word):* choices (a) and (b) under "Not done, asked" below.
 *What happened in his game (day 3, 07:05–07:12):* Tiff's four admirals (202 ships, 408,858 cr) attacked Xaniophe (Leigh: 57 ships and
 defences, 506,229 cr) and were beaten at 06:05 (b3285; lost 303,659 against 62,226). Admiral Brann Bronzebeard's 18 Drones and his own
 ship (77,929 cr) were flying home Xaniophe → Coremir II → Quinorlon II → Ironforge. Leigh's Admiral Aldric Goss (9 Mini Cubes + his ship,

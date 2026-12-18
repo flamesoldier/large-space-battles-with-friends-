@@ -509,8 +509,20 @@ function draw(now) {
     g.fillStyle = colorOf(f.owner); g.strokeStyle = '#05070c'; g.lineWidth = 1.5;
     g.beginPath(); g.moveTo(s, 0); g.lineTo(-s * 0.7, s * 0.6); g.lineTo(-s * 0.35, 0); g.lineTo(-s * 0.7, -s * 0.6); g.closePath(); g.stroke(); g.fill();
     g.restore();
+    if (f.retreat) retreatFlag(x + s * 0.5 + 3, y - s * 0.5 - 1); // 18 Dec 2026 (owner): a small white flag beside a fleet that is retreating (or called home)
     if ((sel?.kind === 'fleet' && sel.id === f.id) || (hover?.kind === 'fleet' && hover.id === f.id)) { g.strokeStyle = '#e6eeff'; g.lineWidth = 1.2; bracket(x, y, s + 6); }
   }
+}
+
+/** A small white flag on a pole, its foot at (x, y): drawn upright whichever way the fleet is flying. */
+function retreatFlag(x, y) {
+  g.save();
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  g.strokeStyle = '#05070c'; g.lineWidth = 3.4; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 11); g.stroke(); // the pole's dark edge
+  g.fillStyle = '#ffffff'; g.lineWidth = 1.4;
+  g.beginPath(); g.moveTo(x, y - 11.5); g.lineTo(x + 8.5, y - 10.5); g.lineTo(x + 8.5, y - 5); g.lineTo(x, y - 6); g.closePath(); g.stroke(); g.fill(); // the cloth
+  g.strokeStyle = '#ffffff'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 11); g.stroke();
+  g.restore();
 }
 
 function line(x1, y1, x2, y2) { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
