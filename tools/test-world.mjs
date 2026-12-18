@@ -2169,6 +2169,22 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(back && homeLegsOk, 'he comes home, through friendly worlds only');
   ok(countShips(waitingFor(w, A)) === 0 && total() > 0, `back home he collects the ships waiting there (${countShips(admiralShips(w, A))} with him)`);
   ok(!A.recall, 'the order is done once he is home');
+  {
+    // Nobody leaves a world once a siege has started there (owner, 18 Dec 2026: an admiral called home left one).
+    const ws = structuredClone(w), As = ws.admirals[A.id], d = Object.keys(f1.ships)[0];
+    const Q = ws.planets.find((p) => p.id !== home && p.owner === null);
+    Q.owner = 0; Q.garrison = [{ owner: 0, design: d, n: 4, adm: As.id }];
+    ws.fleets = ws.fleets.filter((f) => f.adm !== As.id);
+    Object.assign(As, { at: Q.id, fleet: null, recall: true });
+    ws.sieges.push({ id: 99999, planet: Q.id, fleets: [], startsAt: ws.clock + HOLD_MS });
+    ok(admiralWaits(ws, As) === 'held' && holdReason(ws, Q, 0, { [d]: 4 }) === 'held', 'under siege: he and the ships there are held');
+    dispatchAll(ws);
+    ok(As.at === Q.id && !ws.fleets.some((f) => f.adm === As.id), 'called home during a siege, he stays for its battle');
+    ok(!sendFleet(ws, 0, Q.id, home, { [d]: 1 }).ok, 'no ships can be sent out of a world under siege');
+    ws.sieges = [];
+    dispatchAll(ws);
+    ok(As.at === null && ws.fleets.some((f) => f.adm === As.id), 'once the siege is gone he goes home');
+  }
 
   // Beaten: home with the survivors. Ships made unkillable-ish by forcing Ann to lose every battle.
   const w2 = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 32 });

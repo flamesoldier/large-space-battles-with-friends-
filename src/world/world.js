@@ -892,6 +892,7 @@ export function sendFleet(world, pid, from, to, ships, opts = {}) {
   const pl = world.players[pid], P = world.planets[from];
   if (!pl || !P || !world.planets[to]) return { ok: false, error: 'No such world or player.' };
   if (pl.eliminated) return { ok: false, error: `${pl.name} is out of the game.` };
+  if (siegeHeld(world, P)) return { ok: false, error: `A siege is under way at ${P.name}: no ships can leave until its battle is over.` };
   const have = shipsAt(P, pid);
   for (const [d, n] of Object.entries(ships)) {
     if (n < 0 || !Number.isInteger(n)) return { ok: false, error: 'Ship counts must be whole numbers.' };
@@ -1272,6 +1273,7 @@ function lateForSiege(world, P, hop, ships) {
  * battle has started), 'pinned' (an enemy fleet is heading here). Doesn't change anything.
  */
 export function holdReason(world, P, who, ships, goal = null) {
+  if (siegeHeld(world, P)) return 'held';
   const g = goal === P.id ? null : goal;
   const next = nextHop(world, P.id, who, g, ships);
   if (!next) return g === null && nextHop(world, P.id, who, null) ? 'siege' : 'nothing';
@@ -1282,6 +1284,7 @@ export function holdReason(world, P, who, ships, goal = null) {
 
 /** Can ships of `who` leave P for `hop` now (not late for a siege there; not pinned, or the tie-break lets them)? */
 function mayLeave(world, who, P, hop, ships) {
+  if (siegeHeld(world, P)) return false; // 18 Dec 2026: nobody leaves a world once a siege has started there
   if (lateForSiege(world, P, hop, ships)) return false;
   if (!pinned(world, P, who)) return true;
   return settleSwap(world, who, P.id, hop, lanePlan(world, P.id, hop, ships).hours);
@@ -2330,6 +2333,7 @@ function admiralRound(world, first) {
   for (const A of parked) {
     const P = world.planets[A.at];
     if (!allied(world, P.owner, A.owner)) { sendAdmiralHome(world, A, P, {}); continue; } // shouldn't happen: capture sends him off
+    if (siegeHeld(world, P)) continue; // 18 Dec 2026: a siege here holds everyone, going home too (a recall waits till it's over)
     const stacks = P.garrison.filter((g) => g.n > 0 && g.adm === A.id && g.owner === A.owner && canFly(world, g.design));
     const ships = {};
     for (const g of stacks) ships[g.design] = (ships[g.design] || 0) + g.n;
@@ -2363,6 +2367,7 @@ function admiralRound(world, first) {
 export function admiralWaits(world, A) {
   if (!A?.active || A.at === null) return null;
   const P = world.planets[A.at], ships = {};
+  if (siegeHeld(world, P)) return 'held';
   for (const g of P.garrison) if (g.n > 0 && g.adm === A.id && canFly(world, g.design)) ships[g.design] = (ships[g.design] || 0) + g.n;
   if (!countShips(ships) && P.id === A.planet && !A.recall) return 'home';
   if (A.recall || !countShips(ships)) return A.order?.kind === 'defend' && A.order.to === P.id ? 'defend' : null;
@@ -2617,6 +2622,8 @@ export function defendersAt(world, P, attackers) {
 export const hostile = (world, a, b) => a !== b && relationOf(world, a, b) === 'war';
 
 export const siegeAt = (world, planetId) => world.sieges.filter((s) => s.planet === planetId);
+/** A siege is under way at P: nobody there leaves until its battle is over (owner, 18 Dec 2026). */
+export const siegeHeld = (world, P) => world.sieges.some((s) => s.planet === P.id);
 const siegeFleets = (world, s) => s.fleets.map((id) => world.fleets.find((f) => f.id === id)).filter(Boolean);
 
 /** Is anyone at P (garrison or siege fleets) at war with `who`? */

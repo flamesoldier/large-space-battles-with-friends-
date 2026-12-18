@@ -8,6 +8,14 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-18-siege-hold', date: '18 Dec 2026', title: 'Fixed: nobody can leave a world under siege',
+    items: [
+      "Fixed: an admiral could slip away from a world under siege, for example when called home with Come home, or when heading home after losing their ships. Once a siege starts at a world, every admiral and ship there now stays until its battle is over.",
+      "A Come home order given during a siege isn't lost: the admiral sets off for home as soon as the battle is over.",
+      "The world panel and Fleet and admirals now say when ships are held by a siege.",
+    ],
+  },
+  {
     id: '2026-12-18-population', date: '18 Dec 2026', title: 'Species and population: every world\'s housing in one list',
     items: [
       "The Species button is now Species and population. Its window lists every world you hold: citizens, housing, how fast it's growing, and how many domes and cloning vats it has.",

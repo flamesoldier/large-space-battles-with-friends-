@@ -14,6 +14,18 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Nobody leaves a world under siege (owner, 18 Dec 2026: "my player said an admiral left a siege at a planet admirals or anyone can't leave once a siege starts")**, not live yet (v3-dev).
+Cause: a world's siege only held ships there through `pinned()`, which needs an enemy fleet *with ships* in the siege and is
+skipped by the `settleSwap` tie-break; and a parked admiral going home (`admiralPlan` → `{ home }`: Come home / `A.recall`,
+or no ships left) went straight to `sendAdmiralHome()` with no check at all. Fix (`src/world/world.js`): new
+`siegeHeld(world, P)` (any siege at P); `admiralRound` skips a parked admiral there (a recall stays set and runs after the
+battle), `mayLeave` refuses (garrison groups and fleets moving on), `sendFleet` refuses with "A siege is under way at X",
+`holdReason`/`admiralWaits` return `'held'` (texts in `galaxy/app.js`: world panel, Fleet and admirals). Rally points
+already stayed (`dispatchRallies`). Not changed: retreats after a battle, arrivals sent home on peace, merchant trips.
+Test (`tools/test-world.mjs`, admiral orders): recalled admiral parked at a besieged world stays, no hand-sent ships,
+leaves once the siege is gone; the check fails on the old code. `test-world` 1,426,998 checks passed. No battle change (no replay).
+Patch note `2026-12-18-siege-hold`.
+
 **Population list in the Species window (owner, 18 Dec 2026: "can we have a population menu(combine it with species) of some sort that shows how pop growth/housing/and the ability to buy domes and vats cause it's tedious having to go to each world and see if they need more housing").**
 - The top button and window are now **Species and population**. Under the picked species (if any), before "Your species": *Your worlds' population*: a summary line
   (citizens / housing on all your worlds, total growth an hour, how many full / nearly full, when the next free dome goes up), a "Each button builds [n]" box with
