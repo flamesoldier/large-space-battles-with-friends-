@@ -14,6 +14,23 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Interdimensional projectiles tear through fighters; rift too (owner, 19 Dec 2026, on the entry below: "nice make rift engine do damage
+to fighters too, they didn't seem to do much damage to fighters? i was imagining a whole wave of fighters wiped out by a burst(aoe not big
+enough? the damage seems high?) i don't want damage to ships increased noticeably though and my rule that damage has to be the same for
+everything still applies")**, **not live yet** (on `v3-dev`). Replaces the "goes off on the first fighter" change below (never live).
+- Why the first fix was weak: each projectile spent itself on one fighter, and 150 damage is a quarter of a fighter's 600 hp.
+- Change (`battle.js`): new `voidThrough()`: a `K_VOID` (pod burst, horror death burst) or `K_RIFT` projectile does its full damage
+  (`P.dmg`, 150, the same a block at the blast's centre takes) to every fighter it passes (any side's, angel/dragon/witch too, never a
+  horror), up to the hull it hits, and flies on; skipped for a fighter behind the step's start (no double hits). The blast on hulls is
+  unchanged (same numbers, same code), so damage to ships per hit is exactly as before. `fighterOnSegment` back to as it was.
+- Tried and not taken: 600 damage / 4-block splash (same total hull damage in a flat sum, `/tmp` calc) killed hardly more fighters than
+  pass-through at 150 (pods vs carriers, seeds 1–3: 122/126/186 vs 110/112/155 kills) and kills several hull blocks per hit where 150/8
+  kills ~none, so it would have changed ship damage.
+- Measured: rift ship vs 9 carriers (`/tmp/t/rf.mjs`-style count, seed 1): fighters alive after the rift opens at 70 s:
+  old 307 → 239 → 145 → 123 → 99 (10 s steps); new 277 → 208 → 71 → 18 → 2 → 0.
+- `tools/weapon-roles.mjs --replay-rift ratio seed out.bin [target=carriers]`: one 130×230 rift ship. Replays sent: `rift-before.html` /
+  `rift-after.html` (`--replay-rift 6 1`), `pods-vs-fighters-after-2.html` (`--replay-pods 0.5 1 … carriers`).
+
 **Pod and horror death bursts hit fighters (owner, 19 Dec 2026: "horror pods and the horrors don't do damage to fighters can you fix
 this")**, **not live yet** (on `v3-dev`).
 - Cause: `K_VOID` projectiles (a pod's burst, and `horrorBurst` when a horror dies) only checked hulls and wrecks (`sweep`), so they flew
