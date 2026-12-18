@@ -14,6 +14,13 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Purist Regime: purge wording (owner, 19 Dec 2026: "change the text for purist regime it reads like you can only purge a species once on
+one planet but you can do it as much as the player wants")**, text only, not live yet.
+The rules were already unlimited (`purgeProblem()` in `src/world/world.js`: any species but your own, on any world you hold, whenever some
+live there). Reworded to say so: the Government card (`short` and `what` in `src/world/government.js`), the Basic tutorial
+(`src/galaxy/tutorial.js`) and the Citizens hint in the world panel (`rebellionRows()` in `src/galaxy/app.js`). Patch note
+`2026-12-19-purist-wording`. No battle or rule change, so no replay; checked with `npm run build` only.
+
 **Admirals: fleets going home stop at their own besieged worlds; no turning straight back; Fight a player gathers; the admirals'
 journal (owner, 18 Dec 2026, his live game's balance data and three screenshots: "why would his ships be leaving at about the same time the
 battle started the green ships had about 3 times the value of purple ships? also can you try and find other bugs with the admirals.

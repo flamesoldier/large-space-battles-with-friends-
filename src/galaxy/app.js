@@ -1147,7 +1147,7 @@ function rebellionRows(P, list) {
       const q = rebellionQuote(world, P.id, sp.key), k = `${P.id}|${sp.key}`, war = q.owner !== null && relationOf(world, ui.me, q.owner) !== 'war';
       h += `<div class="row"><button class="small ${rebelArm === k ? 'go' : ''}" data-act="purge" data-key="${esc(sp.key)}" ${busy ? 'disabled' : ''} title="The ${fmt(q.n)} ${esc(sp.name)} here leave and rise up: ${rebelText(q, true)}, fighting you for this world after the usual ${Math.round(HOLD_MS / HOUR_MS)}-hour hold. If they win, the world is theirs and they stay.${war ? ` This declares war on ${esc(playerName(world, q.owner))}.` : ''}">${rebelArm === k ? `Click again: purge them (${rebelText(q, true)})${war ? ' and go to war' : ''}` : `Purge the ${esc(sp.name)}…`}</button></div>`;
     }
-    if (h) h = `<p class="hint">Purist Regime: drive a species off this world. They rise up as a rebel fleet worth ${GOV_REBEL_HOURS} hours of their income and fight you for it.</p>${h}`;
+    if (h) h = `<p class="hint">Purist Regime: drive any species but your own off this world. You can purge as often as you like, here and on your other worlds. Each purge raises a rebel fleet worth ${GOV_REBEL_HOURS} hours of that species' income, which fights you for the world.</p>${h}`;
   }
   if (g === 'liberation' && P.owner !== ui.me && !allied(world, ui.me, P.owner) && relationOf(world, ui.me, P.owner) !== 'war'
     && (world.citizens[P.id]?.p?.[playerSpecies(ui.me)] || 0) >= 1) {

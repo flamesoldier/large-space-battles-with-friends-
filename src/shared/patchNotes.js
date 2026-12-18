@@ -8,6 +8,12 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-19-purist-wording', date: '19 Dec 2026', title: 'Purist Regime: clearer description of purging',
+    items: [
+      "Purist Regime: the Government screen, the tutorial and the world panel now say it plainly: you can purge any species but your own from any of your worlds, as often as you like. Nothing about the rules changed; the old text just made it sound like a one-time choice.",
+    ],
+  },
+  {
     id: '2026-12-18-admirals-back-and-forth', date: '18 Dec 2026', title: 'Admirals: fleets heading home stop to defend, and no more flying back and forth',
     items: [
       "Galaxy map: a fleet that is retreating (or has been called home) now flies a small white flag, so you can tell at a glance which fleets are falling back. The map key shows it too.",
