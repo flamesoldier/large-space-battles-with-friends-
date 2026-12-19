@@ -1374,12 +1374,44 @@ function buildSideChoices() {
 }
 const escapeHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const classOf = (d) => analyzeDesign(d).hullClass?.id || d.cls;
+// Search box over a test-battle list (owner, 19 Dec 2026: "a searchable box for when i do a test battle with a
+// design I've made"). Typing narrows the list and picks the best match, like the Battle simulator's search: a word
+// starting with what you typed first, then anywhere in the line (names, owner, "Sample frigate"). Clear the box
+// to see the whole list again. Call after the select's options are filled.
+function makeSearchable(sel, q) {
+  const all = [...sel.options];
+  q.value = ''; q.classList.remove('none');
+  q.oninput = () => {
+    const t = q.value.trim().toLowerCase();
+    const keep = sel.value;
+    let list = all;
+    if (t) {
+      list = all.map((o, k) => {
+        const l = o.text.toLowerCase();
+        const s = l.split(/[^a-z0-9]+/).some((w) => w.startsWith(t)) ? 0 : l.includes(t) ? 1 : -1;
+        return { o, k, s };
+      }).filter((x) => x.s >= 0).sort((a, b) => a.s - b.s || a.k - b.k).map((x) => x.o);
+    }
+    q.classList.toggle('none', !list.length);
+    if (!list.length) return; // nothing matches: leave the list as it was
+    sel.replaceChildren(...list);
+    sel.value = t ? list[0].value : keep;
+    if (sel.value !== keep) sel.dispatchEvent(new Event('change'));
+  };
+  q.onkeydown = (e) => { if (e.key === 'Enter') e.preventDefault(); }; // Enter just keeps the top match
+}
 function addSideRow(pick = 0) {
   const row = document.createElement('div');
   row.className = 't-extra';
   const sel = document.createElement('select');
   sideChoices.forEach((c, k) => sel.add(new Option(c.label, String(k))));
   sel.value = String(pick);
+  const q = document.createElement('input');
+  q.type = 'search'; q.className = 'pick-q'; q.placeholder = 'Search'; q.autocomplete = 'off';
+  makeSearchable(sel, q);
+  const pickBox = document.createElement('div');
+  pickBox.className = 'pick';
+  pickBox.append(q, sel);
   const n = document.createElement('input');
   n.type = 'number'; n.min = '0'; n.max = '400'; n.title = 'How many';
   const setDefault = () => { n.value = DEFAULT_COPIES[classOf(sideChoices[Number(sel.value)].get())] ?? 10; };
@@ -1388,14 +1420,14 @@ function addSideRow(pick = 0) {
   const del = document.createElement('button');
   del.type = 'button'; del.textContent = '✕'; del.title = 'Remove';
   del.addEventListener('click', () => row.remove());
-  row.append(sel, n, del);
+  row.append(pickBox, n, del);
   $('t-extras').append(row);
 }
 $('t-add').addEventListener('click', () => addSideRow());
 function sideExtras() {
   return [...$('t-extras').children].map((row) => {
     const c = sideChoices[Number(row.querySelector('select').value)];
-    const count = Math.max(0, Math.min(400, Math.floor(Number(row.querySelector('input').value) || 0)));
+    const count = Math.max(0, Math.min(400, Math.floor(Number(row.querySelector('input[type=number]').value) || 0)));
     return c && count ? { design: { ...c.get() }, count, fixed: c.fixed } : null;
   }).filter(Boolean);
 }
@@ -1413,11 +1445,12 @@ function openTest() {
     try { const d = decodeDesign(o.data); if (analyzeDesign(d).ok) opp.add(new Option(`In this game: ${o.name} (${o.mine ? 'yours' : o.owner}, ${fmt(designCost(d))} cr)`, `g${k}`)); } catch { /* skip */ }
   });
   library().forEach((o, k) => { try { const d = decodeDesign(o); if (analyzeDesign(d).ok) opp.add(new Option(`Saved: ${d.name} (${fmt(designCost(d))} cr)`, String(k))); } catch { /* skip */ } });
+  makeSearchable(opp, $('t-opp-q'));
   // Keep the rows you added last time (same choices list), but refresh it in case designs changed.
-  const keep = [...$('t-extras').children].map((row) => [sideChoices[Number(row.querySelector('select').value)]?.label, row.querySelector('input').value]);
+  const keep = [...$('t-extras').children].map((row) => [sideChoices[Number(row.querySelector('select').value)]?.label, row.querySelector('input[type=number]').value]);
   buildSideChoices();
   $('t-extras').innerHTML = '';
-  for (const [label, count] of keep) { const k = sideChoices.findIndex((c) => c.label === label); if (k >= 0) { addSideRow(k); $('t-extras').lastChild.querySelector('input').value = count; } }
+  for (const [label, count] of keep) { const k = sideChoices.findIndex((c) => c.label === label); if (k >= 0) { addSideRow(k); $('t-extras').lastChild.querySelector('input[type=number]').value = count; } }
   $('test-result').hidden = true; $('test-progress').hidden = true; $('t-watch').hidden = true;
   $('t-run').disabled = false;
   $('test').showModal();

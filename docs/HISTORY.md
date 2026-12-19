@@ -14,6 +14,18 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Search boxes in the designer's Test battle (owner, 19 Dec 2026: "can i have a searchable box for when i do a test battle with a
+design I've made")**, on `v3-dev`, **not live yet**. The Test battle dialog (ship and defence designers) gets a search box above
+the Enemy list and above each "Also on your side" row's list. Typing narrows the list and picks the best match (a word in the line
+starting with what was typed first, then anywhere in it; so a name, an owner, "sample", "saved" or a hull class all work); Enter keeps
+the top match; no match turns the box's edge red and leaves the list alone; clearing it shows the whole list again with the pick kept.
+Code: `makeSearchable(sel, q)` in `src/designer/app.js` (test battle section; called in `openTest()` for `#t-opp` and in `addSideRow()`),
+`#t-opp-q` and `.pick` / `.pick-q` in `src/designer/index.html` (search inputs styled like the other boxes, 16 px on phones). The row
+count is now read from `input[type=number]` (the row's first input is the search box). The Battle simulator already had its own search
+(22 Nov) and is unchanged. Battles unchanged. Checked in headless Chrome on `dist/designer.html`, computer and phone width: filtering,
+picking the top match (and its default count), no match, clearing, a fight with two added rows, no page errors. Patch note
+`2026-12-19-test-battle-search`.
+
 **Admirals say whether they are following their order, and why not (owner, 19 Dec 2026: "My players are confused when an admiral isn't
 doing what they are telling it to do. To help I think we should make it more clear what a admiral is doing and why and when an admiral is
 disobeying orders and why for instance disobeying order to return home to fight at planet1 or following orders to attack planet1 by

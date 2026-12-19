@@ -8,6 +8,12 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-19-test-battle-search', date: '19 Dec 2026', title: 'Designer test battles: search boxes',
+    items: [
+      "Test battle in the Ship and Defence Designers now has a search box above the Enemy list and above each design you add to your side. Type part of a name (like \"gob\" for Goblin), a player's name or a hull class and the list narrows to the matches, with the best one picked for you. Clear the box to see the whole list again.",
+    ],
+  },
+  {
     id: '2026-12-19-admiral-status', date: '19 Dec 2026', title: 'Admirals: see whether your order is being followed, and why not',
     items: [
       "Every admiral with an order now has a Status line under it, with the reason in a sentence. You'll find it on the admiral's world, on its fleet, and in Fleet and admirals.",
