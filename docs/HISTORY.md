@@ -14,7 +14,7 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
-**Fix: long trade routes wouldn't save (owner, 19 Dec 2026: "one of my players wants to make a trade route that's the size of the whole galaxy and he said the save route button didn't work")**. Not live yet (on `v3-dev`).
+**Fix: long trade routes wouldn't save (owner, 19 Dec 2026: "one of my players wants to make a trade route that's the size of the whole galaxy and he said the save route button didn't work")**. Live 19 Dec 2026 (23:40 Sydney).
 - Cause: the server's `route` action (`server/game.mjs`) refused any route over 50 stops with "No such route." (the offline page has no such check, and the standing rule is no route length cap). Live galaxy: 210 worlds, longest saved route 39 stops.
 - Fix: the cap is now the number of worlds in the galaxy (`nP`); `routeProblem` already refuses a world twice, so a real route never reaches it. A 210-stop request is ~1 KB, far under `MAX_BODY`. No save format change.
 - Patch note `2026-12-19-long-routes`.
