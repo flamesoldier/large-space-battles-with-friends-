@@ -15,7 +15,7 @@ the end still applies.
 ## Version 3.0 (started 5 Dec 2026)
 
 **Several enemies in the designer's Test battle (owner, 19 Dec 2026, after the search boxes: "can you add the ability to have
-multiple different enemies too")**, on `v3-dev`, **not live yet**. "+ Add an enemy" under the Enemy box adds rows (search box, list, ✕)
+multiple different enemies too")**, **live 19 Dec 2026** (with the admiral status push, his choice there: "Everything"). "+ Add an enemy" under the Enemy box adds rows (search box, list, ✕)
 with the same choices as Enemy (mixed fleet, a copy of this design, designs in this game, saved). Each enemy gets an equal share of the
 enemy budget (your whole side's value), in whole ships (at least one each); a mixed fleet fills its share as before. The result table
 adds a line per enemy (a mixed fleet is one line); the replay's enemy side is called "Enemy fleet". Rows stay when the dialog reopens.
@@ -28,7 +28,7 @@ lines show, the row is kept on reopening, no page errors. Patch note: a line in 
 same entry, retitled).
 
 **Search boxes in the designer's Test battle (owner, 19 Dec 2026: "can i have a searchable box for when i do a test battle with a
-design I've made")**, on `v3-dev`, **not live yet**. The Test battle dialog (ship and defence designers) gets a search box above
+design I've made")**, **live 19 Dec 2026** (with the admiral status push, his choice there: "Everything"). The Test battle dialog (ship and defence designers) gets a search box above
 the Enemy list and above each "Also on your side" row's list. Typing narrows the list and picks the best match (a word in the line
 starting with what was typed first, then anywhere in it; so a name, an owner, "sample", "saved" or a hull class all work); Enter keeps
 the top match; no match turns the box's edge red and leaves the list alone; clearing it shows the whole list again with the pick kept.
@@ -58,7 +58,9 @@ too: tag **Deciding for itself** (`.st-free`, violet) + "Heading for X to engage
 (`waitSay`, hoisted out of `admiralWhere`), or the same grey no-choice tags (In a siege, Falling back, No ships left, Enemy arriving,
 Waiting for ships). The Status row replaces "Heading for" wherever it shows (`admiralPlanText` is only the fallback), and "Doing now"
 gives just where the admiral is (`admiralWhere(A, bare)`), so nothing is said twice. No short note in folded titles or Your admirals for
-admirals with no order. Checked on the offline page: Fleet and admirals and a fleet's panel. **On `v3-dev`, not live yet.**
+admirals with no order. Checked on the offline page: Fleet and admirals and a fleet's panel. **Live 19 Dec 2026** (his: "make it live,
+thankyou"; asked whether the two Designer test-battle changes waiting on `v3-dev` from his other chat should go live with it, he chose
+"Everything": they went live in the same push).
 - `admiralReport(world, A)` (`src/world/world.js`, changes nothing): `{ order, then, doing, at, target, why, wait, until, follows, reason,
   enemyAhead }`. `follows`: `free` (no order) / `yes` / `preparing` (the order stands and he is getting ready: his "following orders to
   attack planet1 by waiting and building up forces") / `no` (something else first). Reasons: on-way, battle, through, coming-home, to-post,
