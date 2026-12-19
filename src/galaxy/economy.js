@@ -40,7 +40,12 @@ export function economyHTML(world, pid, opts = {}) {
   const tile = (label, value, note = '', cls = '') => `<div class="ec-tile ${cls}"><small>${label}</small><b>${value}</b>${note ? `<i>${note}</i>` : ''}</div>`;
   let h = '<div class="ec-tiles">';
   h += tile('Credits now', cr(R.credits));
-  if (perHour !== null) h += tile('Income now', `+${cr(perHour)} an hour`, rate.royalty > 0 ? `${cr(rate.tax)} tax · ${cr(rate.royalty)} royalties` : '');
+  if (perHour !== null) {
+    // Owner, 19 Dec 2026: "on the economy screen can you show the hourly rate for royalties and tax": a tile each, always shown.
+    h += tile('Income now', `+${cr(perHour)} an hour`, 'Tax plus royalties');
+    h += tile('Tax now', `+${cr(rate.tax)} an hour`, MONEY_LABEL.tax[1], 'ec-in');
+    h += tile('Royalties now', `+${cr(rate.royalty)} an hour`, MONEY_LABEL.royalty[1], 'ec-in');
+  }
   h += tile('Earned', `+${cr(R.earned)}`, '', 'ec-in');
   h += tile('Spent', `−${cr(R.spent)}`, '', 'ec-out');
   h += '</div>';

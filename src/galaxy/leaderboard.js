@@ -17,7 +17,7 @@ export const winRateOf = (r) => (r.battles > 0 ? r.wins / r.battles : 0);
 export const LB_COLS = [
   { k: 'honours', h: 'Honours', g: 'Empire', tip: 'Honours they hold now (the cards below the table)', v: (r) => r.honours?.length || 0, c: (r) => (r.honours?.length ? `<span title="${esc(r.honours.join(', '))}">${r.honours.length}</span>` : '–') },
   { k: 'worlds', h: 'Worlds', g: 'Empire', tip: 'Worlds held now (most held at once)', v: (r) => r.worlds, c: (r) => `${fmt(r.worlds)}${r.peak > r.worlds ? ` <em>(${fmt(r.peak)})</em>` : ''}` },
-  { k: 'income', h: 'Income', g: 'Empire', tip: 'Credits per hour from their worlds now', v: (r) => r.income, c: (r) => `${fmt(r.income)}<em>/h</em>` },
+  { k: 'income', h: 'Income', g: 'Empire', tip: 'Credits per hour from income and royalties', v: (r) => r.income, c: (r) => `${fmt(r.income)}<em>/h</em>` },
   { k: 'credits', h: 'Credits', g: 'Empire', tip: 'Credits in the bank now', v: (r) => r.credits, c: (r) => short(r.credits) },
   { k: 'yards', h: 'Shipyards', g: 'Empire', tip: 'Shipyards now (what they cost)', v: (r) => r.yards, c: (r) => `${fmt(r.yards)}${r.yardValue ? ` <em>${short(r.yardValue)} cr</em>` : ''}` },
   { k: 'citizens', h: 'Citizens', g: 'Empire', tip: 'Citizens of their own species alive anywhere in the galaxy', v: (r) => r.citizens || 0, c: (r) => short(r.citizens) },

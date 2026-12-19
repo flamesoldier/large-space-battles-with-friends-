@@ -14,6 +14,15 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Economy screen: tax and royalties an hour; leaderboard Income tip (owner, 19 Dec 2026)**. He asked "does income per hour on the
+leaderboards include royalties?": yes, the Income column is `citizenRates` = tax + royalties (Purist double royalties, traits and the
+bot ×2 included; not trade, tolls, bounty or loot). His: "change it to credits per hour from income and royalties and on the economy
+screen can you show the hourly rate for royalties and tax and make it live". Changed: the Income column's tip in
+`src/galaxy/leaderboard.js` is now "Credits per hour from income and royalties" (his words; was "Credits per hour from their worlds
+now"); `economyHTML` in `src/galaxy/economy.js` adds "Tax now" and "Royalties now" tiles (+N cr an hour, always shown, even at 0;
+"Income now" notes "Tax plus royalties", was a tax · royalties line shown only with royalties). Checked a rendered screen at computer
+and phone width. **Live** 19 Dec. Patch note `2026-12-19-economy-rates`.
+
 **Several enemies in the designer's Test battle (owner, 19 Dec 2026, after the search boxes: "can you add the ability to have
 multiple different enemies too")**, **live 19 Dec 2026** (with the admiral status push, his choice there: "Everything"). "+ Add an enemy" under the Enemy box adds rows (search box, list, ✕)
 with the same choices as Enemy (mixed fleet, a copy of this design, designs in this game, saved). Each enemy gets an equal share of the
