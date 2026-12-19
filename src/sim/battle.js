@@ -5224,6 +5224,9 @@ export class Battle {
         if (d < near) near = d;
         if (d < Math.max(o.reach, 300) + 50) inReach = true;
       }
+      // No armed enemy left (pirates destroyed or disarmed; owner, 19 Dec 2026): nothing to run from, so it stays (it used to
+      // read as infinitely far away and jump out at once).
+      if (near === Infinity) continue;
       if (e.escFrom < 0) { e.escFrom = Math.max(MERCHANT_ESCAPE_MIN, Math.min(near, 2000)); continue; }
       // Out of every pirate gun's reach for MERCHANT_SAFE seconds, or far beyond where it started: it gets away.
       if (inReach) e.escT = 0; else if (e.escT >= 0) e.escT += MERCHANT_ESCAPE_EVERY * DT; // the clock starts once a pirate has had it in reach

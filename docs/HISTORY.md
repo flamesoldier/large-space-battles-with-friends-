@@ -14,6 +14,12 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Fix: an unarmed merchant jumped out at the start of a battle the merchants had already won (owner, 19 Dec 2026: "why did this merchant ship teleport out? that's only for admirals", then "the merchant immediately teleported away at the start of the battle")**. Not live yet (on `v3-dev`).
+- His replay (Draistis): 2 merchants (one unarmed with 100 cargo holds, one with a laser) vs 1 pirate with a single missile launcher. The laser merchant destroyed the pirate at 0.7 s; at the next escape check (1.0 s) `escapeMerchants` found no armed enemy, so `near` was Infinity, `near - escFrom` beat `MERCHANT_ESCAPE` and the unarmed ship "got away" with the teleport effect at 1.1 s.
+- Fix (`escapeMerchants`, `src/sim/battle.js`): with no armed enemy left (destroyed or disarmed) a merchant has nothing to run from and stays. Result of a battle unchanged (when the merchants hold, escaped and surviving ships both sail with their cargo); only the jump is gone. Battles without merchants untouched.
+- Checked: `tools/refight.mjs` on his page: no teleport, both merchants survive (sent `Draistis-after-fix.html`); `tools/test-world.mjs` passes (fast merchants still escape slow pirates). Not changed: a merchant starting more than 2,400 from every pirate also jumps at its second check (`escFrom` capped at 2,000); told him.
+- Patch note `2026-12-19-merchant-jump`.
+
 **Economy screen: tax and royalties an hour; leaderboard Income tip (owner, 19 Dec 2026)**. He asked "does income per hour on the
 leaderboards include royalties?": yes, the Income column is `citizenRates` = tax + royalties (Purist double royalties, traits and the
 bot ×2 included; not trade, tolls, bounty or loot). His: "change it to credits per hour from income and royalties and on the economy

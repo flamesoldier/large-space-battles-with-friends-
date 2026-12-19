@@ -8,6 +8,12 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-19-merchant-jump', date: '19 Dec 2026', title: 'Fix: merchant ships jumping away after the pirates were beaten',
+    items: [
+      "An unarmed merchant ship no longer jumps away (with the teleport flash) once every pirate in the battle is destroyed or has lost its guns. With nothing left to run from, it now just stays. Battle results don't change: your merchants keep their cargo either way.",
+    ],
+  },
+  {
     id: '2026-12-19-economy-rates', date: '19 Dec 2026', title: 'Economy: tax and royalties an hour',
     items: [
       "The Economy screen now shows your tax and your royalties an hour as boxes of their own, next to Income now.",
