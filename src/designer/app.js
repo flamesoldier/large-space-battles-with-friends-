@@ -1431,20 +1431,59 @@ function sideExtras() {
     return c && count ? { design: { ...c.get() }, count, fixed: c.fixed } : null;
   }).filter(Boolean);
 }
+// Several enemies (owner, 19 Dec 2026: "the ability to have multiple different enemies too"): the Enemy box plus
+// any rows added with "+ Add an enemy"; each one gets an equal share of the enemy fleet's value (testBattle.js).
+let oppChoices = [];
+function fillOpp(sel) {
+  sel.innerHTML = '';
+  for (const c of oppChoices) sel.add(new Option(c.label, c.value));
+}
+function addOppRow(value = '') {
+  const row = document.createElement('div');
+  row.className = 't-extra t-opp-row';
+  const sel = document.createElement('select');
+  fillOpp(sel);
+  sel.value = value;
+  const q = document.createElement('input');
+  q.type = 'search'; q.className = 'pick-q'; q.placeholder = 'Search'; q.autocomplete = 'off';
+  makeSearchable(sel, q);
+  const pickBox = document.createElement('div');
+  pickBox.className = 'pick';
+  pickBox.append(q, sel);
+  const del = document.createElement('button');
+  del.type = 'button'; del.textContent = '✕'; del.title = 'Remove';
+  del.addEventListener('click', () => { row.remove(); oppHint(); });
+  row.append(pickBox, del);
+  $('t-opps').append(row);
+  oppHint();
+}
+const oppHint = () => { $('t-opp-hint').hidden = !$('t-opps').children.length; };
+$('t-opp-add').addEventListener('click', () => addOppRow());
+function oppDesign(v, mine) {
+  if (v === 'self') return { ...mine };
+  if (v.startsWith('g')) { const o = embed.designs[Number(v.slice(1))]; return { ...decodeDesign(o.data), name: o.name }; }
+  return v ? decodeDesign(library()[Number(v)]) : null;
+}
 function openTest() {
   refresh();
   if (!info.ok) return;
   $('t-copies').value = DEFAULT_COPIES[design.cls] ?? 10;
-  const opp = $('t-opp');
-  opp.innerHTML = '';
-  opp.add(new Option('Mixed fleet (generated sample ships)', ''));
-  opp.add(new Option('A copy of this design', 'self'));
+  // The enemy choices (one list, used by the Enemy box and every extra enemy row).
+  oppChoices = [{ label: 'Mixed fleet (generated sample ships)', value: '' }, { label: 'A copy of this design', value: 'self' }];
   // Opened from the galaxy: the ships really in play there, yours and everyone else's.
   (embed?.designs || []).forEach((o, k) => {
     if (o.startOnly) return; // the other kind of shipyard's ships: only for Start from
-    try { const d = decodeDesign(o.data); if (analyzeDesign(d).ok) opp.add(new Option(`In this game: ${o.name} (${o.mine ? 'yours' : o.owner}, ${fmt(designCost(d))} cr)`, `g${k}`)); } catch { /* skip */ }
+    try { const d = decodeDesign(o.data); if (analyzeDesign(d).ok) oppChoices.push({ label: `In this game: ${o.name} (${o.mine ? 'yours' : o.owner}, ${fmt(designCost(d))} cr)`, value: `g${k}` }); } catch { /* skip */ }
   });
-  library().forEach((o, k) => { try { const d = decodeDesign(o); if (analyzeDesign(d).ok) opp.add(new Option(`Saved: ${d.name} (${fmt(designCost(d))} cr)`, String(k))); } catch { /* skip */ } });
+  library().forEach((o, k) => { try { const d = decodeDesign(o); if (analyzeDesign(d).ok) oppChoices.push({ label: `Saved: ${d.name} (${fmt(designCost(d))} cr)`, value: String(k) }); } catch { /* skip */ } });
+  const opp = $('t-opp');
+  const keepOpp = opp.selectedOptions[0]?.text;
+  fillOpp(opp);
+  { const c = oppChoices.find((x) => x.label === keepOpp); if (c) opp.value = c.value; }
+  // Extra enemies you added last time stay (matched by their line), as with your side's rows.
+  const keepOpps = [...$('t-opps').children].map((row) => row.querySelector('select').selectedOptions[0]?.text);
+  $('t-opps').innerHTML = '';
+  for (const label of keepOpps) { const c = oppChoices.find((x) => x.label === label); if (c) addOppRow(c.value); }
   makeSearchable(opp, $('t-opp-q'));
   // Keep the rows you added last time (same choices list), but refresh it in case designs changed.
   const keep = [...$('t-extras').children].map((row) => [sideChoices[Number(row.querySelector('select').value)]?.label, row.querySelector('input[type=number]').value]);
@@ -1466,9 +1505,10 @@ $('t-run').addEventListener('click', async () => {
   $('t-run').disabled = true; $('t-watch').hidden = true; $('test-result').hidden = true; $('test-progress').hidden = false;
   const copies = Math.max(1, Math.min(400, Number($('t-copies').value) || 1));
   const seed = Math.max(1, Number($('t-seed').value) || 1);
-  const v = $('t-opp').value;
   const mine = { ...design, name: design.name || 'Your design' };
-  const opponent = v === 'self' ? { ...mine } : v.startsWith('g') ? { ...decodeDesign(embed.designs[Number(v.slice(1))].data), name: embed.designs[Number(v.slice(1))].name } : v ? decodeDesign(library()[Number(v)]) : null;
+  const oppValues = [$('t-opp').value, ...[...$('t-opps').children].map((row) => row.querySelector('select').value)];
+  const opponents = oppValues.map((v) => oppDesign(v, mine));
+  const opponent = opponents.length > 1 ? opponents : opponents[0]; // one enemy: exactly the old test
   const extras = sideExtras();
   const scen = makeTestScenario(mine, copies, opponent, seed, defenseMode(), extras); // defences stand in rows and hold still, front to the enemy
   const b = new Battle({ designs: scen.designs, ships: scen.ships, seed, maxTime: BATTLE_MAX_TIME }); // same limit as real battles
@@ -1488,7 +1528,7 @@ $('t-run').addEventListener('click', async () => {
   const s = summarise(b, scen);
   const rep = b.toReplay();
   b.R = null; // the recorder's columns: toReplay copied them (frees memory before packing a big replay)
-  lastReplay = { blob: new Blob([packReplay(rep.meta, rep.cols)]), computeMs, sides: [extras.length ? 'Your fleet' : mine.name, opponent ? opponent.name : 'Mixed fleet'] };
+  lastReplay = { blob: new Blob([packReplay(rep.meta, rep.cols)]), computeMs, sides: [extras.length ? 'Your fleet' : mine.name, opponents.length > 1 ? 'Enemy fleet' : opponent ? opponent.name : 'Mixed fleet'] };
   // With extras on your side, a line per design: how many started, survived and were lost.
   let perDesign = '';
   if (extras.length) {
@@ -1500,6 +1540,19 @@ $('t-run').addEventListener('click', async () => {
     });
     perDesign = rows.map((r, k) => r.n ? `<tr><td class="sub">${escapeHtml(scen.designs[k].name || 'Your design')}</td><td>${r.n}</td><td>${r.alive}</td><td>${fmt(r.value)}</td><td>${fmt(r.lost)} (${Math.round((r.lost / r.value) * 100)}%)</td></tr>` : '').join('');
   }
+  // With several enemies, a line per enemy too (a mixed fleet counts as one line).
+  let perEnemy = '';
+  if (opponents.length > 1) {
+    const groupOf = new Map();
+    scen.enemyGroups.forEach((g, j) => { for (let di = g.from; di < g.to; di++) groupOf.set(di, j); });
+    const rows = scen.enemyGroups.map(() => ({ n: 0, alive: 0, value: 0, lost: 0 }));
+    scen.ships.forEach((sh, k) => {
+      if (sh.team !== 1) return;
+      const e = b.byId[k], c = designCost(scen.designs[sh.design]), out = e.dead || e.hubDead || !armedShip(e), r = rows[groupOf.get(sh.design)];
+      r.n++; r.value += c; if (out) r.lost += c; else r.alive++;
+    });
+    perEnemy = rows.map((r, j) => r.n ? `<tr><td class="sub">${escapeHtml(scen.enemyGroups[j].name)}</td><td>${r.n}</td><td>${r.alive}</td><td>${fmt(r.value)}</td><td>${fmt(r.lost)} (${Math.round((r.lost / r.value) * 100)}%)</td></tr>` : '').join('');
+  }
   const verdict = s.winner === 0 ? ['win', 'Victory'] : s.winner === 1 ? ['loss', 'Defeat'] : ['', 'Draw'];
   const pct = (k) => `${Math.round((s.lost[k] / s.start[k]) * 100)}%`;
   $('test-result').innerHTML = `
@@ -1508,7 +1561,7 @@ $('t-run').addEventListener('click', async () => {
       <thead><tr><th></th><th>Ships</th><th>Survived</th><th>Fleet value</th><th>Lost</th></tr></thead>
       <tbody>
         <tr><td>You</td><td>${s.startCount[0]}</td><td>${s.alive[0]}</td><td>${fmt(s.start[0])}</td><td>${fmt(s.lost[0])} (${pct(0)})</td></tr>${perDesign}
-        <tr><td>Enemy</td><td>${s.startCount[1]}</td><td>${s.alive[1]}</td><td>${fmt(s.start[1])}</td><td>${fmt(s.lost[1])} (${pct(1)})</td></tr>
+        <tr><td>Enemy</td><td>${s.startCount[1]}</td><td>${s.alive[1]}</td><td>${fmt(s.start[1])}</td><td>${fmt(s.lost[1])} (${pct(1)})</td></tr>${perEnemy}
       </tbody>
     </table>
     <p class="hint">Battle lasted ${s.seconds.toFixed(0)} s. Ships that lost every weapon count as lost. Try a few seeds: one battle can be luck.</p>`;

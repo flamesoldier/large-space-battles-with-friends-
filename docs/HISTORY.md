@@ -14,6 +14,19 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Several enemies in the designer's Test battle (owner, 19 Dec 2026, after the search boxes: "can you add the ability to have
+multiple different enemies too")**, on `v3-dev`, **not live yet**. "+ Add an enemy" under the Enemy box adds rows (search box, list, ✕)
+with the same choices as Enemy (mixed fleet, a copy of this design, designs in this game, saved). Each enemy gets an equal share of the
+enemy budget (your whole side's value), in whole ships (at least one each); a mixed fleet fills its share as before. The result table
+adds a line per enemy (a mixed fleet is one line); the replay's enemy side is called "Enemy fleet". Rows stay when the dialog reopens.
+Code: `makeTestScenario(..., opponent)` in `src/designer/testBattle.js` takes a list (returns `enemyGroups` {name, from, to});
+`oppChoices`, `fillOpp`, `addOppRow`, `oppDesign` in `src/designer/app.js`; `#t-opps`, `#t-opp-add`, Seed moved below the enemies in
+`src/designer/index.html`. **One enemy is unchanged shot for shot**: old vs new `makeTestScenario` gave identical ships in 18/18 cases
+(3 seeds × mixed / frigate / titan × ships / defences, with an extra on your side). Three enemies on a 24,948 cr budget: mixed 7,734,
+frigates 8,595, destroyers 9,235. `tools/test-designer.mjs` passes; headless Chrome (computer and phone): two enemies fight, per-enemy
+lines show, the row is kept on reopening, no page errors. Patch note: a line in `2026-12-19-test-battle-search` (not live yet, so the
+same entry, retitled).
+
 **Search boxes in the designer's Test battle (owner, 19 Dec 2026: "can i have a searchable box for when i do a test battle with a
 design I've made")**, on `v3-dev`, **not live yet**. The Test battle dialog (ship and defence designers) gets a search box above
 the Enemy list and above each "Also on your side" row's list. Typing narrows the list and picks the best match (a word in the line

@@ -164,6 +164,8 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
 #t-extra-hint { margin: 8px 0 0; }
 .pick { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .pick-q.none { outline: 1px solid #d55; }
+.t-extra.t-opp-row { grid-template-columns: 1fr auto; }
+.t-opp-foot { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
 #test-result td.sub { padding-left: 18px; opacity: 0.85; }
 .verdict { font-size: 18px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 8px; }
 .verdict.win { color: var(--azure); } .verdict.loss { color: var(--ember); }
@@ -477,6 +479,10 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
     <div class="form">
       <label for="t-copies" id="t-copies-label">Your ships</label><input id="t-copies" type="number" min="1" max="400" value="10">
       <label for="t-opp">Enemy</label><div class="pick"><input id="t-opp-q" class="pick-q" type="search" placeholder="Search: type a name, owner or hull" autocomplete="off"><select id="t-opp"></select></div>
+    </div>
+    <div id="t-opps"></div>
+    <div class="t-opp-foot"><button id="t-opp-add" type="button">+ Add an enemy</button><span class="hint" id="t-opp-hint" hidden>Each enemy gets an equal share of the enemy fleet's value.</span></div>
+    <div class="form" style="margin-top:10px">
       <label for="t-seed">Seed</label><input id="t-seed" type="number" min="1" value="1">
     </div>
     <div id="t-extra-box">

@@ -8,8 +8,9 @@
 
 export const PATCH_NOTES = [
   {
-    id: '2026-12-19-test-battle-search', date: '19 Dec 2026', title: 'Designer test battles: search boxes',
+    id: '2026-12-19-test-battle-search', date: '19 Dec 2026', title: 'Designer test battles: search boxes and several enemies',
     items: [
+      "Test battle can now fight several different enemies at once: press + Add an enemy under the Enemy box and pick another design (or a mixed fleet). Each enemy gets an equal share of the enemy fleet's value, and the result shows how each one did.",
       "Test battle in the Ship and Defence Designers now has a search box above the Enemy list and above each design you add to your side. Type part of a name (like \"gob\" for Goblin), a player's name or a hull class and the list narrows to the matches, with the best one picked for you. Clear the box to see the whole list again.",
     ],
   },

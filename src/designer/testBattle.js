@@ -14,14 +14,14 @@ const MAX_ENEMY_SHIPS = 2500;
 
 /**
  * Build a Battle scenario. `opponent` is null for a generated mixed fleet, or a design to
- * field as many copies of as the budget buys (at least one).
+ * field as many copies of as the budget buys (at least one), or a list of those sharing the budget equally.
  * `fixed`: your copies are defences. They stand in the same staggered rows as at a real world
  * (they can't move, so scattered at random they'd sit inside each other), fronts toward the
  * enemy, and the enemy starts clear of the rows.
  * `extras`: more of your designs on your side (owner, Nov 2026: test a new design with the rest of
  * your fleet), as [{ design, count, fixed }]; `fixed` ones are defences and join the rows. The
  * enemy is worth your whole side. Your designs are designs[0] (this one) and designs[1..extras].
- * Returns { designs, ships, budget, enemyCost, enemyCount, mineDesigns }.
+ * Returns { designs, ships, budget, enemyCost, enemyCount, mineDesigns, enemyGroups }.
  */
 export function makeTestScenario(design, copies, opponent = null, seed = 1, fixed = false, extras = []) {
   const r = mulberry32(seed * 977 + 5);
@@ -30,30 +30,46 @@ export function makeTestScenario(design, copies, opponent = null, seed = 1, fixe
   const designs = [design, ...extras.map((x) => x.design)];
   const enemy = []; // design indexes for team 1
   let spent = 0;
+  // Several enemies (owner, 19 Dec 2026: "the ability to have multiple different enemies too"): `opponent` may be
+  // a list; each entry (a design, or null for a mixed fleet) gets an equal share of the budget. One entry (or a
+  // plain design / null) is exactly the old single-enemy test, same random draws.
+  const opps = Array.isArray(opponent) ? (opponent.length ? opponent : [null]) : [opponent];
+  const share = budget / opps.length;
+  const enemyGroups = []; // [{ name, from, to }]: design indexes of each enemy entry, for the result table
 
-  if (opponent) {
-    designs.push(opponent);
-    const oi = designs.length - 1;
-    const n = Math.min(MAX_ENEMY_SHIPS, Math.max(1, Math.round(budget / Math.max(1, designCost(opponent)))));
-    for (let k = 0; k < n; k++) enemy.push(oi);
-    spent = n * designCost(opponent);
-  } else {
-    // A mixed fleet in the usual class proportions, filled until the money runs out.
-    const pool = CLASS_MIX.map(([cls, p], k) => {
-      const d = makeDesign(cls, seed * 100 + k * 7 + 3);
-      designs.push(d);
-      return { index: designs.length - 1, cost: designCost(d), p };
-    });
-    for (let guard = 0; guard < 20000 && enemy.length < MAX_ENEMY_SHIPS; guard++) {
-      const fits = pool.filter((o) => spent + o.cost <= budget * 1.02);
-      if (!fits.length) break;
-      // Weight by cost too, so a big budget buys some big ships instead of a swarm of corvettes.
-      const wsum = fits.reduce((s, o) => s + o.p * Math.sqrt(o.cost), 0);
-      let roll = r() * wsum, pick = fits[0];
-      for (const o of fits) { roll -= o.p * Math.sqrt(o.cost); if (roll <= 0) { pick = o; break; } }
-      enemy.push(pick.index); spent += pick.cost;
+  for (const opp of opps) {
+    const from = designs.length;
+    if (opp) {
+      designs.push(opp);
+      const oi = designs.length - 1;
+      const room = MAX_ENEMY_SHIPS - enemy.length;
+      if (room <= 0) { enemyGroups.push({ name: opp.name || 'Enemy', from, to: designs.length }); continue; }
+      const n = Math.min(room, Math.max(1, Math.round(share / Math.max(1, designCost(opp)))));
+      for (let k = 0; k < n; k++) enemy.push(oi);
+      spent += n * designCost(opp);
+      enemyGroups.push({ name: opp.name || 'Enemy', from, to: designs.length });
+    } else {
+      // A mixed fleet in the usual class proportions, filled until its money runs out.
+      const pool = CLASS_MIX.map(([cls, p], k) => {
+        const d = makeDesign(cls, seed * 100 + k * 7 + 3);
+        designs.push(d);
+        return { index: designs.length - 1, cost: designCost(d), p };
+      });
+      let got = 0;
+      const start = enemy.length;
+      for (let guard = 0; guard < 20000 && enemy.length < MAX_ENEMY_SHIPS; guard++) {
+        const fits = pool.filter((o) => got + o.cost <= share * 1.02);
+        if (!fits.length) break;
+        // Weight by cost too, so a big budget buys some big ships instead of a swarm of corvettes.
+        const wsum = fits.reduce((s, o) => s + o.p * Math.sqrt(o.cost), 0);
+        let roll = r() * wsum, pick = fits[0];
+        for (const o of fits) { roll -= o.p * Math.sqrt(o.cost); if (roll <= 0) { pick = o; break; } }
+        enemy.push(pick.index); got += pick.cost;
+      }
+      if (enemy.length === start && enemy.length < MAX_ENEMY_SHIPS) { enemy.push(pool[0].index); got = pool[0].cost; }
+      spent += got;
+      enemyGroups.push({ name: 'Mixed fleet', from, to: designs.length });
     }
-    if (!enemy.length) { enemy.push(pool[0].index); spent = pool[0].cost; }
   }
 
   const ships = [];
@@ -81,7 +97,7 @@ export function makeTestScenario(design, copies, opponent = null, seed = 1, fixe
   }
   place(0, flying);
   place(1, enemy);
-  return { designs, ships, budget, enemyCost: spent, enemyCount: enemy.length, mineDesigns: 1 + extras.length };
+  return { designs, ships, budget, enemyCost: spent, enemyCount: enemy.length, mineDesigns: 1 + extras.length, enemyGroups };
 }
 
 /** Summarise a finished Battle for the designer (credits lost per side, winner). */
