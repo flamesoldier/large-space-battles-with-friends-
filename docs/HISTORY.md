@@ -51,6 +51,14 @@ in-flight, beaten, alone, unwelcome, pinned, nothing), and **`no` ("Not followin
 choice**: shipyards, too-strong, enemy-coming (`meet`), guard, intercept, other. A called-home admiral never chooses otherwise in the
 code (parked, `admiralPlan` sends it home at once): under Come home the status is only ever following, In a siege or Already in flight
 (a test checks no `home no …` turns up). (Below, read the first version's "no" list with that split.)
+*After it went live (19 Dec, his three screenshots, all his admirals on Independent command):* "it seem to have went through (patch notes
+screenshot) but the both admirals screens are identical to how they were before". The first version gave a Status only to admirals with an
+order, and a fleet's own panel never said why an independent admiral was flying anywhere. Now `admiralStatus` answers for `follows: 'free'`
+too: tag **Deciding for itself** (`.st-free`, violet) + "Heading for X to engage the enemy there" / "Fighting for X" / the waiting reason
+(`waitSay`, hoisted out of `admiralWhere`), or the same grey no-choice tags (In a siege, Falling back, No ships left, Enemy arriving,
+Waiting for ships). The Status row replaces "Heading for" wherever it shows (`admiralPlanText` is only the fallback), and "Doing now"
+gives just where the admiral is (`admiralWhere(A, bare)`), so nothing is said twice. No short note in folded titles or Your admirals for
+admirals with no order. Checked on the offline page: Fleet and admirals and a fleet's panel. **On `v3-dev`, not live yet.**
 - `admiralReport(world, A)` (`src/world/world.js`, changes nothing): `{ order, then, doing, at, target, why, wait, until, follows, reason,
   enemyAhead }`. `follows`: `free` (no order) / `yes` / `preparing` (the order stands and he is getting ready: his "following orders to
   attack planet1 by waiting and building up forces") / `no` (something else first). Reasons: on-way, battle, through, coming-home, to-post,

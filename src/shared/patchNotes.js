@@ -17,7 +17,8 @@ export const PATCH_NOTES = [
   {
     id: '2026-12-19-admiral-status', date: '19 Dec 2026', title: 'Admirals: see whether your order is being followed, and why not',
     items: [
-      "Every admiral with an order now has a Status line under it, with the reason in a sentence. You'll find it on the admiral's world, on its fleet, and in Fleet and admirals.",
+      "Every admiral now has a Status line under its order, with the reason in a sentence. You'll find it on the admiral's world, on its fleet, and in Fleet and admirals.",
+      "Admirals on Independent command have it too: Deciding for itself, with where the admiral is heading and why (for example \"Heading for Rhoavex II to engage the enemy there\"), or what is holding it (In a siege, Falling back, Waiting for ships). It takes the place of the old Heading for line, and a fleet's own panel now shows it as well.",
       "Following orders (green), or Following orders: getting ready (blue) when the admiral is collecting ships at home or building up the fleet first because the world you sent it to is held too strongly.",
       "Not following orders for now (amber) is only shown when the admiral has chosen to do something else first: defending shipyards under attack, staying to fight an enemy fleet heading its way, or fighting somewhere else until the fleet is strong enough for your target.",
       "When the admiral has no choice, the Status names what is holding it instead: In a siege (nobody leaves a world under siege), Already in flight (a fleet can't turn round between worlds, so an order starts at its next stop), Falling back (it lost a battle and needs new ships), Enemy arriving, No ships left.",

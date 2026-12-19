@@ -1198,8 +1198,23 @@ const ORDER_TEXT = (A) => {
  */
 function admiralStatus(A) {
   const r = admiralReport(world, A);
-  if (!r || r.follows === 'free') return null;
+  if (!r) return null;
   const o = r.order, N = (id) => esc(world.planets[id]?.name ?? '?'), home = N(A.planet);
+  if (r.follows === 'free') {
+    // No order (owner, 19 Dec 2026, on his own admirals, all on Independent command: "both admirals screens are identical to how
+    // they were before"): what the admiral has decided to do, and why, in the same place.
+    const at = r.at != null ? N(r.at) : '?', T = r.target != null ? N(r.target) : at, why = WHY_TEXT[r.why] ? ` ${WHY_TEXT[r.why]}` : '';
+    const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+    const text = r.doing === 'siege' ? `Fighting for ${at}.`
+      : r.doing === 'falling-back' ? (r.reason === 'alone' ? `The admiral has no ships left and is going home to ${home} for new ones.` : r.reason === 'unwelcome' ? `The world the fleet stood at is no longer friendly, so it is going home to ${home}.` : `The fleet lost a battle and is falling back to ${home} for new ships.`)
+      : r.wait === 'held' ? `Nobody leaves a world under siege: the fleet fights the battle at ${at} first.`
+      : r.wait === 'pinned' ? `An enemy fleet is about to arrive at ${at}, and nobody leaves a world an enemy is about to attack. The fleet fights there first.`
+      : r.doing === 'waiting' ? (r.wait ? `${cap(waitSay(world.planets[r.at], r.wait))}.` : 'About to set off.')
+      : `${r.doing === 'leaving' ? 'Setting off' : 'Heading'} for ${T}${why}.`;
+    // (the same split as under an order: its own decision, or something it has no choice about)
+    const held = r.doing === 'falling-back' ? (r.reason === 'alone' ? 'No ships left' : 'Falling back') : r.wait === 'held' ? 'In a siege' : r.wait === 'pinned' ? 'Enemy arriving' : r.wait === 'home' ? 'Waiting for ships' : null;
+    return held ? { cls: 'st-cant', tag: held, text, free: true } : { cls: 'st-free', tag: 'Deciding for itself', text, free: true };
+  }
   const X = o.kind === 'player' ? esc(playerName(world, o.to)) : o.kind === 'home' ? home : N(o.to);
   const theirs = o.kind === 'player' ? `${X}'s worlds in reach are` : `${X} is`; // what is too strong for him
   const at = r.at != null ? N(r.at) : '?', T = r.target != null ? N(r.target) : at;
@@ -1219,7 +1234,7 @@ function admiralStatus(A) {
     'build-up': `${theirs} held too strongly for this fleet for now. The admiral is building up the fleet at ${at} and sets off when it is strong enough.`,
     warning: `Preparing an attack on a shipyard world: the fleet sets off within ${PLAN_NOTICE_HOURS} hours.`,
     late: 'The battle it would go to next starts before the fleet could get there, so it waits for that battle to end.',
-    'no-ships': 'No ships with the admiral yet: waiting at home for the shipyards to build some.',
+    'no-ships': `No ships with the admiral yet: ${r.at != null ? waitSay(world.planets[r.at], 'home') : 'waiting for ships'}.`,
     // no choice: something holds the fleet
     'siege-first': `Nobody leaves a world under siege: the fleet fights the battle at ${at} first, then ${after}.`,
     'in-flight': `The fleet was already flying to ${at} when the order came, and a fleet can't turn round between worlds. It ${o.kind === 'home' ? 'turns for home' : 'takes up the order'} when it gets there.${r.enemyAhead ? ` ${at} is an enemy world, so it has to fight the battle there first.` : ''}`,
@@ -1242,7 +1257,7 @@ function admiralStatus(A) {
   return { cls, tag, text };
 }
 /** The short form, for a folded section's title and the admirals list: ' not following' in its colour, or '' when the admiral is simply doing as told (or has no order). */
-const admiralStatusShort = (A) => { const st = admiralStatus(A); return !st || st.cls === 'st-yes' ? '' : `<span class="${st.cls}-t" title="${esc(`${st.tag}: ${st.text.replace(/<[^>]+>/g, '')}`)}">${st.cls === 'st-no' ? 'not following orders for now' : st.cls === 'st-cant' ? st.tag.toLowerCase() : 'getting ready'}</span>`; };
+const admiralStatusShort = (A) => { const st = admiralStatus(A); return !st || st.cls === 'st-yes' || st.free ? '' : `<span class="${st.cls}-t" title="${esc(`${st.tag}: ${st.text.replace(/<[^>]+>/g, '')}`)}">${st.cls === 'st-no' ? 'not following orders for now' : st.cls === 'st-cant' ? st.tag.toLowerCase() : 'getting ready'}</span>`; };
 const admiralStatusRow = (A) => { const st = admiralStatus(A); return st ? `<dt>Status</dt><dd><span class="tag ${st.cls}">${st.tag}</span> ${st.text}</dd>` : ''; };
 // 3.0 war planner (owner, 8 Dec 2026): why he chose where he's going.
 // (13 Dec 2026, the war council: what a commander trying to win would say; never that he looks for even fights: owner)
@@ -1256,7 +1271,7 @@ function admiralPlanText(A) {
   if (target === null || target === undefined || !world.planets[target]) return '';
   return `<dt>Heading for</dt><dd>${esc(world.planets[target].name)}${WHY_TEXT[why] ? ` <span class="hint">(${WHY_TEXT[why]})</span>` : ''}</dd>`;
 }
-function admiralWhere(A) {
+function admiralWhere(A, bare = false) {
   if (!A.active) return 'Without a fleet';
   if (A.fleet !== null) {
     const f = world.fleets.find((x) => x.id === A.fleet);
@@ -1266,9 +1281,14 @@ function admiralWhere(A) {
   }
   const P = world.planets[A.at], why = admiralWaits(world, A);
   const at = A.at === A.planet ? 'At home' : `At ${esc(P.name)}`;
+  if (bare) return `${at}${why ? '' : ', leaving now'}`; // (the Status line right above says why)
+  return `${at}${why ? `, ${waitSay(P, why)}` : ', leaving now'}`;
+}
+/** Why a parked admiral is waiting, as words (admiralWaits' reason; never that admirals look for even fights). */
+function waitSay(P, why) {
   const nb = P.yards.length ? Math.min(...P.yards.filter((y) => !yardIdle(y)).map((y) => y.next)) : Infinity;
   const say = { home: `waiting for ships${nb < Infinity ? ` (next ${SHIPS_PER_BUILD * P.yards.length} in <span data-arrive="${nb}"></span>)` : ''}`, defend: 'defending it: an enemy fleet is too near to go anywhere', pinned: 'an enemy fleet is on its way, so the fleet stays to defend it', meet: 'an enemy fleet is heading here, so the fleet stays to fight it', guard: 'an enemy fleet is close enough to attack these shipyards before the fleet could get back, so it stays', muster: 'building up the fleet: every enemy in reach is too strong for it for now', intercept: 'waiting to cut off the enemy fleet next door', prepare: `preparing an attack on a shipyard world: the fleet sets off within ${PLAN_NOTICE_HOURS} hours`, siege: 'waiting: the battle it would go to next starts before it could get there', held: 'a siege is under way here with enemies in it: the fleet can\'t leave until its battle is over', nothing: 'no enemy left to go for' };
-  return `${at}${why ? `, ${say[why]}` : ', leaving now'}`;
+  return say[why] ?? '';
 }
 function admiralPanel(P) {
   if (!world || P.owner === null) return '';
@@ -1288,9 +1308,8 @@ function admiralPanel(P) {
     <span class="hint">${fmt(A.total)} cr destroyed by this fleet · ${fmt(lv.need - lv.into)} more for level ${A.level + 1}</span></div>
     <dl class="kv">
       <dt>Orders</dt><dd>${ORDER_TEXT(A)}</dd>
-      ${admiralStatusRow(A)}
-      <dt>Doing now</dt><dd>${admiralWhere(A)}</dd>
-      ${admiralPlanText(A)}
+      ${admiralStatusRow(A) || admiralPlanText(A)}
+      <dt>Doing now</dt><dd>${admiralWhere(A, !!admiralStatus(A))}</dd>
       <dt>Bonuses</dt><dd>${(() => { const b = admiralBonus(world, A), B = BOONS[world.planets[A.planet].boon]; const t = bonusText(b), cw = commonwealthBonus(world, A);
         const inc = [B ? `<span style="color:${B.color}">${B.name}</span>` : '', cw.add > 0 ? `Commonwealth +${pctOf(cw.add)} for ${cw.species} species at home` : ''].filter(Boolean).join(', ');
         return `${t || 'none yet'}${inc ? ` <span class="hint">(incl. ${inc})</span>` : ''}<br><span class="hint">Damage and health: only the ships with the admiral, in the admiral's battles. Income: ${esc(world.planets[A.planet].name)}'s tax. Level ${A.level + 1}: +${pctOf(ADMIRAL_LEVEL_BONUS)} more of each.${govOf(world, A.owner) === 'commonwealth' ? ` Commonwealth: +${pctOf(COMMONWEALTH_SPECIES_BONUS)} more of each for every species living on ${esc(world.planets[A.planet].name)}.` : ''}</span>`; })()}</dd>
@@ -1446,7 +1465,7 @@ function visitingAdmirals(P) {
   for (const A of here) {
     const ships = admiralShips(world, A);
     html += `<div class="route"><b>Admiral ${esc(A.name)}</b> <span class="tag">level ${A.level}</span> <span class="hint">of ${esc(world.planets[A.planet].name)}</span></div>
-      <dl class="kv"><dt>Orders</dt><dd>${ORDER_TEXT(A)}</dd>${admiralStatusRow(A)}${admiralPlanText(A)}<dt>Ships with the admiral</dt><dd>${countShips(ships) ? forceText(countShips(ships), fleetValue(world, ships)) : 'no ships'}</dd><dt>Whole fleet</dt><dd>${forceText(countShips(ships) + 1, fleetValue(world, ships) + worthOf(world, A.ship))} <span class="hint">with the admiral's ship</span></dd></dl>`;
+      <dl class="kv"><dt>Orders</dt><dd>${ORDER_TEXT(A)}</dd>${admiralStatusRow(A) || admiralPlanText(A)}<dt>Ships with the admiral</dt><dd>${countShips(ships) ? forceText(countShips(ships), fleetValue(world, ships)) : 'no ships'}</dd><dt>Whole fleet</dt><dd>${forceText(countShips(ships) + 1, fleetValue(world, ships) + worthOf(world, A.ship))} <span class="hint">with the admiral's ship</span></dd></dl>`;
     html += admiralOrderRows(A) + admiralStanceRow(A);
     html += `<div class="row"><button class="small" data-act="goto" data-planet="${A.planet}">Show the admiral's home</button></div>`;
   }
@@ -1750,7 +1769,7 @@ async function setAdmOrder(aid, order) {
   const A = world.admirals[aid];
   // (19 Dec 2026: and at once what the admiral makes of it, when that isn't simply doing it)
   const st = admiralStatus(A), plain = (h) => h.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
-  toast(`Admiral ${A.name}: ${plain(ORDER_NAME(A.recall ? { kind: 'home' } : A.order || {}))}.${st && st.cls !== 'st-yes' ? ` ${st.tag}: ${plain(st.text)}` : ''}`);
+  toast(`Admiral ${A.name}: ${plain(ORDER_NAME(A.recall ? { kind: 'home' } : A.order || {}))}.${st && st.cls !== 'st-yes' && !st.free ? ` ${st.tag}: ${plain(st.text)}` : ''}`);
   save(); renderPanel(true); renderEvents();
 }
 async function setAdmStance(aid, o) { // one admiral's ship, or 'all'
@@ -3043,7 +3062,7 @@ function admiralStanceRows() {
   const row = (id, name, hint, s) => {
     const sel = (key, info) => `<select data-ord="${key}" data-adm="${esc(id)}" title="${esc(info[s[key]]?.hint || 'Your admirals\' ships differ. Pick one to set them all.')}">${s[key] ? '' : '<option value="" selected disabled>Mixed</option>'}${stanceOptions(info, s[key])}</select>`;
     const A = world.admirals[id];
-    const more = A ? `<div class="ords"><dl class="kv"><dt>Orders</dt><dd>${ORDER_TEXT(A)}</dd>${admiralStatusRow(A)}<dt>Doing now</dt><dd>${admiralWhere(A)}</dd>${admiralPlanText(A)}</dl>${admiralOrderRows(A)}<div class="row"><button class="small" data-act="goto" data-planet="${A.at ?? A.planet}">Show on the map</button></div></div>` : '';
+    const more = A ? `<div class="ords"><dl class="kv"><dt>Orders</dt><dd>${ORDER_TEXT(A)}</dd>${admiralStatusRow(A) || admiralPlanText(A)}<dt>Doing now</dt><dd>${admiralWhere(A, !!admiralStatus(A))}</dd></dl>${admiralOrderRows(A)}<div class="row"><button class="small" data-act="goto" data-planet="${A.at ?? A.planet}">Show on the map</button></div></div>` : '';
     return `<div class="order${A ? ' adm' : ''}"><div class="nm"><b title="${esc(name)}">${esc(name)}</b><span class="hint">${hint}</span></div><label>Ship's stance${sel('stance', STANCE_INFO)}</label><label>Start${sel('place', PLACE_INFO)}</label>${more}</div>`;
   };
   const all = list.map((A) => admiralStance(world, A)), same = (k) => (all.every((s) => s[k] === all[0][k]) ? all[0][k] : null);
