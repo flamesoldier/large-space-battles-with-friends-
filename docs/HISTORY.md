@@ -17,7 +17,7 @@ the end still applies.
 **Admirals say whether they are following their order, and why not (owner, 19 Dec 2026: "My players are confused when an admiral isn't
 doing what they are telling it to do. To help I think we should make it more clear what a admiral is doing and why and when an admiral is
 disobeying orders and why for instance disobeying order to return home to fight at planet1 or following orders to attack planet1 by
-waiting and building up forces")**, **on `v3-dev`, not live yet**.
+waiting and building up forces")**, **live 19 Dec 2026** (his, on the revised version: "this seems really good, make it live").
 *His correction on seeing the first version (19 Dec):* "when i said not following orders i meant more as in a admiral choosing to do
 something that's not requested like flying to fight in a battle at a neighboring planet when ordered to go home. if they are in a siege
 they have no choice but you can show in a siege for that if you would like". So a fourth kind, `follows: 'cant'` (grey tag naming what
