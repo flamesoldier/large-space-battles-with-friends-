@@ -10,10 +10,11 @@ export const PATCH_NOTES = [
   {
     id: '2026-12-19-admiral-status', date: '19 Dec 2026', title: 'Admirals: see whether your order is being followed, and why not',
     items: [
-      "Every admiral with an order now has a Status line under it: Following orders (green), Following orders: getting ready (blue) or Not following orders for now (amber), with the reason in a sentence. You'll find it on the admiral's world, on its fleet, and in Fleet and admirals.",
-      "It tells you, for example, that an admiral called home is held by a siege and comes home after its battle; that an admiral told to attack a world is collecting ships at home or building up the fleet first because that world is held too strongly; that it is defending shipyards under attack first; or that the fleet lost a battle and is falling back for new ships.",
-      "An order given while a fleet is already flying starts at its next stop: a fleet can't turn round between worlds. The Status line says so, and says when the stop ahead is an enemy world it will have to fight at first.",
-      "The Admiral section of a world (which starts folded) and the Your admirals list now show \"not following orders for now\" or \"getting ready\" next to an admiral that isn't simply doing as told.",
+      "Every admiral with an order now has a Status line under it, with the reason in a sentence. You'll find it on the admiral's world, on its fleet, and in Fleet and admirals.",
+      "Following orders (green), or Following orders: getting ready (blue) when the admiral is collecting ships at home or building up the fleet first because the world you sent it to is held too strongly.",
+      "Not following orders for now (amber) is only shown when the admiral has chosen to do something else first: defending shipyards under attack, staying to fight an enemy fleet heading its way, or fighting somewhere else until the fleet is strong enough for your target.",
+      "When the admiral has no choice, the Status names what is holding it instead: In a siege (nobody leaves a world under siege), Already in flight (a fleet can't turn round between worlds, so an order starts at its next stop), Falling back (it lost a battle and needs new ships), Enemy arriving, No ships left.",
+      "The Admiral section of a world (which starts folded) and the Your admirals list now show the same in a few words next to an admiral that isn't simply doing as told.",
       "When you give an order, the message that pops up says straight away if the admiral can't act on it yet, and why. Long messages now stay on screen long enough to read.",
       "Come home shows as its own order, with the order the admiral goes back to afterwards. \"Where\" is now called \"Doing now\".",
     ],

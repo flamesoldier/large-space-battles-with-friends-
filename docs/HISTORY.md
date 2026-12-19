@@ -18,6 +18,14 @@ the end still applies.
 doing what they are telling it to do. To help I think we should make it more clear what a admiral is doing and why and when an admiral is
 disobeying orders and why for instance disobeying order to return home to fight at planet1 or following orders to attack planet1 by
 waiting and building up forces")**, **on `v3-dev`, not live yet**.
+*His correction on seeing the first version (19 Dec):* "when i said not following orders i meant more as in a admiral choosing to do
+something that's not requested like flying to fight in a battle at a neighboring planet when ordered to go home. if they are in a siege
+they have no choice but you can show in a siege for that if you would like". So a fourth kind, `follows: 'cant'` (grey tag naming what
+holds the fleet: In a siege / Already in flight / Falling back / No ships left / Enemy arriving / No way there; reasons siege-first,
+in-flight, beaten, alone, unwelcome, pinned, nothing), and **`no` ("Not following orders for now", amber) is only ever the admiral's own
+choice**: shipyards, too-strong, enemy-coming (`meet`), guard, intercept, other. A called-home admiral never chooses otherwise in the
+code (parked, `admiralPlan` sends it home at once): under Come home the status is only ever following, In a siege or Already in flight
+(a test checks no `home no …` turns up). (Below, read the first version's "no" list with that split.)
 - `admiralReport(world, A)` (`src/world/world.js`, changes nothing): `{ order, then, doing, at, target, why, wait, until, follows, reason,
   enemyAhead }`. `follows`: `free` (no order) / `yes` / `preparing` (the order stands and he is getting ready: his "following orders to
   attack planet1 by waiting and building up forces") / `no` (something else first). Reasons: on-way, battle, through, coming-home, to-post,

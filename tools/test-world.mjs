@@ -2189,10 +2189,10 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
       const { admiralReport } = await import('../src/world/world.js');
       As.order = { kind: 'attack', to: ws.planets.find((p) => p.owner === 1).id };
       let r = admiralReport(ws, As);
-      ok(r.order.kind === 'home' && r.then?.kind === 'attack' && r.follows === 'no' && r.reason === 'siege-first' && r.at === Q.id && r.doing === 'waiting', 'report: called home but held by the siege: not following for now, the siege first, his standing order after');
+      ok(r.order.kind === 'home' && r.then?.kind === 'attack' && r.follows === 'cant' && r.reason === 'siege-first' && r.at === Q.id && r.doing === 'waiting', 'report: called home but held by the siege: no choice of his (never "not following orders"), the siege first, his standing order after');
       As.back = 'beaten'; // the game's own recall (a retreat stopped by this siege) is not the player's order
       r = admiralReport(ws, As);
-      ok(r.order.kind === 'attack' && r.follows === 'no' && r.reason === 'siege-first', 'report: a retreat stopped by a siege leaves his order as the player gave it');
+      ok(r.order.kind === 'attack' && r.follows === 'cant' && r.reason === 'siege-first', 'report: a retreat stopped by a siege leaves his order as the player gave it');
       delete As.back; As.order = { kind: 'none' };
       ok(admiralReport(ws, As).order.kind === 'home' && admiralReport(structuredClone({ ...ws, admirals: { [As.id]: { ...As, recall: false } } }), { ...As, recall: false }).follows === 'free', 'report: no order, nothing to follow or disobey');
     }
@@ -4051,7 +4051,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(recs.some((r) => r.what === 'home') && recs.some((r) => r.what === 'order' && r.order) && JSON.stringify(recs).length / recs.length < 220, `and being sent home and orders given (${recs.length} lines, ${Math.round(JSON.stringify(recs).length / recs.length)} bytes each)`);
   ok(Array.isArray(states) && states.every((x) => x.a && Number.isInteger(x.at) && typeof x.why === 'string' && x.n > 0), `each hour: who is parked with ships, and why (${states?.length} then)`);
   // 19 Dec 2026: what every admiral is doing about its order (admiralReport): always an answer, with a reason the page has a sentence for.
-  const REASONS = { yes: ['on-way', 'battle', 'through', 'coming-home', 'to-post', 'at-post', 'in-reach'], preparing: ['gather', 'build-up', 'warning', 'late', 'no-ships'], no: ['siege-first', 'in-flight', 'beaten', 'alone', 'unwelcome', 'shipyards', 'too-strong', 'enemy-coming', 'guard', 'intercept', 'nothing', 'other'] };
+  const REASONS = { yes: ['on-way', 'battle', 'through', 'coming-home', 'to-post', 'at-post', 'in-reach'], preparing: ['gather', 'build-up', 'warning', 'late', 'no-ships'], cant: ['siege-first', 'in-flight', 'beaten', 'alone', 'unwelcome', 'pinned', 'nothing'], no: ['shipyards', 'too-strong', 'enemy-coming', 'guard', 'intercept', 'other'] };
   const tally = {}; let reports = 0, wrong = 0, lastH = -1, early = 0, muster = 0;
   const look = (w) => {
     const h = Math.floor(w.clock / HOUR_MS); if (h === lastH) return; lastH = h;
@@ -4067,7 +4067,9 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   playGame(4, { ...o, players: 8, days: 6, pre: look, hook: look });
   const has = (k) => tally[k] > 0, other = Object.entries(tally).filter(([k]) => k.endsWith(' other')).reduce((a, [, n]) => a + n, 0);
   ok(reports > 2000 && wrong === 0, `every admiral has a report every hour, with a reason of its kind (${reports} reports)`);
-  ok(has('attack yes on-way') && has('attack preparing gather') && has('attack no too-strong') && has('player preparing build-up') && has('home no siege-first') && has('home yes coming-home') && has('defend yes in-reach') && has('attack no beaten'), 'following, getting ready and not following all turn up, each for its own reason');
+  ok(has('attack yes on-way') && has('attack preparing gather') && has('attack no too-strong') && has('player preparing build-up') && has('home cant siege-first') && has('home yes coming-home') && has('defend yes in-reach') && has('attack cant beaten') && has('attack no shipyards'), 'following, getting ready, held and not following all turn up, each for its own reason');
+  // Owner, 19 Dec 2026: "not following orders" is the admiral choosing something else; in a siege (or in flight, or beaten) it has no choice.
+  ok(!Object.keys(tally).some((k) => / no (siege-first|in-flight|beaten|alone|unwelcome|pinned|nothing)$/.test(k)) && !Object.keys(tally).some((k) => k.startsWith('home no ')), `"not following orders" is only ever his own choice: never for a siege, a flight already begun or a lost battle, and never under Come home (${Object.keys(tally).filter((k) => k.includes(' no ')).join(', ')})`);
   ok(early > 0 && muster > 0 && other * 100 < reports, `an order given in flight starts at the next stop (${early}); building up is following the order (${muster}); hardly ever no better reason than "something else first" (${other})`);
   const page = (await import('node:fs')).readFileSync(new URL('../src/galaxy/app.js', import.meta.url), 'utf8');
   const table = page.slice(page.indexOf('function admiralStatus('), page.indexOf('const admiralStatusRow'));

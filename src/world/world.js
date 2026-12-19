@@ -2462,11 +2462,14 @@ export function admiralWaits(world, A) {
  *   { order: { kind: 'none' | 'attack' | 'defend' | 'player' | 'home', to }, then (the standing order under a Come home),
  *     doing: 'siege' | 'falling-back' | 'flying' | 'waiting' | 'leaving', at (the world: of the siege / his next stop / where
  *     he stands), target + why (where he is heading and the planner's reason), wait (admiralWaits, when waiting), until,
- *     follows: 'free' (no order) | 'yes' | 'preparing' (the order stands and he is getting ready for it) | 'no' (something
- *     else first), reason (a code the page turns into a sentence), enemyAhead }
+ *     follows: 'free' (no order) | 'yes' | 'preparing' (the order stands and he is getting ready for it) | 'cant' (he has
+ *     no choice: something holds him) | 'no' (he has chosen to do something else first), reason (a code the page turns into
+ *     a sentence), enemyAhead }
+ * Owner, 19 Dec 2026: "when i said not following orders i meant more as in a admiral choosing to do something that's not
+ * requested… if they are in a siege they have no choice": so 'no' is only ever his own choice.
  * Changes nothing. Reasons: on-way, battle, through, coming-home, to-post, at-post, in-reach (yes); gather, build-up, warning,
- * late, no-ships (preparing); siege-first, in-flight, beaten, alone, unwelcome, shipyards, too-strong, enemy-coming, guard,
- * intercept, nothing, other (no).
+ * late, no-ships (preparing); siege-first, in-flight, beaten, alone, unwelcome, pinned, nothing (cant); shipyards,
+ * too-strong, enemy-coming, guard, intercept, other (no).
  */
 export function admiralReport(world, A) {
   if (!A?.active) return null;
@@ -2480,7 +2483,7 @@ export function admiralReport(world, A) {
   const back = () => (A.back && A.back !== 'called' ? A.back : countShips(admiralShips(world, A)) ? 'beaten' : 'alone');
   // How a move to `target` for the planner's reason `why` stands with the order.
   const move = (target, why) => {
-    if (order.kind === 'home') return target === home ? ['yes', 'coming-home'] : ['no', 'in-flight'];
+    if (order.kind === 'home') return target === home ? ['yes', 'coming-home'] : ['cant', 'in-flight'];
     if (why === 'gather' && target === home && order.kind !== 'defend') return ['preparing', 'gather'];
     if (order.kind === 'defend') return isGoal(target) || why === 'cover' ? ['yes', 'to-post'] : ['yes', 'in-reach']; // (Defend: he fights and captures within reach of it)
     if (isGoal(target)) return ['yes', 'on-way'];
@@ -2492,34 +2495,35 @@ export function admiralReport(world, A) {
     const early = order.kind !== 'none' && A.orderAt != null && A.orderAt > f.depart; // this flight began before the order was given
     if (f.wait != null) {
       const sg = world.sieges.find((x) => x.id === f.wait);
-      let how = order.kind === 'home' ? ['no', 'siege-first'] : isGoal(S.id) ? ['yes', 'battle'] : order.kind === 'defend' ? ['yes', 'in-reach'] : A.aim !== S.id && isGoal(A.aim) ? ['yes', 'through'] : order.kind === 'attack' ? ['no', 'too-strong'] : ['no', 'siege-first'];
-      if (early && !isGoal(S.id) && order.kind !== 'home') how = ['no', 'siege-first']; // (he was on his way here before the order came)
+      let how = order.kind === 'home' ? ['cant', 'siege-first'] : isGoal(S.id) ? ['yes', 'battle'] : order.kind === 'defend' ? ['yes', 'in-reach'] : A.aim !== S.id && isGoal(A.aim) ? ['yes', 'through'] : order.kind === 'attack' ? ['no', 'too-strong'] : ['cant', 'siege-first'];
+      if (early && !isGoal(S.id) && order.kind !== 'home') how = ['cant', 'siege-first']; // (he was on his way here before the order came)
       return out('siege', how, { at: S.id, target: S.id, until: sg?.startsAt ?? world.clock });
     }
-    if (f.retreat) return out('falling-back', order.kind === 'home' ? ['yes', 'coming-home'] : ['no', back()], { at: S.id, target: home, until: f.next });
+    if (f.retreat) return out('falling-back', order.kind === 'home' ? ['yes', 'coming-home'] : ['cant', back()], { at: S.id, target: home, until: f.next });
     let how = move(A.aim ?? f.to, A.why);
-    if (early && how[0] !== 'yes') how = ['no', 'in-flight']; // set off before the order came, for something else: the order starts at his next stop
+    if (early && how[0] !== 'yes') how = ['cant', 'in-flight']; // set off before the order came, for something else: the order starts at his next stop
     return out('flying', how, { at: S.id, target: A.aim ?? f.to, why: A.why ?? null, until: f.next, ...(how[1] === 'in-flight' && !allied(world, S.owner, A.owner) ? { enemyAhead: true } : {}) });
   }
   if (A.at === null) return null;
   const P = world.planets[A.at], w = admiralWaits(world, A), here = { at: P.id, ...(w ? { wait: w } : {}) };
   if (w) {
     const post = order.kind === 'defend' && (order.to === P.id || w === 'defend');
-    const how = w === 'held' ? (isGoal(P.id) && order.kind !== 'home' ? ['yes', 'battle'] : ['no', 'siege-first'])
+    const how = w === 'held' ? (isGoal(P.id) && order.kind !== 'home' ? ['yes', 'battle'] : ['cant', 'siege-first'])
       : w === 'home' ? ['preparing', 'no-ships']
       : w === 'defend' ? ['yes', 'at-post']
-      : w === 'pinned' || w === 'meet' ? (post ? ['yes', 'at-post'] : ['no', 'enemy-coming'])
+      : w === 'pinned' ? (post ? ['yes', 'at-post'] : ['cant', 'pinned']) // (the rule: nobody leaves a world an enemy fleet is on its last lane to)
+      : w === 'meet' ? (post ? ['yes', 'at-post'] : ['no', 'enemy-coming'])
       : w === 'guard' ? (post ? ['yes', 'at-post'] : ['no', 'guard'])
       : w === 'muster' ? (post ? ['yes', 'at-post'] : ['preparing', 'build-up'])
       : w === 'intercept' ? (order.kind === 'defend' ? ['yes', 'in-reach'] : ['no', 'intercept'])
       : w === 'prepare' ? (order.kind === 'defend' ? ['yes', 'in-reach'] : ['preparing', 'warning'])
       : w === 'siege' ? ['preparing', 'late']
-      : ['no', 'nothing'];
+      : ['cant', 'nothing'];
     return out('waiting', order.kind === 'home' && w !== 'held' ? ['yes', 'coming-home'] : how, here);
   }
   const next = admiralNextMove(world, A);
   if (!next) return out('waiting', order.kind === 'home' ? ['yes', 'coming-home'] : ['yes', 'on-way'], here);
-  if (next.home) return out('leaving', order.kind === 'home' ? ['yes', 'coming-home'] : ['no', back()], { ...here, target: home, why: 'gather' });
+  if (next.home) return out('leaving', order.kind === 'home' ? ['yes', 'coming-home'] : ['cant', back()], { ...here, target: home, why: 'gather' });
   return out('leaving', move(next.target, next.why ?? null), { ...here, target: next.target, why: next.why ?? null });
 }
 

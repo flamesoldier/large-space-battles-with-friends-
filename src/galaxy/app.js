@@ -1191,7 +1191,8 @@ const ORDER_TEXT = (A) => {
 /**
  * 19 Dec 2026 (owner: "players are confused when an admiral isn't doing what they are telling it to do… make it more clear what
  * a admiral is doing and why and when an admiral is disobeying orders and why"): under every order, one line that says whether
- * the admiral is following it, getting ready for it, or doing something else first, and why (world.js admiralReport gives the
+ * the admiral is following it, getting ready for it, held by something it has no choice about (a siege, a flight already
+ * begun, a lost battle), or has chosen to do something else first ("not following orders": only ever its own choice), and why (world.js admiralReport gives the
  * reason; the sentences are here). Never that admirals look for even fights (the war council is secret).
  * Returns { cls, tag, text } or null (no order to follow).
  */
@@ -1219,25 +1220,29 @@ function admiralStatus(A) {
     warning: `Preparing an attack on a shipyard world: the fleet sets off within ${PLAN_NOTICE_HOURS} hours.`,
     late: 'The battle it would go to next starts before the fleet could get there, so it waits for that battle to end.',
     'no-ships': 'No ships with the admiral yet: waiting at home for the shipyards to build some.',
-    // something else first
-    'siege-first': `A siege is under way at ${at} with enemies in it, and nobody leaves a world under siege. The fleet fights that battle first, then ${after}.`,
+    // no choice: something holds the fleet
+    'siege-first': `Nobody leaves a world under siege: the fleet fights the battle at ${at} first, then ${after}.`,
     'in-flight': `The fleet was already flying to ${at} when the order came, and a fleet can't turn round between worlds. It ${o.kind === 'home' ? 'turns for home' : 'takes up the order'} when it gets there.${r.enemyAhead ? ` ${at} is an enemy world, so it has to fight the battle there first.` : ''}`,
     beaten: `The fleet lost a battle and is falling back to ${home} for new ships. After that it ${after}.`,
     alone: `The admiral has no ships left and is going home to ${home} for new ones. After that it ${after}.`,
+    nothing: o.kind === 'player' ? `None of ${X}'s worlds can be reached right now.` : `The fleet has no way to reach ${X} right now.`,
     unwelcome: `The world the fleet stood at is no longer friendly, so it is going home to ${home}. After that it ${after}.`,
+    pinned: `An enemy fleet is about to arrive at ${at}, and nobody leaves a world an enemy is about to attack. The fleet fights there first, then ${after}.`,
+    // the admiral's own choice: something else first
     shipyards: r.why === 'repel' ? `An enemy fleet is attacking ${T}: the fleet drives it off first, then ${after}.` : `The shipyards at ${T} are under attack and need this fleet: it defends them first, then ${after}.`,
     'too-strong': `${X} is held too strongly for this fleet for now. Rather than lose the fleet there, the admiral is ${r.doing === 'siege' ? `fighting for ${at}` : `going for ${T}`} first${r.doing === 'siege' ? '' : whyT} and attacks ${X} when the fleet has the strength.`,
     'enemy-coming': `An enemy fleet is heading for ${at}, so the fleet stays to fight it. After that it ${after}.`,
     guard: `An enemy fleet is close enough to attack the shipyards at ${at} before the fleet could get back, so it stays to protect them for now.`,
     intercept: `Waiting at ${at} to cut off the enemy fleet next door. After that it ${after}.`,
-    nothing: o.kind === 'player' ? `None of ${X}'s worlds can be reached right now.` : `The fleet has no way to reach ${X} right now.`,
     other: `The admiral is going for ${T} first${whyT}, then ${after}.`,
   }[r.reason] ?? '';
-  const [cls, tag] = r.follows === 'yes' ? ['st-yes', 'Following orders'] : r.follows === 'preparing' ? ['st-prep', 'Following orders: getting ready'] : ['st-no', 'Not following orders for now'];
+  // "Not following orders" is only ever the admiral's own choice (owner, 19 Dec 2026); held by something, the tag names what holds it.
+  const HELD = { 'siege-first': 'In a siege', 'in-flight': 'Already in flight', beaten: 'Falling back', unwelcome: 'Falling back', alone: 'No ships left', pinned: 'Enemy arriving', nothing: 'No way there' };
+  const [cls, tag] = r.follows === 'yes' ? ['st-yes', 'Following orders'] : r.follows === 'preparing' ? ['st-prep', 'Following orders: getting ready'] : r.follows === 'cant' ? ['st-cant', HELD[r.reason] ?? 'Held up'] : ['st-no', 'Not following orders for now'];
   return { cls, tag, text };
 }
 /** The short form, for a folded section's title and the admirals list: ' not following' in its colour, or '' when the admiral is simply doing as told (or has no order). */
-const admiralStatusShort = (A) => { const st = admiralStatus(A); return !st || st.cls === 'st-yes' ? '' : `<span class="${st.cls}-t" title="${esc(`${st.tag}: ${st.text.replace(/<[^>]+>/g, '')}`)}">${st.cls === 'st-no' ? 'not following orders for now' : 'getting ready'}</span>`; };
+const admiralStatusShort = (A) => { const st = admiralStatus(A); return !st || st.cls === 'st-yes' ? '' : `<span class="${st.cls}-t" title="${esc(`${st.tag}: ${st.text.replace(/<[^>]+>/g, '')}`)}">${st.cls === 'st-no' ? 'not following orders for now' : st.cls === 'st-cant' ? st.tag.toLowerCase() : 'getting ready'}</span>`; };
 const admiralStatusRow = (A) => { const st = admiralStatus(A); return st ? `<dt>Status</dt><dd><span class="tag ${st.cls}">${st.tag}</span> ${st.text}</dd>` : ''; };
 // 3.0 war planner (owner, 8 Dec 2026): why he chose where he's going.
 // (13 Dec 2026, the war council: what a commander trying to win would say; never that he looks for even fights: owner)
@@ -1436,7 +1441,8 @@ function visitingAdmirals(P) {
   if (!world.admirals) return '';
   const here = Object.values(world.admirals).filter((A) => A.active && A.owner === ui.me && A.at === P.id && A.planet !== P.id);
   if (!here.length) return '';
-  let html = `<h2>${here.length === 1 ? 'Admiral here' : `Admirals here (${here.length})`}</h2>`;
+  const short1 = here.length === 1 ? admiralStatusShort(here[0]) : ''; // (folded, the title says when a lone visiting admiral isn't simply doing as told)
+  let html = `<h2>${here.length === 1 ? `Admiral here${short1 ? ` (${short1})` : ''}` : `Admirals here (${here.length})`}</h2>`;
   for (const A of here) {
     const ships = admiralShips(world, A);
     html += `<div class="route"><b>Admiral ${esc(A.name)}</b> <span class="tag">level ${A.level}</span> <span class="hint">of ${esc(world.planets[A.planet].name)}</span></div>
