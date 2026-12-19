@@ -768,11 +768,11 @@ export class Game {
         try { design = decodeDesign(a.design); } catch (e) { return { ok: false, error: e.message }; }
         return editMerchantYard(W, pid, planet, a.yard, design);
       }
-      case 'route': { // 3.0 trade: a world's trade route { planet, stops: [planet ids] | null }
+      case 'route': { // 3.0 trade: a world's trade route { planet, stops: [planet ids] | null }. No length cap (19 Dec 2026: was 50, which refused galaxy-sized routes); a route can't visit a world twice, so it is never longer than nP.
         const planet = index(a.planet, nP);
         if (planet === null) return { ok: false, error: 'No such world.' };
         if (a.stops === null) return setRoute(W, pid, planet, null);
-        if (!Array.isArray(a.stops) || a.stops.length > 50 || !a.stops.every((x) => Number.isInteger(x))) return { ok: false, error: 'No such route.' };
+        if (!Array.isArray(a.stops) || a.stops.length > nP || !a.stops.every((x) => Number.isInteger(x))) return { ok: false, error: 'No such route.' };
         return setRoute(W, pid, planet, a.stops);
       }
       case 'gift': {

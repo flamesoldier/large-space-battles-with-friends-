@@ -8,6 +8,12 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-19-long-routes', date: '19 Dec 2026', title: 'Fix: long trade routes would not save',
+    items: [
+      "Trade routes with more than 50 stops can now be saved. Save route used to refuse them with \"No such route.\" A route can now go through every world in the galaxy you're allowed to trade at.",
+    ],
+  },
+  {
     id: '2026-12-19-merchant-jump', date: '19 Dec 2026', title: 'Fix: merchant ships jumping away after the pirates were beaten',
     items: [
       "An unarmed merchant ship no longer jumps away (with the teleport flash) once every pirate in the battle is destroyed or has lost its guns. With nothing left to run from, it now just stays. Battle results don't change: your merchants keep their cargo either way.",

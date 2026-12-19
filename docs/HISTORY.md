@@ -14,6 +14,11 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Fix: long trade routes wouldn't save (owner, 19 Dec 2026: "one of my players wants to make a trade route that's the size of the whole galaxy and he said the save route button didn't work")**. Not live yet (on `v3-dev`).
+- Cause: the server's `route` action (`server/game.mjs`) refused any route over 50 stops with "No such route." (the offline page has no such check, and the standing rule is no route length cap). Live galaxy: 210 worlds, longest saved route 39 stops.
+- Fix: the cap is now the number of worlds in the galaxy (`nP`); `routeProblem` already refuses a world twice, so a real route never reaches it. A 210-stop request is ~1 KB, far under `MAX_BODY`. No save format change.
+- Patch note `2026-12-19-long-routes`.
+
 **Fix: an unarmed merchant jumped out at the start of a battle the merchants had already won (owner, 19 Dec 2026: "why did this merchant ship teleport out? that's only for admirals", then "the merchant immediately teleported away at the start of the battle")**. Not live yet (on `v3-dev`).
 - His replay (Draistis): 2 merchants (one unarmed with 100 cargo holds, one with a laser) vs 1 pirate with a single missile launcher. The laser merchant destroyed the pirate at 0.7 s; at the next escape check (1.0 s) `escapeMerchants` found no armed enemy, so `near` was Infinity, `near - escFrom` beat `MERCHANT_ESCAPE` and the unarmed ship "got away" with the teleport effect at 1.1 s.
 - Fix (`escapeMerchants`, `src/sim/battle.js`): with no armed enemy left (destroyed or disarmed) a merchant has nothing to run from and stays. Result of a battle unchanged (when the merchants hold, escaped and surviving ships both sail with their cargo); only the jump is gone. Battles without merchants untouched.
