@@ -2183,6 +2183,19 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     ok(admiralWaits(ws, As) === 'held' && holdReason(ws, Q, 0, { [d]: 4 }) === 'held', 'under siege: he and the ships there are held');
     dispatchAll(ws);
     ok(As.at === Q.id && !ws.fleets.some((f) => f.adm === As.id), 'called home during a siege, he stays for its battle');
+    {
+      // 19 Dec 2026 (owner: "when an admiral is disobeying orders and why for instance disobeying order to return home to fight at planet1"):
+      // the page is told so (admiralReport).
+      const { admiralReport } = await import('../src/world/world.js');
+      As.order = { kind: 'attack', to: ws.planets.find((p) => p.owner === 1).id };
+      let r = admiralReport(ws, As);
+      ok(r.order.kind === 'home' && r.then?.kind === 'attack' && r.follows === 'no' && r.reason === 'siege-first' && r.at === Q.id && r.doing === 'waiting', 'report: called home but held by the siege: not following for now, the siege first, his standing order after');
+      As.back = 'beaten'; // the game's own recall (a retreat stopped by this siege) is not the player's order
+      r = admiralReport(ws, As);
+      ok(r.order.kind === 'attack' && r.follows === 'no' && r.reason === 'siege-first', 'report: a retreat stopped by a siege leaves his order as the player gave it');
+      delete As.back; As.order = { kind: 'none' };
+      ok(admiralReport(ws, As).order.kind === 'home' && admiralReport(structuredClone({ ...ws, admirals: { [As.id]: { ...As, recall: false } } }), { ...As, recall: false }).follows === 'free', 'report: no order, nothing to follow or disobey');
+    }
     ok(!sendFleet(ws, 0, Q.id, home, { [d]: 1 }).ok, 'no ships can be sent out of a world under siege');
     ws.fleets = ws.fleets.filter((f) => f.id !== 88888); ws.sieges[ws.sieges.length - 1].fleets = [];
     ok(admiralWaits(ws, As) !== 'held', 'a siege with no enemy of his in it holds nothing');
@@ -4037,6 +4050,30 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(go.some((r) => Array.isArray(r.odds) && r.odds.length === 3 && r.odds[0] > 0) && go.some((r) => r.why === 'gather') && go.some((r) => r.order), 'with why, the odds he counted on and his player\'s order');
   ok(recs.some((r) => r.what === 'home') && recs.some((r) => r.what === 'order' && r.order) && JSON.stringify(recs).length / recs.length < 220, `and being sent home and orders given (${recs.length} lines, ${Math.round(JSON.stringify(recs).length / recs.length)} bytes each)`);
   ok(Array.isArray(states) && states.every((x) => x.a && Number.isInteger(x.at) && typeof x.why === 'string' && x.n > 0), `each hour: who is parked with ships, and why (${states?.length} then)`);
+  // 19 Dec 2026: what every admiral is doing about its order (admiralReport): always an answer, with a reason the page has a sentence for.
+  const REASONS = { yes: ['on-way', 'battle', 'through', 'coming-home', 'to-post', 'at-post', 'in-reach'], preparing: ['gather', 'build-up', 'warning', 'late', 'no-ships'], no: ['siege-first', 'in-flight', 'beaten', 'alone', 'unwelcome', 'shipyards', 'too-strong', 'enemy-coming', 'guard', 'intercept', 'nothing', 'other'] };
+  const tally = {}; let reports = 0, wrong = 0, lastH = -1, early = 0, muster = 0;
+  const look = (w) => {
+    const h = Math.floor(w.clock / HOUR_MS); if (h === lastH) return; lastH = h;
+    for (const A of Object.values(w.admirals)) {
+      if (!A.active) continue;
+      const r = W3.admiralReport(w, A); reports++;
+      if (!r || (r.follows === 'free') !== (r.order.kind === 'none') || (r.follows !== 'free' && !REASONS[r.follows]?.includes(r.reason)) || !Number.isInteger(r.at)) { wrong++; continue; }
+      if (r.follows !== 'free') tally[`${r.order.kind} ${r.follows} ${r.reason}`] = (tally[`${r.order.kind} ${r.follows} ${r.reason}`] || 0) + 1;
+      if (r.reason === 'in-flight' && A.orderAt > w.fleets.find((f) => f.id === A.fleet)?.depart) early++;
+      if (r.reason === 'build-up' && W3.admiralWaits(w, A) === 'muster') muster++;
+    }
+  };
+  playGame(4, { ...o, players: 8, days: 6, pre: look, hook: look });
+  const has = (k) => tally[k] > 0, other = Object.entries(tally).filter(([k]) => k.endsWith(' other')).reduce((a, [, n]) => a + n, 0);
+  ok(reports > 2000 && wrong === 0, `every admiral has a report every hour, with a reason of its kind (${reports} reports)`);
+  ok(has('attack yes on-way') && has('attack preparing gather') && has('attack no too-strong') && has('player preparing build-up') && has('home no siege-first') && has('home yes coming-home') && has('defend yes in-reach') && has('attack no beaten'), 'following, getting ready and not following all turn up, each for its own reason');
+  ok(early > 0 && muster > 0 && other * 100 < reports, `an order given in flight starts at the next stop (${early}); building up is following the order (${muster}); hardly ever no better reason than "something else first" (${other})`);
+  const page = (await import('node:fs')).readFileSync(new URL('../src/galaxy/app.js', import.meta.url), 'utf8');
+  const table = page.slice(page.indexOf('function admiralStatus('), page.indexOf('const admiralStatusRow'));
+  const missing = Object.values(REASONS).flat().filter((c) => !new RegExp(`(^|[\\s{,])'?${c}'?: `, 'm').test(table));
+  ok(table.length > 500 && missing.length === 0, `the page has a sentence for every reason${missing.length ? ` (missing: ${missing})` : ''}`);
+  ok(!/even (fight|battle|match)|fair fight|evenly matched/i.test(table), 'and none of them says admirals look for even fights');
 }
 
 console.log(`world: ${checks} checks passed`);

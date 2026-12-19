@@ -14,6 +14,32 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Admirals say whether they are following their order, and why not (owner, 19 Dec 2026: "My players are confused when an admiral isn't
+doing what they are telling it to do. To help I think we should make it more clear what a admiral is doing and why and when an admiral is
+disobeying orders and why for instance disobeying order to return home to fight at planet1 or following orders to attack planet1 by
+waiting and building up forces")**, **on `v3-dev`, not live yet**.
+- `admiralReport(world, A)` (`src/world/world.js`, changes nothing): `{ order, then, doing, at, target, why, wait, until, follows, reason,
+  enemyAhead }`. `follows`: `free` (no order) / `yes` / `preparing` (the order stands and he is getting ready: his "following orders to
+  attack planet1 by waiting and building up forces") / `no` (something else first). Reasons: on-way, battle, through, coming-home, to-post,
+  at-post, in-reach (yes); gather, build-up, warning, late, no-ships (preparing); siege-first, in-flight, beaten, alone, unwelcome,
+  shipyards, too-strong, enemy-coming, guard, intercept, nothing, other (no). It reads the same things the planner acts on
+  (`admiralWaits`, `admiralNextMove`, `A.aim` / `A.why`, the fleet's siege / retreat).
+- New optional admiral fields (no `upgradeWorld` needed): `A.back` (why he is going home: `called` / `beaten` / `alone` / `unwelcome`; set
+  by `sendAdmiralHome`'s new last argument and by the Come home order, cleared when he next sets off) and `A.orderAt` (when the order was
+  given: a flight that began before it is `in-flight`, a siege joined before it `siege-first`). A recall the game set itself (18 Dec: a
+  retreat stopped by a siege) is not shown as the player's Come home: the order stays as given.
+- Page (`src/galaxy/app.js`): `admiralStatus(A)` holds the sentences (one per reason; never that admirals look for even fights: a test
+  greps for it), `admiralStatusRow` adds a **Status** row (tag `.st-yes` green / `.st-prep` blue / `.st-no` amber + sentence) under Orders
+  on the world's Admiral section, visiting admirals, the fleet panel and Fleet and admirals; `admiralStatusShort` puts "not following
+  orders for now" / "getting ready" in the folded Admiral section's title (own admirals) and under the name in Your admirals. `ORDER_TEXT`
+  is now just the order (Come home shows "then back to: …"; the "held too strongly" hint moved into the status); "Where" renamed
+  "Doing now"; the order toast adds the status when it isn't a plain yes; `toast()` stays up longer for long text.
+- Checked: two galaxies of 8 with every order button in use, every admiral every hour (7,541 reports): never without a report; "other"
+  (no better reason than "something else first") 1 time. Before `A.orderAt`, 14 "Fight a player" reports called a flight begun under the
+  old order "not following" with no reason; now `in-flight`. Screenshots (offline page, sim world): Fleet and admirals, a world's Admiral
+  section (called to Fight P0 but held by a siege), Your admirals. Tests: `test-world` (the report in a siege, every reason of its kind,
+  a sentence for every reason).
+
 **Pod and horror death bursts doubled (owner, 19 Dec 2026, on the numbers below: "i don't want to buff rift engine damage though, damn but
 i want them to do the same damage, can you make horror pods have twice as many projectiles on death of the pod and death of the horror what
 does that look like?"; then "thats much better, make it live and say in the patch notes that horror pods bursts were underwhelming for

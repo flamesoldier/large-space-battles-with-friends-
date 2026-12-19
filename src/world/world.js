@@ -1627,8 +1627,9 @@ function homePlan(world, who, from, to, ships) {
 }
 
 /** Send an admiral and these ships home from P (a retreat, or the Come home order). Disbands him if home isn't his any more. Returns the fleet or null. */
-function sendAdmiralHome(world, A, P, ships, why = 'the admiral\'s home world has fallen') {
+function sendAdmiralHome(world, A, P, ships, why = 'the admiral\'s home world has fallen', back = 'beaten') {
   const H = world.planets[A.planet];
+  A.back = back; // why he is going home, for the page (admiralReport): 'called' (Come home), 'beaten', 'alone' (no ships left), 'unwelcome' (the world he stood at is no longer friendly)
   if (H.owner !== A.owner) { disband(world, A, why); return null; }
   if (P.id === H.id) { for (const [d, n] of Object.entries(ships)) addShips(P, A.owner, d, n, undefined, A.id); A.at = P.id; A.fleet = null; return null; }
   const plan = homePlan(world, A.owner, P.id, H.id, armada(A, ships));
@@ -2402,7 +2403,7 @@ function admiralRound(world, first) {
   if (first !== null) parked.sort((a, b) => (b.at === first) - (a.at === first));
   for (const A of parked) {
     const P = world.planets[A.at];
-    if (!allied(world, P.owner, A.owner)) { sendAdmiralHome(world, A, P, {}); continue; } // shouldn't happen: capture sends him off
+    if (!allied(world, P.owner, A.owner)) { sendAdmiralHome(world, A, P, {}, undefined, 'unwelcome'); continue; } // shouldn't happen: capture sends him off
     if (siegeHeld(world, P, A.owner)) continue; // 18 Dec 2026: a siege here with his enemies in it holds him, going home too (a recall waits till it's over)
     const stacks = P.garrison.filter((g) => g.n > 0 && g.adm === A.id && g.owner === A.owner && canFly(world, g.design));
     const ships = {};
@@ -2413,7 +2414,7 @@ function admiralRound(world, first) {
       if (PLAN_OPTIONS.stopNear && pinned(world, P, A.owner)) continue; // (measuring only: an enemy on its last lane here holds him too)
       for (const g of stacks) g.n = 0;
       tidyGarrison(P);
-      if (sendAdmiralHome(world, A, P, ships)) sent++;
+      if (sendAdmiralHome(world, A, P, ships, undefined, A.recall ? A.back ?? 'called' : 'alone')) sent++; // (a recall the game set itself, stopped on his way home by a siege, keeps its first reason)
       continue;
     }
     const all = armada(A, ships);
@@ -2428,6 +2429,7 @@ function admiralRound(world, first) {
     if (next.expect?.length) A.meet = { at: next.target, by: next.expect }; else delete A.meet; // the fleets he expects to meet him there (the council's appointment)
     if (PLAN_OPTIONS.debug) A.dbg = next.dbg;
     A.came = { from: P.id, to: next.hop, n: countShips(all) }; // (for "no turning straight back", warPlan)
+    delete A.back;
     noteAdmiral(world, A, 'go', { from: P.id, hop: next.hop, target: next.target, why: next.why ?? null, n: countShips(ships), val: Math.round(fleetValue(world, all)), ...(A.order?.kind && A.order.kind !== 'none' ? { order: A.order.kind, to: A.order.to } : {}), ...(next.odds ? { odds: next.odds } : {}), ...(next.expect?.length ? { expect: next.expect } : {}) });
     f.adm = A.id; A.at = null; A.fleet = f.id; A.aim = next.target; A.why = next.why ?? null; // 3.0 war planner: where and why he.s heading, for everyone else.s plans and the panel
     if (P.id === first) f.first = world.clock;
@@ -2451,6 +2453,74 @@ export function admiralWaits(world, A) {
   if (lateForSiege(world, P, next.hop, all)) return 'siege';
   if (pinned(world, P, A.owner)) return 'pinned';
   return null;
+}
+
+/**
+ * For the page (owner, 19 Dec 2026: "players are confused when an admiral isn't doing what they are telling it to do… make it
+ * more clear what a admiral is doing and why and when an admiral is disobeying orders and why"): his order, what he is doing
+ * right now, and how the two stand:
+ *   { order: { kind: 'none' | 'attack' | 'defend' | 'player' | 'home', to }, then (the standing order under a Come home),
+ *     doing: 'siege' | 'falling-back' | 'flying' | 'waiting' | 'leaving', at (the world: of the siege / his next stop / where
+ *     he stands), target + why (where he is heading and the planner's reason), wait (admiralWaits, when waiting), until,
+ *     follows: 'free' (no order) | 'yes' | 'preparing' (the order stands and he is getting ready for it) | 'no' (something
+ *     else first), reason (a code the page turns into a sentence), enemyAhead }
+ * Changes nothing. Reasons: on-way, battle, through, coming-home, to-post, at-post, in-reach (yes); gather, build-up, warning,
+ * late, no-ships (preparing); siege-first, in-flight, beaten, alone, unwelcome, shipyards, too-strong, enemy-coming, guard,
+ * intercept, nothing, other (no).
+ */
+export function admiralReport(world, A) {
+  if (!A?.active) return null;
+  const o = A.order || { kind: 'none' }, home = A.planet;
+  const called = !!A.recall && (A.back ?? 'called') === 'called'; // the player's Come home (the game's own recall, after a siege stopped a retreat, isn't an order)
+  const order = called ? { kind: 'home', to: home } : { kind: o.kind || 'none', to: o.to };
+  const f = A.fleet !== null ? world.fleets.find((x) => x.id === A.fleet) : null;
+  const base = { order, ...(called && o.kind && o.kind !== 'none' ? { then: { kind: o.kind, to: o.to } } : {}) };
+  const out = (doing, [follows, reason], extra) => ({ ...base, doing, follows: order.kind === 'none' ? 'free' : follows, reason, ...extra });
+  const isGoal = (id) => id != null && (order.kind === 'attack' || order.kind === 'defend' ? id === order.to : order.kind === 'player' ? world.planets[id]?.owner === order.to : order.kind === 'home' ? id === home : false);
+  const back = () => (A.back && A.back !== 'called' ? A.back : countShips(admiralShips(world, A)) ? 'beaten' : 'alone');
+  // How a move to `target` for the planner's reason `why` stands with the order.
+  const move = (target, why) => {
+    if (order.kind === 'home') return target === home ? ['yes', 'coming-home'] : ['no', 'in-flight'];
+    if (why === 'gather' && target === home && order.kind !== 'defend') return ['preparing', 'gather'];
+    if (order.kind === 'defend') return isGoal(target) || why === 'cover' ? ['yes', 'to-post'] : ['yes', 'in-reach']; // (Defend: he fights and captures within reach of it)
+    if (isGoal(target)) return ['yes', 'on-way'];
+    if (why === 'defend' || why === 'repel') return ['no', 'shipyards'];
+    return ['no', order.kind === 'attack' ? 'too-strong' : 'other'];
+  };
+  if (f) {
+    const L = f.legs[f.leg], S = world.planets[L.to];
+    const early = order.kind !== 'none' && A.orderAt != null && A.orderAt > f.depart; // this flight began before the order was given
+    if (f.wait != null) {
+      const sg = world.sieges.find((x) => x.id === f.wait);
+      let how = order.kind === 'home' ? ['no', 'siege-first'] : isGoal(S.id) ? ['yes', 'battle'] : order.kind === 'defend' ? ['yes', 'in-reach'] : A.aim !== S.id && isGoal(A.aim) ? ['yes', 'through'] : order.kind === 'attack' ? ['no', 'too-strong'] : ['no', 'siege-first'];
+      if (early && !isGoal(S.id) && order.kind !== 'home') how = ['no', 'siege-first']; // (he was on his way here before the order came)
+      return out('siege', how, { at: S.id, target: S.id, until: sg?.startsAt ?? world.clock });
+    }
+    if (f.retreat) return out('falling-back', order.kind === 'home' ? ['yes', 'coming-home'] : ['no', back()], { at: S.id, target: home, until: f.next });
+    let how = move(A.aim ?? f.to, A.why);
+    if (early && how[0] !== 'yes') how = ['no', 'in-flight']; // set off before the order came, for something else: the order starts at his next stop
+    return out('flying', how, { at: S.id, target: A.aim ?? f.to, why: A.why ?? null, until: f.next, ...(how[1] === 'in-flight' && !allied(world, S.owner, A.owner) ? { enemyAhead: true } : {}) });
+  }
+  if (A.at === null) return null;
+  const P = world.planets[A.at], w = admiralWaits(world, A), here = { at: P.id, ...(w ? { wait: w } : {}) };
+  if (w) {
+    const post = order.kind === 'defend' && (order.to === P.id || w === 'defend');
+    const how = w === 'held' ? (isGoal(P.id) && order.kind !== 'home' ? ['yes', 'battle'] : ['no', 'siege-first'])
+      : w === 'home' ? ['preparing', 'no-ships']
+      : w === 'defend' ? ['yes', 'at-post']
+      : w === 'pinned' || w === 'meet' ? (post ? ['yes', 'at-post'] : ['no', 'enemy-coming'])
+      : w === 'guard' ? (post ? ['yes', 'at-post'] : ['no', 'guard'])
+      : w === 'muster' ? (post ? ['yes', 'at-post'] : ['preparing', 'build-up'])
+      : w === 'intercept' ? (order.kind === 'defend' ? ['yes', 'in-reach'] : ['no', 'intercept'])
+      : w === 'prepare' ? (order.kind === 'defend' ? ['yes', 'in-reach'] : ['preparing', 'warning'])
+      : w === 'siege' ? ['preparing', 'late']
+      : ['no', 'nothing'];
+    return out('waiting', order.kind === 'home' && w !== 'held' ? ['yes', 'coming-home'] : how, here);
+  }
+  const next = admiralNextMove(world, A);
+  if (!next) return out('waiting', order.kind === 'home' ? ['yes', 'coming-home'] : ['yes', 'on-way'], here);
+  if (next.home) return out('leaving', order.kind === 'home' ? ['yes', 'coming-home'] : ['no', back()], { ...here, target: home, why: 'gather' });
+  return out('leaving', move(next.target, next.why ?? null), { ...here, target: next.target, why: next.why ?? null });
 }
 
 /** Ships an admiral leads right now ({ design: n }, flagship not included): his fleet's, or those parked with him. */
@@ -2493,7 +2563,7 @@ export function setAdmiralOrder(world, pid, aid, order = {}) {
   if (kind === 'home') {
     if (world.planets[A.planet].owner !== pid) return { ok: false, error: `${world.planets[A.planet].name} isn't yours any more.` };
     if (A.at === A.planet) return { ok: false, error: `Admiral ${A.name} is already at home.` };
-    A.recall = true; text = `${me} called Admiral ${A.name} home to ${world.planets[A.planet].name}.`;
+    A.recall = true; A.back = 'called'; text = `${me} called Admiral ${A.name} home to ${world.planets[A.planet].name}.`;
   } else if (kind === 'none') {
     A.order = { kind: 'none' }; text = `${me}: Admiral ${A.name} goes for the nearest enemy.`;
   } else if (kind === 'attack' || kind === 'defend') {
@@ -2510,7 +2580,8 @@ export function setAdmiralOrder(world, pid, aid, order = {}) {
     if (!hostile(world, pid, X.id)) return { ok: false, error: `You aren't at war with ${X.name}.` };
     A.order = { kind, to: X.id }; text = `${me}: Admiral ${A.name} will fight ${X.name}.`;
   } else return { ok: false, error: 'No such order.' };
-  if (kind !== 'home') A.recall = false;
+  if (kind !== 'home') { A.recall = false; if (A.back === 'called') delete A.back; }
+  A.orderAt = world.clock; // (for the page: a fleet that had already set off when the order came finishes its hop first, admiralReport)
   noteAdmiral(world, A, 'order', { order: kind, ...(to !== undefined ? { to } : {}), ...(A.at !== null ? { at: A.at } : {}) });
   log(world, 'admiral', text, { planet: A.planet, players: [pid], admiral: A.id });
   if (world.auto) dispatchAll(world);
@@ -3081,9 +3152,9 @@ function lastLog(world) { return world.log[world.log.length - 1]; }
 function fleetArrives(world, f, plan) {
   const L = f.legs[f.leg], P = world.planets[L.to], me = playerName(world, f.owner);
   if (plan.kind === 'pass') { f.leg++; f.next = f.legs[f.leg].at; return null; }
-  if (plan.kind === 'strand') { dropFleet(world, f); sendAdmiralHome(world, world.admirals[f.adm], P, {}); return null; }
+  if (plan.kind === 'strand') { dropFleet(world, f); sendAdmiralHome(world, world.admirals[f.adm], P, {}, undefined, 'alone'); return null; }
   if (plan.kind === 'peace') { // 3.0: its owner made peace with this world's holder while it was on the way
-    if (f.adm && world.admirals?.[f.adm]) { dropFleet(world, f); sendAdmiralHome(world, world.admirals[f.adm], P, f.ships, `${me} is at peace with ${playerName(world, P.owner)}`); return null; }
+    if (f.adm && world.admirals?.[f.adm]) { dropFleet(world, f); sendAdmiralHome(world, world.admirals[f.adm], P, f.ships, `${me} is at peace with ${playerName(world, P.owner)}`, 'unwelcome'); return null; }
     const out = fallBack(world, f, P);
     log(world, 'fleet', `${countShips(f.ships)} of ${me}'s ships turned back at ${P.name}: ${me} is at peace with ${playerName(world, P.owner)}.`, { planet: P.id, players: [f.owner, P.owner] });
     return lastLog(world);
