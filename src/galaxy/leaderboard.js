@@ -19,7 +19,8 @@ export const LB_COLS = [
   { k: 'worlds', h: 'Worlds', g: 'Empire', tip: 'Worlds held now (most held at once)', v: (r) => r.worlds, c: (r) => `${fmt(r.worlds)}${r.peak > r.worlds ? ` <em>(${fmt(r.peak)})</em>` : ''}` },
   { k: 'income', h: 'Income', g: 'Empire', tip: 'Credits per hour from income and royalties', v: (r) => r.income, c: (r) => `${fmt(r.income)}<em>/h</em>` },
   { k: 'credits', h: 'Credits', g: 'Empire', tip: 'Credits in the bank now', v: (r) => r.credits, c: (r) => short(r.credits) },
-  { k: 'yards', h: 'Shipyards', g: 'Empire', tip: 'Shipyards now (what they cost)', v: (r) => r.yards, c: (r) => `${fmt(r.yards)}${r.yardValue ? ` <em>${short(r.yardValue)} cr</em>` : ''}` },
+  // 20 Dec 2026 (owner): ranked by what the shipyards cost, how many is the extra (was the other way round).
+  { k: 'yards', h: 'Shipyards', g: 'Empire', tip: 'What their shipyards cost (how many they have now)', v: (r) => r.yardValue || 0, c: (r) => (r.yards ? `${short(r.yardValue || 0)} cr <em>(${fmt(r.yards)})</em>` : '–') },
   { k: 'citizens', h: 'Citizens', g: 'Empire', tip: 'Citizens of their own species alive anywhere in the galaxy', v: (r) => r.citizens || 0, c: (r) => short(r.citizens) },
   { k: 'species', h: 'Species', g: 'Empire', tip: 'Different species living on their worlds', v: (r) => r.species || 0, c: (r) => fmt(r.species) },
   { k: 'ships', h: 'Ships', g: 'Forces', tip: 'Ships they have now, at their worlds and in flight', v: (r) => r.ships, c: (r) => fmt(r.ships) },

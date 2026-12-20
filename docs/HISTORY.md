@@ -14,6 +14,10 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Leaderboard Shipyards column by value (owner, 20 Dec 2026: "make shipyards on leaderboards value based and the number of shipyards the extra information rather than the other way round")**. Not live yet (on `v3-dev`).
+- `src/galaxy/leaderboard.js` (`yards` column): sorts by `yardValue` (shipyards' list price, `yardsOf` in stats.js; merchant shipyards not counted, as before) and shows "1.2M cr (14)"; "–" with none. Tip: "What their shipyards cost (how many they have now)". No data change.
+- Patch note: a line added to `2026-12-20-merchant-edit-all` (same day; that entry's id isn't live yet, so the "new" badge still shows).
+
 **Merchant shipyards grouped, with Edit all (owner, 20 Dec 2026: "also can you make merchant shipyards be grouped together and edited together the same as shipyards can")**. Not live yet (on `v3-dev`).
 - Trade section of a world (`tradePanel`, `src/galaxy/app.js`): merchant shipyards of one design share a folding box (fold key `myg:<planet>:<design>`, remembered per browser like `yg:`), folded one line "Name ×n" with totals and **Edit all**; opened it lists each with its own Edit. A design with one merchant shipyard stays a plain row.
 - Edit all opens the yard dialog in mode `meditall` (editId = the design) and the designer with `editCount` (`src/designer/app.js`: "Change merchant shipyards", price × n). New rules in `src/world/trade.js`: `merchantYardsOf`, `quoteMerchantEditAll`, `editMerchantYards` (at once like a single merchant edit, difference paid for each if dearer, all or nothing, one log line); server action `meditall` (`server/game.mjs`). No save format change.

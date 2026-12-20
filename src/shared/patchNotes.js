@@ -8,8 +8,9 @@
 
 export const PATCH_NOTES = [
   {
-    id: '2026-12-20-merchant-edit-all', date: '20 Dec 2026', title: 'Merchant shipyards: grouped, with Edit all',
+    id: '2026-12-20-merchant-edit-all', date: '20 Dec 2026', title: 'Merchant shipyards: grouped, with Edit all; leaderboard shipyards by value',
     items: [
+      "Leaderboards: the Shipyards column now shows (and sorts by) what each player's shipyards cost, with how many they have in brackets after it. It used to be the other way round.",
       "Merchant shipyards that make the same ship are now grouped into one folding box in a world's Trade section, just like shipyards. Folded it's one line with how many there are; press the name to open it and see each one with its own Edit.",
       "Edit all on the group changes every one of those merchant shipyards to another merchant ship at once. You pay the difference for each if the new ship is dearer and get nothing back if it's cheaper, and the next merchants to set off are the new ship.",
     ],
