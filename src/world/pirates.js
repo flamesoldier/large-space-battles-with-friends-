@@ -10,8 +10,8 @@
 //     tolls) and a free cloning vat for every vat unit aboard; the route's citizens are never made. Merchants who
 //     hold out sail on with what's left of their cargo holds and vats. A pirate fleet keeps intercepting until recalled
 //     or beaten (beaten: its survivors go back to its owner's pirate screen, with no orders).
-//   - join an upcoming battle (a siege still in its hold) on a chosen player's side, or the militia's (owner, 20 Dec 2026:
-//     "players should be able to send pirates to help militia"; side null, at war with everyone there but the militia): they start with that player's
+//   - join an upcoming battle (a siege still in its hold) on a chosen player's side (players only: the militia's side was
+//     allowed for an hour on 20 Dec 2026 and taken out again; orders left from then are dropped by tidyPirates): they start with that player's
 //     fleet, fight with that player's diplomacy as their own side, earn nothing for what they destroy, and survivors
 //     go back to the pirate screen afterwards.
 // Whoever destroys pirate ships always gets the top bounty (BOUNTY_MAX) for them.
@@ -21,7 +21,7 @@
 //
 // Data (only in trade galaxies; made on the first hire):
 //   world.pirates = { fleets: [{ id, owner, name, ships: { designId: n }, target, since, stats: { battles, loot, vats, lost }, last }] }
-//   target: null | { kind: 'merchant', planet } | { kind: 'battle', siege, side } (side null: the militia)
+//   target: null | { kind: 'merchant', planet } | { kind: 'battle', siege, side }
 //   last: { t, text } (the last thing that happened to it, for its owner's screen)
 //   player.freeVats: cloning vats its next vat purchases get free
 //   player.vatLoot: vat units robbed that haven't made a free vat yet (one free vat per VATS_PER_FREE_VAT, 9 Dec 2026)
@@ -100,14 +100,12 @@ export function merchantTargets(world, pid) {
   return world.planets.filter((P) => P.myards?.length && P.owner !== null && P.owner !== pid).map((P) => P.id);
 }
 
-/** Can pirates fight for this party of a siege? A player in the game, or the militia (null) with ships of its own there (20 Dec 2026: not horrors alone). */
-const joinable = (world, q) => (q.owner === null ? q.ships - (q.horrors || 0) > 0 : !!world.players[q.owner]);
-
-/** Upcoming battles (sieges still in their hold) and the sides in each a pirate fleet could join (player ids; null = the militia). */
+/** Upcoming battles (sieges still in their hold) and the players in each a pirate fleet could join. Players only: pirates
+ * fought for the militia for an hour on 20 Dec 2026 and the owner took it out again ("pirates can no longer fight for militia"). */
 export function battleTargets(world) {
   return world.sieges.filter((s) => s.startsAt > world.clock).map((s) => ({
     siege: s.id, planet: s.planet, startsAt: s.startsAt,
-    sides: siegeParties(world, s).filter((q) => joinable(world, q)).map((q) => q.owner),
+    sides: siegeParties(world, s).map((q) => q.owner).filter((o) => o !== null && world.players[o]),
   }));
 }
 
@@ -128,8 +126,9 @@ export function setPirateTarget(world, pid, fleetId, target) {
   if (target?.kind === 'battle') {
     const s = world.sieges.find((x) => x.id === Number(target.siege));
     if (!s || !(s.startsAt > world.clock)) return { ok: false, error: 'That battle has already been fought.' };
-    const side = target.side === null ? null : Number(target.side); // null: fight for the militia (owner, 20 Dec 2026)
-    if (!siegeParties(world, s).some((q) => q.owner === side && joinable(world, q))) return { ok: false, error: side === null ? 'There\'s no militia in that battle.' : 'That player isn\'t in that battle.' };
+    if (target.side === null || target.side === undefined) return { ok: false, error: 'Pirates only fight for players, not the militia.' };
+    const side = Number(target.side);
+    if (!siegeParties(world, s).some((q) => q.owner === side && q.owner !== null)) return { ok: false, error: 'That player isn\'t in that battle.' };
     F.target = { kind: 'battle', siege: s.id, side };
     return { ok: true };
   }
@@ -174,6 +173,7 @@ export function tidyPirates(world) {
       const P = world.planets[T.planet];
       if (!P?.myards?.length || P.owner === null || P.owner === F.owner) { F.target = null; F.last = { t: world.clock, text: `${P?.name ?? 'That world'} has no merchants to intercept any more: back with no orders.` }; }
     } else if (T.kind === 'battle' && !world.sieges.some((s) => s.id === T.siege)) F.target = null;
+    else if (T.kind === 'battle' && T.side === null) { F.target = null; F.last = { t: world.clock, text: 'Pirates can no longer fight for the militia: back with no orders.' }; } // 20 Dec 2026
   }
 }
 
@@ -382,7 +382,7 @@ export function ambushEnds(world, planetId, plan, result) {
 // ---------------------------------------------------------------- pirates in sieges
 
 /** Pirate fleets ordered to join this siege's battle. */
-export const joinersOf = (world, s) => pirateFleets(world).filter((F) => F.target?.kind === 'battle' && F.target.siege === s.id && countShips(F.ships) > 0 && !world.players[F.owner]?.eliminated);
+export const joinersOf = (world, s) => pirateFleets(world).filter((F) => F.target?.kind === 'battle' && F.target.siege === s.id && F.target.side !== null && countShips(F.ships) > 0 && !world.players[F.owner]?.eliminated);
 
 /**
  * Add pirate sides to a siege battle being planned: each fleet whose chosen player fights there gets its own team in
@@ -414,7 +414,7 @@ export function siegePiratesEnd(world, s, plan, result, ownerOfTeam) {
   for (const F of pirateFleets(world)) {
     if (F.target?.kind !== 'battle' || F.target.siege !== s.id) continue;
     const o = losses.get(F.id);
-    const forWho = F.target.side === null ? 'the militia' : playerName(world, F.target.side);
+    const forWho = playerName(world, F.target.side);
     F.last = { t: world.clock, text: o ? `Fought for ${forWho} at ${P.name}: ${o.survived} of ${o.n} ship${o.n > 1 ? 's' : ''} came back.` : `The battle at ${P.name} went ahead without them (${forWho} had no enemy there).` };
     F.target = null;
   }

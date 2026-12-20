@@ -2953,7 +2953,7 @@ function pirateOrderText(F) {
     return `Lying in wait for ${who(P.owner)}'s merchants at <b>${esc(P.name)}</b>: they set off next in <span data-arrive="${P.mnext}"></span>. It keeps robbing every departure until you recall it or it's beaten.`;
   }
   const sg = world.sieges.find((x) => x.id === T.siege), P = sg ? world.planets[sg.planet] : null;
-  return P ? `Will fight for ${T.side === null ? 'the militia' : who(T.side)} in the battle at <b>${esc(P.name)}</b>, in <span data-arrive="${sg.startsAt}"></span>. Survivors come back here afterwards.` : 'Waiting for its battle.';
+  return P ? `Will fight for ${who(T.side)} in the battle at <b>${esc(P.name)}</b>, in <span data-arrive="${sg.startsAt}"></span>. Survivors come back here afterwards.` : 'Waiting for its battle.';
 }
 function renderPirates(all = false) {
   const pl = me(), mine = pirateFleetsOf(world, ui.me), S = pirateSummary(world, ui.me);
@@ -2969,7 +2969,7 @@ function renderPirates(all = false) {
     if (st.battles) h += `<p class="hint">${fmt(st.battles)} battle${st.battles === 1 ? '' : 's'} · ${fmt(st.loot)} cr robbed${st.vats ? ` · ${fmt(st.vats)} vats` : ''} · ${fmtCr(st.lost)} of ships lost</p>`;
     if (n) {
       const mOpts = mts.map((id) => { const P = world.planets[id]; return `<option value="${id}" ${F.target?.kind === 'merchant' && F.target.planet === id ? 'selected' : !F.target && pirFocus === id ? 'selected' : ''}>${esc(P.name)} (${esc(playerName(world, P.owner))}, ${fmt(P.myards.length)} merchant shipyard${P.myards.length === 1 ? '' : 's'})</option>`; }).join('');
-      const bOpts = bts.flatMap((b) => b.sides.map((o) => `<option value="${b.siege}|${o === null ? 'm' : o}" ${F.target?.kind === 'battle' && F.target.siege === b.siege && F.target.side === o ? 'selected' : ''}>${esc(world.planets[b.planet].name)} in ${inText(b.startsAt - world.clock)}: fight for ${o === null ? 'the militia' : esc(playerName(world, o))}${o === ui.me ? ' (you)' : ''}</option>`)).join('');
+      const bOpts = bts.flatMap((b) => b.sides.map((o) => `<option value="${b.siege}|${o}" ${F.target?.kind === 'battle' && F.target.siege === b.siege && F.target.side === o ? 'selected' : ''}>${esc(world.planets[b.planet].name)} in ${inText(b.startsAt - world.clock)}: fight for ${esc(playerName(world, o))}${o === ui.me ? ' (you)' : ''}</option>`)).join('');
       h += `<div class="row pir-row"><select data-pa="msel" ${mts.length ? '' : 'disabled'}><option value="">${mts.length ? 'Merchants to rob…' : 'Nobody has merchant shipyards yet'}</option>${mOpts}</select><button class="small go" data-pa="merchant" ${busy || !mts.length ? 'disabled' : ''}>Intercept</button></div>`;
       h += `<div class="row pir-row"><select data-pa="bsel" ${bts.length ? '' : 'disabled'}><option value="">${bts.length ? 'An upcoming battle, and whose side…' : 'No upcoming battles right now'}</option>${bOpts}</select><button class="small go" data-pa="battle" ${busy || !bts.length ? 'disabled' : ''}>Join battle</button></div>`;
     }
@@ -3037,9 +3037,9 @@ $('pirates').addEventListener('click', async (e) => {
   } else if (act === 'battle') {
     const v = card.querySelector('[data-pa="bsel"]').value;
     if (v === '') return toast('Pick a battle and a side first.', true);
-    const [sv, o] = v.split('|'), siege = Number(sv), side = o === 'm' ? null : Number(o), target = { kind: 'battle', siege, side }; // 'm': the militia (20 Dec 2026)
+    const [siege, side] = v.split('|').map(Number), target = { kind: 'battle', siege, side };
     action = { type: 'pirateOrder', fleet: fid, target }; local = () => setPirateTarget(world, ui.me, fid, target);
-    done = `${F.name} will fight for ${side === null ? 'the militia' : playerName(world, side)}.`;
+    done = `${F.name} will fight for ${playerName(world, side)}.`;
   } else if (act === 'recall') {
     action = { type: 'pirateOrder', fleet: fid, target: null }; local = () => setPirateTarget(world, ui.me, fid, null); done = `${F.name} recalled.`;
   } else if (act === 'merge') {

@@ -2813,22 +2813,16 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(sg, 'Ann attacks a world (an upcoming battle)');
   const bt = T.battleTargets(s5).find((x) => x.siege === sg.id);
   ok(bt && bt.sides.includes(0), 'it is listed with the players in it');
-  // 20 Dec 2026 (owner: "players should be able to send pirates to help militia"): the militia is a side pirates can join.
+  // 20 Dec 2026: pirates fought for the militia for an hour, then the owner took it out ("pirates can no longer fight for militia").
   {
-    const s6 = JSON.parse(JSON.stringify(s5)), W6 = s6.planets[sg.planet];
-    ok(W6.owner === null && T.battleTargets(s6).find((x) => x.siege === sg.id).sides.includes(null), 'a militia world under attack lists the militia as a side');
+    const s6 = JSON.parse(JSON.stringify(s5));
+    ok(s6.planets[sg.planet].owner === null && !T.battleTargets(s6).find((x) => x.siege === sg.id).sides.includes(null), 'the militia is not a side pirates can join');
     const F6 = T.hirePirates(s6, 1, registerDesign(s6, 1, makeDesign('destroyer', 10)), 6).fleet;
-    ok(T.setPirateTarget(s6, 1, F6.id, { kind: 'battle', siege: sg.id, side: null }).ok, 'Bo sends pirates to fight for the militia');
-    let sc6 = null;
-    runWorld(s6, sg.startsAt, (scen) => { sc6 = scen; return resolve(scen); });
-    const pt6 = sc6 && +Object.keys(sc6.pirates || {})[0], milT = sc6?.owners.indexOf(null), annT6 = sc6?.owners.indexOf(0);
-    const war6 = (a, b) => sc6.hostile.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
-    ok(sc6?.pirates && milT >= 0 && !war6(pt6, milT) && war6(pt6, annT6), 'the pirates fight beside the militia, against Ann');
-    ok(sc6.groups.filter((g) => g.pirate).every((g) => g.side === sc6.groups.find((h) => h.team === milT).side), 'and on the militia\'s side');
-    const e6 = s6.log.filter((e) => e.battle).pop();
-    ok(F6.target === null && /the militia/.test(F6.last?.text) && !(e6.battle.bounty?.[1] > 0), `afterwards they come back with no orders and no bounty (${F6.last?.text})`);
-    ok(W6.owner === null || W6.owner === 0, 'pirates never take the world themselves');
-    console.log(`  pirates for the militia: ${e6.text}`);
+    ok(!T.setPirateTarget(s6, 1, F6.id, { kind: 'battle', siege: sg.id, side: null }).ok, 'an order to fight for the militia is refused');
+    F6.target = { kind: 'battle', siege: sg.id, side: null }; // one given in the hour it was allowed
+    ok(T.joinersOf(s6, sg).length === 0, 'such an order never brings them into the battle');
+    upgradeWorld(s6);
+    ok(F6.target === null && /no longer fight for the militia/.test(F6.last?.text), 'and is dropped when the game loads: back with no orders');
   }
   const pf = registerDesign(s5, 1, makeDesign('destroyer', 10));
   const P5 = T.hirePirates(s5, 1, pf, 6).fleet;

@@ -8,6 +8,12 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-20-pirates-militia-removed', date: '20 Dec 2026', title: 'Pirates can no longer fight for the militia',
+    items: [
+      "Pirates can no longer join a battle on the militia's side: Join battle only offers players again. Any pirate fleet that was waiting to fight for the militia has been sent back to your Pirates screen with no orders, with all its ships.",
+    ],
+  },
+  {
     id: '2026-12-20-merchant-edit-all', date: '20 Dec 2026', title: 'Merchant shipyards: grouped, with Edit all; leaderboard shipyards by value',
     items: [
       "Leaderboards: the Shipyards column now shows (and sorts by) what each player's shipyards cost, with how many they have in brackets after it. It used to be the other way round.",

@@ -14,6 +14,12 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Pirates can no longer fight for the militia (owner, 20 Dec 2026, an hour after it went live: "can you make it so pirates can no longer fight for militia and make it live")**. Live 20 Dec 2026 (evening, Sydney).
+- Undoes "Pirates can fight for the militia" below: `battleTargets` lists players only again, `setPirateTarget` refuses `side: null`, the `pirateOrder` server action and the Pirates screen are back as before.
+- Orders already given in the hour it was live: `joinersOf` skips `side: null` (they never join a battle), `tidyPirates` drops them ("Pirates can no longer fight for the militia: back with no orders."), and `upgradeWorld` runs `tidyPirates` so they're dropped as soon as the server restarts. The fleets keep all their ships.
+- Checked: the test block now checks the militia is not offered, the order is refused, and an old order is dropped on load; `npm test` passes.
+- Patch note `2026-12-20-pirates-militia-removed` (the old note stays as history).
+
 **Leaderboard Shipyards column by value (owner, 20 Dec 2026: "make shipyards on leaderboards value based and the number of shipyards the extra information rather than the other way round")**. Live 20 Dec 2026 (18:15 Sydney).
 - `src/galaxy/leaderboard.js` (`yards` column): sorts by `yardValue` (shipyards' list price, `yardsOf` in stats.js; merchant shipyards not counted, as before) and shows "1.2M cr (14)"; "–" with none. Tip: "What their shipyards cost (how many they have now)". No data change.
 - Patch note: a line added to `2026-12-20-merchant-edit-all` (same day; that entry's id isn't live yet, so the "new" badge still shows).

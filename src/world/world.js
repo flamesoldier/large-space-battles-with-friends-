@@ -1039,6 +1039,8 @@ export function upgradeWorld(world) {
   // 16 Nov 2026: victory became "one alliance holds every world"; a game already there ends on load.
   if (world.winner === null) checkPlayers(world);
   if (world.winner && !world.final) finalize(world);
+  // 20 Dec 2026: pirates may no longer fight for the militia; orders given in the hour it was allowed are dropped.
+  if (world.pirates) tidyPirates(world);
   world.version = 3;
   return world;
 }

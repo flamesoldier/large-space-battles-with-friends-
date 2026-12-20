@@ -129,7 +129,7 @@ Galaxy
 - Governments are **permanent** (Commonwealth: admirals +5% per species at home, the first too, and when it loses a world 10% of every species there flees to its nearest world, past housing (16 Dec); Purist: double royalties, purge
   declares war; Liberation: births ×2, "take up arms" never declares war). Each unlocks its unit.
 - Research tree gates blocks; players may pick any item (the way there is researched first). Militia and ready-made
-  admiral ships are exempt; pirates can be hired from any design, and can join a battle on a player's side or the militia's (20 Dec).
+  admiral ships are exempt; pirates can be hired from any design and join battles on a player's side only, never the militia's (20 Dec: tried and taken out).
 - Economy: start 20,000 cr and 1,000 home citizens = 2,000 cr/h (15 Dec, to curb income snowballing); citizens pay tax + royalties; biosphere domes, cloning vats (pay back in 40 h; a free dome every 18 h); empty worlds stay empty;
   dynamic bounty 5–15% (10% even; pirates and militia always 15%, 16 Dec) by worlds ratio, paid for what each player destroys; species traits (Warlords / Peaceful) chosen once.
 - Trade: each world makes one resource and wants three (common/uncommon/rare); no route length cap; tolls are paid on top, never out of the trip's pay (17 Dec); merchant
