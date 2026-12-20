@@ -131,7 +131,7 @@ export function setPirateTarget(world, pid, fleetId, target) {
   if (target?.kind === 'battle') {
     const s = world.sieges.find((x) => x.id === Number(target.siege));
     if (!s || !(s.startsAt > world.clock)) return { ok: false, error: 'That battle has already been fought.' };
-    if (restingAt(F, s.startsAt)) return { ok: false, error: `That fleet is resting after its last battle until after that one starts. Pirates fight at most one battle every ${PIRATE_REST_MIN} minutes.` };
+    if (restingAt(F, s.startsAt)) return { ok: false, error: `That fleet is resting after its last battle until after that one starts. A pirate fleet rests ${Math.floor(PIRATE_REST_MIN / 60)} h ${PIRATE_REST_MIN % 60} min after every battle.` };
     if (target.side === null || target.side === undefined) return { ok: false, error: 'Pirates only fight for players, not the militia.' };
     const side = Number(target.side);
     if (!siegeParties(world, s).some((q) => q.owner === side && q.owner !== null)) return { ok: false, error: 'That player isn\'t in that battle.' };

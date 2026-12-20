@@ -197,10 +197,10 @@ export const NEUTRAL_GARRISON_HOURS = 12;
 // cloning vats making 1 citizen at each world): was 5 ships for 10x (shipyardPrice), 60 + 40 / 100 / 300 a hold, 10 citizens.
 export const MERCHANT_SHIPS = 1;
 export const MERCHANT_INTERVAL_MIN = 90;
-/** After every battle it fights, a pirate fleet rests this long before it can fight again (owner, 20 Dec 2026: "a 1.5 hour
- * cooldown … so they can still raid the same trade route over and over again but nothing extra in-between"). Kept equal
- * to MERCHANT_INTERVAL_MIN so a fleet raiding one route never misses its next departure. */
-export const PIRATE_REST_MIN = 90;
+/** After every battle it fights, a pirate fleet rests this long before it can fight again (owner, 20 Dec 2026: first 90 min,
+ * then "a 2 hour 50 minute resting time that way that can only attack the same trade route every second time it leaves and
+ * makes them harder to hit all over the galaxy"). Just under 2 × MERCHANT_INTERVAL_MIN: one route, every second departure. */
+export const PIRATE_REST_MIN = 170;
 /** A merchant shipyard costs this many of the ship it makes. */
 export const MERCHANT_YARD_MULT = 3;
 export const merchantYardPrice = (design) => designCost(design) * MERCHANT_YARD_MULT;

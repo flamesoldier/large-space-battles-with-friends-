@@ -2740,14 +2740,14 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(Math.abs(Bo.credits - bCalm - q.profit) < 1 && Bo.freeVats === q.vats && !Bo.vatLoot, `Bo took the whole pay, tolls included (+${q.profit}), and ${q.vats} free cloning vat${q.vats > 1 ? 's' : ''} (one for each unit robbed)`);
   ok(!/Bo/.test(ent.text) && !ent.battle.players.some((x) => x.id === 1) && ent.battle.players.some((x) => x.id === T.PIRATE) && T.playerName(w, T.PIRATE) === 'Pirates', 'anonymous: the log and record say Pirates, never Bo');
   ok(h1.fleet.target?.planet === ah && countShips(h1.fleet.ships) > 0 && h1.fleet.stats.loot === q.profit, 'the pirates keep waiting for the next merchants');
-  // 20 Dec 2026 (owner): a pirate fleet rests 1.5 h after every battle, but can still rob every departure of one route.
+  // 20 Dec 2026 (owner): a pirate fleet rests 2 h 50 min after every battle: on one route it robs every second departure.
   {
-    const F = h1.fleet, nextOff = w.planets[ah].mnext;
-    ok(E.PIRATE_REST_MIN === E.MERCHANT_INTERVAL_MIN && F.rest === firstOff + T.PIRATE_REST_MS && T.restingAt(F, w.clock) && nextOff === F.rest, `it rests ${E.PIRATE_REST_MIN} min, ready exactly when the next merchants set off`);
+    const F = h1.fleet, nextOff = w.planets[ah].mnext, M = T.MERCHANT_MS;
+    ok(E.PIRATE_REST_MIN === 170 && F.rest === firstOff + T.PIRATE_REST_MS && T.restingAt(F, w.clock) && nextOff === firstOff + M && F.rest > nextOff && F.rest <= firstOff + 2 * M, `it rests ${E.PIRATE_REST_MIN} min: past the next departure, ready for the one after`);
     const wr = JSON.parse(JSON.stringify(w)), Fr = wr.pirates.fleets.find((x) => x.id === F.id);
-    let again = null;
-    runWorld(wr, nextOff, (scen) => { if (scen.ambush) again = scen; return resolve(scen); });
-    ok(again && Fr.stats.battles === 2 && Fr.rest === nextOff + T.PIRATE_REST_MS, 'so it robs the next departure of the same route too');
+    const amb = [];
+    runWorld(wr, firstOff + 2 * M, (scen) => { if (scen.ambush) amb.push(wr.clock); return resolve(scen); });
+    ok(amb.length === 1 && Fr.stats.battles === 2 && Fr.rest === firstOff + 2 * M + T.PIRATE_REST_MS, `so the next merchants get away and it robs the ones after (${amb.length} more raid in 3 h)`);
     const wq = JSON.parse(JSON.stringify(w)), Fq = wq.pirates.fleets.find((x) => x.id === F.id);
     wq.clock = F.rest;
     ok(T.ambushersAt(wq, wq.planets[ah]).length === 1, 'waiting at the route when the rest ends');
@@ -2771,6 +2771,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   // Merchants who hold out sail with what's left; beaten pirates go back with no orders; destroying them pays 20%.
   const w2 = JSON.parse(JSON.stringify(w)); // also: a save and load keeps pirates
   const F2 = w2.pirates.fleets.find((F) => F.owner === 1);
+  ok(F2.rest > w2.clock, 'a save and load keeps the rest'); delete F2.rest; // (it just fought: rested here so the next departure is a battle, 20 Dec 2026)
   ok(F2 && F2.target?.kind === 'merchant', 'pirate fleets survive a save and load');
   const q2 = T.quoteTrip(w2, 0, ah), a2 = w2.players[0].credits;
   const fake = (scen) => ({ routed: [], seconds: 60, attackerWon: false, groups: scen.groups.map((g) => (g.merchant

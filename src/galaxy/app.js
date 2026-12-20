@@ -2953,7 +2953,7 @@ function pirateOrderText0(F, T) {
   if (!T) return '<b>No orders.</b> Send it after some merchants or into a battle.';
   if (T.kind === 'merchant') {
     const P = world.planets[T.planet];
-    return `Lying in wait for ${who(P.owner)}'s merchants at <b>${esc(P.name)}</b>: they set off next in <span data-arrive="${P.mnext}"></span>. It keeps robbing every departure until you recall it or it's beaten (after each battle it rests ${PIRATE_REST_MIN} minutes, which on one route is the time till the next departure).`;
+    return `Lying in wait for ${who(P.owner)}'s merchants at <b>${esc(P.name)}</b>: they set off next in <span data-arrive="${P.mnext}"></span>. It keeps robbing every departure until you recall it or it's beaten (after each battle it rests ${fmtHours(PIRATE_REST_MIN / 60)}, so on one route it catches every second departure).`;
   }
   const sg = world.sieges.find((x) => x.id === T.siege), P = sg ? world.planets[sg.planet] : null;
   return P ? `Will fight for ${who(T.side)} in the battle at <b>${esc(P.name)}</b>, in <span data-arrive="${sg.startsAt}"></span>. Survivors come back here afterwards.` : 'Waiting for its battle.';

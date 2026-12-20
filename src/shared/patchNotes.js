@@ -8,10 +8,10 @@
 
 export const PATCH_NOTES = [
   {
-    id: '2026-12-20-pirate-rest', date: '20 Dec 2026', title: 'Pirates rest 1.5 hours after each battle',
+    id: '2026-12-20-pirate-rest', date: '20 Dec 2026', title: 'Pirates rest 2 hours 50 minutes after each battle',
     items: [
-      "After every battle a pirate fleet fights (robbing merchants or joining a battle), it now rests for 1.5 hours before it can fight again. Its card on the Pirates screen shows when it's ready.",
-      "Merchants leave each world every 1.5 hours, so a fleet lying in wait on one trade route still robs every departure there. What it can't do any more is fight something else in between: a battle that starts while it rests isn't offered, and anything else it was sent to while resting goes ahead without it.",
+      "After every battle a pirate fleet fights (robbing merchants or joining a battle), it now rests for 2 hours 50 minutes before it can fight again. Its card on the Pirates screen shows when it's ready.",
+      "Merchants leave each world every 1.5 hours, so a fleet lying in wait on one trade route now robs every second departure there; the merchants in between get away. A battle that starts while it rests isn't offered, and anything else it was sent to while resting goes ahead without it.",
     ],
   },
   {
