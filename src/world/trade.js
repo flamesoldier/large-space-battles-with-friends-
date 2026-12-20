@@ -236,6 +236,46 @@ export function editMerchantYard(world, pid, planetId, yardId, design) {
   return { ok: true, price: q.price };
 }
 
+/** A world's merchant shipyards that make design `designId` (Edit all, 20 Dec 2026). */
+export const merchantYardsOf = (P, designId) => (P.myards || []).filter((y) => y.design === designId);
+
+/** What changing every `fromId` merchant shipyard on P to `design` costs: { price, from, to, n } (from/to each). */
+export function quoteMerchantEditAll(world, P, fromId, design) {
+  const Y = merchantYardsOf(P, fromId);
+  if (!Y.length) return { price: 0, from: 0, to: merchantYardPrice(design), n: 0 };
+  const q = quoteMerchantEdit(world, Y[0], design); // every merchant shipyard of one design quotes the same
+  return { ...q, price: q.price * Y.length, n: Y.length };
+}
+
+/**
+ * Change every merchant shipyard on one of your worlds that makes `fromId` to `design` at once (owner, 20 Dec 2026: "make
+ * merchant shipyards be grouped together and edited together the same as shipyards can"). Like editMerchantYard: at once,
+ * the difference paid for each if dearer. All or nothing: one payment, one log line. Returns { ok, error?, price, n }.
+ */
+export function editMerchantYards(world, pid, planetId, fromId, design) {
+  if (!tradeOn(world)) return { ok: false, error: 'This galaxy has no trade.' };
+  const P = world.planets[planetId], pl = world.players[pid];
+  if (!P || !pl || P.owner !== pid) return { ok: false, error: 'You don\'t hold that world.' };
+  if (pl.eliminated) return { ok: false, error: `${pl.name} is out of the game.` };
+  const Y = merchantYardsOf(P, fromId);
+  if (!Y.length) return { ok: false, error: 'No merchant shipyards of that design to change here.' };
+  const why = merchantProblem(design) || researchProblem(world, pid, design);
+  if (why) return { ok: false, error: why };
+  let id;
+  try { id = registerDesign(world, pid, design, false, true); } catch (e) { return { ok: false, error: e.message }; }
+  if (id === fromId) return { ok: false, error: 'Those merchant shipyards already make this ship.' };
+  const q = quoteMerchantEdit(world, Y[0], design), price = q.price * Y.length;
+  if (pl.credits + 1e-6 < price) return { ok: false, error: `Needs ${Math.round(price).toLocaleString()} credits; you have ${Math.floor(pl.credits).toLocaleString()}.` };
+  const a = analyzeDesign(design), D = world.designs[id];
+  D.merchant = true; D.cargo = a.cargo; D.clones = a.clones;
+  pl.credits -= price;
+  noteSpend(world, pid, 'merchant', price);
+  const old = world.designs[fromId]?.name ?? '?';
+  for (const y of Y) { y.design = id; y.list = q.to; y.paid += q.price; }
+  log(world, 'yard', `${pl.name}'s ${Y.length} ${old} merchant shipyards at ${P.name} now make ${D.name}${price ? ` (${price.toLocaleString()} cr)` : ''}.`, { planet: P.id, players: [pid] });
+  return { ok: true, price, n: Y.length };
+}
+
 // ---------------------------------------------------------------- routes
 
 /** May `pid`'s merchants call at this world? Their own, an ally's or a trading partner's. */

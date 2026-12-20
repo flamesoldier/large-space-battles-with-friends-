@@ -2018,15 +2018,17 @@ function syncEmbedMode() {
     return;
   }
   if (merchantMode() && embed.editFrom != null) { // 10 Dec 2026: change a merchant shipyard to this design (pay the difference if dearer)
-    const to = merchantYardPrice(design), price = Math.max(0, to - embed.editFrom), b = $('use-design');
+    const n = embed.editCount || 1; // editCount: Edit all (20 Dec 2026)
+    const to = merchantYardPrice(design), price = Math.max(0, to - embed.editFrom) * n, b = $('use-design');
     b.hidden = false;
-    $('use-label').textContent = 'Change merchant shipyard';
+    $('use-label').textContent = n > 1 ? 'Change merchant shipyards' : 'Change merchant shipyard';
     numSlot($('use-price'), fmt(price));
     b.disabled = designErrs > 0 || price > embed.credits;
-    b.title = designErrs ? 'Fix the red issues first' : price > embed.credits ? `You have ${fmt(embed.credits)} credits` : `The merchant shipyard at ${embed.planet} makes this ship instead, from its next departure`;
+    b.title = designErrs ? 'Fix the red issues first' : price > embed.credits ? `You have ${fmt(embed.credits)} credits` : `${n > 1 ? `All ${fmt(n)} merchant shipyards` : 'The merchant shipyard'} at ${embed.planet} make${n > 1 ? '' : 's'} this ship instead, from the next departure`;
     $('yard-label').textContent = 'Merchant shipyard';
     $('yard').textContent = fmt(price);
-    $('yard-hint').textContent = `At ${embed.planet}: its merchant shipyard for ${embed.editName} (${fmt(embed.editFrom)} cr) makes this one instead (${fmt(to)} cr). You pay the difference if it's dearer, nothing comes back if it's cheaper. The next merchants to set off are the new ship.`;
+    $('yard-hint').textContent = n > 1 ? `At ${embed.planet}: all ${fmt(n)} of its merchant shipyards for ${embed.editName} (${fmt(embed.editFrom)} cr each) make this one instead (${fmt(to)} cr each). You pay the difference for each if it's dearer, nothing comes back if it's cheaper. The next merchants to set off are the new ship.`
+      : `At ${embed.planet}: its merchant shipyard for ${embed.editName} (${fmt(embed.editFrom)} cr) makes this one instead (${fmt(to)} cr). You pay the difference if it's dearer, nothing comes back if it's cheaper. The next merchants to set off are the new ship.`;
     showCredits(price);
     return;
   }

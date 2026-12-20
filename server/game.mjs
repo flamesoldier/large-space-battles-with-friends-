@@ -20,7 +20,7 @@ import { gzip } from 'node:zlib';
 import { availableParallelism, totalmem } from 'node:os';
 import {
   advanceTo, dueEvent, planEvent, applyEvent, upgradeWorld, worthOf, traceAdmirals, admiralStates, sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, dispatchAll, buildShipyard, editShipyard, editShipyards, cancelSale, setAdmiralOrder, setAdmiralStance, renameAdmiral, setFlagship, setFlagshipDefault, renameDesign, setDesignOrders, renamePlanet, setLayout, saveBlueprint, deleteBlueprint, buildDefense, giveCredits,
-  proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, dropRelation, buildMerchantYard, editMerchantYard, setRoute, playerName, claimPlayer, buyBuildings, chooseHome, renameSpecies, chooseTrait, chooseResearch, chooseGovernment, purgeSpecies, inciteRebellion,
+  proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, dropRelation, buildMerchantYard, editMerchantYard, editMerchantYards, setRoute, playerName, claimPlayer, buyBuildings, chooseHome, renameSpecies, chooseTrait, chooseResearch, chooseGovernment, purgeSpecies, inciteRebellion,
   hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates,
 } from '../src/world/world.js';
 import { decodeDesign } from '../src/shared/shipStats.js';
@@ -767,6 +767,13 @@ export class Game {
         let design;
         try { design = decodeDesign(a.design); } catch (e) { return { ok: false, error: e.message }; }
         return editMerchantYard(W, pid, planet, a.yard, design);
+      }
+      case 'meditall': { // 20 Dec 2026: change every merchant shipyard of one design on a world at once { planet, from, design }
+        const planet = index(a.planet, nP);
+        if (planet === null || typeof a.from !== 'string') return { ok: false, error: 'No such merchant shipyard.' };
+        let design;
+        try { design = decodeDesign(a.design); } catch (e) { return { ok: false, error: e.message }; }
+        return editMerchantYards(W, pid, planet, a.from, design);
       }
       case 'route': { // 3.0 trade: a world's trade route { planet, stops: [planet ids] | null }. No length cap (19 Dec 2026: was 50, which refused galaxy-sized routes); a route can't visit a world twice, so it is never longer than nP.
         const planet = index(a.planet, nP);

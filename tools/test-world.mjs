@@ -2999,6 +2999,17 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     { const wid = registerDesign(yw, 0, laserShip), mid = registerDesign(yw, 0, laserShip, false, true); ok(!T.merchantProblem(laserShip) && wid !== mid && !yw.designs[wid].merchant && registerDesign(yw, 0, laserShip) === wid, 'a warship design can be a merchant (18 Dec 2026), as its own design entry'); }
     ok(!T.editMerchantYard(yw, 1, home, y0.id, big).ok && !T.editMerchantYard(yw, 0, home, 'm999999', big).ok, 'not someone else\'s or a missing one');
     ok(T.editMerchantYard(yw, 0, home, yw.planets[home].myards[1].id, big).ok && T.fleetOf(yw, yw.planets[home]).holds === 4 * (yw.designs[y0.design].cargo || 0), 'the next departure sails the ships the yards make now');
+    // Edit all (owner, 20 Dec 2026: merchant shipyards grouped and edited together like shipyards): 3 Hauler 2 and 1 Big hauler now.
+    const MY = yw.planets[home].myards, hId = MY[2].design, bigId = MY[1].design, c3 = pl.credits, lines = yw.log.length;
+    ok(T.merchantYardsOf(yw.planets[home], hId).length === 3 && T.quoteMerchantEditAll(yw, yw.planets[home], hId, big).n === 3, 'a group of 3 merchant shipyards of one ship');
+    const ea = T.editMerchantYards(yw, 0, home, hId, big);
+    ok(ea.ok && ea.n === 3 && Math.abs(ea.price - 3 * me1.price) < 1e-6 && Math.abs(c3 - pl.credits - ea.price) < 1e-6 && MY.every((y) => y.design === bigId) && yw.log.length === lines + 1, `Edit all changes all 3 at once, pays the difference for each (${ea.price} cr), one log line`);
+    const c4 = pl.credits, eb = T.editMerchantYards(yw, 0, home, bigId, mer2);
+    ok(eb.ok && eb.n === 4 && pl.credits === c4 && MY.every((y) => yw.designs[y.design].name === 'Hauler 2'), 'and all 4 back to the cheaper ship for nothing');
+    ok(!T.editMerchantYards(yw, 0, home, MY[0].design, mer2).ok && !T.editMerchantYards(yw, 1, home, MY[0].design, big).ok && !T.editMerchantYards(yw, 0, home, 'x', big).ok, 'not to the ship they already make, not someone else\'s, not a missing design');
+    pl.credits = 0;
+    ok(!T.editMerchantYards(yw, 0, home, MY[0].design, big).ok && MY.every((y) => yw.designs[y.design].name === 'Hauler 2'), 'all or nothing: no money, nothing changes');
+    pl.credits = 1e7;
   }
   // Save and load keeps it.
   const w2 = JSON.parse(JSON.stringify(w)); upgradeWorld(w2);

@@ -14,6 +14,12 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Merchant shipyards grouped, with Edit all (owner, 20 Dec 2026: "also can you make merchant shipyards be grouped together and edited together the same as shipyards can")**. Not live yet (on `v3-dev`).
+- Trade section of a world (`tradePanel`, `src/galaxy/app.js`): merchant shipyards of one design share a folding box (fold key `myg:<planet>:<design>`, remembered per browser like `yg:`), folded one line "Name ×n" with totals and **Edit all**; opened it lists each with its own Edit. A design with one merchant shipyard stays a plain row.
+- Edit all opens the yard dialog in mode `meditall` (editId = the design) and the designer with `editCount` (`src/designer/app.js`: "Change merchant shipyards", price × n). New rules in `src/world/trade.js`: `merchantYardsOf`, `quoteMerchantEditAll`, `editMerchantYards` (at once like a single merchant edit, difference paid for each if dearer, all or nothing, one log line); server action `meditall` (`server/game.mjs`). No save format change.
+- Checked: new checks in `tools/test-world.mjs` (3 yards changed at once for 3× the single difference, back for free, refusals, all or nothing); world and designer tests pass. Panel not looked at in a browser (same markup as the shipyard groups).
+- Patch note `2026-12-20-merchant-edit-all`.
+
 **Pirates can fight for the militia (owner, 20 Dec 2026: "players should be able to send pirates to help militia")**. Not live yet (on `v3-dev`).
 - Join battle on the Pirates screen now also offers "fight for the militia" at an upcoming battle where the militia has ships of its own (not horrors alone; militia rebels at a player's world count too). Target `{ kind: 'battle', siege, side: null }`.
 - Code: `battleTargets` / `setPirateTarget` (`joinable`) and the after-battle text in `src/world/pirates.js`; the `pirateOrder` action in `server/game.mjs` accepts `side: null`; the Pirates screen in `src/galaxy/app.js` (option value `siege|m`). The battle side needed no change: `addSiegePirates` already finds the militia's team (owner null), and with `eff` null the pirates are at peace with the militia and at war with every player there. As before, pirates never hold or take a world and earn no bounty, so if they beat the attackers the world stays militia. No battle engine or save format change.

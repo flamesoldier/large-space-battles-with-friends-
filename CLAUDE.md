@@ -143,7 +143,7 @@ Galaxy
 - Bots earn double income. Tutorial: Basic starts on first login; the **Advanced tutorial is his to build**; an
   immigration system comes later.
 - Chat (17 Dec): group and private; messages live in `server/chat.mjs` / `data/chat.json`, **never in the world** (every browser gets all of it).
-- World panel: shipyards first; every section folds and starts closed (open ones remembered per browser); shipyards of one design share a folding box with Edit all (14 Dec).
+- World panel: shipyards first; every section folds and starts closed (open ones remembered per browser); shipyards of one design share a folding box with Edit all (14 Dec; merchant shipyards too, 20 Dec).
 - Phones: every phone change sits inside the phone media queries (`PHONE` in `galaxy/app.js`); computers unchanged. Screens live behind the Menu button, the panel folds, tooltips show on a held finger (14 Dec); check with `tools/phone-audit.mjs`.
 
 ## Engineering rules learned the hard way
