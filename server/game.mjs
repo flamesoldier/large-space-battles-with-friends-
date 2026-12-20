@@ -816,8 +816,8 @@ export class Game {
         if (!t || typeof t !== 'object') return { ok: false, error: 'Unknown order.' };
         if (t.kind === 'merchant') { const planet = index(t.planet, nP); return planet === null ? { ok: false, error: 'No such world.' } : setPirateTarget(W, pid, a.fleet, { kind: 'merchant', planet }); }
         if (t.kind === 'battle') {
-          const side = index(t.side, nPl);
-          if (side === null || !Number.isInteger(t.siege)) return { ok: false, error: 'No such battle.' };
+          const side = t.side === null ? null : index(t.side, nPl); // null: the militia's side (20 Dec 2026)
+          if ((side === null && t.side !== null) || !Number.isInteger(t.siege)) return { ok: false, error: 'No such battle.' };
           return setPirateTarget(W, pid, a.fleet, { kind: 'battle', siege: t.siege, side });
         }
         return { ok: false, error: 'Unknown order.' };

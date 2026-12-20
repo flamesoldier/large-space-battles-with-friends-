@@ -8,6 +8,13 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-20-pirates-militia', date: '20 Dec 2026', title: 'Pirates can fight for the militia',
+    items: [
+      "On the Pirates screen, Join battle can now send a pirate fleet to fight for the militia: pick an upcoming battle at a militia world and choose \"fight for the militia\". Your pirates fight beside the militia against every player attacking it, and come back afterwards with whatever survives.",
+      "As always, pirates never take or keep a world themselves and earn nothing for what they destroy: if they beat the attackers, the world stays with the militia. Nobody is shown who sent them.",
+    ],
+  },
+  {
     id: '2026-12-19-long-routes', date: '19 Dec 2026', title: 'Fix: long trade routes would not save',
     items: [
       "Trade routes with more than 50 stops can now be saved. Save route used to refuse them with \"No such route.\" A route can now go through every world in the galaxy you're allowed to trade at.",

@@ -14,6 +14,12 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Pirates can fight for the militia (owner, 20 Dec 2026: "players should be able to send pirates to help militia")**. Not live yet (on `v3-dev`).
+- Join battle on the Pirates screen now also offers "fight for the militia" at an upcoming battle where the militia has ships of its own (not horrors alone; militia rebels at a player's world count too). Target `{ kind: 'battle', siege, side: null }`.
+- Code: `battleTargets` / `setPirateTarget` (`joinable`) and the after-battle text in `src/world/pirates.js`; the `pirateOrder` action in `server/game.mjs` accepts `side: null`; the Pirates screen in `src/galaxy/app.js` (option value `siege|m`). The battle side needed no change: `addSiegePirates` already finds the militia's team (owner null), and with `eff` null the pirates are at peace with the militia and at war with every player there. As before, pirates never hold or take a world and earn no bounty, so if they beat the attackers the world stays militia. No battle engine or save format change.
+- Checked: new block in `tools/test-world.mjs` (Bo's 6 destroyers beat Ann off a militia world: "Pirates (6 ships, 5 left) fought for Militia"); world tests pass.
+- Patch note `2026-12-20-pirates-militia`.
+
 **Fix: long trade routes wouldn't save (owner, 19 Dec 2026: "one of my players wants to make a trade route that's the size of the whole galaxy and he said the save route button didn't work")**. Live 19 Dec 2026 (23:40 Sydney).
 - Cause: the server's `route` action (`server/game.mjs`) refused any route over 50 stops with "No such route." (the offline page has no such check, and the standing rule is no route length cap). Live galaxy: 210 worlds, longest saved route 39 stops.
 - Fix: the cap is now the number of worlds in the galaxy (`nP`); `routeProblem` already refuses a world twice, so a real route never reaches it. A 210-stop request is ~1 KB, far under `MAX_BODY`. No save format change.
