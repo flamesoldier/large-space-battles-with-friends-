@@ -34,9 +34,9 @@ import {
   tradeOn, goodsAt, resourcesIn, RESOURCE, resourceValue, mayTradeAt, routeProblem, setRoute, quoteTrip, buildMerchantYard, editMerchantYard, editMerchantYards, quoteMerchantEdit, quoteMerchantEditAll, merchantYardsOf, merchantProblem, tripsOf, worldLanes, MERCHANT_MS,
   researchOn, researchView, chooseResearch, techOpen, lockedBlocks, lockName, govProblem, missingTechs, hasTech, TECH, TECHS, BLOCK_TECH, RESEARCH_HOURS,
   GOVS, GOV, govOn, govOf, govSwitch, growthOf, birthMult, royaltyMult, commonwealthBonus, chooseGovernment, purgeSpecies, inciteRebellion, purgeProblem, inciteProblem, rebellionQuote,
-  PIRATE, PIRATE_COLOR, MAX_PIRATE_HIRE, piratesOn, pirateFleetsOf, hireableDesigns, pirateCost, hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates, merchantTargets, battleTargets, pirateSummary,
+  PIRATE, PIRATE_COLOR, MAX_PIRATE_HIRE, restingAt, piratesOn, pirateFleetsOf, hireableDesigns, pirateCost, hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates, merchantTargets, battleTargets, pirateSummary,
 } from '../world/world.js';
-import { MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, TRADE_BASE, RESOURCE_VALUE, TOLL_SHARE, CLONES_PER_VAT, shipyardPrice, MERCHANT_YARD_MULT, merchantYardPrice, VATS_PER_FREE_VAT, BOT_INCOME_MULT } from '../shared/economy.js';
+import { MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, PIRATE_REST_MIN, TRADE_BASE, RESOURCE_VALUE, TOLL_SHARE, CLONES_PER_VAT, shipyardPrice, MERCHANT_YARD_MULT, merchantYardPrice, VATS_PER_FREE_VAT, BOT_INCOME_MULT } from '../shared/economy.js';
 import { readBattle, shipColors, battleOptions } from '../world/battleSetup.js';
 import { fleetPosition } from '../world/routes.js';
 import { PlanetSprites, planetLook } from './planetArt.js';
@@ -2946,11 +2946,14 @@ function openPirates(focusPlanet = null) {
 const shipsText = (ships) => Object.entries(ships).filter(([, n]) => n > 0).map(([d, n]) => `${fmt(n)} × ${esc(world.designs[d]?.name ?? '?')}`).join(', ') || 'no ships';
 const pirateWorth = (ships) => Object.entries(ships).reduce((s, [d, n]) => s + (world.designs[d] ? n * worthOf(world, d) : 0), 0);
 function pirateOrderText(F) {
-  const T = F.target;
+  const T = F.target, rest = restingAt(F, world.clock) ? ` <b>Resting after its last battle:</b> ready to fight again in <span data-arrive="${F.rest}"></span>.` : '';
+  return pirateOrderText0(F, T) + rest;
+}
+function pirateOrderText0(F, T) {
   if (!T) return '<b>No orders.</b> Send it after some merchants or into a battle.';
   if (T.kind === 'merchant') {
     const P = world.planets[T.planet];
-    return `Lying in wait for ${who(P.owner)}'s merchants at <b>${esc(P.name)}</b>: they set off next in <span data-arrive="${P.mnext}"></span>. It keeps robbing every departure until you recall it or it's beaten.`;
+    return `Lying in wait for ${who(P.owner)}'s merchants at <b>${esc(P.name)}</b>: they set off next in <span data-arrive="${P.mnext}"></span>. It keeps robbing every departure until you recall it or it's beaten (after each battle it rests ${PIRATE_REST_MIN} minutes, which on one route is the time till the next departure).`;
   }
   const sg = world.sieges.find((x) => x.id === T.siege), P = sg ? world.planets[sg.planet] : null;
   return P ? `Will fight for ${who(T.side)} in the battle at <b>${esc(P.name)}</b>, in <span data-arrive="${sg.startsAt}"></span>. Survivors come back here afterwards.` : 'Waiting for its battle.';
@@ -2969,7 +2972,7 @@ function renderPirates(all = false) {
     if (st.battles) h += `<p class="hint">${fmt(st.battles)} battle${st.battles === 1 ? '' : 's'} · ${fmt(st.loot)} cr robbed${st.vats ? ` · ${fmt(st.vats)} vats` : ''} · ${fmtCr(st.lost)} of ships lost</p>`;
     if (n) {
       const mOpts = mts.map((id) => { const P = world.planets[id]; return `<option value="${id}" ${F.target?.kind === 'merchant' && F.target.planet === id ? 'selected' : !F.target && pirFocus === id ? 'selected' : ''}>${esc(P.name)} (${esc(playerName(world, P.owner))}, ${fmt(P.myards.length)} merchant shipyard${P.myards.length === 1 ? '' : 's'})</option>`; }).join('');
-      const bOpts = bts.flatMap((b) => b.sides.map((o) => `<option value="${b.siege}|${o}" ${F.target?.kind === 'battle' && F.target.siege === b.siege && F.target.side === o ? 'selected' : ''}>${esc(world.planets[b.planet].name)} in ${inText(b.startsAt - world.clock)}: fight for ${esc(playerName(world, o))}${o === ui.me ? ' (you)' : ''}</option>`)).join('');
+      const bOpts = bts.filter((b) => !restingAt(F, b.startsAt)).flatMap((b) => b.sides.map((o) => `<option value="${b.siege}|${o}" ${F.target?.kind === 'battle' && F.target.siege === b.siege && F.target.side === o ? 'selected' : ''}>${esc(world.planets[b.planet].name)} in ${inText(b.startsAt - world.clock)}: fight for ${esc(playerName(world, o))}${o === ui.me ? ' (you)' : ''}</option>`)).join('');
       h += `<div class="row pir-row"><select data-pa="msel" ${mts.length ? '' : 'disabled'}><option value="">${mts.length ? 'Merchants to rob…' : 'Nobody has merchant shipyards yet'}</option>${mOpts}</select><button class="small go" data-pa="merchant" ${busy || !mts.length ? 'disabled' : ''}>Intercept</button></div>`;
       h += `<div class="row pir-row"><select data-pa="bsel" ${bts.length ? '' : 'disabled'}><option value="">${bts.length ? 'An upcoming battle, and whose side…' : 'No upcoming battles right now'}</option>${bOpts}</select><button class="small go" data-pa="battle" ${busy || !bts.length ? 'disabled' : ''}>Join battle</button></div>`;
     }

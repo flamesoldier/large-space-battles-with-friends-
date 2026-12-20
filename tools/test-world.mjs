@@ -2740,6 +2740,23 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(Math.abs(Bo.credits - bCalm - q.profit) < 1 && Bo.freeVats === q.vats && !Bo.vatLoot, `Bo took the whole pay, tolls included (+${q.profit}), and ${q.vats} free cloning vat${q.vats > 1 ? 's' : ''} (one for each unit robbed)`);
   ok(!/Bo/.test(ent.text) && !ent.battle.players.some((x) => x.id === 1) && ent.battle.players.some((x) => x.id === T.PIRATE) && T.playerName(w, T.PIRATE) === 'Pirates', 'anonymous: the log and record say Pirates, never Bo');
   ok(h1.fleet.target?.planet === ah && countShips(h1.fleet.ships) > 0 && h1.fleet.stats.loot === q.profit, 'the pirates keep waiting for the next merchants');
+  // 20 Dec 2026 (owner): a pirate fleet rests 1.5 h after every battle, but can still rob every departure of one route.
+  {
+    const F = h1.fleet, nextOff = w.planets[ah].mnext;
+    ok(E.PIRATE_REST_MIN === E.MERCHANT_INTERVAL_MIN && F.rest === firstOff + T.PIRATE_REST_MS && T.restingAt(F, w.clock) && nextOff === F.rest, `it rests ${E.PIRATE_REST_MIN} min, ready exactly when the next merchants set off`);
+    const wr = JSON.parse(JSON.stringify(w)), Fr = wr.pirates.fleets.find((x) => x.id === F.id);
+    let again = null;
+    runWorld(wr, nextOff, (scen) => { if (scen.ambush) again = scen; return resolve(scen); });
+    ok(again && Fr.stats.battles === 2 && Fr.rest === nextOff + T.PIRATE_REST_MS, 'so it robs the next departure of the same route too');
+    const wq = JSON.parse(JSON.stringify(w)), Fq = wq.pirates.fleets.find((x) => x.id === F.id);
+    wq.clock = F.rest;
+    ok(T.ambushersAt(wq, wq.planets[ah]).length === 1, 'waiting at the route when the rest ends');
+    wq.clock = F.rest - 1;
+    ok(T.ambushersAt(wq, wq.planets[ah]).length === 0 && T.restingAt(Fq, wq.clock), 'but not a minute sooner: anything before then goes by without it');
+    const ws = { ...wq, sieges: [{ id: 999, planet: n1, startsAt: F.rest - 60000, fleets: [] }] };
+    ok(!T.setPirateTarget(ws, 1, Fq.id, { kind: 'battle', siege: 999, side: 0 }).ok, 'nor can it be sent to a battle that starts while it rests');
+    ok(T.joinersOf(ws, ws.sieges[0]).length === 0, 'and never joins one');
+  }
   ok(Math.abs(A.credits - aCalm) < 1e-6 && calm.trips.length === tripsBefore + 1, 'Ann got nothing from it (unrobbed, her merchants would have sailed)'); void bBefore; void aBefore;
   // Free vats: one for each vat unit robbed (owner, 11 Dec 2026: "they now transfer 1 to 1"; was one per 10, counted over
   // raids); the first ones Bo builds cost nothing.
@@ -2791,6 +2808,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   }
   // Several pirate fleets at one departure: a free-for-all.
   const w3 = JSON.parse(JSON.stringify(w));
+  w3.pirates.fleets.forEach((F) => { delete F.rest; }); // (Bo's fleet just fought: rested here, 20 Dec 2026)
   w3.players[2].credits += 200000;
   const c3 = T.hirePirates(w3, 2, frig, 4).fleet;
   T.setPirateTarget(w3, 2, c3.id, { kind: 'merchant', planet: ah });

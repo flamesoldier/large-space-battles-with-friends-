@@ -14,6 +14,13 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Pirates rest 1.5 h after each battle (owner, 20 Dec 2026, balancing pirates: "for the moment can a pirate fleet have a 1.5 hour cooldown before being able attack again after they have attacked so they can still raid the same trade route over and over again but nothing extra in-between")**. Not live yet (on `v3-dev`).
+- Before this he asked about one-time hires (one mission each); advised a reduced per-mission price if so, or a contract / upkeep; he chose this cooldown "for the moment".
+- `PIRATE_REST_MIN` 90 (`src/shared/economy.js`, kept equal to `MERCHANT_INTERVAL_MIN`); `F.rest` = when the fleet may fight again, stamped in `pirateLosses` (every fleet that was in a battle, ambush or siege) as the battle's game time + 90 min. Departures are on a fixed 90-min grid (`P.mnext += MERCHANT_MS`), so the next departure of the same route is exactly `F.rest` and `restingAt` is strict (`rest > t`): it is caught.
+- Resting fleets: `ambushersAt` skips them (that departure goes by), `joinersOf` skips a siege starting before `rest`, `setPirateTarget` refuses one, the Pirates screen hides such battles and says "Resting after its last battle: ready … in". `mergePirates` keeps the later rest. Missing `rest` = ready, so the live save needs nothing; fleets in the running game start ready.
+- Checked: `tools/test-world.mjs` (rest ends exactly at the next departure, which it robs; a minute before it doesn't count; siege refused and never joined); the "two pirate fleets at one departure" check clears the rest of its copied world. `npm test` passes.
+- Patch note `2026-12-20-pirate-rest`; tutorial line on pirates mentions the rest.
+
 **Pirates can no longer fight for the militia (owner, 20 Dec 2026, an hour after it went live: "can you make it so pirates can no longer fight for militia and make it live")**. Live 20 Dec 2026 (evening, Sydney).
 - Undoes "Pirates can fight for the militia" below: `battleTargets` lists players only again, `setPirateTarget` refuses `side: null`, the `pirateOrder` server action and the Pirates screen are back as before.
 - Orders already given in the hour it was live: `joinersOf` skips `side: null` (they never join a battle), `tidyPirates` drops them ("Pirates can no longer fight for the militia: back with no orders."), and `upgradeWorld` runs `tidyPirates` so they're dropped as soon as the server restarts. The fleets keep all their ships.

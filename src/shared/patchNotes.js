@@ -8,6 +8,13 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-20-pirate-rest', date: '20 Dec 2026', title: 'Pirates rest 1.5 hours after each battle',
+    items: [
+      "After every battle a pirate fleet fights (robbing merchants or joining a battle), it now rests for 1.5 hours before it can fight again. Its card on the Pirates screen shows when it's ready.",
+      "Merchants leave each world every 1.5 hours, so a fleet lying in wait on one trade route still robs every departure there. What it can't do any more is fight something else in between: a battle that starts while it rests isn't offered, and anything else it was sent to while resting goes ahead without it.",
+    ],
+  },
+  {
     id: '2026-12-20-pirates-militia-removed', date: '20 Dec 2026', title: 'Pirates can no longer fight for the militia',
     items: [
       "Pirates can no longer join a battle on the militia's side: Join battle only offers players again. Any pirate fleet that was waiting to fight for the militia has been sent back to your Pirates screen with no orders, with all its ships.",

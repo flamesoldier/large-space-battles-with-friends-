@@ -23,10 +23,11 @@
 //   world.pirates = { fleets: [{ id, owner, name, ships: { designId: n }, target, since, stats: { battles, loot, vats, lost }, last }] }
 //   target: null | { kind: 'merchant', planet } | { kind: 'battle', siege, side }
 //   last: { t, text } (the last thing that happened to it, for its owner's screen)
+//   rest: game time it may fight again (20 Dec 2026: PIRATE_REST_MS after every battle it fights; missing = ready)
 //   player.freeVats: cloning vats its next vat purchases get free
 //   player.vatLoot: vat units robbed that haven't made a free vat yet (one free vat per VATS_PER_FREE_VAT, 9 Dec 2026)
 
-import { BOUNTY_MAX, MERCHANT_SHIPS, VATS_PER_FREE_VAT } from '../shared/economy.js';
+import { BOUNTY_MAX, MERCHANT_SHIPS, VATS_PER_FREE_VAT, PIRATE_REST_MIN } from '../shared/economy.js';
 import { tradeOn, quoteTrip, fleetOf, merchantsLeave } from './trade.js';
 import { log, hostile, playerName, worthOf, siegeParties, countShips, designOf, newBattleId } from './world.js';
 import { makeBattleScenario } from './battleSetup.js';
@@ -39,6 +40,10 @@ export const PIRATE = -1; // the owner battle records show for pirate ships
 export const PIRATE_COLORS = ['#ece4cf', '#b8b0a0', '#8f897d', '#d9c9a3', '#a8a8a8', '#7d776c'];
 export const PIRATE_COLOR = PIRATE_COLORS[0];
 export const MAX_PIRATE_HIRE = 1000;
+
+export const PIRATE_REST_MS = PIRATE_REST_MIN * 60 * 1000;
+/** Is this pirate fleet resting at time t (it fought a battle less than PIRATE_REST_MS before)? F.rest: when it's ready again. */
+export const restingAt = (F, t) => F.rest > t;
 
 export const piratesOn = (world) => tradeOn(world);
 export const pirateFleets = (world) => world.pirates?.fleets || [];
@@ -126,6 +131,7 @@ export function setPirateTarget(world, pid, fleetId, target) {
   if (target?.kind === 'battle') {
     const s = world.sieges.find((x) => x.id === Number(target.siege));
     if (!s || !(s.startsAt > world.clock)) return { ok: false, error: 'That battle has already been fought.' };
+    if (restingAt(F, s.startsAt)) return { ok: false, error: `That fleet is resting after its last battle until after that one starts. Pirates fight at most one battle every ${PIRATE_REST_MIN} minutes.` };
     if (target.side === null || target.side === undefined) return { ok: false, error: 'Pirates only fight for players, not the militia.' };
     const side = Number(target.side);
     if (!siegeParties(world, s).some((q) => q.owner === side && q.owner !== null)) return { ok: false, error: 'That player isn\'t in that battle.' };
@@ -140,6 +146,7 @@ export function mergePirates(world, pid, fromId, intoId) {
   const A = findOwn(world, pid, fromId), B = findOwn(world, pid, intoId);
   if (!A || !B || A === B) return { ok: false, error: 'Pick two of your pirate fleets.' };
   for (const [d, n] of Object.entries(A.ships)) if (n > 0) B.ships[d] = (B.ships[d] || 0) + n;
+  if (A.rest > (B.rest || 0)) B.rest = A.rest; // resting ships keep resting in their new fleet
   world.pirates.fleets.splice(world.pirates.fleets.indexOf(A), 1);
   return { ok: true };
 }
@@ -181,7 +188,7 @@ export function tidyPirates(world) {
 
 /** Pirate fleets lying in wait for this world's merchants (with ships, not its holder's own). */
 export const ambushersAt = (world, P) => pirateFleets(world).filter((F) => F.target?.kind === 'merchant' && F.target.planet === P.id
-  && F.owner !== P.owner && !world.players[F.owner]?.eliminated && countShips(F.ships) > 0);
+  && F.owner !== P.owner && !world.players[F.owner]?.eliminated && countShips(F.ships) > 0 && !restingAt(F, world.clock)); // resting: this departure goes by
 
 /**
  * A world's merchants are about to set off: if pirates are waiting and the merchants would really sail, the departure
@@ -259,7 +266,7 @@ function pirateLosses(world, B, result) {
     if (g.survived) o.ships[g.design] = (o.ships[g.design] || 0) + g.survived;
     out.set(F.id, o);
   }
-  for (const o of out.values()) { o.F.ships = o.ships; o.F.stats.battles++; o.F.stats.lost += Math.round(o.lost); }
+  for (const o of out.values()) { o.F.ships = o.ships; o.F.stats.battles++; o.F.stats.lost += Math.round(o.lost); o.F.rest = world.clock + PIRATE_REST_MS; } // 20 Dec 2026: rests after every battle
   return out;
 }
 
@@ -382,7 +389,7 @@ export function ambushEnds(world, planetId, plan, result) {
 // ---------------------------------------------------------------- pirates in sieges
 
 /** Pirate fleets ordered to join this siege's battle. */
-export const joinersOf = (world, s) => pirateFleets(world).filter((F) => F.target?.kind === 'battle' && F.target.siege === s.id && F.target.side !== null && countShips(F.ships) > 0 && !world.players[F.owner]?.eliminated);
+export const joinersOf = (world, s) => pirateFleets(world).filter((F) => F.target?.kind === 'battle' && F.target.siege === s.id && F.target.side !== null && countShips(F.ships) > 0 && !restingAt(F, s.startsAt) && !world.players[F.owner]?.eliminated);
 
 /**
  * Add pirate sides to a siege battle being planned: each fleet whose chosen player fights there gets its own team in
