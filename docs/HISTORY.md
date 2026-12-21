@@ -14,6 +14,15 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**A horror stuck inside an Aegis: not reproduced yet (owner, 21 Dec 2026: "One of my players reported a horror getting stuck inside an
+aegis if it happened to one it could probably happen to every horror").** New `tools/horror-aegis.mjs`: titans carrying an Aurora, an
+Inferno and an Umbra unit plus pod ships, beside an Aegis (`own`: they start behind it and must get round it to the enemy fleet) or
+attacking it (`foe`, with an escort); every creature tracked each second: stuck = moved < 40 blocks in 30 s with no enemy hull within 150,
+or its middle on the fortress's blocks. All four Aegis, both ways, 1–2 seeds, 240–600 s: 0 creatures stuck (Aurora / Inferno / Umbra 0 of
+24, pod horrors 0 of 76 apart from 1 s at a battle's end). (A first run showed every creature frozen at Aegis III: the tool's own bug, it
+kept the fighter list from the start and the battle reallocates it as it grows; fixed.) Asked him for the replay of the battle. No game
+change.
+
 **A Defend order really keeps the admiral close: enemy fleets count together, a siege counts, his own order first (owner, 21 Dec 2026,
 with a phone screenshot and a balance download: "One of my players keeps ordering his admiral Whitlock to defend his planets and he says
 he is following orders but he is still attacking"; offered Add fleets together / Sieges only / Every enemy fleet any size with
