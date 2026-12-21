@@ -14,6 +14,18 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Every thruster block 300 hp, a gun block's (owner, 21 Dec 2026, half an hour after the entry below, before it went live: "make all
+thrusters blocks the same health as weapon blocks that should be fair i don't want tera thrusters tanking plasma shots and i want
+thrusters to live longer")**, not live yet. Replaces the 110 / 220 / 440 / 880 below.
+- `blocks.js`: thruster, mega, giga, tera all hp 300 per block (in battle 900; units 900 / 3,600 / 8,100 / 14,400). Designer unit tooltip
+  now says "each block as tough as a gun block (300 hp)" (`unitThrHint`). test-designer checks every size = the laser's hp.
+- Ariska (`tools/thruster-life.mjs`): Goo most stranded at once 259 (live) → 78; thrusters wear at the pace of the rest (60 s: 86% vs
+  87%). Eni's titans now lose theirs faster (100 s: 69% left vs 81–82% before). `refight.mjs`: value still armed Goo:Eni 17%:78% → 18%:53%,
+  in among the enemy 0.50 → 0.35, past 0.44 → 0.13, battle 201 → 227 s.
+- Bench 1000 side by side vs live (28de8c0): 244 s → 162 s battle, survivors 98:44 → 143:58, block deaths 248,825 → 214,871, 4.28 → 4.72 MB,
+  compute 15.6 → 13.7 s total but 6.2 → 8.1 ms a tick (more ships still moving).
+- Patch note `2026-12-21-thruster-health` rewritten (same id, not live yet). npm test passes. Replay sent: "Ariska-thrusters-300".
+
 **Thrusters as tough as armour; bigger sizes 2× per size (owner, 21 Dec 2026, with a replay of the Battle of Ariska: "its looks like
 thrusters died too quickly here i want to buff their health"; offered ×2 / ×3 / ×5 with measurements: "make thrusters the same health as
 armour let me know every block health of every thruster too"; on mega/giga/tera: "a less steep scale maybe required the bigger thrusters

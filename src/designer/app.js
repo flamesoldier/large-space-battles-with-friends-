@@ -73,7 +73,7 @@ const witchDps = () => (WITCH.burst * WITCH.damage) / (WITCH.windup + (WITCH.bur
 // A unit thruster's tooltip (15 Dec 2026): its unit's thrust and price, 10× the size below.
 const unitThrHint = (t, below, belowHp) => {
   const B = BLOCKS[t], n = MULTIBLOCK[t].size, cells = n * n, L = BLOCKS[below], lc = MULTIBLOCK[below] ? MULTIBLOCK[below].size ** 2 : 1;
-  return `A ${n}×${n} unit: ${nf(Math.round(B.thrust * cells))} thrust for ${nf(Math.round(B.cost * cells))} cr (${Math.round((B.thrust * cells) / (L.thrust * lc))}× ${L.name.toLowerCase()}), each block ${Math.round(B.hp / L.hp)}× ${belowHp} health. Must be on the outside like a thruster; its own blocks don't block each other.`;
+  return `A ${n}×${n} unit: ${nf(Math.round(B.thrust * cells))} thrust for ${nf(Math.round(B.cost * cells))} cr (${Math.round((B.thrust * cells) / (L.thrust * lc))}× ${L.name.toLowerCase()}), each block as tough as a gun block (${B.hp} hp). Must be on the outside like a thruster; its own blocks don't block each other.`;
 };
 const BLOCK_HINT = {
   [BT.FRAME]: () => 'Cheap filler for inside the ship; dies fast.',

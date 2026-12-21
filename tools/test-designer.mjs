@@ -1171,7 +1171,7 @@ DANCE.on = false;
     const u = unit(a, b), l = unit(lo, hi);
     for (let k = 0; k < 3; k++) assert.ok(Math.abs(u[k] - 10 * l[k]) < 1e-6, `a ${name} unit: 10× the thrust, price and weight of the size below (${u} vs ${l})`);
   }
-  assert.ok(T.hp === BLOCKS[BT.ARMOR].hp && M.hp === T.hp * 2 && G.hp === M.hp * 2 && X.hp === G.hp * 2, 'block health (21 Dec 2026): thruster = armour, each size up 2× the one below');
+  assert.ok([T, M, G, X].every((K) => K.hp === BLOCKS[BT.LASER].hp), 'block health (21 Dec 2026): every thruster block as tough as a gun block');
   assert.ok(![BT.MEGA, BT.GIGA, BT.TERA].some(isWeapon), 'not weapons');
   // a hull with a unit at the back: every block of it pushes forward (through its own unit), sim = designer
   const W = 24, H = 9, hull = (unit, n, x0 = 0, y0 = 3) => {
