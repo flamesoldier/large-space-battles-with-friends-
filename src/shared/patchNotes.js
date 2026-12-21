@@ -8,6 +8,12 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-22-world-links', date: '22 Dec 2026', title: "Admirals' orders: click a world's name to go there",
+    items: [
+      "World names in an admiral's Orders, Status, Heading for and Doing now lines are now highlighted. Click (or tap) one, for example the world in 'Defend …', and the map goes straight to that world and selects it. It works on a world's Admiral section, on a fleet, and in the Fleet and admirals window.",
+    ],
+  },
+  {
     id: '2026-12-22-auto-build', date: '22 Dec 2026', title: 'Auto build',
     items: [
       "New: Auto build. The game can now buy shipyards, merchant shipyards, defences, cloning vats and biosphere domes for you whenever you have the credits, also while you're away. Open it with the new Auto build button at the top (on a phone: Menu), or with Set up under Auto build on any of your worlds. It is off until you switch something on.",

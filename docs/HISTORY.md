@@ -14,9 +14,19 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**World names in admirals' orders are links (owner, 22 Dec 2026: "my player was asking if planets on admirals orders like defend planet 1
+be highlighted and clickable which takes you straight to that planet once that's done make both live")**, **live 22 Dec 2026** (with Auto build).
+- `wlink(id)` in `galaxy/app.js`: the world's name as a `button.wlink` (azure, dotted underline; `index.html`) with `data-goto`; one
+  click handler on the document closes the window the link is in, centres the map on the world and selects it (phones: its panel comes up).
+- Used in `ORDER_NAME` / `ORDER_TEXT` (Attack / Defend / Come home to), every world named in `admiralStatus` (`N = wlink`),
+  `admiralPlanText` (Heading for) and `admiralWhere` (Doing now): so the world panel's Admiral section, visiting admirals, a fleet's
+  panel and the Fleet and admirals window all get it. Titles and toasts strip the tags as before.
+- Checked in the hot-seat page (an admiral under Defend: the link selects the world; in the Fleet and admirals window it closes the
+  window first). Patch note `2026-12-22-world-links`.
+
 **Auto build (owner, 22 Dec 2026: "my players have been asking for an auto build function for a while to auto build anything when the
 player has enough money merchant shipyard,shipyards,defences,vats and for domes it should have an option to build when a planet gets full
-or they could even set how much spare space they want each planet to have")**, **not live yet** (on `v3-dev`, shown to him first).
+or they could even set how much spare space they want each planet to have")**, **live 22 Dec 2026** (shown to him first on `v3-dev`; his: "That's really good").
 - Asked first (AskUserQuestion), he chose all three recommendations: **take turns** (each auto-build buys one, then the next gets its
   turn; credits are saved for whoever's turn it is; not "player's own order", not "cheapest first"), **a target on every auto-build**
   (blank = no limit), **domes and vats set once for all worlds with a per-world change**. Told with the questions: domes always go first,

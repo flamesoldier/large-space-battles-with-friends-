@@ -1267,11 +1267,15 @@ async function startRebel(planetId, key) {
 
 // 3.0 admirals (owner, 7 Dec 2026): who leads this world's ships, where he is, his level and ship, and
 // (for your own) his orders. Ships built here can't leave without him.
-const ORDER_NAME = (o) => (o.kind === 'attack' ? `Attack ${esc(world.planets[o.to]?.name ?? '?')}` : o.kind === 'defend' ? `Defend ${esc(world.planets[o.to]?.name ?? '?')}` : o.kind === 'player' ? `Fight ${esc(playerName(world, o.to))}` : o.kind === 'home' ? 'Come home' : 'Independent command');
+// A world's name as a link (owner, 22 Dec 2026, a player's request: "planets on admirals orders like defend planet 1 be highlighted
+// and clickable which takes you straight to that planet"): highlighted, and a click selects the world and centres the map on it
+// (the click handler is by the events list's). Used in an admiral's Orders, Status, Heading for and Doing now, wherever they show.
+const wlink = (id) => { const P = world.planets[id]; return P ? `<button type="button" class="wlink" data-goto="${P.id}" title="Go to ${esc(P.name)}">${esc(P.name)}</button>` : '?'; };
+const ORDER_NAME = (o) => (o.kind === 'attack' ? `Attack ${wlink(o.to)}` : o.kind === 'defend' ? `Defend ${wlink(o.to)}` : o.kind === 'player' ? `Fight ${esc(playerName(world, o.to))}` : o.kind === 'home' ? 'Come home' : 'Independent command');
 // The order as the player gave it. What the admiral makes of it right now is the status line's job (admiralStatus, 19 Dec 2026).
 const ORDER_TEXT = (A) => {
   const o = A.order || {};
-  if (A.recall && (A.back ?? 'called') === 'called') return `Come home to ${esc(world.planets[A.planet].name)} <span class="hint">(to collect the ships waiting there${o.kind && o.kind !== 'none' ? `, then back to: ${ORDER_NAME(o)}` : ''})</span>`;
+  if (A.recall && (A.back ?? 'called') === 'called') return `Come home to ${wlink(A.planet)} <span class="hint">(to collect the ships waiting there${o.kind && o.kind !== 'none' ? `, then back to: ${ORDER_NAME(o)}` : ''})</span>`;
   if (o.kind === 'defend') return `${ORDER_NAME(o)} <span class="hint">(the admiral stays close enough to get back before an enemy fleet could attack it)</span>`;
   return ORDER_NAME(o);
 };
@@ -1286,7 +1290,7 @@ const ORDER_TEXT = (A) => {
 function admiralStatus(A) {
   const r = admiralReport(world, A);
   if (!r) return null;
-  const o = r.order, N = (id) => esc(world.planets[id]?.name ?? '?'), home = N(A.planet);
+  const o = r.order, N = wlink, home = N(A.planet);
   if (r.follows === 'free') {
     // No order (owner, 19 Dec 2026, on his own admirals, all on Independent command: "both admirals screens are identical to how
     // they were before"): what the admiral has decided to do, and why, in the same place.
@@ -1357,18 +1361,18 @@ function admiralPlanText(A) {
   if (f && !f.retreat && f.wait == null && A.aim != null) { target = A.aim; why = A.why; }
   else if (A.at !== null) { const n = admiralNextMove(world, A); if (n) { target = n.target; why = n.why ?? (n.home ? 'gather' : null); } }
   if (target === null || target === undefined || !world.planets[target]) return '';
-  return `<dt>Heading for</dt><dd>${esc(world.planets[target].name)}${WHY_TEXT[why] ? ` <span class="hint">(${WHY_TEXT[why]})</span>` : ''}</dd>`;
+  return `<dt>Heading for</dt><dd>${wlink(target)}${WHY_TEXT[why] ? ` <span class="hint">(${WHY_TEXT[why]})</span>` : ''}</dd>`;
 }
 function admiralWhere(A, bare = false) {
   if (!A.active) return 'Without a fleet';
   if (A.fleet !== null) {
     const f = world.fleets.find((x) => x.id === A.fleet);
     if (!f) return '?';
-    if (f.wait != null) return `At the battle for ${esc(world.planets[f.legs[f.leg].to].name)}, in <span data-arrive="${world.sieges.find((x) => x.id === f.wait)?.startsAt ?? world.clock}"></span>`;
-    return `${f.retreat ? 'Falling back to' : 'Flying to'} ${esc(world.planets[f.legs[f.leg].to].name)}, <span data-arrive="${f.next}"></span>`;
+    if (f.wait != null) return `At the battle for ${wlink(f.legs[f.leg].to)}, in <span data-arrive="${world.sieges.find((x) => x.id === f.wait)?.startsAt ?? world.clock}"></span>`;
+    return `${f.retreat ? 'Falling back to' : 'Flying to'} ${wlink(f.legs[f.leg].to)}, <span data-arrive="${f.next}"></span>`;
   }
   const P = world.planets[A.at], why = admiralWaits(world, A);
-  const at = A.at === A.planet ? 'At home' : `At ${esc(P.name)}`;
+  const at = A.at === A.planet ? 'At home' : `At ${wlink(P.id)}`;
   if (bare) return `${at}${why ? '' : ', leaving now'}`; // (the Status line right above says why)
   return `${at}${why ? `, ${waitSay(P, why)}` : ', leaving now'}`;
 }
@@ -2863,6 +2867,15 @@ $('events').addEventListener('click', (e) => {
   if (w) return watch(w.dataset.watch);
   const li = e.target.closest('[data-planet]');
   if (li) { const P = world.planets[Number(li.dataset.planet)]; cam.x = P.x; cam.y = P.y; select({ kind: 'planet', id: P.id }); }
+});
+// World links (wlink): close the window the link is in, select the world and centre the map on it.
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('[data-goto]');
+  const P = b && world ? world.planets[Number(b.dataset.goto)] : null;
+  if (!P) return;
+  e.preventDefault();
+  b.closest('dialog')?.close();
+  cam.x = P.x; cam.y = P.y; select({ kind: 'planet', id: P.id });
 });
 $('ev-all').addEventListener('click', () => { ui.allEvents = !ui.allEvents; renderEvents(); store.set(UI_KEY, ui); });
 document.querySelectorAll('[data-evf]').forEach((b) => b.addEventListener('click', () => {
