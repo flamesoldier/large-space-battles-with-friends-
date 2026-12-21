@@ -442,7 +442,7 @@ export const WEAPON = {
   // 2 heavy armour (240 hp) or 11 frame (45 hp). Same damage per second as before.
   // Owner, 25 Nov 2026: cannons miss a lot (their weakness, kept) so to make up for it every 7 s
   // (was 10) and range 360 (was 340); after test battles he chose 9 s (7 and 8 s swung it too far).
-  [BT.CANNON]: { kind: 'shell', range: 360, damage: 500, cooldown: 3, speed: 45, life: 30, splash: 8, budget: true, spread: 0.05 },
+  [BT.CANNON]: { kind: 'shell', range: 360, damage: 500, cooldown: 3, speed: 45, life: 30, splash: 8, budget: true, spread: 0.05, maxLead: 8 }, // maxLead 8 = range ÷ speed (22 Dec 2026, with the true intercept in battle.js: shells at a ship flying away were led up to ~700 blocks ahead)
   // Auto gun (owner, 20 Nov 2026): a 2x2 unit spraying fast, fairly inaccurate bullets at close
   // range, 55 damage each to the block it hits, every 0.2 s out to 200 (owner, 20 Nov 2026, third
   // round; was 0.1 s and 150).

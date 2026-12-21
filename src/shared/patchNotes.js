@@ -8,6 +8,13 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-22-cannon-flak-aim', date: '22 Dec 2026', title: 'Cannons and flak aim better',
+    items: [
+      "Fixed: cannons aimed far too far ahead of ships flying away from them or straight at them. They now work out where the ship will really be when the shell gets there, so more shells land on the ship they were fired at.",
+      "Fixed: flak cannons firing at an Aegis fortress or another giant hull often burst in the empty space in its middle and hurt nothing. Flak now bursts beside a real part of the hull.",
+    ],
+  },
+  {
     id: '2026-12-22-purist-send-away', date: '22 Dec 2026', title: 'Purist Regime: send a species away',
     items: [
       "The Purist Regime has a second way to get rid of citizens: send a species away in peace. On one of your worlds, open Citizens and choose 'Send the … away…', then pick a world of another player you're not at war with, from the list or with 'Choose on map'. All of that species on your world go.",

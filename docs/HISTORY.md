@@ -14,6 +14,27 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Cannon lead and flak at giants fixed (owner, 22 Dec 2026: "cannons seem to be shooting way to far Infront of a ship also the flak
+cannons were targeting a spot in front of the aegis shooting at nothing can you fix both of these bugs"; replay Battle of Orura b12258,
+1,408 ships, Goo's flak dreadnoughts / titans vs Eni's Aegis Star Citadel IV)**, not live yet.
+- Measured with the new `tools/aim-audit.mjs` (re-fights a replay page; every cannon shell's closest pass to the ship it was aimed at,
+  every flak burst that hurt nothing). Cannon lead was range ÷ speed × target velocity: shells (45 blocks/s) at ships flying ~32 led
+  100 blocks (median), 285 (1 in 10), up to ~700. Flak: from 180 s on, once the ships round the Aegis were gone, ~48% of bursts at it hurt
+  nothing: they went off in its hollow middle, 40-50 blocks from any block.
+- Cannons (`battle.js` fire loop): shells lead by the true intercept time (`leadTime`, exported: smallest positive root of
+  |d + v t| = speed t), capped by the cannon's new `maxLead` 8 s (= range ÷ speed, `blocks.js`). Tried on Orura (90 s): cap none 28% of
+  shells within 2 blocks of the target's hull circle, 8 s 31%, 5 s 29%, 2 s 25%, 1 s 20%; leading only half / ¾ of the way 25% / 27%;
+  before 24%. So most remaining misses are ships turning during a 5-8 s flight (slow shells), not the aim. Auto guns use the same
+  intercept (they lead under a second).
+- Flak (`fireFlak`): a target's middle is used only when its whole hull is in range (+ `FLAK_STAND[1]`); otherwise a live block in range
+  (`aimInRange`), as for giants whose middle is out of range. Bug: an Aegis whose middle was in range but not all of it was aimed at its
+  middle. The walk to the hull now stops only at the target's own live blocks (new `liveBlockOf`, half a block a step); it stopped at any
+  block (friendly hulls, debris) and could step over a lone block. Orura late bursts at the Aegis hurting nothing 48% → 1.4%.
+- Re-fought Orura: before 377 s, survivors 66 : 84; after 312 s (rout), 55 : 86. Bench 1,000 v 1,000 side by side: before 244 s,
+  survivors 88 : 42, 89,463 cannon shells (95.3% hit something), 246,788 block deaths, 4.99 MB, 19.8 s compute; after 160.5 s,
+  141 : 55, 82,117 shells (96.8%), 218,425 block deaths, 4.66 MB, 15.6 s. Battles change shot for shot; cannon fleets kill faster.
+- Patch note `2026-12-22-cannon-flak-aim`. Replay pages sent: Orura-before-fix.html / Orura-after-fix.html.
+
 **Purist Regime: send a species away (owner, 22 Dec 2026: "the purist regime need another option to get rid of citizens I was thinking
 of a option to send a type of species from a world to another world but the other player has to accept them they can exceed population
 they can't be sent to a milita world as there would be no way to accept them")**, not live yet.

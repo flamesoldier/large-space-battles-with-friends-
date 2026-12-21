@@ -252,6 +252,21 @@ const DANCE_PERIOD = 30; // seconds at most for a couple to go once round: far-a
 /** Ticks (0.1 s) with no damage and nobody closing before a battle ends as stalled (owner, 18 Dec 2026: 60 s, was 20 s). */
 export const STALL_TICKS = 600;
 
+/** Seconds until a shot at `speed` from the origin meets a target at (dx, dy) moving at (vx, vy): the smallest positive root of
+ *  |d + v t| = speed t; if it can never catch it, the plain distance ÷ speed. */
+export function leadTime(dx, dy, vx, vy, speed) {
+  const a = vx * vx + vy * vy - speed * speed, b = 2 * (dx * vx + dy * vy), c = dx * dx + dy * dy;
+  if (Math.abs(a) < 1e-6) { if (b < 0) return -c / b; }
+  else {
+    const q = b * b - 4 * a * c;
+    if (q >= 0) {
+      const r = Math.sqrt(q), t1 = (-b - r) / (2 * a), t2 = (-b + r) / (2 * a);
+      const t = t1 > 0 && t2 > 0 ? Math.min(t1, t2) : Math.max(t1, t2);
+      if (t > 0) return t;
+    }
+  }
+  return Math.sqrt(c) / speed;
+}
 export function armedShip(e) { return e.weapons.length > 0 || (e.pods !== null && e.pods.up > 0); }
 
 export class Battle {
@@ -2397,7 +2412,10 @@ export class Battle {
       // Shells and missiles are unguided: aimed with lead at launch, then fly dead straight.
       // Lead is capped: a heavy missile can take 30 s to arrive, and leading a manoeuvring ship
       // that far ahead sent volleys sideways or even backwards. Past maxLead, aim where it is.
-      const t = Math.min(Math.hypot(ax - wx, ay - wy) / W.speed, W.maxLead ?? Infinity);
+      // Shells (owner, 22 Dec 2026: "cannons seem to be shooting way too far in front of a ship") lead by the true intercept time,
+      // not range ÷ speed (too long when the target comes in), and never more than maxLead s: a cannon shell takes 5-8 s to cross
+      // its range, and a ship that turns or swings in that time was missed by up to ~200 blocks ahead of it.
+      const t = Math.min(W.kind === 'shell' ? leadTime(ax - wx, ay - wy, tg.vx, tg.vy, W.speed) : Math.hypot(ax - wx, ay - wy) / W.speed, W.maxLead ?? Infinity);
       const ang = Math.atan2(ay + tg.vy * t - wy, ax + tg.vx * t - wx) + (this.rng() - 0.5) * 2 * W.spread;
       const kind = W.kind === 'shell' ? (W.auto ? K_AUTO : K_SHELL) : K_MISSILE;
       if (kind !== K_MISSILE && this.ownHullInWay(e, w, wx, wy, ang, Math.min(W.range, Math.hypot(ax - wx, ay - wy) + tg.radius))) { w.cd = W.auto ? W.cooldown : 0.3; continue; }
@@ -3087,7 +3105,11 @@ export class Battle {
       if (o.dead) continue;
       const d2 = (o.x - wx) ** 2 + (o.y - wy) ** 2;
       let px, py;
-      if (d2 <= r2) { px = o.x; py = o.y; }
+      // Its middle only when the whole hull is in range. Owner, 22 Dec 2026 ("flak cannons were targeting a spot in front of the
+      // aegis shooting at nothing"): a giant whose middle was in range but not all of it was aimed at its middle, and bursts walked
+      // toward that point; an Aegis is hollow there, so once the ships round it were gone about half its bursts went off in the
+      // empty courtyard 40-50 blocks from any block. Now it aims at a live block in range, as for a giant whose middle is out of range.
+      if (d2 <= r2 && (o.radius < 12 || Math.sqrt(d2) + o.radius + FLAK_STAND[1] <= W.range)) { px = o.x; py = o.y; }
       else {
         if (o.radius < 12 || Math.sqrt(d2) - o.radius > W.range || !this.aimInRange(o, wx, wy, r2)) continue;
         px = this._ax; py = this._ay;
@@ -3130,7 +3152,9 @@ export class Battle {
       if (L > 0.5 && !this.blockAt(sx, sy)) {
         const ux = (bx - sx) / L, uy = (by - sy) / L;
         let d = Math.max(0, L - 400); // a giant: start no more than 400 blocks out
-        for (; d < L; d += 1) if (this.blockAt(sx + ux * d, sy + uy * d)) break;
+        // Only the target's own blocks stop the walk (22 Dec 2026: it stopped at any block, so late in a battle round an Aegis a burst
+        // could go off beside a friendly hull or a piece of debris, hurting nothing), half a block a step so a lone block isn't stepped over.
+        for (; d < L; d += 0.5) if (this.liveBlockOf(tg, sx + ux * d, sy + uy * d)) break;
         const back = d - stand; // may be behind the start spot: further out into open space
         ax = sx + ux * back; ay = sy + uy * back;
       }
@@ -4381,6 +4405,14 @@ export class Battle {
   }
 
   /** True if (x, y) lies on a live block of any ship or wreck. */
+  /** True if ship o has a live block at (x, y). */
+  liveBlockOf(o, x, y) {
+    const dx = x - o.x, dy = y - o.y, gx = Math.floor(dx * o.c + dy * o.s + o.w / 2), gy = Math.floor(-dx * o.s + dy * o.c + o.h / 2);
+    if (gx < 0 || gy < 0 || gx >= o.w || gy >= o.h) return false;
+    const i = gy * o.w + gx;
+    return o.types[i] !== 0 && o.hp[i] > 0;
+  }
+
   blockAt(x, y) {
     let hit = false;
     this.grid.queryBox(x, y, x, y, (o) => {
