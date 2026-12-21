@@ -16,7 +16,7 @@ the end still applies.
 
 **Cannon lead and flak at giants fixed (owner, 22 Dec 2026: "cannons seem to be shooting way to far Infront of a ship also the flak
 cannons were targeting a spot in front of the aegis shooting at nothing can you fix both of these bugs"; replay Battle of Orura b12258,
-1,408 ships, Goo's flak dreadnoughts / titans vs Eni's Aegis Star Citadel IV)**, not live yet.
+1,408 ships, Goo's flak dreadnoughts / titans vs Eni's Aegis Star Citadel IV)**, **live 22 Dec 2026** (owner: "make this live and the purist one live too").
 - Measured with the new `tools/aim-audit.mjs` (re-fights a replay page; every cannon shell's closest pass to the ship it was aimed at,
   every flak burst that hurt nothing). Cannon lead was range ÷ speed × target velocity: shells (45 blocks/s) at ships flying ~32 led
   100 blocks (median), 285 (1 in 10), up to ~700. Flak: from 180 s on, once the ships round the Aegis were gone, ~48% of bursts at it hurt
@@ -37,7 +37,7 @@ cannons were targeting a spot in front of the aegis shooting at nothing can you 
 
 **Purist Regime: send a species away (owner, 22 Dec 2026: "the purist regime need another option to get rid of citizens I was thinking
 of a option to send a type of species from a world to another world but the other player has to accept them they can exceed population
-they can't be sent to a milita world as there would be no way to accept them")**, not live yet.
+they can't be sent to a milita world as there would be no way to accept them")**, **live 22 Dec 2026** (with the cannon / flak aim fix).
 His picks (asked): the whole species on that world goes; any player not at war; never to the Purist's own worlds; they arrive at once
 when accepted. Defaults I picked: an unanswered offer lapses after 24 h (`EXILE_OFFER_HOURS`, economy.js); bots decline at once (as they
 do proposals); a new offer of the same species from the same world replaces the old one; a war, a lost world or the species gone makes
