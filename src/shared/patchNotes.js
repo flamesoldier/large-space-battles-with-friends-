@@ -16,6 +16,13 @@ export const PATCH_NOTES = [
     ],
   },
   {
+    id: '2026-12-21-gifts-in-chat', date: '21 Dec 2026', title: 'Credit gifts show in your private chat',
+    items: [
+      "When a player sends you credits, it now shows in your private chat with them (\"Sent you 5,000 cr\", in gold), and you get a pop-up saying who sent how much.",
+      "Credits you send show there too, so you both have a record of them. Only the two of you can see it. Sending credits works just as before (Diplomacy → Send credits).",
+    ],
+  },
+  {
     id: '2026-12-21-defend-order-sets-off', date: '21 Dec 2026', title: 'Defend orders: admirals no longer sit far from their post',
     items: [
       "Fixed: an admiral ordered to Defend a world could sit still a long way from it when the only way there ran through another of your worlds that an enemy fleet was heading for. Its status wrongly said it was building up its fleet.",

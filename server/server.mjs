@@ -541,6 +541,10 @@ async function handle(req, res) {
       if (build && req.headers['x-lsb-build'] !== build) return send(req, res, 409, { ok: false, outdated: true, build, error: OUTDATED });
       const g = game, r = await g.act(pid, body);
       if (g !== game) return fail(req, res, 401, 'A new game has started. Please log in again.');
+      if (r.ok && body.type === 'gift') { // a note in the two players' private chat (chat.mjs gift)
+        const who = chat.gift(g.world, pid, Number(body.player), r.amount);
+        for (const w of [...g.watchers]) if (who.includes(w.pid)) w();
+      }
       // The page says which world version and how many replay ids it has, so the answer only carries what changed.
       const hw = Number(req.headers['x-lsb-wv']), hr = Number(req.headers['x-lsb-rc']);
       return send(req, res, r.ok ? 200 : 400, { ...r, state: { ...g.snapshot(pid, Number.isFinite(hw) ? hw : -1, Number.isFinite(hr) ? hr : -1), build } });

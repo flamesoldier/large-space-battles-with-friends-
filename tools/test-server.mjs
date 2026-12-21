@@ -645,6 +645,16 @@ try {
   ok(again.me === 0, 'sessions survive a restart');
   ok((await ann.json('GET', '/api/state?cv=0&cm=0')).body.chat.messages[0].text === 'see you after the restart', 'and so do messages');
   ok(again.world.log.some((e) => e.battle?.id === battle.battle.id) && again.gameNow >= before.gameNow, 'the world and its clock survive a restart');
+  { // A credit gift shows in the two players' private chat (owner, 21 Dec 2026), made by the server. (Here at the end: the
+    // checks above expect an empty chat.)
+    const chatOf = async (c) => (await c.json('GET', '/api/state?cv=0&cm=0')).body.chat;
+    const gift = await ann.act({ type: 'gift', player: 1, amount: 123 });
+    ok(gift.body.ok, `Ann sends Ben 123 cr ${gift.body.error ?? ''}`);
+    const gm = (await chatOf(ben)).messages.find((m) => m.gift);
+    ok(gm && gm.gift === 123 && gm.from === 0 && gm.to === 1, 'Ben sees the gift in his chat with Ann');
+    ok((await chatOf(ann)).messages.some((m) => m.gift === 123 && m.to === 1), 'so does Ann');
+    ok(!(await ann.json('POST', '/api/chat', { to: 1, text: 'fake', gift: 99999 })).body.message.gift, 'a typed message can\'t pretend to be a gift');
+  }
   ok(/running/.test((() => { try { admin('new-game', '--players', 'X,Y', '--force'); return ''; } catch (e) { return String(e.stderr); } })()), 'new-game refuses while the server runs');
 } finally {
   if (server && server.exitCode === null) await stopServer();

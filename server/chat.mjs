@@ -86,6 +86,24 @@ export class Chat {
     return { ok: true, message: { ...m, to }, players };
   }
 
+  /**
+   * A credit gift (owner, 21 Dec 2026: "add when a player gives you money in the chat between 2 players"): a line in the
+   * private chat of the two of them, from the giver, marked `gift` (the page draws it as a note, not as typed text). Made
+   * by the server after the gift went through, so nobody can fake one. Nothing if either can't read messages (a bot, an
+   * empty seat). Returns who has news.
+   */
+  gift(world, from, to, amount) {
+    const P = world.players;
+    if (!P[from] || !P[to] || from === to || P[from].bot || P[to].bot || P[from].claimed === false || P[to].claimed === false) return [];
+    const room = roomOf(from, to), list = (this.rooms[room] ||= []);
+    const m = { id: this.lastId = Math.max(Date.now(), this.lastId + 1), from, text: `Sent ${amount.toLocaleString('en-US')} cr`, gift: amount };
+    list.push(m);
+    if (list.length > CHAT_KEEP) list.splice(0, list.length - CHAT_KEEP);
+    (this.read[from] ||= {})[to] = m.id; // the giver knows
+    this.touch(from); this.touch(to); this.save();
+    return [from, to];
+  }
+
   /** `pid` has seen the conversation with `to` up to message `id`. Returns whether that was news. */
   markRead(pid, to, id) {
     if (!Number.isFinite(id) || (to !== 'all' && !Number.isInteger(to))) return false;

@@ -26,6 +26,7 @@ body:has(#chat:not([hidden])):not(:has(.overlay:not([hidden]), dialog[open], #ar
 #chat-log .by:first-child { margin-top: 0; }
 #chat-log .by time { font: 400 11px var(--mono); color: var(--dim); }
 #chat-log .none { color: var(--dim); }
+#chat-log .msg.gift { display: inline-block; padding: 3px 10px; border: 1px solid rgba(255,210,74,0.45); border-radius: 12px; background: rgba(255,210,74,0.1); color: #ffd24a; font-weight: 600; }
 #chat-log a { color: var(--azure); }
 #chat-err { color: var(--bad); font-size: 12.5px; padding: 0 12px 6px; }
 #chat-form { display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--line); }
@@ -120,6 +121,9 @@ export function makeChat({ getWorld, me, net, toast, esc, phone }) {
   };
   const link = (html) => html.replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`); // after esc()
 
+  // A credit gift: the server writes it into the two players' private chat (owner, 21 Dec 2026), drawn as a note.
+  const giftText = (m) => `${m.from === me() ? `Sent ${nameOf(String(m.to))}` : 'Sent you'} ${Number(m.gift).toLocaleString('en-US')} cr`;
+
   function render() {
     const W = getWorld();
     if (!W) return;
@@ -138,7 +142,7 @@ export function makeChat({ getWorld, me, net, toast, esc, phone }) {
     const log = (rooms.get(room) || []).map((m) => {
       const p = W.players[m.from], head = !prev || prev.from !== m.from || m.id - prev.id > 5 * 60000;
       prev = m;
-      return `${head ? `<div class="by"><span style="color:${esc(p?.color ?? '#fff')}">${m.from === me() ? 'You' : esc(p?.name ?? '?')}</span><time>${esc(when(m.id))}</time></div>` : ''}<p class="msg">${emoji(link(esc(m.text)))}</p>`;
+      return `${head ? `<div class="by"><span style="color:${esc(p?.color ?? '#fff')}">${m.from === me() ? 'You' : esc(p?.name ?? '?')}</span><time>${esc(when(m.id))}</time></div>` : ''}${m.gift ? `<p class="msg gift">${esc(giftText(m))}</p>` : `<p class="msg">${emoji(link(esc(m.text)))}</p>`}`;
     }).join('') || `<p class="none">${room === 'all' ? 'No messages yet. Say hello to everyone.' : `No messages with ${esc(nameOf(room))} yet.`}</p>`;
     if (`${room}|${log}` !== logSig) {
       const el = $('chat-log'), same = logSig.startsWith(`${room}|`), bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
@@ -233,7 +237,8 @@ export function makeChat({ getWorld, me, net, toast, esc, phone }) {
         for (const m of news.messages) { const r = add(m); if (r !== null && m.from !== me()) note = { r, m }; }
         if (loaded && note && !(note.r === room && seen())) {
           const tx = emojiText(note.m.text), t = tx.length > 90 ? `${tx.slice(0, 90)}…` : tx;
-          toast(`${getWorld().players[note.m.from]?.name ?? '?'} ${note.r === 'all' ? 'to everyone' : 'to you'}: ${t}`);
+          if (note.m.gift) toast(`${getWorld().players[note.m.from]?.name ?? '?'} sent you ${Number(note.m.gift).toLocaleString('en-US')} cr`);
+          else toast(`${getWorld().players[note.m.from]?.name ?? '?'} ${note.r === 'all' ? 'to everyone' : 'to you'}: ${t}`);
         }
         loaded = true;
       }

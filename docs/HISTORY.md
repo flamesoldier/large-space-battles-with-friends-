@@ -14,9 +14,20 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Credit gifts show in the two players' private chat (owner, 21 Dec 2026: "can you add when a player gives you money in the chat between
+2 players then make it live")**, **live 21 Dec 2026** with the fort fix below (owner: "make it live").
+- Read as: a note in the private chat of giver and receiver whenever credits are sent (Diplomacy → Send credits, unchanged).
+- `server/chat.mjs` `Chat.gift(world, from, to, amount)`: a message `{ id, from, text: 'Sent N cr', gift: N }` in room `a-b`, marked read
+  for the giver; nothing if either is a bot or an empty seat. Called by `server.mjs` `/api/act` after a gift action succeeds (wakes both
+  players' waiting pages). Only the server makes `gift` messages (`send()` never copies it from the request). Not in the world.
+- `src/galaxy/chat.js`: a gift message is drawn as a gold pill ("Sent you 5,000 cr" / "Sent Ben 5,000 cr"); the pop-up says "Ann sent you
+  5,000 cr". Counts as unread like any message.
+- `tools/test-server.mjs`: gift note seen by both, a typed message can't carry `gift` (put at the end: earlier checks expect an empty
+  chat). Old gifts (before this) have no chat note.
+
 **Guns shoot enemies that are in among their own ship's blocks (owner, 21 Dec 2026: "my player is saying some weapons don't seem to
 fire from defenses if their line of sight is blocked when they're built. Like I wanted to have rockets behind a kind of barrier to funnel
-the enemy through, but when the enemy goes through they don't seem to fire even if in range")**, **not live yet** (on `v3-dev`).
+the enemy through, but when the enemy goes through they don't seem to fire even if in range")**, **live 21 Dec 2026** (owner: "make it live").
 - The bug: a gun's 64 arc slices (`arcs.js`) are open only if a ray leaves the whole grid without meeting a live block of its own ship.
   An enemy that had come inside the grid's box (through a gap in a fort's wall, into the bay of a U-shaped hull) sat in a slice closed by
   a block *further on* (the far wall), so `bears()` said no though the line to it was clear. Reproduced with `tools/defence-sight.mjs`
