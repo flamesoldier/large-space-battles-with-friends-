@@ -8,6 +8,14 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-22-purist-send-away', date: '22 Dec 2026', title: 'Purist Regime: send a species away',
+    items: [
+      "The Purist Regime has a second way to get rid of citizens: send a species away in peace. On one of your worlds, open Citizens and choose 'Send the … away…', then pick a world of another player you're not at war with. All of that species on your world go.",
+      "The other player has to accept: the offer shows in their Diplomacy window, and lapses after 24 hours if they don't answer. Once accepted the citizens arrive at once, even past the housing there. No rebels and no war.",
+      "Militia worlds can't take them (nobody there could accept), and you can't send your own species away.",
+    ],
+  },
+  {
     id: '2026-12-22-ordered-attacks-go-in', date: '22 Dec 2026', title: 'Attack orders: your admirals go in together',
     items: [
       "Order several admirals to attack the same world and every one of them now comes, including any that were flying home for new ships. They gather at the last friendly worlds on the way and attack together.",

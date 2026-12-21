@@ -131,6 +131,7 @@ Galaxy
 - Diplomacy: Allied / Trading / Neutral / At war; **only war fights**; raising needs both, dropping is one-sided.
 - Governments are **permanent** (Commonwealth: admirals +5% per species at home, the first too, and when it loses a world 10% of every species there flees to its nearest world, past housing (16 Dec); Purist: double royalties, purge
   declares war; Liberation: births ×2, "take up arms" never declares war). Each unlocks its unit.
+- Purist send-away (22 Dec): the whole species on one world to another player's world (not at war, never militia or own worlds); they must accept (24 h, bots decline), arrive at once past housing.
 - Research tree gates blocks; players may pick any item (the way there is researched first). Militia and ready-made
   admiral ships are exempt; pirates can be hired from any design and join battles on a player's side only, never the militia's (20 Dec: tried and taken out); a pirate fleet rests 2 h 50 min after every battle it fights (20 Dec; just under two merchant intervals: every second departure of one route).
 - Economy: start 20,000 cr and 1,000 home citizens = 2,000 cr/h (15 Dec, to curb income snowballing); citizens pay tax + royalties; biosphere domes, cloning vats (pay back in 40 h; a free dome every 18 h); empty worlds stay empty;

@@ -23,7 +23,7 @@ import {
   SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, shipyardPrice, crowdingSurcharge, MAX_SHIPYARD_ORDER, SHIPYARD_SELL_REFUND, EDIT_HOURS,
   defensePrice, DEFENSE_PRICE_SHARE, MAX_DEFENSE_ORDER, BOUNTY_SHARE, BOUNTY_MIN, BOUNTY_MAX, STARTING_CREDITS, NEUTRAL_GARRISON_HOURS, NEUTRAL_GARRISON_BASE, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS,
   BOT_INCOME_MULT, planetIncome, HOME_INCOME, bountyRate, DOME_PRICE, VAT_PRICE, MAX_BUILDING_ORDER,
-  CITIZEN_TAX, CITIZEN_ROYALTY, REBEL_HOURS,
+  CITIZEN_TAX, CITIZEN_ROYALTY, REBEL_HOURS, EXILE_OFFER_HOURS,
 } from '../shared/economy.js';
 import {
   setupCitizens, addLateCitizens, citizenRates, citizenRateParts, census, nextCensusAt, worldTax, playerSpecies, popOf, POP_STEP_MS, refugeesFlee,
@@ -102,6 +102,7 @@ export function createWorld({ players, seed = 1, planetsPerPlayer, clock = 0 }) 
     locks: [],
     relations: {},
     proposals: [],
+    exiles: [],
     jobs: [],
     log: [],
     stats: { since: clock, feats: 1, p: {}, battles: 0, destroyed: 0, horrors: 0, biggest: null, longest: null },
@@ -994,6 +995,7 @@ export function upgradeWorld(world) {
     world.sieges.splice(world.sieges.indexOf(sg), 1);
   }
   world.proposals ??= [];
+  world.exiles ??= []; // 22 Dec 2026: Purist Regime offers to send a species to another player's world
   world.jobs ??= []; // Nov 2026: selling shipyards and building defences take time
   // Nov 2026: every home world gets a hyperlane inward (some only had lanes along the rim).
   const newLanes = world.mapGen >= 2 ? [] : linkHomesInward(world.planets, world.lanes); // not on the 15 Dec 2026 maps: every home world there has the same number of lanes
@@ -3089,6 +3091,76 @@ export function purgeSpecies(world, pid, planetId, key) {
   const f = world.fleets.find((x) => x.rebel && x.wait === s.id && x.rebel.species === key && x.depart === world.clock);
   rebelLog(world, P, s, f, `${playerName(world, pid)}'s Purist Regime drove ${q.n.toLocaleString()} ${world.species[key].name} off ${P.name}, and they rose up.${war}`);
   return { ok: true, siege: s.id };
+}
+
+// ---------------------------------------------------------------- Purist Regime: sending a species away
+// Owner, 22 Dec 2026: "the purist regime need another option to get rid of citizens … send a type of species from a world to
+// another world but the other player has to accept them they can exceed population they can't be sent to a milita world as
+// there would be no way to accept them". His picks: the whole species on that world goes; to another player's world only (not
+// the Purist's own), anyone not at war; they arrive at once when accepted, even past the housing. An offer lapses after
+// EXILE_OFFER_HOURS; bots decline. world.exiles = [{ id: 'src|species', from, to, src, dst, species, t }].
+
+const EXILE_MS = EXILE_OFFER_HOURS * HOUR_MS;
+const exileLive = (world, x) => world.clock < x.t + EXILE_MS;
+/** Offers to send a species that are still waiting: to player `pid` (`side` 'to') or from them ('from'). */
+export const exilesFor = (world, pid, side = 'to') => (world.exiles || []).filter((x) => x[side] === pid && exileLive(world, x));
+const tidyExiles = (world) => { if (world.exiles?.length) world.exiles = world.exiles.filter((x) => exileLive(world, x)); };
+
+/** Why `pid` can't offer species `key` on world `src` to world `dst` now, or null. */
+export function exileProblem(world, pid, src, key, dst) {
+  const e = govProblem(world, pid, 'purist');
+  if (e) return e;
+  const P = world.planets[src], Q = world.planets[dst];
+  if (!P || P.owner !== pid) return 'You can only send a species away from a world you hold.';
+  if (key === playerSpecies(pid)) return 'You can\'t send your own species away.';
+  if (!world.species?.[key]) return 'No such species.';
+  if (!((world.citizens[src]?.p?.[key] || 0) >= 1)) return `There are no ${world.species[key].name} on ${P.name}.`;
+  if (!Q || !world.citizens[dst]) return 'No such world.';
+  if (Q.owner === null || Q.owner === undefined) return 'Nobody there could accept them: militia worlds can\'t take citizens.';
+  if (Q.owner === pid) return 'Send them to another player\'s world.';
+  if (world.players[Q.owner]?.eliminated) return 'That player is out of the game.';
+  if (relationOf(world, pid, Q.owner) === 'war') return `You're at war with ${playerName(world, Q.owner)}.`;
+  return null;
+}
+
+/** Offer the whole of species `key` on world `src` to the player holding world `dst`. Replaces an earlier offer of the same. */
+export function offerExile(world, pid, src, key, dst) {
+  const e = exileProblem(world, pid, src, key, dst);
+  if (e) return { ok: false, error: e };
+  tidyExiles(world);
+  const id = `${src}|${key}`, to = world.planets[dst].owner;
+  world.exiles = world.exiles.filter((x) => x.id !== id);
+  world.exiles.push({ id, from: pid, to, src, dst, species: key, t: world.clock });
+  const n = Math.floor(world.citizens[src].p[key]);
+  log(world, 'diplomacy', `${playerName(world, pid)} asks ${playerName(world, to)} to take ${n.toLocaleString()} ${world.species[key].name} from ${world.planets[src].name} to ${world.planets[dst].name}.`, { players: [pid, to] });
+  return { ok: true, id, n };
+}
+
+/** Player `pid` accepts offer `id`: the species moves at once (past the housing if need be). Returns { ok, error?, n? }. */
+export function acceptExile(world, pid, id) {
+  tidyExiles(world);
+  const x = world.exiles.find((o) => o.id === id && o.to === pid);
+  if (!x) return { ok: false, error: 'That offer is gone (withdrawn or lapsed).' };
+  world.exiles = world.exiles.filter((o) => o !== x);
+  const Q = world.planets[x.dst];
+  if (Q.owner !== pid) return { ok: false, error: `You no longer hold ${Q.name}.` };
+  const e = exileProblem(world, x.from, x.src, x.species, x.dst);
+  if (e) return { ok: false, error: 'That offer is out of date.' };
+  const A = world.citizens[x.src].p, B = world.citizens[x.dst].p, n = A[x.species];
+  delete A[x.species];
+  B[x.species] = Math.round(((B[x.species] || 0) + n) * 1000) / 1000;
+  log(world, 'diplomacy', `${Math.floor(n).toLocaleString()} ${world.species[x.species].name} left ${world.planets[x.src].name} (${playerName(world, x.from)}) for ${Q.name} (${playerName(world, pid)}).`, { players: [x.from, pid] });
+  return { ok: true, n };
+}
+
+/** Turn down (the receiver) or withdraw (the sender) offer `id`. */
+export function declineExile(world, pid, id) {
+  tidyExiles(world);
+  const x = world.exiles.find((o) => o.id === id && (o.to === pid || o.from === pid));
+  if (!x) return { ok: false, error: 'That offer is gone.' };
+  world.exiles = world.exiles.filter((o) => o !== x);
+  if (x.to === pid) log(world, 'diplomacy', `${playerName(world, pid)} won't take the ${world.species[x.species]?.name ?? '?'} from ${world.planets[x.src].name}.`, { players: [x.from, pid] });
+  return { ok: true };
 }
 
 /**

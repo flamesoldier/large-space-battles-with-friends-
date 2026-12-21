@@ -20,7 +20,7 @@ import { gzip } from 'node:zlib';
 import { availableParallelism, totalmem } from 'node:os';
 import {
   advanceTo, dueEvent, planEvent, applyEvent, upgradeWorld, worthOf, traceAdmirals, admiralStates, sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, dispatchAll, buildShipyard, editShipyard, editShipyards, cancelSale, setAdmiralOrder, setAdmiralStance, renameAdmiral, setFlagship, setFlagshipDefault, renameDesign, setDesignOrders, renamePlanet, setLayout, saveBlueprint, deleteBlueprint, buildDefense, giveCredits,
-  proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, dropRelation, buildMerchantYard, editMerchantYard, editMerchantYards, setRoute, playerName, claimPlayer, buyBuildings, chooseHome, renameSpecies, chooseTrait, chooseResearch, chooseGovernment, purgeSpecies, inciteRebellion,
+  proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, dropRelation, buildMerchantYard, editMerchantYard, editMerchantYards, setRoute, playerName, claimPlayer, buyBuildings, chooseHome, renameSpecies, chooseTrait, chooseResearch, chooseGovernment, purgeSpecies, inciteRebellion, offerExile, acceptExile, declineExile,
   hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates,
 } from '../src/world/world.js';
 import { decodeDesign } from '../src/shared/shipStats.js';
@@ -807,6 +807,12 @@ export class Game {
         return typeof a.gov === 'string' ? chooseGovernment(W, pid, a.gov.slice(0, 20)) : { ok: false, error: 'No such government.' };
       case 'purge': // Purist Regime { planet, species }
         { const planet = index(a.planet, nP); return planet !== null && typeof a.species === 'string' ? purgeSpecies(W, pid, planet, a.species.slice(0, 20)) : { ok: false, error: 'No such species.' }; }
+      case 'exile': { // Purist Regime, send a species away (22 Dec 2026) { planet, species, to: world }
+        const planet = index(a.planet, nP), dst = index(a.to, nP);
+        return planet !== null && dst !== null && typeof a.species === 'string' ? offerExile(W, pid, planet, a.species.slice(0, 20), dst) : { ok: false, error: 'No such world.' };
+      }
+      case 'exileAccept': case 'exileDecline': // { id }
+        return typeof a.id === 'string' && a.id.length < 40 ? (a.type === 'exileAccept' ? acceptExile : declineExile)(W, pid, a.id) : { ok: false, error: 'That offer is gone.' };
       case 'incite': // Liberation Front { planet }
         { const planet = index(a.planet, nP); return planet !== null ? inciteRebellion(W, pid, planet) : { ok: false, error: 'No such world.' }; }
       // 3.0 piracy (owner, 7 Dec 2026). Fleet and design ids are short strings ('x12', 'd34').

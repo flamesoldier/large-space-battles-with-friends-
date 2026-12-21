@@ -132,6 +132,8 @@ export const COMMONWEALTH_MIN_CITIZENS = 1;
 export const COMMONWEALTH_REFUGEES = 0.1;
 // Purist Regime: royalties from its own species, wherever they live, × this (100% extra).
 export const PURIST_ROYALTY_MULT = 2;
+// Purist Regime, sending a species away (owner, 22 Dec 2026): an offer the other player hasn't answered lapses after this.
+export const EXILE_OFFER_HOURS = 24;
 // Liberation Front: every citizen of its species born anywhere (natural growth, cloning vats, merchants' cloning vats) comes
 // with one more, × this (still never past a world's housing, except merchants' clones, which ignore housing as before).
 export const LIBERATION_BIRTH_MULT = 2;

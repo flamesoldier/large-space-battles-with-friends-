@@ -14,6 +14,24 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Purist Regime: send a species away (owner, 22 Dec 2026: "the purist regime need another option to get rid of citizens I was thinking
+of a option to send a type of species from a world to another world but the other player has to accept them they can exceed population
+they can't be sent to a milita world as there would be no way to accept them")**, not live yet.
+His picks (asked): the whole species on that world goes; any player not at war; never to the Purist's own worlds; they arrive at once
+when accepted. Defaults I picked: an unanswered offer lapses after 24 h (`EXILE_OFFER_HOURS`, economy.js); bots decline at once (as they
+do proposals); a new offer of the same species from the same world replaces the old one; a war, a lost world or the species gone makes
+the offer out of date at Accept.
+- Rules (`src/world/world.js`, after `purgeSpecies`): `exileProblem`, `offerExile`, `acceptExile`, `declineExile` (receiver declines or
+  sender withdraws), `exilesFor`. Offers in `world.exiles` = [{ id: 'src|species', from, to, src, dst, species, t }] (`upgradeWorld` adds
+  `[]`). No housing check, no rebels, no war, not counted as purged.
+- Server (`game.mjs`): `exile { planet, species, to }`, `exileAccept { id }`, `exileDecline { id }`. Bots: `bots.js` declines.
+- Page (`galaxy/app.js`): world panel Citizens, Purist rows: "Send the X away…" opens a world picker (by player, with housing) + Offer;
+  a waiting offer shows with Withdraw. Receiver: "Citizens offered to you" at the top of the Diplomacy window (Accept them / Decline),
+  counted in the Diplomacy badge. Government card text mentions it. Patch note `2026-12-22-purist-send-away`.
+- Tests in test-world (militia / own world / own species refused, only Purist, offer waits, all 5,000 arrive past housing, war makes it
+  out of date, lapses after 24 h, older saves). Looked at in headless Chrome on `dist/galaxy.html` (offer, waiting row, Diplomacy offer,
+  accept moved 800 natives to a 500-housing world: 1,220). No battle change, so no replay.
+
 **Ordered attacks go in: everyone with the order comes, and no fair warning when the defenders can be there anyway (owner, 21 Dec
 2026, after the combining change went live: "this doesn't quite hit the nail on the head... the main issue is leigh wanted to
 attack world forge with 11 admirals which were strong enough to take it but none of them attacked world forge that's the core of the

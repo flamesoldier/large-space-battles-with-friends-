@@ -3174,6 +3174,34 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   const a4 = w4.players[0].home;
   w4.citizens[a4].p[playerSpecies(1)] = 50;
   ok(T.purgeSpecies(w4, 0, a4, playerSpecies(1)).ok && T.relationOf(w4, 0, 1) === 'war', 'purging Bo\'s species (trading partners) declares war');
+  // Sending a species away (owner, 22 Dec 2026): to another player's world, not at war, they accept, it all moves at once past the housing.
+  {
+    const w5 = createResearchWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 98 });
+    w5.relations = { '0|1': 'neutral' };
+    for (const pid of [0, 1]) for (const t of RS.TECHS) w5.research.p[pid].done[t.key] = 0;
+    T.chooseGovernment(w5, 0, 'purist');
+    const a5 = w5.players[0].home, b5 = w5.players[1].home, nat5 = nativeSpecies(w5.planets.find((P) => P.owner === null).id);
+    const mil5 = w5.planets.find((P) => P.owner === null && w5.citizens[P.id]).id;
+    w5.citizens[a5].p[nat5] = 5000;
+    ok(/militia/.test(T.exileProblem(w5, 0, a5, nat5, mil5)) && /another player/.test(T.exileProblem(w5, 0, a5, nat5, a5)) && /own species/.test(T.exileProblem(w5, 0, a5, playerSpecies(0), b5)), 'not to militia, not to your own world, not your own species');
+    ok(/Purist/.test(T.exileProblem(w5, 1, b5, playerSpecies(1), a5)), 'only the Purist Regime');
+    const o = T.offerExile(w5, 0, a5, nat5, b5);
+    ok(o.ok && T.exilesFor(w5, 1).length === 1 && w5.citizens[a5].p[nat5] === 5000, 'an offer waits for Bo; nobody moves yet');
+    ok(!T.acceptExile(w5, 0, o.id).ok, 'Ann can\'t accept her own offer');
+    const before = popOf(w5.citizens[b5]), r5 = T.acceptExile(w5, 1, o.id);
+    ok(r5.ok && !(nat5 in w5.citizens[a5].p) && popOf(w5.citizens[b5]) === before + 5000 && popOf(w5.citizens[b5]) > housingOf(w5.citizens[b5]), `Bo accepts: all 5,000 arrive at once, past the housing (${popOf(w5.citizens[b5])} / ${housingOf(w5.citizens[b5])})`);
+    ok(T.relationOf(w5, 0, 1) === 'neutral' && !w5.sieges.length, 'no war, no rebels');
+    w5.citizens[a5].p[nat5] = 100;
+    const o2 = T.offerExile(w5, 0, a5, nat5, b5);
+    T.dropRelation(w5, 0, 1, 'war');
+    ok(!T.acceptExile(w5, 1, o2.id).ok && w5.citizens[a5].p[nat5] === 100, 'once at war the offer is out of date');
+    w5.relations = { '0|1': 'neutral' };
+    const o3 = T.offerExile(w5, 0, a5, nat5, b5);
+    runWorld(w5, w5.clock + 24 * H + 1000, resolve);
+    ok(!T.exilesFor(w5, 1).length && !T.acceptExile(w5, 1, o3.id).ok, 'an unanswered offer lapses after 24 h');
+    const w6 = JSON.parse(JSON.stringify(w5)); delete w6.exiles; upgradeWorld(w6);
+    ok(Array.isArray(w6.exiles), 'older saves get an empty list');
+  }
   const mil = Object.keys(w4.designs).filter((id) => w4.designs[id].owner === null);
   const big = registerDesign(w4, 1, { ...makeDesign('titan', 7), name: 'Too dear' });
   const budget = Math.floor(T.worthOf(w4, big) * 0.6);

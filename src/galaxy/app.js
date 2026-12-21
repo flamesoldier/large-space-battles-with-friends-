@@ -15,7 +15,7 @@ import { replayPageParts } from './replayFile.js';
 import { BT, HORROR } from '../shared/blocks.js';
 import { decodeDesign, encodeDesign, analyzeDesign, designCost, STANCE_INFO, PLACE_INFO } from '../shared/shipStats.js';
 import { SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, SHIPYARD_CROWDING_VALUE, SHIPYARD_SELL_REFUND, crowdingMult, defensePrice, defenceReadyText, DEFENSE_PRICE_SHARE, MAX_DEFENSE_ORDER, MAX_SHIPYARD_ORDER, crowdingSurcharge, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS, EDIT_HOURS,
-  DOME_PRICE, VAT_PRICE, VAT_RATE, DOME_CAPACITY, AUTO_DOME_HOURS, POP_GROWTH, CITIZEN_TAX, CITIZEN_ROYALTY, BUILDING_PAYBACK_HOURS, MAX_BUILDING_ORDER, REBEL_HOURS as GOV_REBEL_HOURS, COMMONWEALTH_SPECIES_BONUS } from '../shared/economy.js';
+  DOME_PRICE, VAT_PRICE, VAT_RATE, DOME_CAPACITY, AUTO_DOME_HOURS, POP_GROWTH, CITIZEN_TAX, CITIZEN_ROYALTY, BUILDING_PAYBACK_HOURS, MAX_BUILDING_ORDER, REBEL_HOURS as GOV_REBEL_HOURS, EXILE_OFFER_HOURS, COMMONWEALTH_SPECIES_BONUS } from '../shared/economy.js';
 import { speciesAt, popOf, housingOf, refugeesFrom, playerSpecies, citizenRateParts } from '../world/citizens.js';
 import { portraitHTML, shrinkPicture } from './species.js';
 import { flagshipBudget, levelFor, BOONS, ADMIRAL_LEVEL_BONUS } from '../shared/flagship.js';
@@ -33,7 +33,7 @@ import {
   relationOf, RELATIONS, RELATION_NAME, proposalOf, proposalLevel, dropRelation, atPeace,
   tradeOn, goodsAt, resourcesIn, RESOURCE, resourceValue, mayTradeAt, routeProblem, setRoute, quoteTrip, buildMerchantYard, editMerchantYard, editMerchantYards, quoteMerchantEdit, quoteMerchantEditAll, merchantYardsOf, merchantProblem, tripsOf, worldLanes, MERCHANT_MS,
   researchOn, researchView, chooseResearch, techOpen, lockedBlocks, lockName, govProblem, missingTechs, hasTech, TECH, TECHS, BLOCK_TECH, RESEARCH_HOURS,
-  GOVS, GOV, govOn, govOf, govSwitch, growthOf, birthMult, royaltyMult, commonwealthBonus, chooseGovernment, purgeSpecies, inciteRebellion, purgeProblem, inciteProblem, rebellionQuote,
+  GOVS, GOV, govOn, govOf, govSwitch, growthOf, birthMult, royaltyMult, commonwealthBonus, chooseGovernment, purgeSpecies, inciteRebellion, purgeProblem, inciteProblem, rebellionQuote, exilesFor, exileProblem, offerExile, acceptExile, declineExile,
   PIRATE, PIRATE_COLOR, MAX_PIRATE_HIRE, restingAt, piratesOn, pirateFleetsOf, hireableDesigns, pirateCost, hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates, merchantTargets, battleTargets, pirateSummary,
 } from '../world/world.js';
 import { MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, PIRATE_REST_MIN, TRADE_BASE, RESOURCE_VALUE, TOLL_SHARE, CLONES_PER_VAT, shipyardPrice, MERCHANT_YARD_MULT, merchantYardPrice, VATS_PER_FREE_VAT, BOT_INCOME_MULT } from '../shared/economy.js';
@@ -1159,7 +1159,8 @@ function rebellionRows(P, list) {
       const q = rebellionQuote(world, P.id, sp.key), k = `${P.id}|${sp.key}`, war = q.owner !== null && relationOf(world, ui.me, q.owner) !== 'war';
       h += `<div class="row"><button class="small ${rebelArm === k ? 'go' : ''}" data-act="purge" data-key="${esc(sp.key)}" ${busy ? 'disabled' : ''} title="The ${fmt(q.n)} ${esc(sp.name)} here leave and rise up: ${rebelText(q, true)}, fighting you for this world after the usual ${Math.round(HOLD_MS / HOUR_MS)}-hour hold. If they win, the world is theirs and they stay.${war ? ` This declares war on ${esc(playerName(world, q.owner))}.` : ''}">${rebelArm === k ? `Click again: purge them (${rebelText(q, true)})${war ? ' and go to war' : ''}` : `Purge the ${esc(sp.name)}…`}</button></div>`;
     }
-    if (h) h = `<p class="hint">Purist Regime: drive any species but your own off this world. You can purge as often as you like, here and on your other worlds. Each purge raises a rebel fleet worth ${GOV_REBEL_HOURS} hours of that species' income, which fights you for the world.</p>${h}`;
+    h += exileRows(P, list);
+    if (h) h = `<p class="hint">Purist Regime: drive any species but your own off this world. You can purge as often as you like, here and on your other worlds. Each purge raises a rebel fleet worth ${GOV_REBEL_HOURS} hours of that species' income, which fights you for the world. Or send a species away in peace to another player's world: they have to accept them.</p>${h}`;
   }
   if (g === 'liberation' && P.owner !== ui.me && !allied(world, ui.me, P.owner) && relationOf(world, ui.me, P.owner) !== 'war'
     && (world.citizens[P.id]?.p?.[playerSpecies(ui.me)] || 0) >= 1) {
@@ -1178,6 +1179,51 @@ function rebellionRows(P, list) {
   }
   return h;
 }
+// Purist Regime, sending a species away (owner, 22 Dec 2026): the whole species on this world, to another player's world
+// (anyone not at war), who has to accept them; they arrive at once, even past the housing. Militia worlds can't accept.
+let exileArm = null; // `${planet}|${species}`: the destination picker is open
+function exileTargets(src, key) {
+  return world.planets.filter((Q) => !exileProblem(world, ui.me, src, key, Q.id))
+    .sort((a, b) => a.owner - b.owner || a.name.localeCompare(b.name));
+}
+function exileRows(P, list) {
+  let h = '';
+  const out = exilesFor(world, ui.me, 'from').filter((x) => x.src === P.id);
+  for (const sp of list) {
+    if (sp.key === playerSpecies(ui.me)) continue;
+    const k = `${P.id}|${sp.key}`, x = out.find((o) => o.species === sp.key);
+    if (x) {
+      const Q = world.planets[x.dst];
+      h += `<div class="row"><span class="hint">${esc(sp.name)}: offered to ${who(x.to)} for <b>${esc(Q.name)}</b>, waiting for them (lapses in <span data-arrive="${x.t + EXILE_OFFER_HOURS * HOUR_MS}"></span>)</span><button class="small" data-act="exile-withdraw" data-id="${esc(x.id)}" ${busy ? 'disabled' : ''}>Withdraw</button></div>`;
+      continue;
+    }
+    if (exileArm !== k) {
+      h += `<div class="row"><button class="small" data-act="exile-open" data-key="${esc(sp.key)}" ${busy ? 'disabled' : ''} title="Offer all ${fmt(sp.n)} ${esc(sp.name)} here to another player's world. They leave only if that player accepts, and then arrive at once, even past the housing there.">Send the ${esc(sp.name)} away…</button></div>`;
+      continue;
+    }
+    const ts = exileTargets(P.id, sp.key);
+    if (!ts.length) { h += `<div class="row"><span class="hint">No world to send the ${esc(sp.name)} to: only worlds of players you're not at war with can take them (not militia worlds).</span><button class="small" data-act="exile-close">Close</button></div>`; continue; }
+    const groups = [...new Set(ts.map((Q) => Q.owner))].map((o) => `<optgroup label="${esc(playerName(world, o))}">${ts.filter((Q) => Q.owner === o).map((Q) => { const C = world.citizens[Q.id]; return `<option value="${Q.id}">${esc(Q.name)} (${fmt(popOf(C))} / ${fmt(housingOf(C))} housing)</option>`; }).join('')}</optgroup>`).join('');
+    h += `<div class="row" style="flex-wrap:wrap;gap:6px"><span class="hint">Send all ${fmt(sp.n)} ${esc(sp.name)} to:</span><select id="exile-dst" aria-label="World to send them to">${groups}</select><button class="small go" data-act="exile-send" data-key="${esc(sp.key)}" ${busy ? 'disabled' : ''}>Offer</button><button class="small" data-act="exile-close">Cancel</button></div>`;
+  }
+  return h;
+}
+async function exileAct(act, P, b) {
+  if (act === 'exile-open') { exileArm = `${P.id}|${b.dataset.key}`; renderPanel(true); return; }
+  if (act === 'exile-close') { exileArm = null; renderPanel(true); return; }
+  let r;
+  if (act === 'exile-send') {
+    const key = b.dataset.key, dst = Number($('exile-dst')?.value);
+    r = await perform({ type: 'exile', planet: P.id, species: key, to: dst }, () => offerExile(world, ui.me, P.id, key, dst));
+    if (r.ok) { exileArm = null; toast(`Offered to ${playerName(world, world.planets[dst].owner)}. The ${world.species[key].name} leave if they accept (within ${EXILE_OFFER_HOURS} h).`); }
+  } else {
+    r = await perform({ type: 'exileDecline', id: b.dataset.id }, () => declineExile(world, ui.me, b.dataset.id));
+    if (r.ok) toast('Offer withdrawn.');
+  }
+  if (!r.ok) toast(r.error, true);
+  save(); renderPanel(true);
+}
+
 async function startRebel(planetId, key) {
   const k = `${planetId}|${key ?? playerSpecies(ui.me)}`;
   if (rebelArm !== k) { rebelArm = k; renderPanel(true); return; }
@@ -1582,6 +1628,7 @@ $('panel').addEventListener('click', (e) => {
   else if (act === 'species') openSpecies(b.dataset.key);
   else if (act === 'purge') startRebel(sel.id, b.dataset.key);
   else if (act === 'incite') startRebel(sel.id, null);
+  else if (act.startsWith('exile-')) exileAct(act, sel, b);
   else if (act === 'fold') { const k = b.dataset.key; ui.folds = ui.folds || {}; if (ui.folds[k]) delete ui.folds[k]; else ui.folds[k] = 1; store.set(UI_KEY, ui); renderPanel(true); }
   else if (act === 'edit-yard') openYardDialog(sel.id, 'edit', b.dataset.yard);
   else if (act === 'edit-all') openYardDialog(sel.id, 'editall', b.dataset.design);
@@ -2667,7 +2714,13 @@ const REL_WANTS = { ally: 'wants an alliance', trade: 'wants to trade', neutral:
 function renderDiplomacy() {
   const meP = me(), others = world.players.filter((p) => p.id !== ui.me && !p.eliminated);
   $('dip-who').innerHTML = `${who(ui.me)} · ${alliesText(ui.me)}`;
-  $('dip-list').innerHTML = others.map((p) => {
+  // Purist Regime offers to send you a species (22 Dec 2026)
+  const offers = meP.eliminated ? [] : exilesFor(world, ui.me);
+  const offerHTML = offers.length ? `<h3>Citizens offered to you</h3>${offers.map((x) => {
+    const Q = world.planets[x.dst], C = world.citizens[Q.id], n = Math.floor(world.citizens[x.src]?.p?.[x.species] || 0), sp = world.species[x.species];
+    return `<div class="dip"><div class="who-col">${who(x.from)}<span class="hint">Purist Regime</span></div><div style="min-width:0;white-space:normal">${portraitHTML(world, x.species, 24)} <b>${fmt(n)} ${esc(sp?.name ?? '?')}</b> from ${esc(world.planets[x.src].name)} to your <b>${esc(Q.name)}</b><br><span class="hint">${esc(Q.name)} has ${fmt(popOf(C))} / ${fmt(housingOf(C))} housing; they may go past it. Each pays you ${CITIZEN_TAX} cr/h tax there. Lapses in <span data-arrive="${x.t + EXILE_OFFER_HOURS * HOUR_MS}"></span>.</span></div><div class="acts"><button class="small go" data-dip="exile-accept" data-id="${esc(x.id)}">Accept them</button><button class="small" data-dip="exile-decline" data-id="${esc(x.id)}">Decline</button></div></div>`;
+  }).join('')}<h3>Players</h3>` : '';
+  $('dip-list').innerHTML = offerHTML + others.map((p) => {
     const rel = relationOf(world, ui.me, p.id), theirs = proposalOf(world, p.id, ui.me), mine = proposalOf(world, ui.me, p.id);
     const out = p.eliminated || meP.eliminated;
     const worlds = world.planets.filter((x) => x.owner === p.id).length;
@@ -3064,7 +3117,7 @@ $('pirates').addEventListener('click', async (e) => {
 });
 
 function syncDipBadge() {
-  const n = proposalsFor(world, ui.me).length, b = $('dip-badge');
+  const n = proposalsFor(world, ui.me).length + (me()?.eliminated ? 0 : exilesFor(world, ui.me).length), b = $('dip-badge');
   b.hidden = !n; b.textContent = String(n);
 }
 // Battle simulator (owner, Nov 2026: new players might never find the designer's Test battle):
@@ -3572,6 +3625,12 @@ $('dip-list').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-dip]');
   if (!b || busy) return;
   const other = Number(b.dataset.p), act = b.dataset.dip, level = b.dataset.level;
+  if (act === 'exile-accept' || act === 'exile-decline') {
+    const id = b.dataset.id, yes = act === 'exile-accept';
+    const r = await perform({ type: yes ? 'exileAccept' : 'exileDecline', id }, () => (yes ? acceptExile : declineExile)(world, ui.me, id));
+    if (!r.ok) toast(r.error, true); else toast(yes ? `${fmt(r.n)} new citizens have arrived.` : 'Declined.');
+    renderDiplomacy(); afterEvent(); syncDipBadge(); return;
+  }
   if (act === 'drop' && armedBreak !== `${other}:${level}`) { // two clicks to drop (owner: "declare war" was one click away)
     const key = (armedBreak = `${other}:${level}`);
     renderDiplomacy(); setTimeout(() => { if (armedBreak === key) { armedBreak = null; if ($('diplomacy').open) renderDiplomacy(); } }, 3000); return;
