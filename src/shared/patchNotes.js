@@ -8,6 +8,14 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-21-guns-inside-defences', date: '21 Dec 2026', title: 'Defences shoot enemies that get inside them',
+    items: [
+      "Fixed: a gun on a defence (or a ship) wouldn't shoot an enemy that had come in among its own blocks, such as one that came through a gap in a defence's wall or into a U-shaped hull, if one of its own blocks lay further on in that direction, even with nothing between the gun and the enemy.",
+      "Now it fires whenever its line to the enemy is clear. Rockets and guns behind a barrier now shoot at enemies that come through the gap.",
+      "Guns still never fire through their own blocks, and nothing else about aiming has changed.",
+    ],
+  },
+  {
     id: '2026-12-21-defend-order-sets-off', date: '21 Dec 2026', title: 'Defend orders: admirals no longer sit far from their post',
     items: [
       "Fixed: an admiral ordered to Defend a world could sit still a long way from it when the only way there ran through another of your worlds that an enemy fleet was heading for. Its status wrongly said it was building up its fleet.",

@@ -14,6 +14,28 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Guns shoot enemies that are in among their own ship's blocks (owner, 21 Dec 2026: "my player is saying some weapons don't seem to
+fire from defenses if their line of sight is blocked when they're built. Like I wanted to have rockets behind a kind of barrier to funnel
+the enemy through, but when the enemy goes through they don't seem to fire even if in range")**, **not live yet** (on `v3-dev`).
+- The bug: a gun's 64 arc slices (`arcs.js`) are open only if a ray leaves the whole grid without meeting a live block of its own ship.
+  An enemy that had come inside the grid's box (through a gap in a fort's wall, into the bay of a U-shaped hull) sat in a slice closed by
+  a block *further on* (the far wall), so `bears()` said no though the line to it was clear. Reproduced with `tools/defence-sight.mjs`
+  (new): a 60×61 U-shaped fort, front wall with a 9-block gap, cannons and missile launchers at the back; an enemy inside off to one side
+  or on the far side was never shot in 60 s (0 shots), one just inside the gap was. Barriers built as *separate* defences were fine
+  (arcs only see a ship's own blocks; missiles fly over allies).
+- Fix (`battle.js`): `bears()` — when the slice is closed (or the gun buried; not fighter bays) and the target point is inside the ship's
+  grid box, walk the exact line from the gun to the target through its own grid (`ownHullInWay(…, len, any = true)`, the giant-hull check
+  with a new `any` flag for small ships). Outside the box the slice answer is right (a convex box: any own block on the line is before the
+  target). Also the big-hull own-hull checks in `fire()` (lasers, shells) now look only as far as the target (+ its radius), not the
+  weapon's full range, so a giant's guns shoot an enemy inside its courtyard too. Designer arcs unchanged.
+- Measured: funnel fort, enemy inside off to the side / far side: 0 shots → 36 / 28 shots, destroyed. Bench 1000/side: the new path
+  opened 3 of 2.4M arc checks (none on defences), so ordinary battles are the same apart from butterfly effects (bench diverges:
+  survivors 143 v 58 at 162 s → 88 v 42 at 244 s; ms/tick not slower). `test-designer`: new check (fort shoots enemies inside it); the
+  Aegis own-hull test now probes directions with a point far outside the hull (a point 1 unit away is now checked exactly).
+- Replay pages sent: `Fort-gap-BEFORE.html` / `Fort-gap-AFTER.html` (`node tools/defence-sight.mjs --demo`, fixed gunboats: 4 inside, 3
+  in front). Before: the fort never shoots the 4 inside and loses all 11 guns; after: it kills the 4 inside and keeps all 11.
+- Patch note `2026-12-21-guns-inside-defences`.
+
 **A Defend order sets off for its post when the friendly way there is "blocked" (owner, 21 Dec 2026, with a balance download and a
 screenshot: "AlexanderTehAverage is wondering why more ships arent defending Pyrorvex III he says he has admirals doing nothing"; on the
 finding: "that sounds like a bug and fixing bugs is always good, make it live")**, **live 21 Dec 2026** (see the commit).

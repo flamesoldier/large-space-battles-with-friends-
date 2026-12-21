@@ -567,13 +567,24 @@ for (let k = 0; k < FORTRESSES.length; k++) {
   for (const w of f.weapons) {
     const wx = f.x + w.lx * f.c - w.ly * f.s, wy = f.y + w.lx * f.s + w.ly * f.c;
     for (let k = 0; k < 64; k++) {
-      if (!bt.bears(f, w, wx, wy, wx + Math.cos(k / 64 * 2 * Math.PI + f.a), wy + Math.sin(k / 64 * 2 * Math.PI + f.a))) continue;
+      if (!bt.bears(f, w, wx, wy, wx + 5000 * Math.cos(k / 64 * 2 * Math.PI + f.a), wy + 5000 * Math.sin(k / 64 * 2 * Math.PI + f.a))) continue; // (a point well outside the hull: one among its blocks is checked exactly)
       if (bt.ownHullInWay(f, w, wx, wy, k / 64 * 2 * Math.PI + f.a, 600)) blocked++; else clear++;
     }
   }
   assert.ok(clear > blocked * 4 && blocked > 0, `own-hull check: ${blocked} blocked, ${clear} clear`);
   // Small ships skip it entirely.
   assert.equal(bt.ownHullInWay(e, e.weapons[0] || { cell: 0, cells: null }, e.x, e.y, 0, 300), false);
+}
+
+// An enemy in among a defence's own blocks is shot when nothing is between it and the gun (owner, 21 Dec 2026: rockets
+// behind a barrier didn't fire at enemies coming through the gap, because the slice that way ran on into the far wall).
+{
+  const { run } = await import('./defence-sight.mjs');
+  for (const [name, p] of [['inside the gap', [15, 0]], ['inside, off to one side', [15, -18]], ['inside, far side', [12, 20]]]) {
+    const r = run(p, 40);
+    assert.ok(r.shots > 0 && r.hurt > 0, `a funnel fort shoots an enemy ${name} (${r.shots} shots)`);
+  }
+  console.log('defences shoot enemies that come in among their own blocks');
 }
 
 // A small ship inside a solid big hull is pushed out the short way (owner, 1 Dec 2026, Yoraesca Prime b15102:

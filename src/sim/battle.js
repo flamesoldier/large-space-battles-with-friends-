@@ -718,9 +718,16 @@ export class Battle {
   /** Can this weapon bear on point (tx, ty)? One rotation, one atan2 and a bit test. */
   bears(e, w, wx, wy, tx, ty) {
     if (w.omni) return true;
-    if (w.buried) return false;
     const dx = tx - wx, dy = ty - wy;
-    return binOpen(w.m0, w.m1, binOf(dx * e.c + dy * e.s, -dx * e.s + dy * e.c));
+    if (!w.buried && binOpen(w.m0, w.m1, binOf(dx * e.c + dy * e.s, -dx * e.s + dy * e.c))) return true;
+    // A closed slice means a ray that way meets one of its own blocks somewhere before leaving the grid. A target in
+    // among its own blocks (an enemy come through the gap in a fort's wall, or into the bay of a U-shaped hull) may be
+    // nearer than that block: then look along the real line to it (owner, 21 Dec 2026: rockets behind a barrier didn't
+    // fire at enemies coming through the gap; the far wall closed the slice). Outside the grid's box the slice is right.
+    if (w.type === BT.BAY) return false;
+    const ox = tx - e.x, oy = ty - e.y, lx = ox * e.c + oy * e.s, ly = -ox * e.s + oy * e.c;
+    if (lx * 2 >= e.w || lx * 2 <= -e.w || ly * 2 >= e.h || ly * 2 <= -e.h) return false;
+    return !this.ownHullInWay(e, w, wx, wy, Math.atan2(dy, dx), Math.hypot(dx, dy), true);
   }
 
   // ---------------------------------------------------------------- main loop
@@ -2122,10 +2129,10 @@ export class Battle {
   /**
    * Big hulls only (BIG_HULL_CELLS): would a shot from the weapon at (x0, y0) heading `ang` cross
    * one of its own ship's live blocks within `len`? The weapon's own cells (a plasma unit's 10 × 10)
-   * don't count. Small ships return false at once (their 64-slice arcs are exact enough).
+   * don't count. Small ships return false at once (their 64-slice arcs are exact enough) unless `any`.
    */
-  ownHullInWay(e, w, x0, y0, ang, len) {
-    if (e.w * e.h < BIG_HULL_CELLS) return false;
+  ownHullInWay(e, w, x0, y0, ang, len, any = false) {
+    if (!any && e.w * e.h < BIG_HULL_CELLS) return false;
     const W_ = e.w, H_ = e.h, c = e.c, s = e.s, types = e.types, hp = e.hp;
     let sx0 = w.cell % W_, sx1 = sx0, sy0 = (w.cell / W_) | 0, sy1 = sy0; // skip box: the weapon itself
     if (w.cells) for (const k of w.cells) { const x = k % W_, y = (k / W_) | 0; if (x < sx0) sx0 = x; if (x > sx1) sx1 = x; if (y < sy0) sy0 = y; if (y > sy1) sy1 = y; }
@@ -2281,8 +2288,9 @@ export class Battle {
         w.cd = this.firePlasma(e, w, wx, wy, ax, ay, tg, W) ? W.cooldown : 0.5;
         continue;
       }
-      // A big hull doesn't shoot through itself (see ownHullInWay). Missiles fly over ships.
-      if (W.kind === 'laser' && this.ownHullInWay(e, w, wx, wy, Math.atan2(ay - wy, ax - wx), W.range)) { w.cd = 0.3; continue; }
+      // A big hull doesn't shoot through itself (see ownHullInWay), looking only as far as the target (one in among its
+      // blocks is shot, 21 Dec 2026). Missiles fly over ships.
+      if (W.kind === 'laser' && this.ownHullInWay(e, w, wx, wy, Math.atan2(ay - wy, ax - wx), Math.min(W.range, Math.hypot(ax - wx, ay - wy) + tg.radius))) { w.cd = 0.3; continue; }
       // Launchers keep in step (no jitter) so a ship's missiles always leave as one volley.
       // Auto guns fire on a steady beat (0.1 s = every tick): no reload jitter, which would skip ticks.
       w.cd = W.auto ? Math.max(0, w.cd) + W.cooldown : W.kind === 'missile' ? W.cooldown : W.cooldown * (0.85 + 0.3 * this.rng());
@@ -2293,7 +2301,7 @@ export class Battle {
       const t = Math.min(Math.hypot(ax - wx, ay - wy) / W.speed, W.maxLead ?? Infinity);
       const ang = Math.atan2(ay + tg.vy * t - wy, ax + tg.vx * t - wx) + (this.rng() - 0.5) * 2 * W.spread;
       const kind = W.kind === 'shell' ? (W.auto ? K_AUTO : K_SHELL) : K_MISSILE;
-      if (kind !== K_MISSILE && this.ownHullInWay(e, w, wx, wy, ang, W.range)) { w.cd = W.auto ? W.cooldown : 0.3; continue; }
+      if (kind !== K_MISSILE && this.ownHullInWay(e, w, wx, wy, ang, Math.min(W.range, Math.hypot(ax - wx, ay - wy) + tg.radius))) { w.cd = W.auto ? W.cooldown : 0.3; continue; }
       const rec = this.shotStart(kind, e.team, wx, wy, ang, !!W.guided);
       this.addProjectile(kind, w.type, wx, wy, Math.cos(ang) * W.speed, Math.sin(ang) * W.speed,
         Math.round(W.life / DT), e.id, e.team, tg.id, W.damage * e.dmgK, W.hp || 0, rec);

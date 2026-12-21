@@ -62,7 +62,7 @@ dependencies but esbuild, WebGL2 viewer.
   `tools/replay-shots.mjs` (headless Chrome screenshots: `/usr/bin/google-chrome`, Playwright in
   `/opt/npm-tools/node_modules`), `tools/sim-galaxy.mjs`, `tools/replay-page.mjs`, `tools/fortress-gen/`, `tools/melee.mjs` (how far the sides get in among each other),
   `tools/bot-game.mjs` (a bot game on the real server code: time per game day, the server thread's longest stall), `tools/map-fairness.mjs` (how even new maps are),
-  `tools/admiral-audit.mjs` (admirals flying back and forth, waiting, passing their own besieged worlds). The balance download has every admiral move (`kind: 'admiral'`) and the saved `world`.
+  `tools/admiral-audit.mjs` (admirals flying back and forth, waiting, passing their own besieged worlds), `tools/defence-sight.mjs` (guns vs enemies inside a fort). The balance download has every admiral move (`kind: 'admiral'`) and the saved `world`.
 
 ## Decisions that stand (his; ask before changing)
 
