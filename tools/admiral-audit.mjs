@@ -53,8 +53,10 @@ export function audit(seed, o = opt) {
       if (st === 'leaving') { if (x.stuckAt === null) x.stuckAt = w.clock; else if (w.clock - x.stuckAt >= 2 * HOUR_MS && !x.stuckSaid) { x.stuckSaid = true; out.stuck.push({ seed, t: day(w.clock), admiral: A.name, at: name(w, A.at), order: A.order?.kind, recall: !!A.recall, next: W.admiralNextMove(w, A) }); } } else { x.stuckAt = null; x.stuckSaid = false; }
       // idle spells
       const k = st === null || st === 'leaving' ? null : `${A.at}|${st}`;
-      if (x.spell && x.spell.k !== k) { out.spells.push({ seed, hours: (w.clock - x.spell.t0) / HOUR_MS, why: x.spell.st, at: name(w, x.spell.at), from: day(x.spell.t0), admiral: A.name, order: x.spell.order }); x.spell = null; }
+      if (x.spell && x.spell.k !== k) { out.spells.push({ seed, hours: (w.clock - x.spell.t0) / HOUR_MS, why: x.spell.st, at: name(w, x.spell.at), from: day(x.spell.t0), admiral: A.name, order: x.spell.order, home: x.spell.at === A.planet, waiting: x.spell.waiting }); x.spell = null; }
       if (k && !x.spell) x.spell = { k, st, at: A.at, t0: w.clock, order: A.order?.kind };
+      // (the ships built at his home while he waits elsewhere, as a share of the fleet with him: the smallest it was during the spell)
+      if (x.spell) { const mine = W.fleetValue(w, W.admiralShips(w, A)), home = w.planets[A.planet].garrison.reduce((a, g) => a + (g.adm === A.id && A.at !== A.planet ? g.n * W.worthOf(w, g.design) : 0), 0); x.spell.waiting = Math.min(x.spell.waiting ?? Infinity, mine > 0 ? home / mine : 0); }
       if (st) out.idle[st] = (out.idle[st] || 0) + 1;
     }
   };

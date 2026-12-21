@@ -8,6 +8,16 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-21-admirals-join-forces', date: '21 Dec 2026', title: 'Admirals join forces instead of flying home',
+    items: [
+      "An admiral too weak for a fight on its own now looks to your other admirals before it flies home for new ships. If enough of them with the same order could be there sooner than home and back would take, it moves up to the last friendly world on the way, waits for them, and they attack together. Admirals with no order do the same with each other.",
+      "Its status says so: 'Following orders: getting ready', waiting for your other admirals.",
+      "It waits no longer than home and back would have taken (a day at most when no ships are waiting at home), then collects its ships as before. An admiral ordered to Defend stays by its world instead.",
+      "Attack orders: an admiral now counts your fleets already flying their last lane to the target. Before, once the first of a group set off the others stopped counting it and turned for home.",
+      "On the way to a world you ordered attacked, a fleet now goes round a world it would lose at when there is another way, instead of flying into it.",
+    ],
+  },
+  {
     id: '2026-12-21-horrors-shut-in', date: '21 Dec 2026', title: 'Horrors no longer get stuck inside fortresses',
     items: [
       "Fixed: a Dimension Aurora, Inferno or Umbra Horror whose unit was buried deep inside a giant ship or fortress (such as an Aegis) could come through into a sealed space inside it and stay stuck there all battle. It now comes through at the nearest open spot it can fly out from.",

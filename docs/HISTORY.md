@@ -14,6 +14,40 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Admirals combine instead of flying home for ships (owner, 21 Dec 2026, on Leigh's complaint that "his admirals haven't attacked
+flamesoldier that alot of them have stayed home"; on the finding that each admiral judged an Attack order alone: "They should already
+combine for any of the activities they do not just attack orders if it's faster than getting more ships combining with another fleet
+should be one of the things they do")**, on `v3-dev`, **not live yet** (waiting for "make it live").
+- The save (7:48 pm): Leigh, 45 worlds, 11 admirals, 4.67M of strength between them against 1.2–1.7M needed for Front line Balls and
+  2.0–2.7M for World Forge; the strongest single admiral 0.74M, so every one alone was "too weak" for every Flamesoldier world. 184
+  orders in 7 h; after each Attack order admirals turned for homes 15–18 h away (5 admirals, 9 departures, 4–26 min after the order).
+  `attackOdds` counted only friends parked and free within his own arrival + hold; a friend who had set off no longer counted at all.
+- Built (world.js): `combineHours` (the nearest of his player's admirals with the same purpose, added up until they bring what the
+  target needs; those flying home don't count). Attack order (`admiralRoute`): too weak, the same-order admirals enough between them →
+  `rally`: up to the last friendly world on the way, or wait there; with ships worth going home for only as one of those it takes and
+  for as long as home and back would (else a day, `PLAN_RALLY_HOURS`); fair warning starts at once. `warPlan` (no order, Fight a
+  player): too-weak attacks kept in `short`; where he'd have gone home (`gather`) or sat (`muster`) he rallies to the one soonest
+  combined, same limits, never straight back the way he came or once homeward; never under Defend. `A.rally = { t }` is the one
+  stretch of waiting (set in `admiralRound`, cleared at home or on a real move; no save change needed). `attackOdds` help also counts
+  his side's fleets on their last lane to the target when he'd be in the same battle. `wayHop`: on the way to an ordered world he
+  goes round the first world not his side's that he'd lose at, by the `raid` measure, when that is another way (tried and dropped:
+  that measure for every ordered move, +58 back-and-forth in the audit; counting every friend flying anywhere toward the target).
+  New reason `rally` in `admiralWaits`, `admiralReport` (getting ready) and the page (status text, `WHY_TEXT`, `waitSay`).
+- Measured on Leigh's save, 24 h forward with stand-in battles (scratch script, other players as saved): all 11 on Attack Front line
+  Balls: legs flown home 60 → 29, the attack on it one admiral with 124 ships → three admirals with 479 ships; battles with his ships
+  4 → 7. Attack World Forge: its defence grew to 8.5M in the run, more than all of them: they wait at the border about 10 h, then go
+  home (home legs 53 → 66, no attack either way). Fight Flamesoldier and no order: one rally each, otherwise as before.
+- `admiral-audit` (orders all, 6 days), 36 galaxies in two lots of 18, old → new: player battles 1611 → 1591, back-and-forth 1716 →
+  1736, three in a row 101 → 122, flew past own world with an enemy on the last lane 313 → 338, thrown away 364 → 373; parked hours
+  on `rally` 48 of about 11,100. Rare in random-order games; the three-in-a-row rise is the cost to watch.
+- Tests: test-world +3 (waits next door for the admiral behind with the same order; that one sets off counting him; alone he goes
+  home as before). The 18 Dec check "no admiral waits half a day away from the ships built at home" counted any 12 h build-up; it
+  now counts those away from home with ships waiting the whole time (the audit records `home` and `waiting` per spell): a 20 h
+  build-up at home in the new run had tripped it. npm test passes. No replay (battles unchanged). Patch note
+  `2026-12-21-admirals-join-forces`.
+- Not done, told to him: allies' admirals aren't counted in the pool (only his own player's); the straight-through-a-fortress route
+  is only avoided when he would lose there.
+
 **Horrors shut inside a big hull come out (owner, 21 Dec 2026, replay `battle-Ixinar-b11743.html`: "It's ok its happened in a actual
 battle now"; earlier: "a horror getting stuck inside an aegis if it happened to one it could probably happen to every horror")**, **live 21 Dec
 2026** (owner: "Yes make it live good job"; test-designer, test-ahead, test-server passed).

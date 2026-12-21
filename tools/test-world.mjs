@@ -3657,6 +3657,24 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(all(l6, (r) => r.A.at === null) === 4, `one enemy fleet under half of what guards the world doesn't hold him: he sets off (${l6.map((r) => r.waits).join(', ')})`);
   ok(all(l7, (r) => r.A.at !== null && r.waits === 'defend') === 4, `two such fleets together do: enemy fleets count together for a Defend order (${l7.map((r) => r.waits).join(', ')})`);
 
+  // --- Combining (owner, 21 Dec 2026: "if it's faster than getting more ships combining with another fleet should be one of the
+  // things they do"): two admirals ordered to attack a world neither could take alone. The one next door has ships waiting at a
+  // home five lanes back; the other stands three lanes behind him, too far to be there for the same battle if he went now.
+  const comb = (both) => seeds.map((seed) => {
+    const { w, ch } = setup(seed, 7); const [X, a1, a2, a3, a4, a5, a6] = ch;
+    const A = adm(w, 0, a6, a1, 40, { wait: 20 }), B = adm(w, 0, a5, a4, 40);
+    w.planets[a2].owner = w.planets[a3].owner = 0;
+    w.planets[X].owner = 1; w.planets[X].garrison.push({ owner: 1, design: W.registerDesign(w, 1, des(1)), n: 90 });
+    A.order = { kind: 'attack', to: X }; if (both) B.order = { kind: 'attack', to: X };
+    const before = W.admiralWaits(w, A), say = W.admiralReport(w, A);
+    W.dispatchAll(w);
+    return { A, B, X, home: a6, before, say };
+  });
+  const c1 = comb(true), c2 = comb(false);
+  ok(all(c1, (r) => r.before === 'rally' && r.A.at !== null && r.say.follows === 'preparing' && r.say.reason === 'rally') === 4, `too weak alone for the world he's ordered to attack, strong enough with the admiral behind him who has the same order: he waits for him next door instead of flying home for ships (${c1.map((r) => `${r.before}/${r.A.why}`).join(', ')})`);
+  ok(all(c1, (r) => r.B.at === null && r.B.aim === r.X) === 4, 'and the other sets off for it, counting him');
+  ok(all(c2, (r) => r.before !== 'rally' && r.A.at === null && r.A.aim === r.home && r.A.why === 'gather') === 4, `with nobody else ordered there he goes home for his ships as before (${c2.map((r) => `${r.before}/${r.A.why}`).join(', ')})`);
+
   // --- No fleet thrown away; a world he couldn't keep isn't taken.
   const weak = seeds.map((seed) => {
     const { w, ch } = setup(seed, 3); const [Ha, a1, X] = ch;
@@ -4080,7 +4098,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   const { audit } = await import('./admiral-audit.mjs');
   const W3 = await import('../src/world/world.js');
   const o = { players: 6, worlds: 15, days: 6, yards: 3, login: 24, orders: 'all' };
-  const run = () => { const t = { triple: 0, back: 0, passed: 0, stuck: 0, muster: 0 }; for (const seed of [3, 4, 5]) { const r = audit(seed, o); t.triple += r.triple; t.back += r.backForth.length; t.passed += r.passed.filter((x) => x.how === 'besieged').length; t.stuck += r.stuck.length; t.muster += r.spells.filter((x) => x.why === 'muster' && x.hours >= 12).length; } return t; };
+  const run = () => { const t = { triple: 0, back: 0, passed: 0, stuck: 0, muster: 0 }; for (const seed of [3, 4, 5]) { const r = audit(seed, o); t.triple += r.triple; t.back += r.backForth.length; t.passed += r.passed.filter((x) => x.how === 'besieged').length; t.stuck += r.stuck.length; t.muster += r.spells.filter((x) => x.why === 'muster' && x.hours >= 12 && !x.home && x.waiting >= 0.3).length; /* (away from home, with ships built there the whole time: 21 Dec 2026, a 20 h build-up AT home counted before) */ } return t; };
   const on = run();
   W3.PLAN_OPTIONS.noTurn = false;
   const off = run();

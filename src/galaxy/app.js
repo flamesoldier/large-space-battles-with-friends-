@@ -1243,6 +1243,7 @@ function admiralStatus(A) {
     'in-reach': r.doing === 'waiting' ? `Staying within reach of ${X}${r.wait === 'intercept' ? ', waiting to cut off the enemy fleet next door' : ''}.` : `${r.doing === 'siege' ? `Fighting for ${at}` : `Striking at ${T}`} nearby, close enough to get back to ${X} before an enemy fleet could attack it.`,
     // getting ready
     gather: `${theirs} held too strongly for the ships with the admiral, so the fleet is collecting the ships waiting at ${home} first. Then it ${o.kind === 'player' ? 'goes for them' : 'attacks'}.`,
+    rally: `${theirs} held too strongly for this fleet alone. It is ${r.doing === 'waiting' ? `waiting at ${at} for` : 'moving up to join'} your other admirals with the same order, and they attack together: quicker than going home for new ships.`,
     'build-up': `${theirs} held too strongly for this fleet for now. The admiral is building up the fleet at ${at} and sets off when it is strong enough.`,
     warning: `Preparing an attack on a shipyard world: the fleet sets off within ${PLAN_NOTICE_HOURS} hours.`,
     late: 'The battle it would go to next starts before the fleet could get there, so it waits for that battle to end.',
@@ -1273,7 +1274,7 @@ const admiralStatusShort = (A) => { const st = admiralStatus(A); return !st || s
 const admiralStatusRow = (A) => { const st = admiralStatus(A); return st ? `<dt>Status</dt><dd><span class="tag ${st.cls}">${st.tag}</span> ${st.text}</dd>` : ''; };
 // 3.0 war planner (owner, 8 Dec 2026): why he chose where he's going.
 // (13 Dec 2026, the war council: what a commander trying to win would say; never that he looks for even fights: owner)
-const WHY_TEXT = { engage: 'to engage the enemy there', join: 'to attack with your other admirals', take: 'to capture it while no fleet defends it', support: 'to reinforce the battle there', press: 'to press the attack', defend: 'to defend its shipyards', gather: 'to collect the ships waiting at home',
+const WHY_TEXT = { engage: 'to engage the enemy there', join: 'to attack with your other admirals', take: 'to capture it while no fleet defends it', support: 'to reinforce the battle there', press: 'to press the attack', defend: 'to defend its shipyards', gather: 'to collect the ships waiting at home', rally: 'to join up with your other admirals and attack it together',
   intercept: 'to cut off the enemy fleet near it', repel: 'to drive off the enemy fleet attacking it', cover: 'to stay within reach of the shipyards it protects' };
 function admiralPlanText(A) {
   const f = A.fleet !== null ? world.fleets.find((x) => x.id === A.fleet) : null;
@@ -1299,7 +1300,7 @@ function admiralWhere(A, bare = false) {
 /** Why a parked admiral is waiting, as words (admiralWaits' reason; never that admirals look for even fights). */
 function waitSay(P, why) {
   const nb = P.yards.length ? Math.min(...P.yards.filter((y) => !yardIdle(y)).map((y) => y.next)) : Infinity;
-  const say = { home: `waiting for ships${nb < Infinity ? ` (next ${SHIPS_PER_BUILD * P.yards.length} in <span data-arrive="${nb}"></span>)` : ''}`, defend: 'defending it: an enemy fleet is too near to go anywhere', pinned: 'an enemy fleet is on its way, so the fleet stays to defend it', meet: 'an enemy fleet is heading here, so the fleet stays to fight it', guard: 'an enemy fleet is close enough to attack these shipyards before the fleet could get back, so it stays', muster: 'building up the fleet: every enemy in reach is too strong for it for now', intercept: 'waiting to cut off the enemy fleet next door', prepare: `preparing an attack on a shipyard world: the fleet sets off within ${PLAN_NOTICE_HOURS} hours`, siege: 'waiting: the battle it would go to next starts before it could get there', held: 'a siege is under way here with enemies in it: the fleet can\'t leave until its battle is over', nothing: 'no enemy left to go for' };
+  const say = { home: `waiting for ships${nb < Infinity ? ` (next ${SHIPS_PER_BUILD * P.yards.length} in <span data-arrive="${nb}"></span>)` : ''}`, defend: 'defending it: an enemy fleet is too near to go anywhere', pinned: 'an enemy fleet is on its way, so the fleet stays to defend it', meet: 'an enemy fleet is heading here, so the fleet stays to fight it', guard: 'an enemy fleet is close enough to attack these shipyards before the fleet could get back, so it stays', muster: 'building up the fleet: every enemy in reach is too strong for it for now', rally: 'waiting for your other admirals so they can attack together: quicker than going home for new ships', intercept: 'waiting to cut off the enemy fleet next door', prepare: `preparing an attack on a shipyard world: the fleet sets off within ${PLAN_NOTICE_HOURS} hours`, siege: 'waiting: the battle it would go to next starts before it could get there', held: 'a siege is under way here with enemies in it: the fleet can\'t leave until its battle is over', nothing: 'no enemy left to go for' };
   return say[why] ?? '';
 }
 function admiralPanel(P) {
