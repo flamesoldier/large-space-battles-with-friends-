@@ -1189,7 +1189,8 @@ function rebellionRows(P, list) {
 // (anyone not at war), who has to accept them; they arrive at once, even past the housing. Militia worlds can't accept.
 let exileArm = null; // `${planet}|${species}`: the destination picker is open
 function exileTargets(src, key) {
-  return world.planets.filter((Q) => !exileProblem(world, ui.me, src, key, Q.id))
+  const offered = new Set(exilesFor(world, ui.me, 'from').filter((x) => x.src === src && x.species === key).map((x) => x.dst));
+  return world.planets.filter((Q) => !offered.has(Q.id) && !exileProblem(world, ui.me, src, key, Q.id))
     .sort((a, b) => a.owner - b.owner || a.name.localeCompare(b.name));
 }
 function exileRows(P, list) {
@@ -1197,14 +1198,14 @@ function exileRows(P, list) {
   const out = exilesFor(world, ui.me, 'from').filter((x) => x.src === P.id);
   for (const sp of list) {
     if (sp.key === playerSpecies(ui.me)) continue;
-    const k = `${P.id}|${sp.key}`, x = out.find((o) => o.species === sp.key);
-    if (x) {
+    const k = `${P.id}|${sp.key}`, xs = out.filter((o) => o.species === sp.key);
+    for (const x of xs) {
       const Q = world.planets[x.dst];
-      h += `<div class="row"><span class="hint">${esc(sp.name)}: offered to ${who(x.to)} for <b>${esc(Q.name)}</b>, waiting for them (lapses in <span data-arrive="${x.t + EXILE_OFFER_HOURS * HOUR_MS}"></span>)</span><button class="small" data-act="exile-withdraw" data-id="${esc(x.id)}" ${busy ? 'disabled' : ''}>Withdraw</button></div>`;
-      continue;
+      h += `<div class="row"><span class="hint">${esc(sp.name)}: offered to ${who(x.to)} for <b>${esc(Q.name)}</b>, waiting (lapses in <span data-arrive="${x.t + EXILE_OFFER_HOURS * HOUR_MS}"></span>)</span><button class="small" data-act="exile-withdraw" data-id="${esc(x.id)}" ${busy ? 'disabled' : ''}>Withdraw</button></div>`;
     }
+    if (xs.length > 1) h += `<p class="hint">The first to accept gets the ${esc(sp.name)}; the other offers are then cancelled.</p>`;
     if (exileArm !== k) {
-      h += `<div class="row"><button class="small" data-act="exile-open" data-key="${esc(sp.key)}" ${busy ? 'disabled' : ''} title="Offer all ${fmt(sp.n)} ${esc(sp.name)} here to another player's world. They leave only if that player accepts, and then arrive at once, even past the housing there.">Send the ${esc(sp.name)} away…</button></div>`;
+      h += `<div class="row"><button class="small" data-act="exile-open" data-key="${esc(sp.key)}" ${busy ? 'disabled' : ''} title="Offer all ${fmt(sp.n)} ${esc(sp.name)} here to another player's world. You can offer them to several worlds at once: the first to accept gets them, and they arrive at once, even past the housing there.">${xs.length ? `Offer the ${esc(sp.name)} to another world too…` : `Send the ${esc(sp.name)} away…`}</button></div>`;
       continue;
     }
     const ts = exileTargets(P.id, sp.key);
@@ -1225,6 +1226,7 @@ function exileMapPick(hit) {
   if (hit?.kind === 'planet' && o) {
     const e = exileProblem(world, ui.me, o.src, o.key, hit.id);
     if (e) { toast(e, true); return; } // keep choosing
+    if (exilesFor(world, ui.me, 'from').some((x) => x.src === o.src && x.species === o.key && x.dst === hit.id)) { toast(`You've already offered them to ${world.planets[hit.id].name}.`, true); return; }
     exileDst = hit.id;
   }
   exilePick = null;
@@ -2743,7 +2745,7 @@ function renderDiplomacy() {
   const offers = meP.eliminated ? [] : exilesFor(world, ui.me);
   const offerHTML = offers.length ? `<h3>Citizens offered to you</h3>${offers.map((x) => {
     const Q = world.planets[x.dst], C = world.citizens[Q.id], n = Math.floor(world.citizens[x.src]?.p?.[x.species] || 0), sp = world.species[x.species];
-    return `<div class="dip"><div class="who-col">${who(x.from)}<span class="hint">Purist Regime</span></div><div style="min-width:0;white-space:normal">${portraitHTML(world, x.species, 24)} <b>${fmt(n)} ${esc(sp?.name ?? '?')}</b> from ${esc(world.planets[x.src].name)} to your <b>${esc(Q.name)}</b><br><span class="hint">${esc(Q.name)} has ${fmt(popOf(C))} / ${fmt(housingOf(C))} housing; they may go past it. Each pays you ${CITIZEN_TAX} cr/h tax there. Lapses in <span data-arrive="${x.t + EXILE_OFFER_HOURS * HOUR_MS}"></span>.</span></div><div class="acts"><button class="small go" data-dip="exile-accept" data-id="${esc(x.id)}">Accept them</button><button class="small" data-dip="exile-decline" data-id="${esc(x.id)}">Decline</button></div></div>`;
+    return `<div class="dip"><div class="who-col">${who(x.from)}<span class="hint">Purist Regime</span></div><div style="min-width:0;white-space:normal">${portraitHTML(world, x.species, 24)} <b>${fmt(n)} ${esc(sp?.name ?? '?')}</b> from ${esc(world.planets[x.src].name)} to your <b>${esc(Q.name)}</b><br><span class="hint">${esc(Q.name)} has ${fmt(popOf(C))} / ${fmt(housingOf(C))} housing; they may go past it. Each pays you ${CITIZEN_TAX} cr/h tax there. They may be offered to other worlds too: the first to accept gets them. Lapses in <span data-arrive="${x.t + EXILE_OFFER_HOURS * HOUR_MS}"></span>.</span></div><div class="acts"><button class="small go" data-dip="exile-accept" data-id="${esc(x.id)}">Accept them</button><button class="small" data-dip="exile-decline" data-id="${esc(x.id)}">Decline</button></div></div>`;
   }).join('')}<h3>Players</h3>` : '';
   $('dip-list').innerHTML = offerHTML + others.map((p) => {
     const rel = relationOf(world, ui.me, p.id), theirs = proposalOf(world, p.id, ui.me), mine = proposalOf(world, ui.me, p.id);

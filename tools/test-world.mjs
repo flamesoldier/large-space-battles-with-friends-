@@ -3199,6 +3199,18 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     const o3 = T.offerExile(w5, 0, a5, nat5, b5);
     runWorld(w5, w5.clock + 24 * H + 1000, resolve);
     ok(!T.exilesFor(w5, 1).length && !T.acceptExile(w5, 1, o3.id).ok, 'an unanswered offer lapses after 24 h');
+    // Several offers at once, the first to accept gets them (owner, 22 Dec 2026).
+    const w7 = createResearchWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }, { name: 'Cy' }], seed: 99 });
+    w7.relations = { '0|1': 'trade', '0|2': 'neutral' };
+    for (const pid of [0, 1, 2]) for (const t of RS.TECHS) w7.research.p[pid].done[t.key] = 0;
+    T.chooseGovernment(w7, 0, 'purist');
+    const a7 = w7.players[0].home, b7 = w7.players[1].home, c7 = w7.players[2].home, nat7 = nativeSpecies(w7.planets.find((P) => P.owner === null).id);
+    const b7b = w7.planets.find((P) => P.owner === null && w7.citizens[P.id]).id; w7.planets[b7b].owner = 1;
+    w7.citizens[a7].p[nat7] = 300;
+    const x1 = T.offerExile(w7, 0, a7, nat7, b7), x2 = T.offerExile(w7, 0, a7, nat7, b7b), x3 = T.offerExile(w7, 0, a7, nat7, c7);
+    ok(x1.ok && x2.ok && x3.ok && T.exilesFor(w7, 1).length === 2 && T.exilesFor(w7, 2).length === 1, 'offers to two of Bo\'s worlds and Cy\'s at once');
+    ok(!T.offerExile(w7, 0, a7, nat7, b7).ok, 'the same world twice is refused');
+    ok(T.acceptExile(w7, 2, x3.id).ok && w7.citizens[c7].p[nat7] >= 300 && !T.exilesFor(w7, 1).length && !T.acceptExile(w7, 1, x1.id).ok, 'Cy accepts first and gets them; Bo\'s offers are gone');
     const w6 = JSON.parse(JSON.stringify(w5)); delete w6.exiles; upgradeWorld(w6);
     ok(Array.isArray(w6.exiles), 'older saves get an empty list');
   }

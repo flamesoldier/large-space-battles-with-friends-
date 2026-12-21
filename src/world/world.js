@@ -3098,7 +3098,9 @@ export function purgeSpecies(world, pid, planetId, key) {
 // another world but the other player has to accept them they can exceed population they can't be sent to a milita world as
 // there would be no way to accept them". His picks: the whole species on that world goes; to another player's world only (not
 // the Purist's own), anyone not at war; they arrive at once when accepted, even past the housing. An offer lapses after
-// EXILE_OFFER_HOURS; bots decline. world.exiles = [{ id: 'src|species', from, to, src, dst, species, t }].
+// EXILE_OFFER_HOURS; bots decline. Several offers of one species at once (owner, 22 Dec 2026: "you can make several offers at once only the
+// first one to accept gets them"): one per destination world; the first accepted wins, the rest are cancelled.
+// world.exiles = [{ id: 'src|species|dst', from, to, src, dst, species, t }].
 
 const EXILE_MS = EXILE_OFFER_HOURS * HOUR_MS;
 const exileLive = (world, x) => world.clock < x.t + EXILE_MS;
@@ -3123,13 +3125,13 @@ export function exileProblem(world, pid, src, key, dst) {
   return null;
 }
 
-/** Offer the whole of species `key` on world `src` to the player holding world `dst`. Replaces an earlier offer of the same. */
+/** Offer the whole of species `key` on world `src` to the player holding world `dst` (other offers of them stay open). */
 export function offerExile(world, pid, src, key, dst) {
   const e = exileProblem(world, pid, src, key, dst);
   if (e) return { ok: false, error: e };
   tidyExiles(world);
-  const id = `${src}|${key}`, to = world.planets[dst].owner;
-  world.exiles = world.exiles.filter((x) => x.id !== id);
+  const id = `${src}|${key}|${dst}`, to = world.planets[dst].owner;
+  if (world.exiles.some((x) => x.id === id)) return { ok: false, error: `You've already offered them to ${world.planets[dst].name}.` };
   world.exiles.push({ id, from: pid, to, src, dst, species: key, t: world.clock });
   const n = Math.floor(world.citizens[src].p[key]);
   log(world, 'diplomacy', `${playerName(world, pid)} asks ${playerName(world, to)} to take ${n.toLocaleString()} ${world.species[key].name} from ${world.planets[src].name} to ${world.planets[dst].name}.`, { players: [pid, to] });
@@ -3148,8 +3150,11 @@ export function acceptExile(world, pid, id) {
   if (e) return { ok: false, error: 'That offer is out of date.' };
   const A = world.citizens[x.src].p, B = world.citizens[x.dst].p, n = A[x.species];
   delete A[x.species];
+  // The first to accept gets them: every other offer of this species from this world is over.
+  const rest = world.exiles.filter((o) => o.src === x.src && o.species === x.species);
+  world.exiles = world.exiles.filter((o) => !rest.includes(o));
   B[x.species] = Math.round(((B[x.species] || 0) + n) * 1000) / 1000;
-  log(world, 'diplomacy', `${Math.floor(n).toLocaleString()} ${world.species[x.species].name} left ${world.planets[x.src].name} (${playerName(world, x.from)}) for ${Q.name} (${playerName(world, pid)}).`, { players: [x.from, pid] });
+  log(world, 'diplomacy', `${Math.floor(n).toLocaleString()} ${world.species[x.species].name} left ${world.planets[x.src].name} (${playerName(world, x.from)}) for ${Q.name} (${playerName(world, pid)}).`, { players: [x.from, pid, ...new Set(rest.map((o) => o.to).filter((t) => t !== pid))] });
   return { ok: true, n };
 }
 

@@ -32,6 +32,11 @@ the offer out of date at Accept.
   beside the list (`exilePick` / `exileMapPick` in app.js; the arrow and hover ring as for a Destination pick, via `pickFrom()`). A world
   that can't take them shows why and keeps choosing; empty space or Esc stops; the chosen world is then selected in the list, and Offer
   sends it. Phones: the panel folds while choosing and comes back after. Checked in headless Chrome (militia refused, Bo's world picked).
+- Then (owner, 22 Dec 2026: "oh and you can make several offers at once only the first one to accept gets them"): offers are one per
+  destination world (id `src|species|dst`; the same world twice is refused); `acceptExile` cancels every other offer of that species from
+  that world (their players are named in the log entry). The panel lists each waiting offer with Withdraw, then "Offer the X to another
+  world too…" (worlds already offered are left out of the list and refused on the map); the receiver's Diplomacy row says the first to
+  accept gets them. Test: offers to two of Bo's worlds and one of Cy's, Cy accepts, all three gone, Bo's accept refused.
 - Tests in test-world (militia / own world / own species refused, only Purist, offer waits, all 5,000 arrive past housing, war makes it
   out of date, lapses after 24 h, older saves). Looked at in headless Chrome on `dist/galaxy.html` (offer, waiting row, Diplomacy offer,
   accept moved 800 natives to a 500-housing world: 1,220). No battle change, so no replay.
