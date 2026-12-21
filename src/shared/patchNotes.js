@@ -11,8 +11,7 @@ export const PATCH_NOTES = [
     id: '2026-12-22-ordered-attacks-go-in', date: '22 Dec 2026', title: 'Attack orders: your admirals go in together',
     items: [
       "Order several admirals to attack the same world and every one of them now comes, including any that were flying home for new ships. They gather at the last friendly worlds on the way and attack together.",
-      "Fair warning before an attack on a shipyard world is now only waited out when the defender's fleets are away. If most of them can already be there for the battle, the attack goes in without the 12-hour wait. A defender whose fleets are far off still gets the full warning.",
-      "Before, the warning ran its full 12 hours if even one small defending fleet was far away, the defenders massed in that time, and the attackers gave up and went home.",
+      "Fixed: admirals ordered to attack a strongly held world could gather near it, wait there for hours and then fly home without attacking.",
       "Admirals still will not attack a world held too strongly for all of them together, and the status says so.",
     ],
   },

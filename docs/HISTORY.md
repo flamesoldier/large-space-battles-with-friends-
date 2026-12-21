@@ -18,8 +18,9 @@ the end still applies.
 2026, after the combining change went live: "this doesn't quite hit the nail on the head... the main issue is leigh wanted to
 attack world forge with 11 admirals which were strong enough to take it but none of them attacked world forge that's the core of the
 issue can you fix it"; asked attack-as-ordered / keep-them-safe / only-if-close, he asked "What's the 12 hour warning?", then: "The
-warning isn't needed at all if admirals can get to shipyards to defend them before enemy admirals get to them to attack")**, on
-`v3-dev`, **not live yet** (waiting for "make it live").
+warning isn't needed at all if admirals can get to shipyards to defend them before enemy admirals get to them to attack")**,
+**live 22 Dec 2026 about 00:05 Sydney** (owner: "Yes you can make it live but make sure the patch notes don't give anything away the
+warning rule would be a secret": the patch note says nothing of the warning, only that ordered admirals come and attack together).
 - Traced on Leigh's save (all 11 on Attack World Forge, 24 h forward, stand-in battles, scratch scripts): World Forge 1.67M standing,
   Leigh 4.67M. Live code: 6 reach the border (3.0M) and wait out the fair warning (`prepare`); by hour 9.5 Flamesoldier has 3.1M
   standing there and 1.1M flying in; what "could come" passes what they can match and at hour 10 they turn for home; no attack.
@@ -39,6 +40,8 @@ warning isn't needed at all if admirals can get to shipyards to defend them befo
   galaxies: battles 798 → 825, back-and-forth 854 → 888, three in a row 63 → 62, thrown away 180 → 181, hours on `prepare` 37 → 25.
 - Tests: test-world +2 (most of the defender's fleet next door, a small one five jumps off: no wait; half of it far off: waits).
   npm test passes. No replay (battles unchanged). Patch note `2026-12-22-ordered-attacks-go-in`.
+- Still on screen from before, told to him: the status line "Preparing an attack on a shipyard world: the fleet sets off within
+  12 hours" (`warning` in galaxy/app.js).
 
 **Ships turn on the horrors once the other fleet has run (owner, 21 Dec 2026: "ships don't seems to target horrors properly", with the
 replay of the Battle of Zephuvex III, b11490)**, on `v3-dev`, **not live yet** (waiting for "make it live").
