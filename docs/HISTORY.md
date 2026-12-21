@@ -14,6 +14,25 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Horrors shut inside a big hull come out (owner, 21 Dec 2026, replay `battle-Ixinar-b11743.html`: "It's ok its happened in a actual
+battle now"; earlier: "a horror getting stuck inside an aegis if it happened to one it could probably happen to every horror")**, **not
+live yet** (on `v3-dev`).
+- The replay (1,353 ships, 208 s): side 0 had two **Aegis Star Citadel III with 6 Aurora circles added** in their solid armoured cores
+  (2,400 unit cells each; the original has none). Summoned creatures appear at their unit's middle; three came through inside the core,
+  were pushed into small sealed rooms of the design (cavities 7–15 blocks across) and sat there 127–207 s; one of them first flew out, came
+  back and ended in a sealed room. 48 Auroras in all (36 from "Leighs mega ship"), only these three stuck. `tools/refight.mjs` re-fights it
+  and reproduces all three (still 236 / 210 / 162 s).
+- Fix (`battle.js`): `fitMap(e)` (kept in `this.fitMaps`, no entity field: the literal is at 127) = tiles of a big hull a creature's body
+  (HORROR.r + skin) can reach from outside the grid over tiles with that much room; `shutIn(e, x, y)` = inside the grid with no reachable
+  tile in the 3×3 round it; `freeSpot` = nearest reachable tile (else just past the nearest edge). Summoning (constructor): a creature
+  whose unit is shut in comes through at `freeSpot`. `creatureFree(i)` once a second for every creature (`Fi.tr`, new fighter array):
+  shut in for `CREATURE_SHUT` = 3 s → it tears back through at `freeSpot`, with its arrival flash (17 / 21 / 22, pods 15), the jump recorded
+  at one tick.
+- Measured: Ixinar re-fought, old v new side by side: longest still spell 236 s → 25 s (an Aurora hovering in the open middle of an Aegis
+  III, reachable; 19 s in the old too), 2 tears out. `tools/horror-aegis.mjs all push 1 300`: results identical to before the fix, 0 tears
+  (no false alarms at hull walls). `test-designer` passes. Replays sent: `Ixinar-BEFORE.html` / `Ixinar-AFTER.html` (re-fought, 240 s).
+- Patch note `2026-12-21-horrors-shut-in`.
+
 **A horror stuck inside an Aegis: not reproduced yet (owner, 21 Dec 2026: "One of my players reported a horror getting stuck inside an
 aegis if it happened to one it could probably happen to every horror").** New `tools/horror-aegis.mjs`: titans carrying an Aurora, an
 Inferno and an Umbra unit plus pod ships, beside an Aegis (`own`: they start behind it and must get round it to the enemy fleet) or

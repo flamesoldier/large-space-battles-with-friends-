@@ -143,6 +143,7 @@ const OWN_CLEAR_SPEED = 6;
 // line through their own blocks before a gun fires, since a 5.6° arc slice is tens of blocks wide
 // across a 1,000-block hull and shots were leaving through a gap and flying through the far arm.
 const BIG_HULL_CELLS = 6400, TILE = 4;
+const CREATURE_SHUT = 3; // seconds a creature stays shut in a big hull before it tears back through outside (creatureFree)
 // A ship holding its distance drifts sideways at this share of its back-off speed (see move()).
 const HOLD_DRIFT = 1;
 // Plasma cannon aiming: an ally within this many blocks of the line counts as in the way.
@@ -308,6 +309,7 @@ export class Battle {
     // Angels (owner, 11 Dec 2026: the Commonwealth's unit, ANGEL): summoned once at the start by each summoning circle, on
     // their ship's side. aN = angels alive now. Battles with no circle never look at any of this.
     this.aN = 0; this.aSpawned = 0; this._angelSpawn = [];
+    this.fitMaps = new Map(); // big hull -> where a creature can fly out from (fitMap)
     this.summons = []; // { uid, e, cells, t, alive }: each creature and the summoning unit that holds it here (owner, 11 Dec 2026: "killing the weapon blocks should also kill the creature")
     this.wN = 0; this.wSpawned = 0; // interdimensional witches (11 Dec 2026, the Purist Regime's unit)
     this.dN = 0; this.dSpawned = 0; // red dragons (11 Dec 2026, the Liberation Front's unit), summoned the same way
@@ -402,8 +404,12 @@ export class Battle {
       this.addHorror(Math.cos(a) * d, Math.sin(a) * d, a, false);
     }
     // Every angel's summoning circle summons its angel where it is, facing the way its ship faces.
+    // A unit deep in a big hull (owner, 21 Dec 2026: Aurora circles buried in an Aegis's armoured core summoned their horrors into
+    // sealed rooms inside it, where they stayed all battle): the creature comes through at the nearest open spot it can fly out from.
     for (const [e, lx, ly, t, cells] of this._angelSpawn) {
-      (t === BT.DRAGON ? this.addDragon : t === BT.WITCH ? this.addWitch : this.addAngel).call(this, e.x + lx * e.c - ly * e.s, e.y + lx * e.s + ly * e.c, e.a, e.team, e.id);
+      let sx = e.x + lx * e.c - ly * e.s, sy = e.y + lx * e.s + ly * e.c;
+      if (e.tiles && this.shutIn(e, sx, sy)) { this.freeSpot(e, sx, sy); sx = this._fsx; sy = this._fsy; }
+      (t === BT.DRAGON ? this.addDragon : t === BT.WITCH ? this.addWitch : this.addAngel).call(this, sx, sy, e.a, e.team, e.id);
       this.summons.push({ uid: this.Fi.uid[this.Fi.n - 1], e, cells, t, alive: -1 });
     }
     this._angelSpawn.length = 0;
@@ -1957,6 +1963,90 @@ export class Battle {
     const ox = gx < 0 ? -gx : gx > tg.w ? gx - tg.w : 0, oy = gy < 0 ? -gy : gy > tg.h ? gy - tg.h : 0;
     const ix = Math.min(tg.tw - 1, Math.max(0, (gx / TILE) | 0)), iy = Math.min(tg.th - 1, Math.max(0, (gy / TILE) | 0));
     return Math.hypot(ox, oy) + tg.tdist[iy * tg.tw + ix] * TILE;
+  }
+
+  /**
+   * Big hull e: which of its tiles a creature's body (HORROR.r + HORROR_SKIN off every block) can reach from outside the grid, flying
+   * only over tiles with that much room (21 Dec 2026, creatureFree). 1 = reachable. Kept in this.fitMaps (no new entity field: the
+   * entity literal is at its limit), rebuilt with the hull's distance map.
+   */
+  fitMap(e) {
+    if (!e.tdist || (e.tdirty && this.now - e.tdistT >= 10)) this.buildTileDist(e);
+    let f = this.fitMaps.get(e);
+    if (f && f.t === e.tdistT) return f.ok;
+    const tw = e.tw, th = e.th, n = tw * th, D = e.tdist, need = (HORROR.r + HORROR_SKIN + TILE / 2) / TILE;
+    if (!f) this.fitMaps.set(e, f = { ok: new Uint8Array(n), q: new Int32Array(n), t: 0 });
+    const ok = f.ok, Q = f.q;
+    ok.fill(0);
+    let qh = 0, qt = 0;
+    for (let i = 0; i < n; i++) {
+      const x = i % tw, y = (i / tw) | 0;
+      if (D[i] >= need && (x === 0 || y === 0 || x === tw - 1 || y === th - 1)) { ok[i] = 1; Q[qt++] = i; }
+    }
+    while (qh < qt) {
+      const i = Q[qh++], x = i % tw, y = (i / tw) | 0;
+      for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+        const nx = x + ox, ny = y + oy;
+        if ((!ox && !oy) || nx < 0 || ny < 0 || nx >= tw || ny >= th) continue;
+        const j = ny * tw + nx;
+        if (ok[j] || D[j] < need) continue;
+        ok[j] = 1; Q[qt++] = j;
+      }
+    }
+    f.t = e.tdistT;
+    return ok;
+  }
+
+  /** Is world point (x, y) inside big hull e's grid somewhere a creature can't fly out from (fitMap, nor from a tile beside it)? Outside the grid: false. */
+  shutIn(e, x, y) {
+    const dx = x - e.x, dy = y - e.y, gx = dx * e.c + dy * e.s + e.w / 2, gy = -dx * e.s + dy * e.c + e.h / 2;
+    const tx = Math.floor(gx / TILE), ty = Math.floor(gy / TILE);
+    if (tx < 0 || ty < 0 || tx >= e.tw || ty >= e.th) return false;
+    const ok = this.fitMap(e), tw = e.tw;
+    // A reachable tile next to it will do: a body kept HORROR.r + skin off the outside of the hull can sit on a tile whose centre is closer.
+    for (let y = Math.max(0, ty - 1); y <= Math.min(e.th - 1, ty + 1); y++) for (let x = Math.max(0, tx - 1); x <= Math.min(tw - 1, tx + 1); x++) if (ok[y * tw + x]) return false;
+    return true;
+  }
+
+  /** The reachable tile (fitMap) of big hull e nearest world point (x, y): its centre in _fsx, _fsy (just outside the grid if none). */
+  freeSpot(e, x, y) {
+    const ok = this.fitMap(e), tw = e.tw, th = e.th, dx = x - e.x, dy = y - e.y;
+    const gx = dx * e.c + dy * e.s + e.w / 2, gy = -dx * e.s + dy * e.c + e.h / 2;
+    let best = -1, bd = Infinity;
+    for (let i = 0, n = tw * th; i < n; i++) {
+      if (!ok[i]) continue;
+      const d = ((i % tw) * TILE + TILE / 2 - gx) ** 2 + (((i / tw) | 0) * TILE + TILE / 2 - gy) ** 2;
+      if (d < bd) { bd = d; best = i; }
+    }
+    let lx, ly;
+    if (best >= 0) { lx = (best % tw) * TILE + TILE / 2 - e.w / 2; ly = ((best / tw) | 0) * TILE + TILE / 2 - e.h / 2; }
+    else { // nowhere inside: straight out past the nearest edge
+      const m = Math.min(gx, e.w - gx, gy, e.h - gy), pad = HORROR.r + HORROR_SKIN + 2;
+      lx = gx - e.w / 2; ly = gy - e.h / 2;
+      if (m === gx) lx = -e.w / 2 - pad; else if (m === e.w - gx) lx = e.w / 2 + pad; else if (m === gy) ly = -e.h / 2 - pad; else ly = e.h / 2 + pad;
+    }
+    this._fsx = e.x + lx * e.c - ly * e.s; this._fsy = e.y + lx * e.s + ly * e.c;
+  }
+
+  /**
+   * A creature (any horror) shut in a big hull for CREATURE_SHUT s (owner, 21 Dec 2026, Ixinar replay: an Aurora horror shoved into a
+   * sealed room of an Aegis stayed there): it tears back through at the nearest open spot it can fly out from, with its arrival flash.
+   * Checked once a second each. True if it moved.
+   */
+  creatureFree(i) {
+    const Fi = this.Fi, x = Fi.x[i], y = Fi.y[i];
+    let o = null;
+    this.grid.queryBox(x, y, x, y, (e) => { if (!o && e.tiles && !e.dead && this.shutIn(e, x, y)) o = e; });
+    if (!o) { Fi.tr[i] = 0; return false; }
+    if (++Fi.tr[i] < CREATURE_SHUT) return false;
+    Fi.tr[i] = 0;
+    this.freeSpot(o, x, y);
+    this.fighterPoint(i, this.now); // where it was (the viewer shows the jump at one tick)
+    Fi.x[i] = this._fsx; Fi.y[i] = this._fsy;
+    this.fighterPoint(i, this.now);
+    const h = Fi.hor[i];
+    this.recExplosion(this._fsx, this._fsy, h === 2 ? 17 : h === 3 ? 21 : h === 4 ? 22 : 15);
+    return true;
   }
 
   /** Distance (in tiles) from every tile of big hull e to the nearest one holding a block. */
@@ -3695,6 +3785,7 @@ export class Battle {
       ab: new Float32Array(cap), // a dragon or witch (12 Dec 2026): seconds until its fury / curse is ready (creatureBoon)
       at: new Int32Array(cap), // a dragon (14 Dec 2026): how many breaths it has begun (odd and even sweep opposite ways; its mark is in ft, lx, ly: dragonInhale). // a witch (13 Dec 2026): the ship whose hull she's holding on to while she strikes, as its id + 1 (0: none); her place on it is lx, ly (the taxi fields, which a creature never uses otherwise)
       hd: new Float32Array(cap), // a dragon drawing breath or breathing: the way it faces (its velocity can be shoved about: steerFighter)
+      tr: new Uint8Array(cap), // a creature: seconds in a row it has been shut in a big hull (creatureFree)
       gc: new Float32Array(cap), sv: new Uint8Array(cap), // sv: a witch's hex missiles left in the salvo she's firing (gc: her time to the next one) // an angel: seconds until she can give a white shield again
     };
   }
@@ -3712,7 +3803,7 @@ export class Battle {
     Fi.x[i] = x; Fi.y[i] = y; Fi.vx[i] = Math.cos(ang) * FIGHTER.speed; Fi.vy[i] = Math.sin(ang) * FIGHTER.speed;
     Fi.hp[i] = FIGHTER.hp * (own >= 0 ? this.byId[own].hpK : 1); Fi.team[i] = team; Fi.target[i] = target; Fi.t0[i] = this.now;
     Fi.cd[i] = 0.5 + this.rng() * 0.5; Fi.ln[i] = ln; Fi.rt[i] = -1; Fi.own[i] = own;
-    Fi.uid[i] = ++this.fUid; Fi.ft[i] = -1; Fi.fi[i] = -1; Fi.hor[i] = 0; Fi.gc[i] = 0; Fi.sv[i] = 0; Fi.ab[i] = 0; Fi.at[i] = 0;
+    Fi.uid[i] = ++this.fUid; Fi.ft[i] = -1; Fi.fi[i] = -1; Fi.hor[i] = 0; Fi.tr[i] = 0; Fi.gc[i] = 0; Fi.sv[i] = 0; Fi.ab[i] = 0; Fi.at[i] = 0;
     Fi.rec[i] = this.shotStart(K_FIGHTER, team, x, y, ang);
   }
 
@@ -3882,6 +3973,7 @@ export class Battle {
       }
       if (Fi.rt[i] >= 0) { this.taxiFighter(i); this.fighterPoint(i, this.now); continue; } // every tick: corners stay sharp
       if (Fi.hor[i] === 4 && Fi.sv[i] > 0 && this.witchHold(i)) { this.fighterPoint(i, this.now); continue; } // a witch at a hull, striking: she leaps to it and holds on (every tick recorded: the leap stays sharp, and she rides the ship)
+      if (Fi.hor[i] && (this.now + Fi.rec[i]) % 10 === 0 && this.creatureFree(i)) continue; // shut in a big hull: out again (21 Dec 2026)
       if (Fi.ln[i] > 0) Fi.ln[i]--; else { this.steerFighter(i); if (Fi.hor[i]) this.horrorBody(i); else this.fighterWall(i); }
       Fi.x[i] += Fi.vx[i] * DT; Fi.y[i] += Fi.vy[i] * DT;
       if ((this.now - Fi.t0[i]) % MISSILE_EVERY === 0 || ((Fi.hor[i] === 3 || Fi.hor[i] === 2) && Fi.sv[i] > 0)) this.fighterPoint(i, this.now); // a dragon swinging round to breathe: every tick, so the replay has the turn as it was

@@ -8,6 +8,13 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-21-horrors-shut-in', date: '21 Dec 2026', title: 'Horrors no longer get stuck inside fortresses',
+    items: [
+      "Fixed: a Dimension Aurora, Inferno or Umbra Horror whose unit was buried deep inside a giant ship or fortress (such as an Aegis) could come through into a sealed space inside it and stay stuck there all battle. It now comes through at the nearest open spot it can fly out from.",
+      "Any horror that ends up shut inside a giant hull (for example, shoved in by a crowd of ships) tears back through to the nearest open space after 3 seconds, with its arrival flash.",
+    ],
+  },
+  {
     id: '2026-12-21-defend-order-stays-close', date: '21 Dec 2026', title: 'Defend orders: admirals really stay close now',
     items: [
       "Fixed: an admiral ordered to Defend a world could still fly off to attack worlds a long way away, while its status said it was close enough to get back.",

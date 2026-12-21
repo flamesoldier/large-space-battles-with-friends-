@@ -83,6 +83,10 @@ Battle.prototype.blockOf = function (e, x, y) {
   return !!(e.types[i] && e.hp[i] > 0);
 };
 
+// Creatures that tore back out of a big hull they were shut in (Battle.creatureFree, 21 Dec 2026), counted for the report.
+let tears = 0;
+if (Battle.prototype.creatureFree) { const cf = Battle.prototype.creatureFree; Battle.prototype.creatureFree = function (i) { const r = cf.call(this, i); if (r) tears++; return r; }; }
+
 export async function fight(k, side, seed, seconds, keep = false) {
   const scen = await scenario(k, side, seed);
   const b = new Battle({ ...scen, seed, maxTime: seconds });
@@ -137,13 +141,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const forts = !a[0] || a[0] === 'all' ? [0, 1, 2, 3] : [+a[0]], sides = !a[1] || a[1] === 'both' ? ['own', 'foe', 'push'] : [a[1]];
     const seeds = +(a[2] || 2), seconds = +(a[3] || 300);
     for (const k of forts) for (const side of sides) {
-      const all = [], notes = [];
+      const all = [], notes = []; tears = 0;
       for (let seed = 1; seed <= seeds; seed++) {
         const t0 = performance.now(), { b, track } = await fight(k, side, seed, seconds);
         for (const r of track.values()) { all.push(r); if (r.where && notes.length < 3) notes.push(`seed ${seed} ${NAMES[r.kind]} at ${r.where.map((v) => Math.round(v)).join(',')}`); }
         if (seeds === 1) console.log(`  (${(b.tick / 10).toFixed(0)} s, ${b.endReason}, ${Math.round(performance.now() - t0)} ms)`);
       }
-      console.log(`${FORTRESSES[k].name.replace('Aegis Star Citadel', 'Aegis').padEnd(9)} ${side}: ${tally(all)}${notes.length ? `\n    first: ${notes.join(' | ')}` : ''}`);
+      console.log(`${FORTRESSES[k].name.replace('Aegis Star Citadel', 'Aegis').padEnd(9)} ${side}: ${tally(all)}; tore out ${tears}${notes.length ? `\n    first: ${notes.join(' | ')}` : ''}`);
     }
   }
 }
