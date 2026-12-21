@@ -16,7 +16,7 @@ the end still applies.
 
 **Every thruster block 300 hp, a gun block's (owner, 21 Dec 2026, half an hour after the entry below, before it went live: "make all
 thrusters blocks the same health as weapon blocks that should be fair i don't want tera thrusters tanking plasma shots and i want
-thrusters to live longer")**, not live yet. Replaces the 110 / 220 / 440 / 880 below.
+thrusters to live longer")**, **live 21 Dec 2026 12:10 Sydney** (owner: "sounds good make it live"). Replaces the 110 / 220 / 440 / 880 below.
 - `blocks.js`: thruster, mega, giga, tera all hp 300 per block (in battle 900; units 900 / 3,600 / 8,100 / 14,400). Designer unit tooltip
   now says "each block as tough as a gun block (300 hp)" (`unitThrHint`). test-designer checks every size = the laser's hp.
 - Ariska (`tools/thruster-life.mjs`): Goo most stranded at once 259 (live) → 78; thrusters wear at the pace of the rest (60 s: 86% vs
@@ -29,7 +29,7 @@ thrusters to live longer")**, not live yet. Replaces the 110 / 220 / 440 / 880 b
 **Thrusters as tough as armour; bigger sizes 2× per size (owner, 21 Dec 2026, with a replay of the Battle of Ariska: "its looks like
 thrusters died too quickly here i want to buff their health"; offered ×2 / ×3 / ×5 with measurements: "make thrusters the same health as
 armour let me know every block health of every thruster too"; on mega/giga/tera: "a less steep scale maybe required the bigger thrusters
-have to be tough but not unkillable")**, not live yet.
+have to be tough but not unkillable")**, never live (replaced by the entry above before it went live).
 - `blocks.js` hp per block (before the ×3): thruster 60 → 110 (armour's), mega 120 → 220, giga 360 → 440, tera 1080 → 880 (my reading
   of "less steep": 2× per size instead of 2×, 3×, 3×; the tera goes down a little). Thrust, price, weight unchanged. In battle (×3) a
   thruster 330, mega unit 2,640, giga unit 11,880, tera unit 42,240.
