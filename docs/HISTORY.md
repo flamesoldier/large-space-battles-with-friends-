@@ -15,8 +15,8 @@ the end still applies.
 ## Version 3.0 (started 5 Dec 2026)
 
 **Horrors shut inside a big hull come out (owner, 21 Dec 2026, replay `battle-Ixinar-b11743.html`: "It's ok its happened in a actual
-battle now"; earlier: "a horror getting stuck inside an aegis if it happened to one it could probably happen to every horror")**, **not
-live yet** (on `v3-dev`).
+battle now"; earlier: "a horror getting stuck inside an aegis if it happened to one it could probably happen to every horror")**, **live 21 Dec
+2026** (owner: "Yes make it live good job"; test-designer, test-ahead, test-server passed).
 - The replay (1,353 ships, 208 s): side 0 had two **Aegis Star Citadel III with 6 Aurora circles added** in their solid armoured cores
   (2,400 unit cells each; the original has none). Summoned creatures appear at their unit's middle; three came through inside the core,
   were pushed into small sealed rooms of the design (cavities 7–15 blocks across) and sat there 127–207 s; one of them first flew out, came
