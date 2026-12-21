@@ -17,7 +17,7 @@ the end still applies.
 **A Defend order really keeps the admiral close: enemy fleets count together, a siege counts, his own order first (owner, 21 Dec 2026,
 with a phone screenshot and a balance download: "One of my players keeps ordering his admiral Whitlock to defend his planets and he says
 he is following orders but he is still attacking"; offered Add fleets together / Sieges only / Every enemy fleet any size with
-measurements: "Add fleets together")**, on `v3-dev`, **not live yet** (waiting for "make it live").
+measurements: "Add fleets together")**, **live 21 Dec 2026 18:00 Sydney** (owner: "Make it live thank you").
 - The save: Dario Whitlock (New space Republic, 54 ships / 1.7M) had Defend Ixinar for 5 h (given 3 times) and set off three times to
   `engage` (Zephuvex III, Front line Balls, Selaris), status "Following orders… close enough to get back to Ixinar", while Ixinar had
   been under siege 1.4 h (battle in 1.6 h) and he was 3.8 h away. Two faults in `warPlan`:
