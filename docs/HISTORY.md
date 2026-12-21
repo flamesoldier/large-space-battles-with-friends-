@@ -14,6 +14,32 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Ordered attacks go in: everyone with the order comes, and no fair warning when the defenders can be there anyway (owner, 21 Dec
+2026, after the combining change went live: "this doesn't quite hit the nail on the head... the main issue is leigh wanted to
+attack world forge with 11 admirals which were strong enough to take it but none of them attacked world forge that's the core of the
+issue can you fix it"; asked attack-as-ordered / keep-them-safe / only-if-close, he asked "What's the 12 hour warning?", then: "The
+warning isn't needed at all if admirals can get to shipyards to defend them before enemy admirals get to them to attack")**, on
+`v3-dev`, **not live yet** (waiting for "make it live").
+- Traced on Leigh's save (all 11 on Attack World Forge, 24 h forward, stand-in battles, scratch scripts): World Forge 1.67M standing,
+  Leigh 4.67M. Live code: 6 reach the border (3.0M) and wait out the fair warning (`prepare`); by hour 9.5 Flamesoldier has 3.1M
+  standing there and 1.1M flying in; what "could come" passes what they can match and at hour 10 they turn for home; no attack.
+  `fairWarning` held the attack until EVERY fleet of the holder's side could be there, so one small fleet far off ran the full 12 h.
+- Changed (world.js): `fairWarning`: of the holder's fleets the whole warning would bring (reach ≤ battle + 12 h), at least
+  1 / `PLAN_FAIR` by strength can be there for the battle as it is → no waiting (all in time: as before). Attack order
+  (`admiralRoute`): every admiral with the order rallies while the pool is enough (`combineHours` … `homeToo`: those flying home
+  count and turn at their next stop; no longer only "one of those it takes"; the `homeward` exception is gone for this); the
+  rally keeps the notice set all the while (it was dropped once the warning was satisfied, and started again).
+- Tried and taken out: once warned, count only what stands at the world or is flying to it (not what could still come): 7 admirals
+  attacked at hour 12 into 5.1M (the main fleet back inside the siege) with 2.5M. The no-suicide test is unchanged.
+- Measured, same save and order: the first three set off at hour 3.7, seven of the eleven are in the battle at World Forge at hour
+  6.9 (2.26M against 3.25M by credit worth in the stand-in; the council rated it within its 1.5). Of the other four, two were
+  falling back beaten at the save, one caught in a siege at Australia Post, one still on the way.
+- `sim-war` 24 galaxies (4 players, 8 days), live → new: shipyard worlds attacked 55 → 60, lost 22 → 28, lost with the fleet away
+  1 → 2, homes lost 10 → 13, knocked out 2 → 2 (18 of them), battles 587 → 591, defender keeps 52–55% → 51–54%. `admiral-audit` 18
+  galaxies: battles 798 → 825, back-and-forth 854 → 888, three in a row 63 → 62, thrown away 180 → 181, hours on `prepare` 37 → 25.
+- Tests: test-world +2 (most of the defender's fleet next door, a small one five jumps off: no wait; half of it far off: waits).
+  npm test passes. No replay (battles unchanged). Patch note `2026-12-22-ordered-attacks-go-in`.
+
 **Ships turn on the horrors once the other fleet has run (owner, 21 Dec 2026: "ships don't seems to target horrors properly", with the
 replay of the Battle of Zephuvex III, b11490)**, on `v3-dev`, **not live yet** (waiting for "make it live").
 - The replay: 1,202 ships, 7 sides; pods burst into 109 horrors. From ~200 s Leigh had 7 Mini Cubes left (a side that had broken and run);

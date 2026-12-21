@@ -1992,12 +1992,19 @@ function fairWarning(world, C, A, to, arriveH) {
   if (T.owner === null || siegeAt(world, to)[0]) return true; // militia never has shipyards; a battle already on there needs no warning
   if (A.notice?.to === to && world.clock - A.notice.at >= PLAN_NOTICE_HOURS * HOUR_MS) return true;
   const battleH = arriveH + HOLD_MS / HOUR_MS - PLAN_MARGIN_H;
+  // (Owner, 21 Dec 2026: "The warning isn't needed at all if admirals can get to shipyards to defend them before enemy admirals
+  // get to them to attack." It was every last fleet of the holder's side; one small fleet far off kept the full twelve hours
+  // running, the defenders massed through them and an ordered attack went home. Now: enough of them. Of the fleets that the
+  // whole warning would bring, at least 1 / PLAN_FAIR by strength can be there for the battle as it is.)
+  let inTime = 0, given = 0, late = false;
   for (const u of C.units) {
-    if (!u.n || u.retreat || u.node === to || !allied(world, u.o, T.owner) || !hostile(world, u.o, A.owner)) continue;
-    const h = C.reach(u)[to];
-    if (h > battleH && h < Infinity) return false; // he could still make it home, given the time
+    if (!u.n || u.retreat || !allied(world, u.o, T.owner) || !hostile(world, u.o, A.owner)) continue;
+    const h = u.node === to ? Math.max(0, u.t0 - world.clock) / HOUR_MS : C.reach(u)[to];
+    if (h <= battleH) inTime += u.v;
+    else if (h < Infinity) late = true; // he could still make it home, given the time
+    if (h <= battleH + PLAN_NOTICE_HOURS) given += u.v;
   }
-  return true;
+  return !late || inTime * PLAN_FAIR >= given;
 }
 
 /**
@@ -2366,12 +2373,13 @@ export function warPlan(world, A, P, all, foe = undefined, guard = undefined) {
  * Combining (owner, 21 Dec 2026: "if it's faster than getting more ships combining with another fleet should be one of the
  * things they do", for anything they do, not only attack orders). The hours until enough of his player's admirals with the
  * same purpose (`same`) could be at `to` to bring `need` between them, the nearest first: { t, me } (me: he is one of those
- * it takes), or null when all of them together couldn't. Those flying home don't count: they aren't coming.
+ * it takes), or null when all of them together couldn't. Those flying home don't count (they aren't coming) unless `homeToo`:
+ * with the same Attack order they turn round for it at their next stop.
  */
-function combineHours(world, C, A, V, to, need, hours, same) {
+function combineHours(world, C, A, V, to, need, hours, same, homeToo = false) {
   const rs = [{ a: A, h: hours, v: V }];
   for (const u of C.units) {
-    if (u.A === A || !u.n || u.retreat || u.o !== A.owner || u.A.recall || !same(u.A) || (!u.parked && u.A.aim === u.A.planet)) continue;
+    if (u.A === A || !u.n || u.retreat || u.o !== A.owner || u.A.recall || !same(u.A) || (!homeToo && !u.parked && u.A.aim === u.A.planet)) continue;
     const h = u.node === to ? 0 : C.raid(u)[to];
     if (h < Infinity) rs.push({ a: u.A, h, v: u.v });
   }
@@ -2465,13 +2473,15 @@ function admiralRoute(world, A, P, ships, plan) {
     // Too weak alone, strong enough with his player's other admirals who have the same order (21 Dec 2026, combineHours): he
     // moves up to the last friendly world on the way and waits for them there, and they go in together, unless going home
     // for ships and coming back would be quicker. (Its defenders' fair warning starts now, not when the last one arrives.)
-    if (weak && !homeward) {
+    if (weak) {
       const C = council(world), me = C.units.find((u) => u.A === A), homeH = me ? C.raid(me)[A.planet] ?? Infinity : Infinity;
-      const r = x.hours < Infinity ? combineHours(world, C, A, x.V, plan.goal, x.E / PLAN_FAIR, x.hours, (B) => B.order?.kind === 'attack' && B.order.to === plan.goal) : null;
-      // (With ships worth going home for: only as one of those it takes, and for as long as home and back would. Without: he comes along, for a day at most.)
+      const r = x.hours < Infinity ? combineHours(world, C, A, x.V, plan.goal, x.E / PLAN_FAIR, x.hours, (B) => B.order?.kind === 'attack' && B.order.to === plan.goal, true) : null;
+      // Every admiral with the order comes, the ones flying home for ships too (owner, 21 Dec 2026: Leigh "wanted to attack world forge
+    // with 11 admirals which were strong enough to take it but none of them attacked"): for as long as home and back would take
+    // when there are ships there worth going for, else a day at most.
       const within = r ? Math.max(r.t, x.hours) : Infinity, spent = rallied(world, A) + within;
-      if (r && (x.wait >= PLAN_GATHER * x.V ? r.me && spent <= 2 * homeH + x.hours : spent <= PLAN_RALLY_HOURS)) {
-        const step = nextHop(world, P.id, A.owner, plan.goal, all), warn = fairWarning(world, C, A, plan.goal, x.hours) ? {} : { notice: plan.goal };
+      if (r && spent <= (x.wait >= PLAN_GATHER * x.V ? 2 * homeH + x.hours : PLAN_RALLY_HOURS)) {
+        const step = nextHop(world, P.id, A.owner, plan.goal, all), warn = PLAN_OPTIONS.notice && C.tier[plan.goal] > 0 && world.planets[plan.goal].owner !== null ? { notice: plan.goal } : {}; // (kept all the while he waits: dropped, the warning would start again)
         const hop = step && !step.stay && step.hop != null ? wayHop(step.hop) : null;
         const up = hop != null && hop !== plan.goal && allied(world, world.planets[hop].owner, A.owner); // (the way he'd fly to attack it, as far as it runs through his side's worlds)
         return up ? { hop, target: plan.goal, why: 'rally', within, ...warn } : { stay: true, target: plan.goal, why: 'rally', within, ...warn };

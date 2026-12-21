@@ -3631,6 +3631,18 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(all(f1, (r) => r.B.aim === r.Hb && ['defend', 'cover'].includes(r.B.why)) === 4, `and Bo's fleet heads home to defend it at once (${f1.map((r) => r.B.why).join(', ')})`);
   const f2 = warn(true);
   ok(all(f2, (r) => r.A.aim === r.Hb) === 4, `${PLAN_NOTICE_HOURS} hours after it was decided he sets off, whether its defenders came or not`);
+  // (Owner, 21 Dec 2026: "The warning isn't needed at all if admirals can get to shipyards to defend them before enemy admirals get
+  // to them to attack.") Bo's main fleet stands next door to his shipyard world, a second one five jumps off.
+  const warn2 = (nFar) => seeds.map((seed) => {
+    const { w, ch } = setup(seed, 7); const [a1, Hb, c1, c2, c3, c4, c5] = ch;
+    const A = adm(w, 0, a1, a1, 80), B = adm(w, 1, Hb, c1, 50, { yards: true }), B2 = adm(w, 1, c5, c5, nFar);
+    for (const id of [c2, c3, c4]) w.planets[id].owner = 1;
+    W.dispatchAll(w);
+    return { A, B, B2, Hb, waits: W.admiralWaits(w, A) };
+  });
+  const f3 = warn2(10), f4 = warn2(50);
+  ok(all(f3, (r) => r.A.at === null && r.A.aim === r.Hb) === 4, `most of Bo's fleet can be at his shipyard world for the battle as it is: no waiting out the warning for the small one far off (${f3.map((r) => `${r.waits}/${r.A.why}`).join(', ')})`);
+  ok(all(f4, (r) => r.A.at !== null && r.waits === 'prepare') === 4, `half of it too far to be there: the attack still waits for it (${f4.map((r) => `${r.waits}/${r.A.why}`).join(', ')})`);
 
   // --- The leash, and the Defend order (he protects, he doesn't sit).
   const leash = (nB, order, { other = false, guards = 0, split = false } = {}) => seeds.map((seed) => {
