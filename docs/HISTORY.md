@@ -22,6 +22,12 @@ or its middle on the fortress's blocks. All four Aegis, both ways, 1–2 seeds, 
 24, pod horrors 0 of 76 apart from 1 s at a battle's end). (A first run showed every creature frozen at Aegis III: the tool's own bug, it
 kept the fighter list from the start and the battle reallocates it as it grows; fixed.) Asked him for the replay of the battle. No game
 change.
+- His follow-up: it was in the Battle simulator, not a real battle; "what if there was a large force of ships behind the horrors pushing them
+  into the fortress every other time a ship has got stuck in the fortress it's because it was pushed in by alot of ships". Added `push` to
+  the tool (the horrors attack with a Front line fleet worth over twice the fortress coming in behind them) and a finer check (the body
+  over live blocks: middle and 8 points at 0.7 r). All four Aegis, 1–2 seeds, 300 s: no creature pushed into the blocks (1 s touching an
+  edge, once); idle spells of 1–36 s hemmed in by their own fleet away from any enemy, then on again. Not reproduced; the simulator has no
+  replay download, so asked for the setup (which Aegis, which side the horror was on, what ships).
 
 **A Defend order really keeps the admiral close: enemy fleets count together, a siege counts, his own order first (owner, 21 Dec 2026,
 with a phone screenshot and a balance download: "One of my players keeps ordering his admiral Whitlock to defend his planets and he says

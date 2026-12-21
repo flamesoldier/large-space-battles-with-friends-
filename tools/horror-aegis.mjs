@@ -7,6 +7,7 @@
 //
 // own: the horrors are on the Aegis's side, starting behind it, the enemy fleet in front (they must get round it).
 // foe: the horrors attack the Aegis (with an escort of ordinary ships).
+// push: they attack it with a fleet of Front line ships worth over twice the fortress behind them.
 // Stuck = a creature that in 30 s got less than 40 blocks from where it was, while no enemy hull was within 150 blocks of it (it isn't
 // fighting), or one whose middle sat on the fortress's own blocks. Prints, per creature kind, how many were born and how many got stuck,
 // and the seconds they spent stuck.
@@ -67,9 +68,20 @@ export async function scenario(k, side, seed) {
     return { design: d, count: Math.max(1, Math.round(budget * share / designCost(d))) };
   });
   // makeVersusScenario: side 2's defences stand in front, its ships behind them.
+  // push (owner, 21 Dec 2026: "what if there was a large force of ships behind the horrors pushing them into the fortress"): the horrors
+  // attack with a fleet worth twice the fortress, all Front line, coming in behind them.
+  if (side === 'push') return makeVersusScenario([[...horrors, ...fleet.map((f) => ({ design: { ...f.design, stance: 'line' }, count: f.count * 2 }))], [{ design: fort, count: 1, fixed: true }]], seed);
   const sides = side === 'own' ? [fleet, [{ ...{ design: fort }, count: 1, fixed: true }, ...horrors]] : [[...horrors, ...fleet.map((f) => ({ ...f, count: Math.ceil(f.count / 3) }))], [{ design: fort, count: 1, fixed: true }]];
   return makeVersusScenario(sides, seed);
 }
+
+/** Is (x, y) on a live block of ship e? */
+Battle.prototype.blockOf = function (e, x, y) {
+  const dx = x - e.x, dy = y - e.y, gx = Math.floor(dx * e.c + dy * e.s + e.w / 2), gy = Math.floor(-dx * e.s + dy * e.c + e.h / 2);
+  if (gx < 0 || gy < 0 || gx >= e.w || gy >= e.h) return false;
+  const i = gy * e.w + gx;
+  return !!(e.types[i] && e.hp[i] > 0);
+};
 
 export async function fight(k, side, seed, seconds, keep = false) {
   const scen = await scenario(k, side, seed);
@@ -87,7 +99,11 @@ export async function fight(k, side, seed, seconds, keep = false) {
       if (!r) track.set(Fi.uid[i], r = { kind: Fi.hor[i], pts: [], stuck: 0, inBlocks: 0, where: null });
       const x = Fi.x[i], y = Fi.y[i];
       r.pts.push([t, x, y]);
-      if (b.hullGap(fe, x, y) < 0) { r.inBlocks++; r.where ||= [t, x, y]; }
+      // Its body over the fortress's live blocks: the middle, or 8 points round it at 0.7 of its radius (the tile map is coarse).
+      const R = 0.7 * (r.kind === 3 ? 10 : 7);
+      let over = b.hullGap(fe, x, y) < 0;
+      for (let k = 0; k < 8 && !over; k++) over = b.blockOf(fe, x + R * Math.cos(k * Math.PI / 4), y + R * Math.sin(k * Math.PI / 4));
+      if (over) { r.inBlocks++; r.where ||= [t, x, y]; }
       const old = r.pts.length > 30 ? r.pts[r.pts.length - 31] : null;
       if (old && Math.hypot(x - old[1], y - old[2]) < 40) {
         let near = false;
@@ -118,7 +134,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.log(`${out}: ${(b.tick / 10).toFixed(0)} s (${b.endReason}); ${tally([...track.values()])}`);
   } else {
     const a = args[0] === '--measure' ? args.slice(1) : args;
-    const forts = !a[0] || a[0] === 'all' ? [0, 1, 2, 3] : [+a[0]], sides = !a[1] || a[1] === 'both' ? ['own', 'foe'] : [a[1]];
+    const forts = !a[0] || a[0] === 'all' ? [0, 1, 2, 3] : [+a[0]], sides = !a[1] || a[1] === 'both' ? ['own', 'foe', 'push'] : [a[1]];
     const seeds = +(a[2] || 2), seconds = +(a[3] || 300);
     for (const k of forts) for (const side of sides) {
       const all = [], notes = [];
