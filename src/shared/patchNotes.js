@@ -8,6 +8,14 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-21-thruster-health', date: '21 Dec 2026', title: 'Thrusters are tougher',
+    items: [
+      "Thrusters now have the same health as armour (110 a block, was 60), so ships stay on the move for longer before they're left drifting.",
+      "Bigger thrusters each have twice the health per block of the size below: mega thruster 220 (was 120), gigathruster 440 (was 360), terathruster 880 (was 1,080). Terathrusters are a little easier to knock out than before.",
+      "Prices, thrust and weight haven't changed. Ships you've already built get the new health straight away.",
+    ],
+  },
+  {
     id: '2026-12-20-pirate-rest', date: '20 Dec 2026', title: 'Pirates rest 2 hours 50 minutes after each battle',
     items: [
       "After every battle a pirate fleet fights (robbing merchants or joining a battle), it now rests for 2 hours 50 minutes before it can fight again. Its card on the Pirates screen shows when it's ready.",

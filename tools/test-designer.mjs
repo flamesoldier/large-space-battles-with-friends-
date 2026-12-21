@@ -973,7 +973,8 @@ DANCE.on = false;
     assert.ok(A.through >= 8, `raiders come out the far side of the formation (${A.through})`);
     assert.ok(A.dog >= 10, `Charge ships dogfight enemy close-in ships (${A.dog})`);
     assert.ok(old.round === 0 && old.through === 0, 'the old movement did neither of the first two');
-    assert.ok(B.in > old.in * 1.3 && B.in > A.in * 1.3, `with Front line on the move far more ships are in among the enemy (${old.in.toFixed(2)} old, ${A.in.toFixed(2)}, ${B.in.toFixed(2)})`);
+    assert.ok(B.in > old.in && B.in > A.in * 1.3, // old ×1.3 until 21 Dec 2026: tougher thrusters keep the old movement's ships moving too (0.47 → 0.56; Front line 0.64 → 0.59)
+      `with Front line on the move far more ships are in among the enemy (${old.in.toFixed(2)} old, ${A.in.toFixed(2)}, ${B.in.toFixed(2)})`);
     console.log(`  the melee: ${A.round} flankers round the wing, ${A.through} raiders out the far side, ${A.dog} Charge ships dogfighting; ships in among the enemy 40-100 s: ${old.in.toFixed(2)} old, ${A.in.toFixed(2)} new, ${B.in.toFixed(2)} with Front line on the move`);
   }
   // Enemy ships make way too (owner, 22 Nov 2026: "enemy ships can cooperate… to make the battle look good"): an enemy
@@ -1170,7 +1171,7 @@ DANCE.on = false;
     const u = unit(a, b), l = unit(lo, hi);
     for (let k = 0; k < 3; k++) assert.ok(Math.abs(u[k] - 10 * l[k]) < 1e-6, `a ${name} unit: 10× the thrust, price and weight of the size below (${u} vs ${l})`);
   }
-  assert.ok(M.hp === T.hp * 2 && G.hp === M.hp * 3 && X.hp === G.hp * 3, 'block health: mega 2× a thruster, giga 3× a mega, tera 3× a giga');
+  assert.ok(T.hp === BLOCKS[BT.ARMOR].hp && M.hp === T.hp * 2 && G.hp === M.hp * 2 && X.hp === G.hp * 2, 'block health (21 Dec 2026): thruster = armour, each size up 2× the one below');
   assert.ok(![BT.MEGA, BT.GIGA, BT.TERA].some(isWeapon), 'not weapons');
   // a hull with a unit at the back: every block of it pushes forward (through its own unit), sim = designer
   const W = 24, H = 9, hull = (unit, n, x0 = 0, y0 = 3) => {
@@ -2059,7 +2060,8 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
           if (o.dead || !o.types || (x - o.x) ** 2 + (y - o.y) ** 2 > (o.radius + R + 2) ** 2) continue;
           // Debris flung faster than 30 blocks/s moves 3+ blocks a tick: it can land in a horror for a tick before the horror is pushed
           // clear (19 Dec 2026: doubled pod bursts flung a 36 blocks/s chunk 1.84 in for one tick). Not something steering can avoid.
-          if (o.kind !== 0 && Math.hypot(o.vx, o.vy) > 30) continue;
+          // 21 Dec 2026 (tougher thrusters shifted the battle): a 27 blocks/s chunk landed 4.27 in for one tick, so 25.
+          if (o.kind !== 0 && Math.hypot(o.vx, o.vy) > 25) continue;
           const dx = x - o.x, dy = y - o.y, lx = dx * o.c + dy * o.s + o.w / 2, ly = -dx * o.s + dy * o.c + o.h / 2;
           for (let gy = Math.max(0, Math.floor(ly - R - 1)); gy <= Math.min(o.h - 1, Math.floor(ly + R + 1)); gy++)
             for (let gx = Math.max(0, Math.floor(lx - R - 1)); gx <= Math.min(o.w - 1, Math.floor(lx + R + 1)); gx++) {

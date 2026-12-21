@@ -91,7 +91,7 @@ Battles and weapons
   movement with `tools/melee.mjs` **and at real size** (`tools/refight.mjs` re-fights a replay page he uploads; small battles hide crowding).
 - Thrusters push only from the outside of the hull, through empty space only (15 Dec: other thrusters block them; a mega / giga / tera
   unit sees out through its own blocks); placement decides movement (forward/back/sideways/turn). Thruster 20 thrust / 40 cr; each size up
-  (mega 2×2, giga 3×3, tera 4×4) is 10× the thrust, price and weight of the one below. Huge ships may still struggle for speed (his: "that's ok").
+  (mega 2×2, giga 3×3, tera 4×4) is 10× the thrust, price and weight of the one below. Health (21 Dec): thruster = armour's 110, each size up 2× per block (220 / 440 / 880). Huge ships may still struggle for speed (his: "that's ok").
 - Frame, armour and heavy armour weigh 4/9 per credit of price (17 Dec), so thrusters never change which gives more health per credit: change a price, change its weight.
 - Turn rate has a soft cap (15 Dec, `MOVE.turnCap` 3.5 = 301°/s): each turning thruster helps less near the top.
 - Hulls swing (17 Dec, `MOVE.swing`): a ship builds up to its turn rate, the slower it turns the longer (a 300°/s ship must clearly out-turn a 39°/s one); ships turning faster as they're shot up stays (his: "that's cool").

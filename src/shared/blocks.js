@@ -76,10 +76,12 @@ export const BLOCKS = {
   // thrust truly massive ships can still struggle that's ok"): each size up is 10x the thrust and price of the one below; weight goes
   // up 10x too (my default, as the mega's did: "then 10x the weight too", 22 Nov), so thrust per weight is the same for all four.
   // Units: mega 2x2 200 thrust / 400 cr / 15 mass; giga 3x3 2,000 / 4,000 / 150; tera 4x4 20,000 / 40,000 / 1,500. Numbers here are per block.
-  [BT.THRUSTER]: { name: 'Thruster', hp: 60, mass: 1.5, thrust: 20, cost: 40 },
-  [BT.MEGA]: { name: 'Mega thruster', hp: 120, mass: 15 / 4, thrust: 200 / 4, cost: 400 / 4 },
-  [BT.GIGA]: { name: 'Gigathruster', hp: 360, mass: 150 / 9, thrust: 2000 / 9, cost: 4000 / 9 },
-  [BT.TERA]: { name: 'Terathruster', hp: 1080, mass: 1500 / 16, thrust: 20000 / 16, cost: 40000 / 16 },
+  // hp (owner, 21 Dec 2026: "make thrusters the same health as armour", bigger sizes "a less steep scale… tough but not unkillable"):
+  // thruster = armour's 110, each size up twice the one below per block (was 60 / 120 / 360 / 1080: ×2, ×3, ×3).
+  [BT.THRUSTER]: { name: 'Thruster', hp: 110, mass: 1.5, thrust: 20, cost: 40 },
+  [BT.MEGA]: { name: 'Mega thruster', hp: 220, mass: 15 / 4, thrust: 200 / 4, cost: 400 / 4 },
+  [BT.GIGA]: { name: 'Gigathruster', hp: 440, mass: 150 / 9, thrust: 2000 / 9, cost: 4000 / 9 },
+  [BT.TERA]: { name: 'Terathruster', hp: 880, mass: 1500 / 16, thrust: 20000 / 16, cost: 40000 / 16 },
   [BT.LASER]: { name: 'Laser', hp: 300, mass: 2, cost: 120 }, // 2.0 (owner, 18 Nov 2026): 120 (1.0: 80); // was 45: lasers out-fought everything at equal cost (tools/balance.mjs)
   [BT.CANNON]: { name: 'Cannon', hp: 300, mass: 3, cost: 300 }, // owner, 6 Dec 2026 (3.0): 300 with a shot every 3 s; 2.0 (owner, 18 Nov 2026): 120 (1.0: 50); // hp 300 (owner, 12 Nov 2026: every weapon except plasma and bays; laser was 130, cannon 150, missile/guided 200, PD 80); was 60: slow shells lose a lot to wrecks and overkill
   [BT.MISSILE]: { name: 'Missile launcher', hp: 300, mass: 5, cost: 75 }, // was 120, then 90 (spread-out fleets take fewer ships per blast)

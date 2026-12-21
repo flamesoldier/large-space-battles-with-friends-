@@ -14,6 +14,24 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Thrusters as tough as armour; bigger sizes 2× per size (owner, 21 Dec 2026, with a replay of the Battle of Ariska: "its looks like
+thrusters died too quickly here i want to buff their health"; offered ×2 / ×3 / ×5 with measurements: "make thrusters the same health as
+armour let me know every block health of every thruster too"; on mega/giga/tera: "a less steep scale maybe required the bigger thrusters
+have to be tough but not unkillable")**, not live yet.
+- `blocks.js` hp per block (before the ×3): thruster 60 → 110 (armour's), mega 120 → 220, giga 360 → 440, tera 1080 → 880 (my reading
+  of "less steep": 2× per size instead of 2×, 3×, 3×; the tera goes down a little). Thrust, price, weight unchanged. In battle (×3) a
+  thruster 330, mega unit 2,640, giga unit 11,880, tera unit 42,240.
+- Why they died: Goo's 318 MAuto Frigates carry 3 thrusters on the stern edge inside heavy armour (810 in battle) at 180 in battle.
+- New `tools/thruster-life.mjs` (re-fights a replay page; share of thruster / other blocks alive every 20 s, stranded ships; `--thr --mega
+  --giga --tera` try other numbers). Ariska, Goo's 379 ships, most stranded at once: 259 now, 208 at armour (110), 190 ×2, 150 ×3, 83 ×5
+  (300, a gun's). At 60 s thrusters left 32% → 62% (other blocks 87%).
+- Side effects: `refight.mjs` Ariska "in among the enemy" 0.50 → 0.25, past 0.44 → 0.21, mix 0.05 → 0.07 (stranded ships used to coast
+  through the enemy); test-designer melee block (heavy, seed 1): old movement 0.47 → 0.56, Front line 0.64 → 0.59, so its "Front line ×1.3
+  the old movement" check is now just "more than" (×1.3 over MELEE without line kept). Horror-overlap test: flung debris exemption 30 → 25
+  blocks/s (a 27 blocks/s chunk 4.27 in for one tick). Bench 1000 side by side: survivors 98:44 → 76:51, block deaths 248,825 → 258,288,
+  4.28 → 4.58 MB, compute 15.1 vs 14.6 s.
+- Patch note `2026-12-21-thruster-health`; tooltips read the numbers. npm test passes. Replays sent: "Ariska-thrusters-BEFORE" / "AFTER".
+
 **Pirates rest 2 h 50 min after each battle (owner, 20 Dec 2026, balancing pirates; first 1.5 h, then the same evening before it went live: "what about a 2 hour 50 minute resting time that way that can only attack the same trade route every second time it leaves and makes them harder to hit all over the galaxy". `PIRATE_REST_MIN` 170: a raid at t, rests through t+90, ready for t+180 (10 min spare, in which it may catch something else instead). Two fleets taking turns can still rob every departure, at twice the pirates. Was first asked as: "for the moment can a pirate fleet have a 1.5 hour cooldown before being able attack again after they have attacked so they can still raid the same trade route over and over again but nothing extra in-between")**. Live 20 Dec 2026 (20:46 Sydney).
 - Before this he asked about one-time hires (one mission each); advised a reduced per-mission price if so, or a contract / upkeep; he chose this cooldown "for the moment".
 - `PIRATE_REST_MIN` 90 (`src/shared/economy.js`, kept equal to `MERCHANT_INTERVAL_MIN`); `F.rest` = when the fleet may fight again, stamped in `pirateLosses` (every fleet that was in a battle, ambush or siege) as the battle's game time + 90 min. Departures are on a fixed 90-min grid (`P.mnext += MERCHANT_MS`), so the next departure of the same route is exactly `F.rest` and `restingAt` is strict (`rest > t`): it is caught.
