@@ -28,6 +28,10 @@ the offer out of date at Accept.
 - Page (`galaxy/app.js`): world panel Citizens, Purist rows: "Send the X away…" opens a world picker (by player, with housing) + Offer;
   a waiting offer shows with Withdraw. Receiver: "Citizens offered to you" at the top of the Diplomacy window (Accept them / Decline),
   counted in the Diplomacy badge. Government card text mentions it. Patch note `2026-12-22-purist-send-away`.
+- Then (owner, 22 Dec 2026: "make it so you can select the world on the map as well as a drop down list"): a "Choose on map" button
+  beside the list (`exilePick` / `exileMapPick` in app.js; the arrow and hover ring as for a Destination pick, via `pickFrom()`). A world
+  that can't take them shows why and keeps choosing; empty space or Esc stops; the chosen world is then selected in the list, and Offer
+  sends it. Phones: the panel folds while choosing and comes back after. Checked in headless Chrome (militia refused, Bo's world picked).
 - Tests in test-world (militia / own world / own species refused, only Purist, offer waits, all 5,000 arrive past housing, war makes it
   out of date, lapses after 24 h, older saves). Looked at in headless Chrome on `dist/galaxy.html` (offer, waiting row, Diplomacy offer,
   accept moved 800 natives to a 500-housing world: 1,220). No battle change, so no replay.

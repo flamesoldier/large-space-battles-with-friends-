@@ -87,6 +87,9 @@ let move = null; // { from, ships: { designId: n }, to, lanes, picking }
 // 2.0: choosing a world's destination on the map (owner, 19 Nov 2026: "click select target then click
 // the planet on the map", not a list). The world whose destination is being chosen, or null.
 let destPick = null;
+let exilePick = null; // 22 Dec 2026: { src, key } while choosing on the map the world a Purist sends a species to
+let exileDst = null; // the world chosen on the map, shown picked in the list
+const pickFrom = () => (destPick !== null ? destPick : exilePick ? exilePick.src : null); // where the pick arrow starts
 let admPick = null; // 3.0: { aid, kind } while choosing a world on the map for an admiral's order (destPick = where the arrow starts)
 let busy = false; // a battle is being resolved
 let gameTarget = 0; // game time we're catching up to
@@ -415,8 +418,8 @@ function draw(now) {
     g.restore();
   }
   // Choosing a destination on the map: a bright arrow from the world to the world under the pointer.
-  if (destPick !== null && hover?.kind === 'planet' && hover.id !== destPick) {
-    const P = world.planets[destPick], T = world.planets[hover.id], [x0, y0] = toScreen(P.x, P.y), [x1, y1] = toScreen(T.x, T.y);
+  if (pickFrom() !== null && hover?.kind === 'planet' && hover.id !== pickFrom()) {
+    const P = world.planets[pickFrom()], T = world.planets[hover.id], [x0, y0] = toScreen(P.x, P.y), [x1, y1] = toScreen(T.x, T.y);
     const a = Math.atan2(y1 - y0, x1 - x0), r1 = outerR(Math.max(3.5, planetR(T) * z)) + 6;
     const ex = x1 - Math.cos(a) * r1, ey = y1 - Math.sin(a) * r1;
     g.save(); g.setLineDash([6, 5]); g.lineWidth = 2.5; g.strokeStyle = g.fillStyle = '#ffffff';
@@ -464,7 +467,7 @@ function draw(now) {
       bracket(x, y, ro + k - 3);
     }
     if (hover?.kind === 'planet' && hover.id === P.id) { g.strokeStyle = 'rgba(230,238,255,0.5)'; g.lineWidth = 1; g.beginPath(); g.arc(x, y, ro + 9, 0, Math.PI * 2); g.stroke(); }
-    if (((move?.picking && P.id !== move.from) || (destPick !== null && P.id !== destPick)) && hover?.kind === 'planet' && hover.id === P.id) { g.strokeStyle = '#e6eeff'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, ro + 11, 0, Math.PI * 2); g.stroke(); }
+    if (((move?.picking && P.id !== move.from) || (pickFrom() !== null && P.id !== pickFrom())) && hover?.kind === 'planet' && hover.id === P.id) { g.strokeStyle = '#e6eeff'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, ro + 11, 0, Math.PI * 2); g.stroke(); }
     // Shipyards: one pip each above the world.
     const ny = P.yards.length;
     if (ny) {
@@ -591,7 +594,7 @@ canvas.addEventListener('pointermove', (e) => {
     if (to !== move.hoverTo) { move.hoverTo = to; if (move.to === null || move.picking) setMoveTarget(to, false); }
   }
   showTip(sx, sy);
-  if (!drag?.moved) canvas.style.cursor = destPick !== null ? 'crosshair' : hover ? 'pointer' : move?.picking ? 'crosshair' : 'default';
+  if (!drag?.moved) canvas.style.cursor = pickFrom() !== null ? 'crosshair' : hover ? 'pointer' : move?.picking ? 'crosshair' : 'default';
 });
 canvas.addEventListener('pointerleave', () => { hover = null; $('tip').hidden = true; });
 canvas.addEventListener('pointerup', (e) => {
@@ -600,6 +603,7 @@ canvas.addEventListener('pointerup', (e) => {
   drag = null; canvas.style.cursor = 'default';
   if (wasDrag || !world) return;
   const r = canvas.getBoundingClientRect(), hit = pick(e.clientX - r.left, e.clientY - r.top);
+  if (exilePick) { exileMapPick(hit); return; }
   if (destPick !== null) {
     const from = destPick;
     // 3.0: picking a world for an admiral's Attack / Defend order (the world he's at counts too).
@@ -655,7 +659,8 @@ addEventListener('keydown', (e) => {
   if (e.target.closest?.('input, select, textarea, dialog') || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
   if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) { keys.add(k); if (k.startsWith('arrow')) e.preventDefault(); }
-  if (k === 'escape' && destPick !== null) { destPick = null; admPick = null; renderPanel(true); ordersReturn(); }
+  if (k === 'escape' && exilePick) exileMapPick(null);
+  else if (k === 'escape' && destPick !== null) { destPick = null; admPick = null; renderPanel(true); ordersReturn(); }
   else if (k === 'escape' && move) { cancelMove(); }
   else if (k === 'escape' && mapOnly) setMapOnly(false);
   else if (k === 'escape' && sel) select(null);
@@ -752,6 +757,7 @@ function showTip(sx, sy) {
 // ------------------------------------------------------------ selection and the side panel
 function select(hit) {
   sel = hit;
+  exilePick = null;
   destPick = null;
   if (move && !(hit?.kind === 'planet' && hit.id === move.from)) move = null;
   if (PHONE.matches) setSheet(!!hit); // phones: a world or fleet brings its panel up, empty space folds it away
@@ -829,7 +835,7 @@ function renderPanel(force = false) {
 function panelSignature() {
   const s = [ui.me, sel?.kind, sel?.id, destPick, move ? `${move.from}>${move.to}:${move.picking}:${move.lanes}:${move.avoid}:${JSON.stringify(move.ships)}` : '', busy];
   s.push(Object.keys(world.research?.p?.[ui.me]?.done || {}).length); // 3.0 research: buttons open as research finishes
-  s.push(govOf(world, ui.me), rebelArm); // 3.0 governments: purge / incite buttons
+  s.push(govOf(world, ui.me), rebelArm, exileArm, exileDst, exilePick?.key, JSON.stringify(world.exiles || [])); // 3.0 governments: purge / incite buttons
   if (sel?.kind === 'planet') {
     const P = world.planets[sel.id];
     const PC = world.citizens?.[P.id];
@@ -1204,18 +1210,37 @@ function exileRows(P, list) {
     const ts = exileTargets(P.id, sp.key);
     if (!ts.length) { h += `<div class="row"><span class="hint">No world to send the ${esc(sp.name)} to: only worlds of players you're not at war with can take them (not militia worlds).</span><button class="small" data-act="exile-close">Close</button></div>`; continue; }
     const groups = [...new Set(ts.map((Q) => Q.owner))].map((o) => `<optgroup label="${esc(playerName(world, o))}">${ts.filter((Q) => Q.owner === o).map((Q) => { const C = world.citizens[Q.id]; return `<option value="${Q.id}">${esc(Q.name)} (${fmt(popOf(C))} / ${fmt(housingOf(C))} housing)</option>`; }).join('')}</optgroup>`).join('');
-    h += `<div class="row" style="flex-wrap:wrap;gap:6px"><span class="hint">Send all ${fmt(sp.n)} ${esc(sp.name)} to:</span><select id="exile-dst" aria-label="World to send them to">${groups}</select><button class="small go" data-act="exile-send" data-key="${esc(sp.key)}" ${busy ? 'disabled' : ''}>Offer</button><button class="small" data-act="exile-close">Cancel</button></div>`;
+    if (exilePick?.key === sp.key && exilePick.src === P.id) {
+      h += `<p class="hint pick">${CLICK} the world on the map to send the ${esc(sp.name)} to (a world of a player you're not at war with). ${CLICK} empty space or press Esc to stop.</p><div class="row"><button class="small" data-act="exile-map-stop">Stop choosing on the map</button></div>`;
+      continue;
+    }
+    const groups2 = exileDst !== null && ts.some((Q) => Q.id === exileDst) ? groups.replace(`<option value="${exileDst}">`, `<option value="${exileDst}" selected>`) : groups;
+    h += `<div class="row" style="flex-wrap:wrap;gap:6px"><span class="hint">Send all ${fmt(sp.n)} ${esc(sp.name)} to:</span><select id="exile-dst" aria-label="World to send them to">${groups2}</select><button class="small" data-act="exile-map" data-key="${esc(sp.key)}">Choose on map</button><button class="small go" data-act="exile-send" data-key="${esc(sp.key)}" ${busy ? 'disabled' : ''}>Offer</button><button class="small" data-act="exile-close">Cancel</button></div>`;
   }
   return h;
 }
+/** A world clicked on the map while choosing where to send a species (null: stop choosing). */
+function exileMapPick(hit) {
+  const o = exilePick;
+  if (hit?.kind === 'planet' && o) {
+    const e = exileProblem(world, ui.me, o.src, o.key, hit.id);
+    if (e) { toast(e, true); return; } // keep choosing
+    exileDst = hit.id;
+  }
+  exilePick = null;
+  renderPanel(true);
+  if (PHONE.matches) setSheet(true);
+}
 async function exileAct(act, P, b) {
-  if (act === 'exile-open') { exileArm = `${P.id}|${b.dataset.key}`; renderPanel(true); return; }
-  if (act === 'exile-close') { exileArm = null; renderPanel(true); return; }
+  if (act === 'exile-open') { exileArm = `${P.id}|${b.dataset.key}`; exileDst = null; renderPanel(true); return; }
+  if (act === 'exile-close') { exileArm = null; exilePick = null; exileDst = null; renderPanel(true); return; }
+  if (act === 'exile-map') { exilePick = { src: P.id, key: b.dataset.key }; renderPanel(true); if (PHONE.matches) setSheet(false); return; }
+  if (act === 'exile-map-stop') { exileMapPick(null); return; }
   let r;
   if (act === 'exile-send') {
     const key = b.dataset.key, dst = Number($('exile-dst')?.value);
     r = await perform({ type: 'exile', planet: P.id, species: key, to: dst }, () => offerExile(world, ui.me, P.id, key, dst));
-    if (r.ok) { exileArm = null; toast(`Offered to ${playerName(world, world.planets[dst].owner)}. The ${world.species[key].name} leave if they accept (within ${EXILE_OFFER_HOURS} h).`); }
+    if (r.ok) { exileArm = null; exileDst = null; toast(`Offered to ${playerName(world, world.planets[dst].owner)}. The ${world.species[key].name} leave if they accept (within ${EXILE_OFFER_HOURS} h).`); }
   } else {
     r = await perform({ type: 'exileDecline', id: b.dataset.id }, () => declineExile(world, ui.me, b.dataset.id));
     if (r.ok) toast('Offer withdrawn.');
