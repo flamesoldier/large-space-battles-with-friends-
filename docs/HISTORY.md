@@ -14,6 +14,26 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**A Defend order sets off for its post when the friendly way there is "blocked" (owner, 21 Dec 2026, with a balance download and a
+screenshot: "AlexanderTehAverage is wondering why more ships arent defending Pyrorvex III he says he has admirals doing nothing"; on the
+finding: "that sounds like a bug and fixing bugs is always good, make it live")**, **live 21 Dec 2026** (see the commit).
+- What the save showed (played forward to the battle with `runWorld` and a stand-in resolver): Alexander 5.2M cr of ships in all, 1.49M
+  (527 ships, 373k of it defences) at Pyrorvex III for the battle against Flamesolider's 4.8M (715). Away: Yi 810 ships / 1.45M, 7.5 h
+  off (left Pyrorvex 12 h before for the Coraedon III side, never fought); Falk Marlowe 184 / 0.75M, about 20 min late (set off from
+  Kalisvex Minor the other way 7 min before the enemy launched; held at Kalisvex by "no arriving late"); 477 ships / 1.54M waiting at six
+  shipyard worlds for admirals held in the siege. Pyrorvex's only friendly neighbour is Kalisvex Minor (4 of 5 lanes to the enemy).
+- The bug: Yi, parked at Moroka III, got Defend Pyrorvex III five times in 35 min and stayed (status "getting ready": "Pyrorvex III is held
+  too strongly for this fleet… building up"), leaving only when the siege opened. `warPlan`: Pyrorvex's battle he would miss (skipped),
+  Cororis Major and Coraedon III dropped by the Defend leash, and the last resort "back to the post" needs `best[G.id]`, which was
+  Infinity: the only way runs through Cororis Major, a friendly world with an enemy aiming for it (no way through for `best`). So
+  `muster`. With no order he would have left at once (defend Cororis Major).
+- Fix (`warPlan` in world.js, two places): the post joins the cut-off search (`want`, like home) when `best` can't reach it, and the
+  "back to the post" pick takes `best2` then (`cut: true`): friendly worlds free, a world not his side's costs its hold, as for home.
+- Checked: the saved moment re-created (Yi parked at Moroka, siege not yet open): old `muster` / build-up, new → Ulusca II for Pyrorvex
+  III, `cover` / to-post. All 49 parked admirals of the save: same decision old and new. Would not have saved this battle (Yi 7.5 h away).
+- Not changed, noted to him: the build-up sentence reads wrong for a Defend order on one's own world (can no longer come up this way);
+  Yi's 12 h of moves without a battle; new ships waiting at home for admirals who are away (his rule: reinforcements = Come home).
+
 **Every thruster block 300 hp, a gun block's (owner, 21 Dec 2026, half an hour after the entry below, before it went live: "make all
 thrusters blocks the same health as weapon blocks that should be fair i don't want tera thrusters tanking plasma shots and i want
 thrusters to live longer")**, **live 21 Dec 2026 12:10 Sydney** (owner: "sounds good make it live"). Replaces the 110 / 220 / 440 / 880 below.

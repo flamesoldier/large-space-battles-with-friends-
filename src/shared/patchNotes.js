@@ -8,6 +8,14 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-21-defend-order-sets-off', date: '21 Dec 2026', title: 'Defend orders: admirals no longer sit far from their post',
+    items: [
+      "Fixed: an admiral ordered to Defend a world could sit still a long way from it when the only way there ran through another of your worlds that an enemy fleet was heading for. Its status wrongly said it was building up its fleet.",
+      "It now sets off for the world it was told to defend straight away, and its status says it is moving back within reach of that world.",
+      "Nothing else about orders has changed: a fleet already in flight still finishes its lane first, and a fleet that would arrive after a battle has started still waits next door.",
+    ],
+  },
+  {
     id: '2026-12-21-thruster-health', date: '21 Dec 2026', title: 'Thrusters are tougher',
     items: [
       "Every thruster block now has the same health as a gun block (300). Plain thrusters were 60, so ships stay on the move for much longer before they're left drifting.",

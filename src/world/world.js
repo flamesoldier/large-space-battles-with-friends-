@@ -2071,6 +2071,8 @@ export function warPlan(world, A, P, all, foe = undefined, guard = undefined) {
     const want = new Set();
     for (const X of planets) if (X.id !== P.id && !(best[X.id] < Infinity) && allied(world, X.owner, o) && X.yards.length && side(X.id).foe > 0) want.add(X.id);
     if (P.id !== A.planet && !(best[A.planet] < Infinity) && allied(world, planets[A.planet].owner, o)) want.add(A.planet);
+    // (21 Dec 2026: and the world he is ordered to defend, when the friendly way there runs through a world an enemy is coming for.)
+    if (guard !== undefined && guard !== P.id && !(best[guard] < Infinity) && allied(world, planets[guard].owner, o)) want.add(guard);
     if (want.size) {
       best2 = new Float64Array(n).fill(Infinity); prev2 = new Int32Array(n).fill(-1);
       const done2 = new Uint8Array(n), toll = HOLD_H * speed;
@@ -2295,7 +2297,11 @@ export function warPlan(world, A, P, all, foe = undefined, guard = undefined) {
   // them and gather strength.
   if (mayHome && !pick && !stayC && dropped && guard === undefined) pick = { id: A.planet, score: 0, why: backH !== null && backH(P.id) > leash ? 'cover' : 'gather', hours: homeBest / speed, cut: !(best[A.planet] < Infinity) };
   // Ordered to defend a world and with nothing he may do from here: back to it.
-  if (guard !== undefined && !pick && !stayC && P.id !== G.id && best[G.id] < Infinity) pick = { id: G.id, score: 0, why: 'cover', hours: best[G.id] / speed };
+  // (21 Dec 2026: by the cut-off search too. A world of his side on the way with an enemy coming for it is no way through for
+  // `best`, so with the post out of reach that way he sat where he was, "building up": 810 ships at Moroka III for half an hour
+  // with Defend Pyrorvex III, the only way there running through Cororis Major.)
+  const postBest = guard === undefined ? Infinity : best[G.id] < Infinity ? best[G.id] : best2 ? best2[G.id] : Infinity;
+  if (guard !== undefined && !pick && !stayC && P.id !== G.id && postBest < Infinity) pick = { id: G.id, score: 0, why: 'cover', hours: postBest / speed, cut: !(best[G.id] < Infinity) };
   // Fighting where he is beats leaving when it scores higher (an enemy is on its way here).
   const noted = note === null ? {} : { notice: note }; // a shipyard world he means to attack once its defenders have had fair warning
   if (stayC && (!pick || stayC.score > pick.score + 1e-9)) return { stay: true, target: P.id, why: stayC.why === 'intercept' && note !== null ? 'prepare' : stayC.why, ...noted };
