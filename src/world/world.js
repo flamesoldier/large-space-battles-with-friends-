@@ -2120,7 +2120,20 @@ export function warPlan(world, A, P, all, foe = undefined, guard = undefined) {
     let def = 0;
     for (const [x, y] of C.stand.get(G.id) || []) if (allied(world, x, o)) def += y.v;
     if (P.id === G.id) def = Math.max(0, def - V);
-    for (const u of C.units) {
+    // Ordered to defend (owner, 21 Dec 2026: "he is following orders but he is still attacking"): enemy fleets count together, by
+    // when fleets worth that share of what guards it could all be there. One at a time, eight fleets worth 1.78M besieging a world
+    // held by 2.5M counted for nothing (none alone was half of it) and the leash was no leash at all.
+    if (guard !== undefined) {
+      const hs = [];
+      for (const u of C.units) {
+        if (u.A === A || !u.n || u.retreat || !hostile(world, u.o, o)) continue;
+        const h = C.raid(u)[G.id];
+        if (h < Infinity) hs.push([h, uv(u)]);
+      }
+      hs.sort((x, y) => x[0] - y[0]);
+      let sum = 0;
+      for (const [h, v] of hs) { sum += v; if (sum >= PLAN_LEASH_SHARE * def) { leash = h; break; } }
+    } else for (const u of C.units) {
       if (u.A === A || !u.n || u.retreat || !hostile(world, u.o, o) || uv(u) < PLAN_LEASH_SHARE * def) continue;
       // Only fleets that may come for it: it's on their border with no lesser world of his player's there to take first
       // (outer worlds first), or they've been sent for it (an order, or their aim).
@@ -2131,6 +2144,8 @@ export function warPlan(world, A, P, all, foe = undefined, guard = undefined) {
     }
     if (leash < Infinity || guard !== undefined) {
       leash += HOLD_H - PLAN_MARGIN_H;
+      // (21 Dec 2026) A siege already open at the world he's ordered to defend: its battle is the deadline, whatever the besiegers' size.
+      if (guard !== undefined) { const sg = siegeAt(world, G.id).find((x) => hostile(world, x.leader, o)); if (sg) leash = Math.min(leash, (sg.startsAt - world.clock) / HOUR_MS - PLAN_MARGIN_H); }
       const dist = laneSearch(world, G.id, (x) => allied(world, planets[x].owner, o));
       backH = (id) => dist[id] / speed;
     }
@@ -2173,7 +2188,7 @@ export function warPlan(world, A, P, all, foe = undefined, guard = undefined) {
     if (!c.attack && !sg0 && c.s.late > c.s.eta) battleAt = Math.min(Math.max(battleAt, arrive + PLAN_MARGIN_H * HOUR_MS), Math.max(world.clock, c.s.late) + HOLD_MS);
     if (!c.attack && arrive > battleAt - PLAN_MARGIN_H * HOUR_MS) continue; // he'd get there after its battle started (and be turned back): no use going
     const isOrdered = ordered.has(c.id);
-    if (!isOrdered && leashed(c)) { dropped++; continue; }
+    if ((!isOrdered || guard !== undefined) && leashed(c)) { dropped++; continue; } // (21 Dec 2026: his own Defend order comes before the attacks his player ordered of other admirals)
     const { mine: mine0, foe: E0, mob } = c.s;
     let E = E0, mine = mine0, later = 0;
     // Look ahead: what the world's own shipyards will have built by the time the battle starts.

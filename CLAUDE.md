@@ -118,6 +118,7 @@ Galaxy
   player / Come home still think. **The war council is secret**: admirals of every player arrange even battles by
   learned strength per design, protect shipyard worlds, give fair warning (12 h) before attacking core worlds, the
   defender has the edge, but worlds can still be taken. **Nothing players see may say admirals seek even fights.**
+- A Defend order (21 Dec): enemy fleets count **together** for how close the admiral must stay, a siege at that world counts, and the admiral's own Defend order comes before Attack orders given to other admirals; with no enemy near it still fights and captures close by.
 - **Once a siege starts, nobody with an enemy at that world leaves** (18 Dec): admirals (a Come home waits for the battle), garrisons, hand-sent fleets; no enemy there: free to go. A fleet flying home through its own world under siege lands and fights, then goes on home.
 - Admirals don't turn straight back to the world they just came from (18 Dec, `A.came`): only for shipyard defence, a battle already certain there, or nothing else to do (his: a little back and forth with good reason is fine, three in a row is waste; waiting for reinforcements is fine). Check admiral changes with `tools/admiral-audit.mjs`.
 - A retreating (or called-home) fleet flies a small white flag on the galaxy map (18 Dec).

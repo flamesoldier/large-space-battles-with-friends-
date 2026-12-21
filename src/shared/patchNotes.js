@@ -8,6 +8,16 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-21-defend-order-stays-close', date: '21 Dec 2026', title: 'Defend orders: admirals really stay close now',
+    items: [
+      "Fixed: an admiral ordered to Defend a world could still fly off to attack worlds a long way away, while its status said it was close enough to get back.",
+      "An admiral's own Defend order now comes first. Before, an Attack order you gave any other admiral let every admiral of yours join that attack, even one told to defend.",
+      "Enemy fleets now count together. Several smaller enemy fleets that could reach the defended world keep the admiral close, where before only one big fleet did.",
+      "A siege at the defended world counts too: the admiral heads back for it, and only strikes elsewhere if it can be back before the battle starts.",
+      "Defend still isn't 'sit there': with no enemy near, the admiral fights and captures close by, as before.",
+    ],
+  },
+  {
     id: '2026-12-21-guns-inside-defences', date: '21 Dec 2026', title: 'Defences shoot enemies that get inside them',
     items: [
       "Fixed: a gun on a defence (or a ship) wouldn't shoot an enemy that had come in among its own blocks, such as one that came through a gap in a defence's wall or into a U-shaped hull, if one of its own blocks lay further on in that direction, even with nothing between the gun and the enemy.",

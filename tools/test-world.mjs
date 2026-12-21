@@ -3633,11 +3633,14 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(all(f2, (r) => r.A.aim === r.Hb) === 4, `${PLAN_NOTICE_HOURS} hours after it was decided he sets off, whether its defenders came or not`);
 
   // --- The leash, and the Defend order (he protects, he doesn't sit).
-  const leash = (nB, order) => seeds.map((seed) => {
+  const leash = (nB, order, { other = false, guards = 0, split = false } = {}) => seeds.map((seed) => {
     const { w, ch } = setup(seed, 4); const [t, m1x, Ha, bB] = ch;
     w.planets[m1x].owner = 0; w.planets[t].owner = null; // an empty militia world two jumps from her home
     const A = adm(w, 0, Ha, Ha, 40, { yards: true }), B = adm(w, 1, bB, bB, nB);
     if (order) A.order = { kind: 'defend', to: Ha };
+    if (other) adm(w, 0, m1x, m1x, 5).order = { kind: 'attack', to: t }; // her player ordered another admiral to attack the world two jumps away
+    if (guards) w.planets[Ha].garrison.push({ owner: 0, design: Object.keys(W.admiralShips(w, A))[0], n: guards }); // ships that guard it without him
+    if (split) adm(w, 1, bB, bB, nB).order = { kind: 'defend', to: bB }; // a second enemy fleet of the same size beside the first
     B.order = { kind: 'defend', to: bB }; // (Bo's fleet isn't attacking: it is only near)
     W.dispatchAll(w);
     return { A, t, waits: W.admiralWaits(w, A) };
@@ -3648,6 +3651,11 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   const l3 = leash(0, true), l4 = leash(100, true);
   ok(all(l3, (r) => r.A.aim === r.t && r.A.order.kind === 'defend') === 4, 'ordered to defend his world with no enemy near, he still captures within reach: Defend isn\'t "sit still"');
   ok(all(l4, (r) => r.A.at !== null && r.waits === 'defend') === 4, 'and with an enemy fleet next door he stays to defend it');
+  const l5 = leash(100, true, { other: true });
+  ok(all(l5, (r) => r.A.at !== null && r.waits === 'defend') === 4, `his own Defend order comes before an attack his player ordered of another admiral (${l5.map((r) => r.waits).join(', ')})`);
+  const l6 = leash(30, true, { guards: 100 }), l7 = leash(30, true, { guards: 100, split: true });
+  ok(all(l6, (r) => r.A.at === null) === 4, `one enemy fleet under half of what guards the world doesn't hold him: he sets off (${l6.map((r) => r.waits).join(', ')})`);
+  ok(all(l7, (r) => r.A.at !== null && r.waits === 'defend') === 4, `two such fleets together do: enemy fleets count together for a Defend order (${l7.map((r) => r.waits).join(', ')})`);
 
   // --- No fleet thrown away; a world he couldn't keep isn't taken.
   const weak = seeds.map((seed) => {

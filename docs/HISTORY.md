@@ -14,6 +14,27 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**A Defend order really keeps the admiral close: enemy fleets count together, a siege counts, his own order first (owner, 21 Dec 2026,
+with a phone screenshot and a balance download: "One of my players keeps ordering his admiral Whitlock to defend his planets and he says
+he is following orders but he is still attacking"; offered Add fleets together / Sieges only / Every enemy fleet any size with
+measurements: "Add fleets together")**, on `v3-dev`, **not live yet** (waiting for "make it live").
+- The save: Dario Whitlock (New space Republic, 54 ships / 1.7M) had Defend Ixinar for 5 h (given 3 times) and set off three times to
+  `engage` (Zephuvex III, Front line Balls, Selaris), status "Following orders… close enough to get back to Ixinar", while Ixinar had
+  been under siege 1.4 h (battle in 1.6 h) and he was 3.8 h away. Two faults in `warPlan`:
+  1. `if (!isOrdered && leashed(c))`: `ordered` is every world any of his player's admirals has an Attack order on (the player had
+     Attack Zephuvex III and Attack Selaris ×2 on others), so those worlds were exempt from his Defend leash.
+  2. The leash was Infinity: each enemy fleet was judged alone against `PLAN_LEASH_SHARE` (0.5) of what guards the post (Ixinar 2.5M →
+     1.27M); the eight besieging fleets (1.78M together, biggest 0.72M) each counted for nothing, and an open siege wasn't looked at.
+- Changed (`warPlan`, the leash block): with `guard`, enemy units are sorted by `raid` hours to the post and added up; the leash is the
+  hour at which their sum reaches the share (no order: one fleet at a time, as before). A hostile siege open at the post caps the
+  leash at its `startsAt` − margin. An admiral with a Defend order is leashed for ordered worlds too. Nothing new in the save format.
+- Measured: the saved moment re-created (Whitlock parked at Somerset): live → Singline Ave for Kaluxnar II (`engage`), new → Romaine
+  Reserve for Ixinar (`cover`, status to-post). The other 37 parked admirals of the save: same decision. `admiral-audit` 6 galaxies ×
+  6 days, orders all: player battles 272 → 274, back-and-forth 281 → 279, three in a row 14 → 14, passed own besieged world 47 → 50.
+  The two rejected options: Sieges only = identical to live in the audit; Every fleet any size = 270 battles, 276, 9, 56.
+- test-world: three new checks (own Defend before another admiral's Attack order; one fleet under half the guard doesn't hold him; two
+  such fleets together do). npm test passes. No replay (battles unchanged). Patch note `2026-12-21-defend-order-stays-close`.
+
 **Credit gifts show in the two players' private chat (owner, 21 Dec 2026: "can you add when a player gives you money in the chat between
 2 players then make it live")**, **live 21 Dec 2026** with the fort fix below (owner: "make it live").
 - Read as: a note in the private chat of giver and receiver whenever credits are sent (Diplomacy → Send credits, unchanged).
