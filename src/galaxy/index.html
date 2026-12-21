@@ -152,6 +152,9 @@ h2:first-child { margin-top: 0; }
 .ps-citizens { --sec: #7ee08a; }
 .ps-trade { --sec: #ffa24a; }
 .ps-orders { --sec: #7d8ba1; }
+.ps-auto { --sec: #5cd6c8; }
+.ab-list { margin: 6px 0 0; padding: 0; list-style: none; font-size: 12.5px; line-height: 1.6; }
+.ab-list .hint { margin: 0; }
 h2 .fold { all: unset; cursor: pointer; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; padding: 2px 0; }
 h2 .fold:hover, h2 .fold:focus-visible { color: var(--ink); }
 h2 .fold:focus-visible { outline: 1px solid currentColor; outline-offset: 2px; }
@@ -486,6 +489,29 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
 .yard-hidden { margin-top: 8px; font-size: 13px; }
 .yard-count { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 13px; }
 .yard-count input { width: 80px; }
+.yard-auto { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 8px; font-size: 13px; line-height: 1.9; text-transform: none; letter-spacing: 0; color: var(--ink); }
+.yard-auto input[type=number] { width: 104px; }
+.yard-auto input[type=checkbox] { margin-top: 6px; }
+/* Auto build window (22 Dec 2026) */
+#autob { width: min(720px, 96vw); }
+#autob .head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+#autob .head h3 { margin: 0; }
+#autob .head .hint { flex: 1; margin: 0; }
+#autob h4 { margin: 16px 0 6px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
+.ab-status { margin-top: 10px; padding: 8px 10px; border: 1px solid var(--line); border-left: 3px solid #5cd6c8; font-size: 13px; line-height: 1.5; }
+.ab-line { display: block; margin-top: 8px; font-size: 13px; line-height: 2; text-transform: none; letter-spacing: 0; color: var(--ink); }
+.ab-line .hint { display: block; line-height: 1.5; margin: 0 0 4px; }
+.ab-line input[type=number] { width: 92px; text-align: right; }
+.ab-line select { max-width: 100%; }
+.ab-rule { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.ab-rule label { font-size: 12px; color: var(--dim); white-space: nowrap; text-transform: none; letter-spacing: 0; }
+.ab-rule input { width: 96px; text-align: right; }
+.ab-rule .why { color: var(--warn); } .ab-rule .turn { color: #5cd6c8; }
+@media (max-width: 640px), (pointer: coarse) and (max-height: 500px) {
+  #autob { padding: 12px; }
+  .ab-rule { grid-template-columns: minmax(0, 1fr) auto; }
+  .ab-rule > div:first-child { grid-column: 1 / -1; }
+}
 .design .why { color: var(--warn); }
 .design.locked canvas, .design.locked b { opacity: 0.45; filter: grayscale(1); } /* 3.0 research: not researched yet */
 .yard-hidden summary { cursor: pointer; color: var(--dim); }
@@ -770,6 +796,7 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
     <button id="chat-btn" title="Talk to everyone, or privately to one player" hidden>Chat<span class="badge" id="chat-badge" hidden>0</span></button>
     <button id="combat-btn" title="Every battle and captured world, with replays">Combat log<span class="badge" id="combat-badge" hidden>0</span></button>
     <button id="lb-btn" title="Every player's worlds, ships, kills, deaths, credits and more, ranked">Leaderboards</button>
+    <button id="autob-btn" title="Auto build: have shipyards, merchant shipyards, defences, cloning vats and biosphere domes bought for you whenever you have the credits, also while you're away">Auto build</button>
     <button id="econ-btn" title="Where your credits came from and what you spent them on">Economy</button>
     <span id="behind" hidden role="status" title="The server is working out a battle. Everything due since it began (arrivals, other battles, your admirals' next moves) happens as soon as it is done, in order. Your orders still go through."></span>
     <span id="net" hidden role="status">Reconnecting…</span>
@@ -907,6 +934,15 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
     <div id="econ-body"></div>
   </dialog>
 
+  <dialog id="autob" aria-labelledby="autob-title">
+    <div class="head">
+      <h3 id="autob-title">Auto build</h3>
+      <span class="hint"></span>
+      <button class="small" id="autob-close">Close</button>
+    </div>
+    <div id="autob-body"></div>
+  </dialog>
+
   <dialog id="notes">
     <div class="head">
       <h3>Patch notes</h3>
@@ -936,6 +972,7 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
     <h3 id="yard-title">New shipyard</h3>
     <p class="hint" id="yard-info"></p>
     <label id="yard-count-row" class="yard-count" hidden>How many <input id="yard-count" type="number" min="1" max="1000" step="1" value="1"></label>
+    <label id="yard-auto-row" class="yard-auto" hidden><input id="yard-auto" type="checkbox"> <span><b>Auto build</b>: keep building these whenever I have the credits, until this world has <input id="yard-auto-max" type="number" min="1" step="1" placeholder="no limit" inputmode="numeric" aria-label="Target: how many this world should have (blank: no limit)"></span></label>
     <div class="designs" id="yard-list"></div>
     <div class="actions">
       <button id="yard-cancel">Cancel</button>

@@ -21,7 +21,7 @@ import { availableParallelism, totalmem } from 'node:os';
 import {
   advanceTo, dueEvent, planEvent, applyEvent, upgradeWorld, worthOf, traceAdmirals, admiralStates, sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, dispatchAll, buildShipyard, editShipyard, editShipyards, cancelSale, setAdmiralOrder, setAdmiralStance, renameAdmiral, setFlagship, setFlagshipDefault, renameDesign, setDesignOrders, renamePlanet, setLayout, saveBlueprint, deleteBlueprint, buildDefense, giveCredits,
   proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, dropRelation, buildMerchantYard, editMerchantYard, editMerchantYards, setRoute, playerName, claimPlayer, buyBuildings, chooseHome, renameSpecies, chooseTrait, chooseResearch, chooseGovernment, purgeSpecies, inciteRebellion, offerExile, acceptExile, declineExile,
-  hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates,
+  hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates, setAutoBuild, setAutoWorld, addAutoRule, setAutoRule, removeAutoRule,
 } from '../src/world/world.js';
 import { decodeDesign } from '../src/shared/shipStats.js';
 import { writeJsonAtomic } from './accounts.mjs';
@@ -788,6 +788,23 @@ export class Game {
         return giveCredits(W, pid, other, a.amount);
       }
       case 'claim': return claimPlayer(W, pid, typeof a.name === 'string' ? a.name.slice(0, 100) : '', typeof a.color === 'string' ? a.color : '');
+      // Auto build (22 Dec 2026, autoBuild.js): the settings only; the buying happens on the game clock.
+      case 'autoSet': return setAutoBuild(W, pid, { keep: a.keep, dome: a.dome, vat: a.vat }); // all the player's worlds
+      case 'autoWorld': { // one world's own dome / vat setting (null: follow the all-worlds one)
+        const planet = index(a.planet, nP);
+        if (planet === null) return { ok: false, error: 'No such world.' };
+        return setAutoWorld(W, pid, planet, { dome: a.dome, vat: a.vat });
+      }
+      case 'autoAdd': { // keep building a design here { planet, kind: 'yard' | 'myard' | 'def', design, max }
+        const planet = index(a.planet, nP);
+        if (planet === null) return { ok: false, error: 'No such world.' };
+        let design;
+        try { design = decodeDesign(a.design); } catch (e) { return { ok: false, error: e.message }; }
+        const r = addAutoRule(W, pid, planet, a.kind, design, a.max);
+        return r.ok ? { ok: true, changed: r.changed } : r;
+      }
+      case 'autoRule': return setAutoRule(W, pid, String(a.id), { max: a.max });
+      case 'autoStop': return removeAutoRule(W, pid, String(a.id));
       case 'buy': { // 3.0: housing domes / cloning vats { planet, kind: 'dome' | 'vat', count }
         const planet = index(a.planet, nP);
         if (planet === null) return { ok: false, error: 'No such world.' };

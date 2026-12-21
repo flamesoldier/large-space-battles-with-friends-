@@ -37,6 +37,8 @@ import { planRoute, travelSpeed, laneMap, laneSpeed } from './routes.js';
 import { makeBattleScenario } from './battleSetup.js';
 import { cleanLayout, shapeOf } from './defenceLayout.js';
 import { botsDue, runBots } from './bots.js';
+import { autoBuildDue, runAutoBuild } from './autoBuild.js';
+export * from './autoBuild.js'; // auto build (22 Dec 2026)
 import { setupTrade, tradeDue, merchantsLeave, tripReturns, tradeCapture } from './trade.js';
 import { PIRATE, piratesOn, planAmbush, ambushEnds, addSiegePirates, siegePiratesEnd, tidyPirates } from './pirates.js';
 export * from './trade.js'; // trade rules live in trade.js; everything is reachable from here like the rest
@@ -800,6 +802,9 @@ export function dueEvent(world, t) {
   // Bot players take a turn every BOT_EVERY_MIN (bots.js), after anything else due at that moment.
   const bt = botsDue(world);
   if (bt <= t && (!ev || bt < ev.at)) ev = { kind: 'bots', at: bt };
+  // Auto build checks (autoBuild.js, 22 Dec 2026), after anything else due at that moment.
+  const ab = autoBuildDue(world);
+  if (ab <= t && (!ev || ab < ev.at)) ev = { kind: 'autob', at: ab };
   return ev;
 }
 
@@ -3240,6 +3245,7 @@ export function planEvent(world, ev, { lite = false } = {}) {
   if (ev.kind === 'job') return { kind: 'job' };
   if (ev.kind === 'build') return { kind: 'build' };
   if (ev.kind === 'bots') return { kind: 'bots' };
+  if (ev.kind === 'autob') return { kind: 'autob' };
   if (ev.kind === 'unlock') return { kind: 'unlock' };
   if (ev.kind === 'research') return { kind: 'research' };
   if (ev.kind === 'merchant') return planAmbush(world, ev.planet) || { kind: 'merchant' }; // 3.0 piracy: pirates waiting make the departure a battle
@@ -3336,6 +3342,7 @@ export function applyEvent(world, ev, plan, result) {
   if (ev.kind === 'job') entry = finishJob(world, ev.job);
   else if (ev.kind === 'build') entry = null; // advanceTo built the ships; dispatch sends them below
   else if (ev.kind === 'bots') { runBots(world); entry = null; }
+  else if (ev.kind === 'autob') { runAutoBuild(world); entry = null; }
   else if (ev.kind === 'unlock') { dropExpiredLocks(world); entry = null; }
   else if (ev.kind === 'research') { finishResearch(world, ev.player); return null; }
   else if (ev.kind === 'merchant') { // 3.0 trade: nothing else changes; 3.0 piracy: unless pirates were waiting

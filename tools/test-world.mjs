@@ -4197,4 +4197,79 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(!/even (fight|battle|match)|fair fight|evenly matched/i.test(table), 'and none of them says admirals look for even fights');
 }
 
+// ---- Auto build (owner, 22 Dec 2026: "auto build anything when the player has enough money merchant shipyard, shipyards,
+// defences, vats and for domes … build when a planet gets full or … how much spare space they want each planet to have").
+// He chose: domes first, everything else takes turns (credits saved for whoever's turn it is), targets, one setting for all
+// worlds with a per-world change.
+{
+  const AB = await import('../src/world/autoBuild.js');
+  const w = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Ben' }], seed: 5 });
+  const H = w.planets.find((P) => P.owner === 0), C = w.citizens[H.id], pl = w.players[0];
+  const ship = makeDesign('frigate', 3), fort = { ...ship, name: 'Fort', cells: ship.cells.map((t) => (t === BT.THRUSTER ? BT.ARMOR : t)) };
+  const yardCr = shipyardPrice(ship), fortCr = defensePrice(fort);
+  const run = (h) => runWorld(w, w.clock + h * HOUR_MS, () => { throw new Error('no battles here'); });
+  const check = () => { w.autobNext = w.clock; run(0.001); }; // a check right now (a few seconds of income, a credit or two)
+  const forts = () => H.garrison.reduce((s, g) => s + (w.designs[g.design].fixed ? g.n : 0), 0);
+  ok(AB.autoBuildDue(w) === Infinity && dueEvent(w, w.clock + 99 * HOUR_MS)?.kind !== 'autob', 'nobody uses auto build: no checks at all');
+  ok(!AB.addAutoRule(w, 0, w.planets.find((P) => P.owner !== 0).id, 'yard', ship, 1).ok && !AB.addAutoRule(w, 0, H.id, 'def', ship, 1).ok && !AB.addAutoRule(w, 0, H.id, 'yard', ship, 'lots').ok, 'only on your own worlds, defences without thrusters, a target is a number');
+  // Take turns: a shipyard and a defence, one each, the credits saved for whoever's turn it is.
+  pl.credits = yardCr + fortCr * 3 + 500;
+  ok(AB.setAutoBuild(w, 0, { keep: 500 }).ok && AB.addAutoRule(w, 0, H.id, 'yard', ship, 2).ok && AB.addAutoRule(w, 0, H.id, 'def', fort, null).ok, 'a shipyard auto-build (target 2) and a defence one (no limit)');
+  ok(AB.autoBuildDue(w) === w.clock, 'a change is checked at once');
+  let plan = AB.autoPlan(w, 0);
+  ok(plan.rules.length === 2 && plan.rules[0].n === 1 && plan.rules[1].n === 1 && plan.next?.key === AB.autoOf(w, 0).rules[0].id && plan.next.price === yardCr, 'each buys one, then the credits are saved for the shipyard whose turn it is (the cheap defence does not jump the queue)');
+  check();
+  ok(H.yards.length === 1 && forts() === 1 && Math.abs(pl.credits - (fortCr * 2 + 500)) < 5, `one shipyard and one defence bought, ${Math.round(pl.credits)} cr left`);
+  ok(w.log.filter((e) => /auto build/.test(e.text)).length === 1 && /Ann's auto build: a .* shipyard at .*, a Fort defence at /.test(w.log.at(-1).text), `one line in the log for the check: ${w.log.at(-1).text}`);
+  pl.credits = 500 + yardCr - 10; check();
+  ok(H.yards.length === 1 && forts() === 1, 'ten credits short of the shipyard above the amount kept back: nothing is bought, not even the cheap defence');
+  pl.credits = 500 + yardCr + fortCr * 4; check();
+  ok(H.yards.length === 2 && forts() === 5, 'the shipyard reaches its target of 2 and is passed over: the defences take every turn');
+  // A target is kept: defences destroyed are built again.
+  const R = AB.autoOf(w, 0).rules;
+  ok(AB.setAutoRule(w, 0, R[1].id, { max: 5 }).ok, 'the defence target set to 5');
+  pl.credits = 1e6; check();
+  ok(forts() === 5 && H.yards.length === 2 && AB.autoPlan(w, 0).info[R[1].id].done, 'at their targets nothing more is bought, however rich');
+  H.garrison.find((g) => w.designs[g.design].fixed).n -= 3; check();
+  ok(forts() === 5, 'three defences lost are built again');
+  ok(AB.removeAutoRule(w, 0, R[1].id).ok && AB.removeAutoRule(w, 0, R[0].id).ok && AB.autoBuildDue(w) === Infinity, 'stopping the last auto-build stops the checks');
+  // Domes: keep spare places empty; "when full" (0) only once nothing is left.
+  const room = () => housingOf(C) - popOf(C);
+  pl.credits = 1e6;
+  const r0 = room(), d0 = C.d, want = Math.ceil((800 - r0) / DOME_CAPACITY);
+  ok(AB.setAutoBuild(w, 0, { keep: 0, dome: { on: true, spare: 800 } }).ok, 'domes on for all worlds: keep 800 places empty');
+  check();
+  ok(C.d === d0 + want && room() >= 800 && room() < 800 + DOME_CAPACITY, `${want} domes bring ${H.name} from ${Math.round(r0)} to ${Math.round(room())} empty places`);
+  ok(w.log.filter((e) => /auto build/.test(e.text)).length === 3, 'domes are not news for the log (as when built by hand)');
+  ok(AB.setAutoWorld(w, 0, H.id, { dome: { on: true, spare: 0 } }).ok && AB.autoDomeAt(AB.autoOf(w, 0), H.id).spare === 0, 'this world gets its own setting: only when full');
+  run(1);
+  const d1 = C.d;
+  for (const k of Object.keys(C.p)) C.p[k] = 0;
+  C.p[playerSpecies(0)] = housingOf(C); // full
+  check();
+  ok(C.d === d1 + 1, 'a full world gets one dome');
+  ok(AB.setAutoWorld(w, 0, H.id, { dome: null }).ok && !AB.autoOf(w, 0).w[H.id], 'and follows the all-worlds setting again');
+  // Vats: up to a target a world, to the world with the fewest, never without empty housing; domes come first.
+  ok(AB.setAutoBuild(w, 0, { dome: { on: false, spare: 0 }, vat: { on: true, max: 3 } }).ok, 'vats on: up to 3 a world');
+  pl.credits = VAT_PRICE * 2 + 10; pl.freeVats = 1; check();
+  ok(C.v === 3 && !pl.freeVats && pl.credits < 100, 'three vats: the one robbed from merchants is free, two paid for');
+  pl.credits = 1e6; run(0.5);
+  ok(C.v === 3, 'at the target no more vats');
+  ok(AB.setAutoBuild(w, 0, { vat: { on: true, max: null } }).ok, 'no limit');
+  for (const k of Object.keys(C.p)) C.p[k] = 0;
+  C.p[playerSpecies(0)] = housingOf(C);
+  plan = AB.autoPlan(w, 0);
+  ok(!plan.vats.length && /No empty housing/.test(plan.vatWhy), 'no vats for a full world');
+  ok(AB.setAutoBuild(w, 0, { dome: { on: true, spare: 1000 }, vat: { on: true, max: 4 } }).ok, 'domes and vats together');
+  pl.credits = DOME_PRICE * 3; plan = AB.autoPlan(w, 0);
+  ok(plan.domes[0]?.n === 3 && !plan.vats.length && plan.next?.key === 'dome', 'domes first: while a world is short of domes the credits are saved for them');
+  // Ben is untouched, a lost world's settings do nothing, and old saves still load.
+  ok(w.players[1].credits > 0 && !w.autob[1], 'the other player never set anything');
+  H.owner = 1; pl.credits = 1e6; const dd = C.d; run(0.5);
+  ok(C.d === dd && AB.autoPlan(w, 0).domes.length === 0, 'nothing is built on a world you lost');
+  const old = createAutoWorld({ players: [{ name: 'A' }, { name: 'B' }], seed: 6 });
+  upgradeWorld(old);
+  ok(old.autob === undefined && AB.autoOf(old, 0).rules.length === 0 && AB.autoPlan(old, 0).next === null, 'a save from before auto build has it off for everyone');
+}
+
 console.log(`world: ${checks} checks passed`);

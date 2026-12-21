@@ -14,6 +14,46 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Auto build (owner, 22 Dec 2026: "my players have been asking for an auto build function for a while to auto build anything when the
+player has enough money merchant shipyard,shipyards,defences,vats and for domes it should have an option to build when a planet gets full
+or they could even set how much spare space they want each planet to have")**, **not live yet** (on `v3-dev`, shown to him first).
+- Asked first (AskUserQuestion), he chose all three recommendations: **take turns** (each auto-build buys one, then the next gets its
+  turn; credits are saved for whoever's turn it is; not "player's own order", not "cheapest first"), **a target on every auto-build**
+  (blank = no limit), **domes and vats set once for all worlds with a per-world change**. Told with the questions: domes always go first,
+  and a player can set credits auto build never touches.
+- Why "spare places" and not just "when full": citizens fill 1% of the empty housing an hour and every world gets a free dome each 18 h,
+  so a world without vats never fills (it settles near 100 ÷ 18 ÷ 1% ≈ 550 empty places). "When full" (spare 0, bought when under 1
+  place is left) only ever fires on worlds with vats; "keep N empty" is the setting that speeds growth. Both are one number.
+- Rules engine `src/world/autoBuild.js` (new): `world.autob[pid] = { keep, dome: { on, spare }, vat: { on, max }, w: { planet: { dome?,
+  vat? } }, rules: [{ id, kind: 'yard' | 'myard' | 'def', planet, design, max }], turn, last }` at the top level of the world; rules
+  name designs by id (never the blocks: a giant design would be re-sent with every change). Absent = off, so old saves need nothing in
+  `upgradeWorld()`. `autoPlan(world, pid)` is pure (what a check would buy, what it is saving for, why something waits); the page shows
+  it and `runAutoBuild` carries it out with the ordinary `buildShipyard` / `buildMerchantYard` / `buildDefense` / `buyBuildings`
+  (one order per auto-build per check, so prices, research, stats and admirals are exactly as by hand).
+- Order in a check: (1) domes, one at a time to the world furthest under its spare places, and while a world is still short the
+  credits are saved for domes (nothing else is bought); (2) turns in list order with cloning vats last, starting after whoever bought
+  last (`turn`). Passed over, not waited for: not researched, world lost, target reached, merchant shipyards on a world with no trade
+  route, vats on worlds with no empty housing (a vat there makes nobody). Vats are one auto-build for all worlds: each goes to the
+  world with the fewest vats that has room and is under its target; vats robbed from merchants are used first (free).
+  Defence targets count the defences standing there, so destroyed ones are rebuilt. Guards: 100 auto-builds a player, 500 domes a check.
+- Timing: an `autob` event (`dueEvent` / `planEvent` / `applyEvent` in world.js, like the bots' turn) every `AUTO_EVERY_MIN` = 10 game
+  minutes while anybody has something switched on (`world.autobNext`; nobody: no events at all), and at once when a setting changes.
+  Deterministic (no randomness), so battles fought ahead see the same purchases. Bots don't use it.
+- Log: one line a check for shipyards / merchant shipyards / defences ("Ann's auto build: 2 Lancer shipyards at Vega, …") instead of
+  one per order; domes and vats stay out of the log as when bought by hand. `last` keeps what the last check bought for the player's
+  own window.
+- Server (`game.mjs`): actions `autoSet`, `autoWorld`, `autoAdd`, `autoRule`, `autoStop` (settings only; the buying happens on the
+  clock, so they go through during a battle).
+- Page (`galaxy/app.js`, `index.html`): an **Auto build** button at the top (phones: Menu) opens one window: credits to keep, domes
+  and vats for all worlds, the selected world's own dome / vat setting, every auto-build with its count, target box, status
+  (saving for / waiting why / target reached) and Stop, and what was bought last. The world panel has an **Auto build** section right
+  under Shipyards (Set up). The Build windows (shipyards, merchant shipyards, defences) have an **Auto build** tick box with a target:
+  ticked, picking a design sets the auto-build up instead of building now (no need to afford it).
+- Measured / checked: `tools/test-world.mjs` (29 new checks: turns, saving for the dear one, keep-back, targets, rebuilt defences,
+  domes to spare / when full, per-world setting, vats fewest-first and free ones, domes before everything, lost worlds, old saves),
+  `tools/test-server.mjs` (the actions). Screenshots at computer and phone size (390 px). Patch note `2026-12-22-auto-build`.
+- For the game in progress: nothing changes until a player switches something on.
+
 **Cannon lead and flak at giants fixed (owner, 22 Dec 2026: "cannons seem to be shooting way to far Infront of a ship also the flak
 cannons were targeting a spot in front of the aegis shooting at nothing can you fix both of these bugs"; replay Battle of Orura b12258,
 1,408 ships, Goo's flak dreadnoughts / titans vs Eni's Aegis Star Citadel IV)**, **live 22 Dec 2026** (owner: "make this live and the purist one live too").

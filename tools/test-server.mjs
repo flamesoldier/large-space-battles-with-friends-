@@ -571,6 +571,11 @@ try {
     ok(bd.body.ok && bd.body.state?.world?.citizens[home].d >= d0 + 2, 'Ann buys 2 housing domes at home');
     ok(!(await ann.act({ type: 'buy', planet: W0.players[1].home, kind: 'vat', count: 1 })).body.ok, 'not on Ben\'s world');
     ok(!(await ann.act({ type: 'buy', planet: home, kind: 'castle', count: 1 })).body.ok && !(await ann.act({ type: 'buy', planet: 'x', kind: 'dome' })).body.ok, 'bad orders refused');
+    // Auto build (22 Dec 2026): the settings go through the server; only your own worlds; nonsense refused.
+    const as = await ann.act({ type: 'autoSet', keep: 1000, dome: { on: true, spare: 0 }, vat: { on: false, max: null } });
+    ok(as.body.ok && as.body.state?.world?.autob?.[0]?.keep === 1000 && as.body.state.world.autob[0].dome.on, 'Ann switches auto build of domes on, keeping 1,000 cr');
+    ok(!(await ann.act({ type: 'autoWorld', planet: W0.players[1].home, dome: { on: true, spare: 5 } })).body.ok && !(await ann.act({ type: 'autoSet', keep: 'lots' })).body.ok && !(await ann.act({ type: 'autoStop', id: 'a999' })).body.ok && !(await ann.act({ type: 'autoAdd', planet: home, kind: 'yard', design: 'x', max: 2 })).body.ok, 'auto build: not on Ben\'s world; nonsense refused');
+    ok((await ann.act({ type: 'autoSet', dome: { on: false, spare: 0 } })).body.ok, 'and off again');
     ok((await ann.act({ type: 'speciesName', name: 'Glorbs' })).body.ok, 'Ann names her species');
     const W1 = (await ben.state()).body.world;
     ok(W1.species.p0.name === 'Glorbs' && W1.species.p1.name !== 'Glorbs', 'everyone sees it; Ben\'s is untouched');

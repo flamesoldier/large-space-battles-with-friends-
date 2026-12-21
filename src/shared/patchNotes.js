@@ -8,6 +8,16 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-22-auto-build', date: '22 Dec 2026', title: 'Auto build',
+    items: [
+      "New: Auto build. The game can now buy shipyards, merchant shipyards, defences, cloning vats and biosphere domes for you whenever you have the credits, also while you're away. Open it with the new Auto build button at the top (on a phone: Menu), or with Set up under Auto build on any of your worlds. It is off until you switch something on.",
+      "Shipyards, merchant shipyards and defences: on one of your worlds press Build as usual and tick Auto build, type how many that world should have (blank for no limit) and pick the design. Defences that get destroyed are built again up to that number.",
+      "Biosphere domes: choose how many places to keep empty on every world (0 builds a dome when a world is full). Citizens fill 1% of the empty places an hour, so more empty places means faster growth. Cloning vats: up to a number on every world; each goes to the world with the fewest vats that has empty housing. Any single world can have its own dome and vat setting, or none.",
+      "How your credits are shared: domes come first. Everything else takes turns, one each, and your credits are saved up for whoever's turn it is, so a dear shipyard still gets built. Something that can't build for another reason (not researched yet, at its number) is passed over.",
+      "You can set an amount of credits Auto build never touches. The Auto build window shows what it is saving for and what it bought last, and each auto-build has a Stop button. It looks every 10 minutes of game time, and at once when you change a setting.",
+    ],
+  },
+  {
     id: '2026-12-22-cannon-flak-aim', date: '22 Dec 2026', title: 'Cannons and flak aim better',
     items: [
       "Fixed: cannons aimed far too far ahead of ships flying away from them or straight at them. They now work out where the ship will really be when the shell gets there, so more shells land on the ship they were fired at.",
