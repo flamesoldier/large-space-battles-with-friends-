@@ -8,6 +8,12 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-21-ships-turn-on-horrors', date: '21 Dec 2026', title: 'Ships turn on the horrors once the enemy runs',
+    items: [
+      "Fixed: when the enemy fleet broke and ran during a battle with horrors in it, your ships chased the last fleeing enemy ships right across the battlefield and left the horrors alone, so the horrors could take the world. Your ships now turn and fight the horrors instead (fleeing ships close by still get shot).",
+    ],
+  },
+  {
     id: '2026-12-21-admirals-join-forces', date: '21 Dec 2026', title: 'Admirals join forces instead of flying home',
     items: [
       "An admiral too weak for a fight on its own now looks to your other admirals before it flies home for new ships. If enough of them with the same order could be there sooner than home and back would take, it moves up to the last friendly world on the way, waits for them, and they attack together. Admirals with no order do the same with each other.",

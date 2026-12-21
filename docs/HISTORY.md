@@ -14,6 +14,24 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Ships turn on the horrors once the other fleet has run (owner, 21 Dec 2026: "ships don't seems to target horrors properly", with the
+replay of the Battle of Zephuvex III, b11490)**, on `v3-dev`, **not live yet** (waiting for "make it live").
+- The replay: 1,202 ships, 7 sides; pods burst into 109 horrors. From ~200 s Leigh had 7 Mini Cubes left (a side that had broken and run);
+  Flamesoldier's 213 ships chased them across the map for 450 s (median distance to the nearest horror 3.5k at 200 s, 18.9k at 650 s, none
+  within 300 from 300 to 600 s) while 60 horrors held the world: "Interdimensional horrors overran Zephuvex III", 5 shipyards lost.
+- Why: `move()` went for `foeCx` (the middle of `foeArmed`, which includes ships of routed sides) whenever any armed enemy was left, and
+  only for the horrors (`horX`) with none; `pickGoal` scored routed ships too (it just didn't keep them). Guns were fine: with no ship
+  target in reach they already shoot horrors (`fireAtFighter`); the ships were just thousands of blocks away.
+- Change (`src/sim/battle.js`): `teamStats` keeps `foeFight[t]` (armed enemies of sides that haven't run) and puts `foeCx` at the middle of
+  those when there are any; `move()` goes for the horrors when only runners are left; `pickGoal` skips ships of routed sides. Ships that run
+  still get shot when close (the 150 limit in `think` unchanged). Two-side battles without horrors end at a rout, so they can't change:
+  `npm run bench -- 1000` identical to the block (246,788 block deaths, 4.99 MB).
+- Measured: new `tools/horror-chase.mjs` (two designs from a replay page, the fight 4,000 away from the world's horrors): 150 Mini Cube 2
+  vs 120 Pee Shooter Beserkers, 30 horrors. Before: the Beserkers run at ~25 s, the Mini Cubes chase them, median distance to the horrors
+  3.4k → 4.4k at 240 s; the horrors only die at 724 s when they finally reach the ships. After: the Mini Cubes turn round, all 30 horrors
+  dead at 114 s (112 Mini Cubes left; before 150, the horrors fought them on the way). Replays sent: "BEFORE: ships chase the runners",
+  "AFTER: ships turn on the horrors".
+
 **Admirals combine instead of flying home for ships (owner, 21 Dec 2026, on Leigh's complaint that "his admirals haven't attacked
 flamesoldier that alot of them have stayed home"; on the finding that each admiral judged an Attack order alone: "They should already
 combine for any of the activities they do not just attack orders if it's faster than getting more ships combining with another fleet

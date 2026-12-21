@@ -349,6 +349,7 @@ export class Battle {
     this.ownCx = new Array(nT).fill(0); this.ownCy = new Array(nT).fill(0); // centre of each side's own armed ships (flankers' and raiders' goals, see pickGoal)
     this.foeCy = new Array(nT).fill(0);
     this.foeArmed = [];
+    this.foeFight = new Array(nT).fill(0); // how many of each side's armed enemies belong to a side that hasn't broken and run (21 Dec 2026)
     // The lookup grids cover ±GRID_HALF, or more when the ships start further out (owner, 10 Dec 2026: the 31,000-ship
     // Battle of Tarophe took 18 min to compute; 21,531 of its ships started outside ±6,144 and were all piled into the
     // grid's edge squares, so every one of them looked through thousands of others every tick). Anything beyond the
@@ -872,7 +873,14 @@ export class Battle {
       if (foes.length === 1) { pool = this.armed[foes[0]]; x = sx[foes[0]]; y = sy[foes[0]]; }
       else { pool = []; for (const o of foes) { for (const e of this.armed[o]) pool.push(e); x += sx[o]; y += sy[o]; } }
       this.foeArmed[t] = pool;
-      if (pool.length) { this.foeCx[t] = x / pool.length; this.foeCy[t] = y / pool.length; }
+      // The enemies' middle is that of the sides still fighting (owner, 21 Dec 2026, Zephuvex III: "ships don't seem to target horrors
+      // properly": 213 ships chased the last 7 of a side that had broken and run across the map for 450 s while 60 horrors held the
+      // world). Only when every armed enemy has run is it theirs (then, with horrors alive, move() goes for the horrors instead).
+      let fx = 0, fy = 0, fn = 0;
+      for (const o of foes) if (!this.routedTeams[o]) { fx += sx[o]; fy += sy[o]; fn += this.armed[o].length; }
+      this.foeFight[t] = fn;
+      if (fn) { this.foeCx[t] = fx / fn; this.foeCy[t] = fy / fn; }
+      else if (pool.length) { this.foeCx[t] = x / pool.length; this.foeCy[t] = y / pool.length; }
       const m = this.armed[t].length;
       if (m) { this.ownCx[t] = sx[t] / m; this.ownCy[t] = sy[t] / m; }
       // The enemy formation (MELEE): which way it lies and how far it spreads along and across that. The way is set when
@@ -999,6 +1007,7 @@ export class Battle {
     // Its column (see LANE_W): what it goes for lies ahead of it, not off to the side.
     const rx = -this.fUy[t], ry = this.fUx[t], laneC = melee && this.mid0 ? this.laneOf(e, rx, ry) : 0, m0 = this.mid0;
     const score = (o) => {
+      if (this.routedTeams[o.team]) return; // a side that has run is no goal (it isn't kept as one either: live, above)
       const d = Math.hypot(o.x - e.x, o.y - e.y);
       if (d > GOAL_REACH) return;
       if (melee) {
@@ -1166,8 +1175,8 @@ export class Battle {
     let tx, ty;
     const disarmed = !armedShip(e) || this.routedTeams[e.team] === 1; // routed sides run too
     if (tg && !disarmed) { tx = tg.x; ty = tg.y; }
-    else if (this.foeArmed[e.team].length) { tx = this.foeCx[e.team]; ty = this.foeCy[e.team]; }
-    else if (this.hN > 0 && e.team !== this.hT) { tx = this.horX; ty = this.horY; } // only horrors left: go and fight them
+    else if (this.foeFight[e.team] || (this.foeArmed[e.team].length && !(this.hN > 0 && e.team !== this.hT))) { tx = this.foeCx[e.team]; ty = this.foeCy[e.team]; }
+    else if (this.hN > 0 && e.team !== this.hT) { tx = this.horX; ty = this.horY; } // only horrors left (or ships of sides that have run): go and fight them
     else { tx = e.x + e.c; ty = e.y + e.s; }
     const dx = tx - e.x, dy = ty - e.y;
     // Stance distances are roughly hull to hull: a giant's guns and its target's hull are a long
