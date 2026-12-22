@@ -17,7 +17,7 @@ the end still applies.
 **Ships squeezed through an Aegis's walls; its fighters circling its corners (owner, 22 Dec 2026: "a ship moved through walls to get
 inside the aegis just after 2 minutes. fighters seemed to swarm in circles at the corners of the aegis's instead of attacking"; replay
 Battle of Xanisra Major b15464, 655 ships, 904 s to the time limit: 4 Aegis Star Citadel III + 60 corvette defences against 591 ships).**
-**NOT live yet** (on `v3-dev`, shown to him first). Nothing asked (two fixes; no rule of his changed).
+**Live 22 Dec 2026** (owner: "Sounds good make it live"; full `npm test` passed, `v3-dev` fast-forwarded onto `main`). Nothing asked (two fixes; no rule of his changed).
 - Found in his replay (the ships' tracks against the fortress's live blocks): ~50 "Machine gun rogue" flankers (11×17) crowded into
   the angle between two arms of one Aegis, circling it as flankers do. From 125.6 s on 28 of them ended up in the closed-in spaces
   inside the arms. Cause: a wall pushes a ship back 2 blocks a tick at most while every neighbour in the crowd adds its own shove, so
@@ -44,8 +44,7 @@ Battle of Xanisra Major b15464, 655 ships, 904 s to the time limit: 4 Aegis Star
   side's moving giants (the Beetle Leviathans sail onto them): 465 → 226 ship-seconds, left as it is. Compute 102 s → 101 s side by
   side; bench 1,000 vs 1,000 identical shot for shot (no big hulls in it), 20.5 s old / 19.4 s new side by side.
 - Test in `tools/test-designer.mjs` (a ship shoved 8 blocks a tick into an Aegis II wall never has its middle in it; a fighter 12
-  blocks past a back corner flies on to the next; both fail with `HULLS` off). `npm run build` done; the full `npm test` still to
-  run before it goes live (only `test-designer` and the bench were run: owner asked to keep checks light). Patch note
+  blocks past a back corner flies on to the next; both fail with `HULLS` off). `npm run build` done; full `npm test` passed before going live. Patch note
   `2026-12-22-solid-walls`. Replays sent: `xanisra-major-before.html` / `xanisra-major-after.html` (the first 300 s re-fought).
 - Seen and left alone: the flankers still crowd into the angle between the arms and circle there (that is the Flanker stance at a
   star-shaped hull; his to decide).
