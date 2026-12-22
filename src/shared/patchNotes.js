@@ -8,14 +8,6 @@
 
 export const PATCH_NOTES = [
   {
-    id: '2026-12-23-admiral-ships-designer', date: '23 Dec 2026', title: "Your admirals' ships in the designer",
-    items: [
-      "New: the designer's Start from menu now has a group called Your admirals' ships, with every ship your admirals command right now, who flies it and their level. Pick one to open it and look it over, or use it as the start of a new design.",
-      "It's in every designer: ships, merchant ships, defences, the Battle simulator, and when you redesign an admiral's ship (there it comes first in the menu).",
-      "Opening one changes nothing for the admiral. To change their ship, use Redesign the admiral's ship on their world, as before. Only you see your admirals' ships in this menu.",
-    ],
-  },
-  {
     id: '2026-12-23-won-elsewhere', date: '23 Dec 2026', title: 'Fix: winning fleets sent home as if beaten',
     items: [
       "Fixed: when two players who aren't allied beat the same enemy, only one of them gets the world. The other's fleet was treated as beaten and sent all the way home, even though it had won. It now flies to the nearest friendly world, and the admiral decides from there what to do next. Any orders you gave still stand.",
