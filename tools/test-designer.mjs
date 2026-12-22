@@ -2085,6 +2085,17 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
     }
   }
   // A horror bursts in HORROR_DEATH.count interdimensional projectiles (drawn as rift shots) half a second after it dies
+  // Ships with only horror pods go straight in (owner, 22 Dec 2026: "ships with only horrors pods as there weapons should charge at the
+  // enemy… don't move towards the enemy as fast as they should"): in a close-in stance they no longer keep station ahead of a
+  // slower main body; their stance distance is point blank in every stance.
+  {
+    const { run: podRun } = await import('./pod-charge.mjs');
+    const slow = { bodyClass: 'titan', bodyStance: 'standoff' };
+    const oldP = podRun(1, 'charge', 16, false, slow), newP = podRun(1, 'charge', 16, true, slow), line = podRun(1, 'line', 16, true, slow);
+    assert.ok(newP.top > newP.bodyTop * 1.1, `the pod ships are faster (${newP.top | 0}) than the main body behind them (${newP.bodyTop | 0})`);
+    assert.ok(oldP.share < 0.85 && newP.share > 0.93 && newP.half < oldP.half, `Charge pod-only ships no longer wait for the main body: ${(oldP.share * 100) | 0}% → ${(newP.share * 100) | 0}% of top speed on the way in, among the enemy at ${oldP.half} → ${newP.half} s`);
+    assert.ok(newP.pref <= 40 && line.pref <= 40 && podRun(1, 'standoff', 0, true).pref <= 40, 'with no gun a pod ship\'s stance distance is point blank in every stance');
+  }
   // Only horrors left to fight (owner, 22 Dec 2026: "long range ships fight normally but then when only horrors are left to fight they
   // charge either at the horrors or maybe the center of the field"): Artillery keeps its stance's distance from the nearest horror
   // instead of flying into their middle; Charge ships are untouched.
