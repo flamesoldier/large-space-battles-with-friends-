@@ -1227,7 +1227,7 @@ function lanePlan(world, from, to, ships) {
  */
 function settleSwap(world, who, from, to, hours) {
   const rivals = world.fleets.filter((f) => f.wait == null && f.depart === world.clock && f.legs.length === 1 && f.leg === 0
-    && f.from === to && f.legs[0].to === from && f.legs[0].lane && hostile(world, f.owner, who) && !f.retreat && f.turned == null);
+    && f.from === to && f.legs[0].to === from && f.legs[0].lane && hostile(world, f.owner, who) && !f.retreat && f.won == null && f.turned == null);
   if (!rivals.length) return false;
   if (rivals.some((f) => f.first === world.clock)) return false; // they hold the world where a battle just ended: they go first
   const mine = world.clock + Math.round(hours * HOUR_MS);
@@ -1258,7 +1258,7 @@ function setOff(world, f, who, P, hop, ships, goal, speedShips = ships) {
 function turnBackLate(world, s) {
   const X = world.planets[s.planet];
   for (const f of world.fleets) {
-    if (f.wait != null || f.retreat || f.legs.length !== f.leg + 1) continue;
+    if (f.wait != null || f.retreat || f.won != null || f.legs.length !== f.leg + 1) continue; // (`won`: the world it left is someone else's, no way back: wonElsewhere)
     const L = f.legs[f.leg];
     if (L.to !== X.id || f.next <= s.startsAt) continue;
     const flown = Math.max(0, world.clock - (L.at - L.hours * HOUR_MS));
@@ -2600,7 +2600,7 @@ export function admiralWaits(world, A) {
  * Owner, 19 Dec 2026: "when i said not following orders i meant more as in a admiral choosing to do something that's not
  * requested… if they are in a siege they have no choice": so 'no' is only ever his own choice.
  * Changes nothing. Reasons: on-way, battle, through, coming-home, to-post, at-post, in-reach (yes); gather, build-up, warning,
- * late, no-ships (preparing); siege-first, in-flight, beaten, alone, unwelcome, pinned, nothing (cant); shipyards,
+ * late, no-ships (preparing); siege-first, in-flight, won-elsewhere (with `from` and `winner`), beaten, alone, unwelcome, pinned, nothing (cant); shipyards,
  * too-strong, enemy-coming, guard, intercept, other (no).
  */
 export function admiralReport(world, A) {
@@ -2633,6 +2633,7 @@ export function admiralReport(world, A) {
       return out('siege', how, { at: S.id, target: S.id, until: sg?.startsAt ?? world.clock });
     }
     if (f.retreat) return out('falling-back', order.kind === 'home' ? ['yes', 'coming-home'] : ['cant', back()], { at: S.id, target: home, until: f.next });
+    if (f.won != null && order.kind !== 'home') return out('flying', ['cant', 'won-elsewhere'], { at: S.id, target: f.to, from: f.from, winner: f.won, until: f.next });
     let how = move(A.aim ?? f.to, A.why);
     if (early && how[0] !== 'yes') how = ['cant', 'in-flight']; // set off before the order came, for something else: the order starts at his next stop
     return out('flying', how, { at: S.id, target: A.aim ?? f.to, why: A.why ?? null, until: f.next, ...(how[1] === 'in-flight' && !allied(world, S.owner, A.owner) ? { enemyAhead: true } : {}) });
@@ -3457,6 +3458,28 @@ function fallBack(world, f, P) {
 }
 
 /**
+ * A fleet that still held the field when the world went to another attacker it isn't at war with (owner, 23 Dec 2026: "the
+ * fleet isn't marked as beaten. It flies to the nearest friendly world and the admiral decides afresh from there"). Not a
+ * retreat: no white flag, orders as they were. `won` on the fleet = who got the world, for the page (admiralReport).
+ * Returns a phrase for the log, like fallBack.
+ */
+function wonElsewhere(world, f, P, winner) {
+  const A = f.adm ? world.admirals?.[f.adm] : null, n = countShips(f.ships);
+  if (!A || !world.auto) return fallBack(world, f, P);
+  if (!n && world.planets[A.planet].owner === A.owner) { dropFleet(world, f); sendAdmiralHome(world, A, P, {}, undefined, 'alone'); return null; }
+  const all = armada(A, f.ships), to = autoRetreatTarget(world, { from: -1, owner: f.owner }, P); // (from -1: the nearest, not the one it came from)
+  const plan = to === null ? null : retreatPlan(world, f.owner, P.id, to, all);
+  if (!plan?.ok) return fallBack(world, f, P);
+  dropFleet(world, f);
+  const g = launch(world, f.owner, P.id, to, f.ships, plan, false);
+  g.adm = A.id; g.won = winner;
+  Object.assign(A, { at: null, fleet: g.id, aim: to, why: null });
+  delete A.back; delete A.came; delete A.meet;
+  noteAdmiral(world, A, 'won', { from: P.id, to, n });
+  return n ? { owner: f.owner, n, lost: false, won: true } : null;
+}
+
+/**
  * Owner, 25 Nov 2026 (a player spamming cheap fleets made battle reports a list of every fleet and
  * where it fell back to): one short phrase per player, no destinations. "12 of Cy's ships fell back;
  * 3 of Di's ships had nowhere to go and were lost".
@@ -3464,11 +3487,11 @@ function fallBack(world, f, P) {
 function fallBackText(world, outs) {
   const by = new Map();
   for (const o of outs) {
-    const k = `${o.owner}|${o.lost}`;
-    if (!by.has(k)) by.set(k, { owner: o.owner, lost: o.lost, n: 0 });
+    const k = `${o.owner}|${o.lost}|${!!o.won}`;
+    if (!by.has(k)) by.set(k, { owner: o.owner, lost: o.lost, won: !!o.won, n: 0 });
     by.get(k).n += o.n;
   }
-  return [...by.values()].map((g) => `${g.n.toLocaleString()} of ${playerName(world, g.owner)}'s ships ${g.lost ? (g.n === 1 ? 'had nowhere to go and was lost' : 'had nowhere to go and were lost') : 'fell back'}`).join('; ');
+  return [...by.values()].map((g) => `${g.n.toLocaleString()} of ${playerName(world, g.owner)}'s ships ${g.lost ? (g.n === 1 ? 'had nowhere to go and was lost' : 'had nowhere to go and were lost') : g.won ? 'won too and flew on' : 'fell back'}`).join('; ');
 }
 
 const listNames = (world, ids) => {
@@ -3650,7 +3673,9 @@ function siegeEnds(world, s, plan, result) {
     else if (friend) dropFleet(world, f);
     else {
       if (!won && world.auto) addLock(world, f, P);
-      const t = fallBack(world, f, P); if (t) tails.push(t);
+      // Still holding the field, at peace with whoever got the world: it won too, it just can't stay (23 Dec 2026).
+      const alsoWon = won && !hostile(world, f.owner, winner) && per.some((q) => q.id === f.owner && holds(q));
+      const t = alsoWon ? wonElsewhere(world, f, P, winner) : fallBack(world, f, P); if (t) tails.push(t);
     }
   }
   const back = (tails.length ? ` ${fallBackText(world, tails)}.` : '') + (rebelTail ? ` ${rebelTail}.` : '');

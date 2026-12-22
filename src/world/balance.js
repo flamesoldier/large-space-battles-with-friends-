@@ -31,6 +31,7 @@
 //           (credits with his own ship), order + to (his player's order), odds [his side with him, the enemy,
 //           hours to the battle] (true strength as his council counted it), expect (admirals he expects to meet)
 //   home    sent home from `from` with n ships (recall: his player called him; else beaten, alone or cut off)
+//   won     won a battle at `from` but the world went to another player: flies to `to`, the nearest friendly world, with n ships
 //   stop    flying home, he stopped at world `at` because it was under siege
 //   order   his player's order (order, to), given while he was parked at `at` (absent: in flight)
 //   turned  turned back in flight (he would have reached `from` after its battle started), to `back`

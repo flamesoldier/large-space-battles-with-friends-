@@ -14,6 +14,25 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Won, but someone else got the world: no longer sent home as beaten (owner, 23 Dec 2026: "how come goo's fleet is retreating after they
+won the battle for Orura?", then "goo didn't lose the 3 way battle earlier though?").** **On `v3-dev`, not live yet.**
+- Found in his balance data (22 Dec export): Goo (382 ships) and Lil Juana (1,114), trading, not allied, beat Eni (942) at Tararvex II
+  (b16510, 06:37 Sydney). Juana had started the siege, so she got the world; Goo's 174 ships had destroyed 4.8M of Eni's 5.5M and were
+  still on the field, but `siegeEnds` sent every fleet not allied with the winner through `fallBack` = "beaten, all the way home".
+  On the way they stopped at Orura (under siege), won there too (b16911) and flew on home (the 18 Dec rule), leaving Orura empty.
+- His decision (offered two changes): **yes** to "Won, but someone else got the world: the fleet isn't marked as beaten. It flies to the
+  nearest friendly world and the admiral decides afresh from there. The status would say something like 'Won the battle, but the world
+  went to Lil Juana'". **No** to ending a retreat when the fleet wins a battle on its way home: "this works as intended don't change".
+- Changed: `wonElsewhere` (`src/world/world.js`, called in `siegeEnds`) for a fleet still holding the field (not routed) and not at war
+  with whoever got the world: flies to the nearest friendly world (a lane neighbour, else through normal space), `retreat: false`, no
+  white flag, order kept, no "Come home" mark; `fleet.won` = who got the world. Never turned back in flight (`turnBackLate`,
+  `settleSwap`): the world behind it is someone else's. No ships left = home for new ones ('alone'). A fleet that broke, or is at war
+  with the new holder, goes home as before; allies of the new holder stay as before. Status reason `won-elsewhere` (`admiralReport`,
+  `admiralStatus`): tag "Battle won". Battle report: "174 of Goo's ships won too and flew on". Balance journal: `what: 'won'`.
+- Checked: the outcome of b16510 put back into his saved world: Goo's fleet flies to Kaliska IV (1.0 h) and is free to decide there.
+  Tests in `test-world`; world, sync, storage, ahead, orders and server tests pass. No replay page: nothing in the battles changed.
+  Saved game: nothing to convert; fleets already flying home keep going.
+
 **Ships squeezed through an Aegis's walls; its fighters circling its corners (owner, 22 Dec 2026: "a ship moved through walls to get
 inside the aegis just after 2 minutes. fighters seemed to swarm in circles at the corners of the aegis's instead of attacking"; replay
 Battle of Xanisra Major b15464, 655 ships, 904 s to the time limit: 4 Aegis Star Citadel III + 60 corvette defences against 591 ships).**

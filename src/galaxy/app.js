@@ -1296,14 +1296,15 @@ function admiralStatus(A) {
     // they were before"): what the admiral has decided to do, and why, in the same place.
     const at = r.at != null ? N(r.at) : '?', T = r.target != null ? N(r.target) : at, why = WHY_TEXT[r.why] ? ` ${WHY_TEXT[r.why]}` : '';
     const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
-    const text = r.doing === 'siege' ? `Fighting for ${at}.`
+    const text = r.reason === 'won-elsewhere' ? `Won the battle at ${N(r.from)}, but the world went to ${esc(playerName(world, r.winner))}. The fleet is flying to ${at} and decides from there.`
+      : r.doing === 'siege' ? `Fighting for ${at}.`
       : r.doing === 'falling-back' ? (r.reason === 'alone' ? `The admiral has no ships left and is going home to ${home} for new ones.` : r.reason === 'unwelcome' ? `The world the fleet stood at is no longer friendly, so it is going home to ${home}.` : `The fleet lost a battle and is falling back to ${home} for new ships.`)
       : r.wait === 'held' ? `Nobody leaves a world under siege: the fleet fights the battle at ${at} first.`
       : r.wait === 'pinned' ? `An enemy fleet is about to arrive at ${at}, and nobody leaves a world an enemy is about to attack. The fleet fights there first.`
       : r.doing === 'waiting' ? (r.wait ? `${cap(waitSay(world.planets[r.at], r.wait))}.` : 'About to set off.')
       : `${r.doing === 'leaving' ? 'Setting off' : 'Heading'} for ${T}${why}.`;
     // (the same split as under an order: its own decision, or something it has no choice about)
-    const held = r.doing === 'falling-back' ? (r.reason === 'alone' ? 'No ships left' : 'Falling back') : r.wait === 'held' ? 'In a siege' : r.wait === 'pinned' ? 'Enemy arriving' : r.wait === 'home' ? 'Waiting for ships' : null;
+    const held = r.reason === 'won-elsewhere' ? 'Battle won' : r.doing === 'falling-back' ? (r.reason === 'alone' ? 'No ships left' : 'Falling back') : r.wait === 'held' ? 'In a siege' : r.wait === 'pinned' ? 'Enemy arriving' : r.wait === 'home' ? 'Waiting for ships' : null;
     return held ? { cls: 'st-cant', tag: held, text, free: true } : { cls: 'st-free', tag: 'Deciding for itself', text, free: true };
   }
   const X = o.kind === 'player' ? esc(playerName(world, o.to)) : o.kind === 'home' ? home : N(o.to);
@@ -1330,6 +1331,7 @@ function admiralStatus(A) {
     // no choice: something holds the fleet
     'siege-first': `Nobody leaves a world under siege: the fleet fights the battle at ${at} first, then ${after}.`,
     'in-flight': `The fleet was already flying to ${at} when the order came, and a fleet can't turn round between worlds. It ${o.kind === 'home' ? 'turns for home' : 'takes up the order'} when it gets there.${r.enemyAhead ? ` ${at} is an enemy world, so it has to fight the battle there first.` : ''}`,
+    'won-elsewhere': `Won the battle at ${N(r.from)}, but the world went to ${esc(playerName(world, r.winner))}. The fleet is flying to ${at}. After that it ${after}.`,
     beaten: `The fleet lost a battle and is falling back to ${home} for new ships. After that it ${after}.`,
     alone: `The admiral has no ships left and is going home to ${home} for new ones. After that it ${after}.`,
     nothing: o.kind === 'player' ? `None of ${X}'s worlds can be reached right now.` : `The fleet has no way to reach ${X} right now.`,
@@ -1344,7 +1346,7 @@ function admiralStatus(A) {
     other: `The admiral is going for ${T} first${whyT}, then ${after}.`,
   }[r.reason] ?? '';
   // "Not following orders" is only ever the admiral's own choice (owner, 19 Dec 2026); held by something, the tag names what holds it.
-  const HELD = { 'siege-first': 'In a siege', 'in-flight': 'Already in flight', beaten: 'Falling back', unwelcome: 'Falling back', alone: 'No ships left', pinned: 'Enemy arriving', nothing: 'No way there' };
+  const HELD = { 'siege-first': 'In a siege', 'in-flight': 'Already in flight', 'won-elsewhere': 'Battle won', beaten: 'Falling back', unwelcome: 'Falling back', alone: 'No ships left', pinned: 'Enemy arriving', nothing: 'No way there' };
   const [cls, tag] = r.follows === 'yes' ? ['st-yes', 'Following orders'] : r.follows === 'preparing' ? ['st-prep', 'Following orders: getting ready'] : r.follows === 'cant' ? ['st-cant', HELD[r.reason] ?? 'Held up'] : ['st-no', 'Not following orders for now'];
   return { cls, tag, text };
 }

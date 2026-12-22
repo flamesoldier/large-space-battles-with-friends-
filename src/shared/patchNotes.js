@@ -8,6 +8,14 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-23-won-elsewhere', date: '23 Dec 2026', title: 'Fix: winning fleets sent home as if beaten',
+    items: [
+      "Fixed: when two players who aren't allied beat the same enemy, only one of them gets the world. The other's fleet was treated as beaten and sent all the way home, even though it had won. It now flies to the nearest friendly world, and the admiral decides from there what to do next. Any orders you gave still stand.",
+      "The admiral's Status says so too: Battle won, and who the world went to. The battle report says those ships won too and flew on.",
+      "Who gets the world hasn't changed, and fleets that really lose still fall back home.",
+    ],
+  },
+  {
     id: '2026-12-22-solid-walls', date: '22 Dec 2026', title: 'Solid fortress walls; fighters fly round their own fortress',
     items: [
       "Fixed: a crowd of ships packed against an Aegis fortress could squeeze one of them right through a wall, and it ended up shut inside the fortress. Walls are solid now: a ship pushed against a fortress or a giant ship slides along the wall and never comes out on the far side.",

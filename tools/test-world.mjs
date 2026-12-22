@@ -2228,6 +2228,49 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     ok(b.plan.kind === 'pass' && b.Ap.at === null && b.wp.fleets.some((f) => f.adm === b.Ap.id && f.leg === 1), 'with no siege there he flies on');
   }
 
+  {
+    // 23 Dec 2026 (owner's live game, Tararvex II: Goo and Lil Juana, at peace, beat Eni together; Juana got the world and Goo's
+    // winning fleet was sent all the way home as beaten): the fleet flies to the nearest friendly world and decides afresh there.
+    const W = await import('../src/world/world.js');
+    const mk = (rel, { routed = false, left = 5 } = {}) => {
+      const x = structuredClone(createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }, { name: 'Cy' }], seed: 31 }));
+      x.players[0].credits = 1e7;
+      buildShipyard(x, 0, x.players[0].home, { ...makeDesign('destroyer', 3), name: 'Line' });
+      const Ax = admiralOf(x, x.planets[x.players[0].home]), d = Object.keys(x.designs).find((k) => x.designs[k].name === 'Line');
+      const near = (id) => x.lanes.filter((l) => l[0] === id || l[1] === id).map((l) => (l[0] === id ? l[1] : l[0]));
+      const Q = x.planets.find((p) => p.owner === null && near(p.id).filter((n) => x.planets[n].owner === null).length >= 2 && !near(p.id).includes(Ax.planet));
+      const R = x.planets[near(Q.id).find((n) => x.planets[n].owner === null)];
+      Q.owner = 1; Q.garrison = [{ owner: 1, design: d, n: 3 }]; R.owner = 0; R.garrison = [];
+      (x.relations ||= {})['0|2'] = rel;
+      const legs = [{ from: R.id, to: Q.id, lane: true, hours: 1, at: x.clock }];
+      const fl = (id, owner, n, adm) => x.fleets.push({ id, owner, ships: { [d]: n }, from: R.id, to: Q.id, legs: structuredClone(legs), leg: 0, next: Infinity, wait: 99999, speed: 5, retreat: false, depart: x.clock, arrive: x.clock, goal: null, ...(adm ? { adm } : {}) });
+      fl(88001, 2, 9); fl(88002, 0, 6, Ax.id);
+      Object.assign(Ax, { at: null, fleet: 88002, back: 'beaten', aim: Q.id, order: { kind: 'player', to: 1 } });
+      x.sieges.push({ id: 99999, planet: Q.id, leader: 2, fleets: [88001, 88002], startsAt: x.clock, against: 1, opened: x.clock, together: [[2, 1]] });
+      const ev = { kind: 'siege', siege: x.sieges.at(-1), at: x.clock }, plan = planEvent(x, ev), B = plan.battle;
+      const t0 = B.owners.indexOf(0);
+      const result = { seconds: 60, routed: B.owners.map((o) => o === 1 || (o === 0 && routed)), groups: B.groups.map((g) => ({ ...g, survived: g.owner === 1 ? 0 : g.team === t0 && !g.flag ? left : g.n })) };
+      const entry = applyEvent(x, ev, plan, result);
+      return { x, Ax, Q, R, entry, f: x.fleets.find((k) => k.adm === Ax.id), rep: W.admiralReport(x, Ax) };
+    };
+    const a = mk('trade');
+    ok(a.Q.owner === 2 && a.f && a.f.to === a.R.id && !a.f.retreat && a.f.won === 2 && countShips(a.f.ships) === 5, 'won, but the world went to another attacker: the fleet flies to the nearest friendly world, not as a retreat');
+    ok(!a.Ax.recall && a.Ax.back === undefined && a.Ax.order.kind === 'player', 'the admiral isn\'t marked as beaten and keeps the order');
+    ok(a.rep.reason === 'won-elsewhere' && a.rep.winner === 2 && a.rep.from === a.Q.id && a.rep.follows === 'cant', 'the status says the battle was won and who got the world');
+    ok(/5 of Ann's ships won too and flew on/.test(a.entry.text) && !/fell back/.test(a.entry.text), 'and so does the battle report');
+    advanceTo(a.x, a.f.next);
+    const ev2 = { kind: 'fleet', fleet: a.f, at: a.f.next };
+    applyEvent(a.x, ev2, planEvent(a.x, ev2), null);
+    const on = a.x.fleets.find((k) => k.adm === a.Ax.id);
+    ok(!a.Ax.recall && (a.Ax.at === a.R.id || (on && !on.retreat && on.won === undefined)), 'there the admiral decides afresh');
+    const b = mk('trade', { routed: true }), c = mk('war');
+    ok(b.f.retreat && b.f.to === b.Ax.planet && b.rep.reason === 'beaten' && c.f.retreat && c.f.to === c.Ax.planet, 'a fleet that broke, or is at war with whoever got the world, goes home as before');
+    const e = mk('trade', { left: 0 });
+    ok(e.f.retreat && e.f.to === e.Ax.planet && e.rep.reason === 'alone', 'with no ships left the admiral goes home for new ones');
+    const g = mk('ally');
+    ok(!g.f?.won && !(g.f && g.f.retreat), 'an ally of the new holder stays or goes on as before');
+  }
+
   // Beaten: home with the survivors. Ships made unkillable-ish by forcing Ann to lose every battle.
   const w2 = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 32 });
   const h2 = w2.players[0].home;
@@ -4170,7 +4213,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(recs.some((r) => r.what === 'home') && recs.some((r) => r.what === 'order' && r.order) && JSON.stringify(recs).length / recs.length < 220, `and being sent home and orders given (${recs.length} lines, ${Math.round(JSON.stringify(recs).length / recs.length)} bytes each)`);
   ok(Array.isArray(states) && states.every((x) => x.a && Number.isInteger(x.at) && typeof x.why === 'string' && x.n > 0), `each hour: who is parked with ships, and why (${states?.length} then)`);
   // 19 Dec 2026: what every admiral is doing about its order (admiralReport): always an answer, with a reason the page has a sentence for.
-  const REASONS = { yes: ['on-way', 'battle', 'through', 'coming-home', 'to-post', 'at-post', 'in-reach'], preparing: ['gather', 'build-up', 'warning', 'late', 'no-ships'], cant: ['siege-first', 'in-flight', 'beaten', 'alone', 'unwelcome', 'pinned', 'nothing'], no: ['shipyards', 'too-strong', 'enemy-coming', 'guard', 'intercept', 'other'] };
+  const REASONS = { yes: ['on-way', 'battle', 'through', 'coming-home', 'to-post', 'at-post', 'in-reach'], preparing: ['gather', 'build-up', 'warning', 'late', 'no-ships'], cant: ['siege-first', 'in-flight', 'won-elsewhere', 'beaten', 'alone', 'unwelcome', 'pinned', 'nothing'], no: ['shipyards', 'too-strong', 'enemy-coming', 'guard', 'intercept', 'other'] };
   const tally = {}; let reports = 0, wrong = 0, lastH = -1, early = 0, muster = 0;
   const look = (w) => {
     const h = Math.floor(w.clock / HOUR_MS); if (h === lastH) return; lastH = h;
