@@ -14,6 +14,25 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Auto build replenishes pirate fleets (owner, 22 Dec 2026: "Can you add replenish priate fleet to auto build")**, **not live yet** (on `v3-dev`, shown to him first).
+- A new kind of auto-build in `world.autob[pid].rules`: `{ id, kind: 'pir', fleet, ships: { designId: n } }` = the fleet's full
+  strength. `setAutoPirate(world, pid, fleetId)` (autoBuild.js) takes the fleet as it is at that moment (an empty fleet is refused:
+  hire the ships first); called again it re-takes it (the Pirates window's "Set to what it has now"). `autoPirateGrew` (called from
+  `hirePirates` and `mergePirates` in pirates.js) raises the full strength when more ships are hired by hand or merged in;
+  `autoPirateGone` drops the auto-build when its fleet is merged away or disbanded. Stop = the ordinary `removeAutoRule`.
+- In a check it is one more turn-taker under the standing rule (one ship a turn, credits saved for whoever's turn it is, the
+  keep-back amount respected): the design furthest under its number (by share) first, hired with the ordinary `hirePirates` (same
+  price, Pirates research, spending stats). At most `MAX_PIRATE_HIRE` a check. A fleet wiped out is hired again whole.
+- Defaults I chose and told him: full strength = what the fleet had when switched on (no numbers to type); replenishing does not
+  wait for the fleet's rest; a beaten fleet still comes back with no orders (the existing rule), so the new ships wait for the
+  player to send it out again.
+- Anonymity kept: hires never go in the log (as by hand); only the player's own Auto build window says what was hired (`last`).
+- Server: action `autoPirate { fleet }`. Page: an **Auto replenish** button on every fleet in the Pirates window (on: the full
+  strength, how many it has now, Set to what it has now, Stop replenishing); the Auto build window lists it with a Stop button.
+- Checked: `tools/test-world.mjs` (14 new checks: turns by share, full and no further, hired by hand raises it, wiped out, merge,
+  re-set, empty refused, disband, nothing in the log), `tools/test-server.mjs`, the hot-seat page at computer and phone size.
+  Patch note `2026-12-22-auto-replenish`.
+
 **World names in admirals' orders are links (owner, 22 Dec 2026: "my player was asking if planets on admirals orders like defend planet 1
 be highlighted and clickable which takes you straight to that planet once that's done make both live")**, **live 22 Dec 2026** (with Auto build).
 - `wlink(id)` in `galaxy/app.js`: the world's name as a `button.wlink` (azure, dotted underline; `index.html`) with `data-goto`; one

@@ -9,6 +9,8 @@
 //   w: { [planetId]: { dome?, vat? } }   one world's own setting instead (same shapes; { on: false } = off there)
 //   rules: [{ id, kind: 'yard' | 'myard' | 'def', planet, design, max }]   keep building this design at this world
 //                                  until it has `max` of them (null = no limit; defences destroyed are built again)
+//          and { id, kind: 'pir', fleet, ships: { designId: n } }   keep a pirate fleet at this strength (owner, 22 Dec
+//                                  2026: "add replenish pirate fleet to auto build"): the ships it loses are hired again
 //   turn,                          key of the auto-build that bought last (a rule's id, or 'vat')
 //   last: { t, text, cr },         what the last check bought (for the player's own window)
 // }
@@ -27,7 +29,8 @@ import { isMerchantBlock } from '../shared/blocks.js';
 import { popOf, housingOf } from './citizens.js';
 import { needTech, researchProblem } from './research.js';
 import { tradeOn, buildMerchantYard } from './trade.js';
-import { log, registerDesign, designOf, buildShipyard, buildDefense, buyBuildings, defenseProblem, yardListValue } from './world.js';
+import { piratesOn, pirateFleets, hirePirates, hireProblem, pirateCost, MAX_PIRATE_HIRE } from './pirates.js';
+import { log, registerDesign, designOf, buildShipyard, buildDefense, buyBuildings, defenseProblem, yardListValue, countShips } from './world.js';
 
 export const AUTO_EVERY_MIN = 10;
 const AUTO_EVERY_MS = AUTO_EVERY_MIN * 60000;
@@ -155,6 +158,7 @@ export function addAutoRule(world, pid, planetId, kind, design, max) {
 export function setAutoRule(world, pid, ruleId, { max } = {}) {
   const R = autoOf(world, pid).rules.find((r) => r.id === ruleId);
   if (!R) return { ok: false, error: 'No such auto-build.' };
+  if (R.kind === 'pir') return { ok: false, error: 'A pirate fleet is kept at the ships it had: set that from the Pirates window.' };
   const m = cleanMax(max);
   if (m === undefined) return { ok: false, error: `The target is a number from 1 to ${MAX_AUTO_NUMBER.toLocaleString()}, or blank for no limit.` };
   R.max = m;
@@ -169,6 +173,47 @@ export function removeAutoRule(world, pid, ruleId) {
   A.rules.splice(k, 1);
   touch(world);
   return { ok: true };
+}
+
+/**
+ * Replenish a pirate fleet (owner, 22 Dec 2026: "add replenish pirate fleet to auto build"): keep one of your pirate
+ * fleets at the ships it has right now; the ones it loses are hired again, one a turn like every other auto-build.
+ * Called again for the same fleet it takes the fleet as it is now as the new full strength. Hiring more by hand (or
+ * merging a fleet in) raises the full strength by itself (autoPirateGrew). Returns { ok, error?, rule, changed? }.
+ */
+export function setAutoPirate(world, pid, fleetId) {
+  const { error } = player(world, pid);
+  if (error) return { ok: false, error };
+  if (!piratesOn(world)) return { ok: false, error: 'This galaxy has no piracy.' };
+  const F = pirateFleets(world).find((x) => x.id === fleetId && x.owner === pid);
+  if (!F) return { ok: false, error: 'That isn\'t one of your pirate fleets.' };
+  const ships = {};
+  for (const [d, n] of Object.entries(F.ships)) if (n > 0) ships[d] = n;
+  if (!countShips(ships)) return { ok: false, error: `${F.name} has no ships: hire the ships it should have first, then auto build replaces the ones it loses.` };
+  const A = mine(world, pid);
+  let R = A.rules.find((r) => r.kind === 'pir' && r.fleet === F.id);
+  const changed = !!R;
+  if (R) R.ships = ships;
+  else {
+    if (A.rules.length >= MAX_AUTO_RULES) return { ok: false, error: `You can have ${MAX_AUTO_RULES} auto-builds: stop one first.` };
+    R = { id: `a${world.nextId++}`, kind: 'pir', fleet: F.id, ships };
+    A.rules.push(R);
+  }
+  touch(world);
+  return { ok: true, rule: R, changed };
+}
+/** A pirate fleet got ships (hired by hand, or a fleet merged in): its full strength is at least what it has now. */
+export function autoPirateGrew(world, F) {
+  const R = world.autob?.[F.owner]?.rules.find((r) => r.kind === 'pir' && r.fleet === F.id);
+  if (!R) return;
+  for (const [d, n] of Object.entries(F.ships)) if (n > (R.ships[d] || 0)) R.ships[d] = n;
+}
+/** A pirate fleet is gone (merged away, disbanded): so is its auto-build. */
+export function autoPirateGone(world, pid, fleetId) {
+  const A = world.autob?.[pid], k = A ? A.rules.findIndex((r) => r.kind === 'pir' && r.fleet === fleetId) : -1;
+  if (k < 0) return;
+  A.rules.splice(k, 1);
+  touch(world);
 }
 
 /** How many of a rule's design its world has now (defences: standing there; shipyards: also ones being changed). */
@@ -223,6 +268,32 @@ export function autoPlan(world, pid) {
   // 2. Everything else takes turns, in the order of the list (cloning vats last), starting after whoever bought last.
   const parts = [];
   for (const R of A.rules) {
+    if (R.kind === 'pir') { // a pirate fleet kept at strength: each turn hires one ship, of the design furthest under its number
+      const F = pirateFleets(world).find((x) => x.id === R.fleet && x.owner === pid);
+      const st = { key: R.id, rule: R, n: 0, cost: 0, have: 0, full: countShips(R.ships), why: null, miss: [] };
+      let pick = null;
+      if (!F) st.why = 'That pirate fleet is gone.';
+      else {
+        st.why = piratesOn(world) ? needTech(world, pid, 'pirates') : 'This galaxy has no piracy.';
+        for (const [d, full] of Object.entries(R.ships)) {
+          const cur = F.ships[d] || 0;
+          st.have += Math.min(cur, full);
+          if (cur < full && !hireProblem(world, d)) st.miss.push({ d, cur, full, n: 0, each: pirateCost(world, d) });
+        }
+      }
+      const gap = (m) => (m.full - m.cur - m.n) / m.full;
+      st.wants = () => {
+        pick = null;
+        if (st.why || st.n >= MAX_PIRATE_HIRE) return false;
+        for (const m of st.miss) if (gap(m) > 0 && (!pick || gap(m) > gap(pick))) pick = m;
+        return !!pick;
+      };
+      st.price = () => pick.each;
+      st.take = (price) => { pick.n++; st.n++; st.cost += price; };
+      out.info[R.id] = st;
+      parts.push(st);
+      continue;
+    }
     const P = world.planets[R.planet], D = Object.hasOwn(world.designs, R.design) ? world.designs[R.design] : null;
     const st = { key: R.id, rule: R, n: 0, cost: 0, have: 0, why: null, cap: R.kind === 'def' ? MAX_DEFENSE_ORDER : MAX_SHIPYARD_ORDER };
     if (!P || P.owner !== pid) st.why = `You don't hold ${P ? P.name : 'that world'}.`;
@@ -287,9 +358,12 @@ export function autoPlan(world, pid) {
   }
   for (const p of parts) {
     if (p.key === 'vat') { for (const x of p.ws) if (x.n) out.vats.push({ planet: x.P.id, n: x.n, free: x.free || 0 }); }
-    else if (p.n) out.rules.push({ rule: p.rule, n: p.n, cost: p.cost });
+    else if (p.n) out.rules.push({ rule: p.rule, n: p.n, cost: p.cost, hire: p.miss ? p.miss.filter((m) => m.n).map((m) => ({ design: m.d, n: m.n })) : undefined });
   }
-  for (const [id, st] of Object.entries(out.info)) out.info[id] = { have: st.have, why: st.why, done: !st.why && st.rule.max != null && st.have >= st.rule.max };
+  for (const [id, st] of Object.entries(out.info)) {
+    const max = st.rule.kind === 'pir' ? st.full : st.rule.max;
+    out.info[id] = { have: st.have, why: st.why, max, done: !st.why && max != null && st.have >= max };
+  }
   return out;
 }
 
@@ -306,7 +380,14 @@ function autoTurn(world, pid) {
     n += d.n; quiet.push(`${several(d.n, 'biosphere dome')} at ${world.planets[d.planet].name}`);
   }
   for (const b of plan.rules) {
-    const R = b.rule, design = designOf(world, R.design);
+    const R = b.rule;
+    if (R.kind === 'pir') { // (never in the log: nobody is shown who hires pirates)
+      let got = 0;
+      for (const h of b.hire) if (hirePirates(world, pid, h.design, h.n, R.fleet).ok) got += h.n;
+      if (got) { n += got; quiet.push(`${several(got, 'pirate ship')} for ${pirateFleets(world).find((x) => x.id === R.fleet)?.name ?? 'a pirate fleet'}`); }
+      continue;
+    }
+    const design = designOf(world, R.design);
     const r = R.kind === 'def' ? buildDefense(world, pid, R.planet, design, b.n)
       : R.kind === 'myard' ? buildMerchantYard(world, pid, R.planet, design, b.n)
       : buildShipyard(world, pid, R.planet, design, b.n);

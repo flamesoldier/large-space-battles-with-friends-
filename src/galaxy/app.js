@@ -35,7 +35,7 @@ import {
   researchOn, researchView, chooseResearch, techOpen, lockedBlocks, lockName, govProblem, missingTechs, hasTech, TECH, TECHS, BLOCK_TECH, RESEARCH_HOURS,
   GOVS, GOV, govOn, govOf, govSwitch, growthOf, birthMult, royaltyMult, commonwealthBonus, chooseGovernment, purgeSpecies, inciteRebellion, purgeProblem, inciteProblem, rebellionQuote, exilesFor, exileProblem, offerExile, acceptExile, declineExile,
   PIRATE, PIRATE_COLOR, MAX_PIRATE_HIRE, restingAt, piratesOn, pirateFleetsOf, hireableDesigns, pirateCost, hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates, merchantTargets, battleTargets, pirateSummary,
-  autoOf, autoPlan, autoDomeAt, autoVatAt, setAutoBuild, setAutoWorld, addAutoRule, setAutoRule, removeAutoRule, AUTO_EVERY_MIN,
+  autoOf, autoPlan, autoDomeAt, autoVatAt, setAutoBuild, setAutoWorld, addAutoRule, setAutoRule, removeAutoRule, setAutoPirate, AUTO_EVERY_MIN,
 } from '../world/world.js';
 import { MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, PIRATE_REST_MIN, TRADE_BASE, RESOURCE_VALUE, TOLL_SHARE, CLONES_PER_VAT, shipyardPrice, MERCHANT_YARD_MULT, merchantYardPrice, VATS_PER_FREE_VAT, BOT_INCOME_MULT } from '../shared/economy.js';
 import { readBattle, shipColors, battleOptions } from '../world/battleSetup.js';
@@ -2443,6 +2443,7 @@ $('yard-count').addEventListener('input', () => { if ($('yard-dlg').open && ['de
 // credits to keep, domes and vats for all worlds, one world's own dome / vat setting, and the list of auto-builds of
 // shipyards, merchant shipyards and defences (added from the Build windows with Auto build ticked).
 const AUTO_KIND = { yard: 'Shipyard', myard: 'Merchant shipyard', def: 'Defence' };
+const pirateName = (R) => esc(pirateFleetsOf(world, ui.me).find((F) => F.id === R.fleet)?.name ?? 'a pirate fleet'); // (a 'pir' auto-build: a pirate fleet kept at strength)
 const domeText = (s) => (s.on ? (s.spare ? `keep ${fmt(s.spare)} places empty` : 'a dome when full') : 'off');
 const vatText = (s) => (s.on ? (s.max == null ? 'no limit' : `up to ${fmt(s.max)}`) : 'off');
 function autoPanel(P) {
@@ -2473,7 +2474,7 @@ function autoStatus(A, plan) {
   if (!on) h = 'Auto build is off: nothing is switched on yet.';
   else if (plan.domes.length || plan.vats.length || plan.rules.length) h = `Buying at the next check, in <span data-arrive="${world.autobNext ?? world.clock}"></span>.`;
   else if (plan.next) {
-    const what = plan.next.key === 'dome' ? `a biosphere dome at ${nm(plan.next.planet)}` : plan.next.key === 'vat' ? `a cloning vat at ${nm(plan.next.planet)}` : (() => { const R = A.rules.find((r) => r.id === plan.next.key); return `${esc(world.designs[R.design]?.name ?? '?')} (${AUTO_KIND[R.kind].toLowerCase()}) at ${nm(R.planet)}`; })();
+    const what = plan.next.key === 'dome' ? `a biosphere dome at ${nm(plan.next.planet)}` : plan.next.key === 'vat' ? `a cloning vat at ${nm(plan.next.planet)}` : (() => { const R = A.rules.find((r) => r.id === plan.next.key); return R.kind === 'pir' ? `a pirate ship for ${pirateName(R)}` : `${esc(world.designs[R.design]?.name ?? '?')} (${AUTO_KIND[R.kind].toLowerCase()}) at ${nm(R.planet)}`; })();
     h = `Saving for <b>${what}</b>: <b>${fmt(Math.floor(plan.spendable))}</b> of ${fmt(plan.next.price)} cr${A.keep ? ` (above the ${fmt(A.keep)} cr you keep)` : ''}.`;
   } else h = 'Nothing to buy right now: everything is at its target, or waiting for something other than credits.';
   if (plan.domeWhy && on) h += `<br><span class="hint">Biosphere domes: ${esc(plan.domeWhy)}</span>`;
@@ -2501,10 +2502,16 @@ function renderAuto() {
     h += `<p class="hint">Keep building a design at ${esc(here.name)}: pick it in the Build window (Auto build is ticked for you).</p>
       <div class="row"><button data-ab="add" data-mode="yard" ${off}>Auto build shipyards…</button>${tradeOn(world) ? `<button data-ab="add" data-mode="merchant" ${off}>Auto build merchant shipyards…</button>` : ''}<button data-ab="add" data-mode="defense" ${off}>Auto build defences…</button></div>`;
   } else h += `<p class="hint">To keep building shipyards, merchant shipyards or defences at a world: select the world on the map and press <b>Set up</b> under Auto build, or tick <b>Auto build</b> in any Build window.</p>`;
-  h += `<h4>Shipyards, merchant shipyards and defences (${fmt(A.rules.length)})</h4>`;
+  if (piratesOn(world)) h += `<p class="hint">To have the ships a pirate fleet loses hired again: <b>Pirates</b> button, then <b>Auto replenish</b> on the fleet.</p>`;
+  h += `<h4>Shipyards, merchant shipyards, defences and pirate fleets (${fmt(A.rules.length)})</h4>`;
   if (!A.rules.length) h += '<p class="hint">None yet.</p>';
   for (const R of A.rules) {
     const i = plan.info[R.id], turn = plan.next?.key === R.id;
+    if (R.kind === 'pir') { // a pirate fleet kept at strength (set from the Pirates window)
+      const st = i.why ? `<span class="why">Waiting: ${esc(i.why)}</span>` : i.done ? `<span class="hint">At full strength: ${fmt(i.have)} of ${fmt(i.max)} ships.</span>` : `${turn ? `<span class="turn">Next in turn: saving ${fmt(plan.next.price)} cr.</span> ` : ''}<span class="hint">${fmt(i.have)} of ${fmt(i.max)} ships${turn ? '' : ' · waiting its turn'}.</span>`;
+      h += `<div class="ab-rule"><div><b>${pirateName(R)}</b> <span class="hint">Pirate fleet kept at ${shipsText(R.ships)}</span><br>${st}</div><span></span><button class="small" data-ab="stop" data-id="${R.id}" ${off}>Stop</button></div>`;
+      continue;
+    }
     const st = i.why ? `<span class="why">Waiting: ${esc(i.why)}</span>` : i.done ? `<span class="hint">Target reached: ${fmt(i.have)} of ${fmt(R.max)}.</span>` : turn ? `<span class="turn">Next in turn: saving ${fmt(plan.next.price)} cr.</span> <span class="hint">${fmt(i.have)} there now.</span>` : `<span class="hint">${fmt(i.have)} there now${R.max == null ? '' : ` of ${fmt(R.max)}`} · waiting its turn.</span>`;
     h += `<div class="ab-rule"><div><b>${esc(world.designs[R.design]?.name ?? '?')}</b> <span class="hint">${AUTO_KIND[R.kind]} at ${esc(world.planets[R.planet]?.name ?? '?')}</span><br>${st}</div><label>Target <input type="number" min="1" step="1" inputmode="numeric" placeholder="no limit" value="${R.max ?? ''}" data-abmax="${R.id}" ${off}></label><button class="small" data-ab="stop" data-id="${R.id}" ${off}>Stop</button></div>`;
   }
@@ -3217,6 +3224,13 @@ function renderPirates(all = false) {
       h += `<div class="row pir-row"><select data-pa="msel" ${mts.length ? '' : 'disabled'}><option value="">${mts.length ? 'Merchants to rob…' : 'Nobody has merchant shipyards yet'}</option>${mOpts}</select><button class="small go" data-pa="merchant" ${busy || !mts.length ? 'disabled' : ''}>Intercept</button></div>`;
       h += `<div class="row pir-row"><select data-pa="bsel" ${bts.length ? '' : 'disabled'}><option value="">${bts.length ? 'An upcoming battle, and whose side…' : 'No upcoming battles right now'}</option>${bOpts}</select><button class="small go" data-pa="battle" ${busy || !bts.length ? 'disabled' : ''}>Join battle</button></div>`;
     }
+    // Auto build's replenishing (22 Dec 2026): the ships this fleet loses are hired again.
+    const AR = autoOf(world, ui.me).rules.find((r) => r.kind === 'pir' && r.fleet === F.id);
+    if (AR) {
+      const have = Object.entries(AR.ships).reduce((t, [d, k]) => t + Math.min(k, F.ships[d] || 0), 0), full = countShips(AR.ships);
+      h += `<p class="hint"><b>Auto replenish is on</b>: Auto build hires back the ships this fleet loses, up to ${shipsText(AR.ships)} (${have >= full ? 'at full strength now' : `${fmt(have)} of ${fmt(full)} now`}). Hiring more into it by hand raises that.</p>
+        <div class="row pir-row"><button class="small" data-pa="auto" ${busy || !n ? 'disabled' : ''} title="${n ? 'Take the fleet as it is right now as its full strength' : 'The fleet has no ships right now'}">Set to what it has now</button><button class="small" data-pa="autostop" ${busy ? 'disabled' : ''}>Stop replenishing</button></div>`;
+    } else h += `<div class="row pir-row"><button class="small" data-pa="auto" ${busy || !n ? 'disabled' : ''} title="${n ? 'Auto build hires back the ships this fleet loses, whenever you have the credits, also while you\'re away. It takes turns with your other auto-builds.' : 'Hire the ships it should have first'}">Auto replenish</button></div>`;
     const others = mine.filter((x) => x !== F);
     h += `<div class="row pir-row">${F.target ? `<button class="small" data-pa="recall" ${busy ? 'disabled' : ''}>Recall</button>` : ''}${others.length && n ? `<select data-pa="into"><option value="">Merge into…</option>${others.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select><button class="small" data-pa="merge" ${busy ? 'disabled' : ''}>Merge</button>` : ''}${!n ? `<button class="small danger" data-pa="disband" ${busy ? 'disabled' : ''}>Disband</button>` : ''}</div></div>`;
   }
@@ -3290,6 +3304,13 @@ $('pirates').addEventListener('click', async (e) => {
     const into = card.querySelector('[data-pa="into"]').value;
     if (!into) return toast('Pick the fleet to merge it into.', true);
     action = { type: 'pirateMerge', from: fid, into }; local = () => mergePirates(world, ui.me, fid, into); done = 'Fleets merged.';
+  } else if (act === 'auto') {
+    action = { type: 'autoPirate', fleet: fid }; local = () => { const r = setAutoPirate(world, ui.me, fid); return r.ok ? { ok: true } : r; };
+    done = `Auto build keeps ${F.name} at ${shipsText(F.ships).replace(/<[^>]+>/g, '')}: the ships it loses are hired again when you have the credits.`;
+  } else if (act === 'autostop') {
+    const R = autoOf(world, ui.me).rules.find((r) => r.kind === 'pir' && r.fleet === fid);
+    if (!R) return;
+    action = { type: 'autoStop', id: R.id }; local = () => removeAutoRule(world, ui.me, R.id); done = `${F.name} is no longer replenished.`;
   } else if (act === 'disband') {
     action = { type: 'pirateDisband', fleet: fid }; local = () => disbandPirates(world, ui.me, fid); done = `${F.name} disbanded.`;
   } else if (act === 'rename') {

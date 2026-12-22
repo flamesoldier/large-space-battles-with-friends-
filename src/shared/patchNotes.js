@@ -8,6 +8,14 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-22-auto-replenish', date: '22 Dec 2026', title: 'Auto build: replenish pirate fleets',
+    items: [
+      "New: Auto build can keep a pirate fleet at full strength. In the Pirates window press Auto replenish on a fleet: the ships it has at that moment are its full strength, and the ships it loses are hired again whenever you have the credits, also while you're away.",
+      "It takes turns with your other auto-builds, one ship a turn, and respects the credits you keep back. Hiring more ships into the fleet by hand raises its full strength; Set to what it has now lowers it; Stop replenishing ends it. As always, nobody is shown who hires pirates.",
+      "A fleet that was beaten still comes back with no orders: the new ships wait until you send the fleet out again.",
+    ],
+  },
+  {
     id: '2026-12-22-world-links', date: '22 Dec 2026', title: "Admirals' orders: click a world's name to go there",
     items: [
       "World names in an admiral's Orders, Status, Heading for and Doing now lines are now highlighted. Click (or tap) one, for example the world in 'Defend …', and the map goes straight to that world and selects it. It works on a world's Admiral section, on a fleet, and in the Fleet and admirals window.",

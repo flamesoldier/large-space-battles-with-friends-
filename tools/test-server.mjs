@@ -576,6 +576,7 @@ try {
     ok(as.body.ok && as.body.state?.world?.autob?.[0]?.keep === 1000 && as.body.state.world.autob[0].dome.on, 'Ann switches auto build of domes on, keeping 1,000 cr');
     ok(!(await ann.act({ type: 'autoWorld', planet: W0.players[1].home, dome: { on: true, spare: 5 } })).body.ok && !(await ann.act({ type: 'autoSet', keep: 'lots' })).body.ok && !(await ann.act({ type: 'autoStop', id: 'a999' })).body.ok && !(await ann.act({ type: 'autoAdd', planet: home, kind: 'yard', design: 'x', max: 2 })).body.ok, 'auto build: not on Ben\'s world; nonsense refused');
     ok((await ann.act({ type: 'autoSet', dome: { on: false, spare: 0 } })).body.ok, 'and off again');
+    ok(!(await ann.act({ type: 'autoPirate', fleet: 'x999' })).body.ok, 'auto replenish: not a pirate fleet that isn\'t hers');
     ok((await ann.act({ type: 'speciesName', name: 'Glorbs' })).body.ok, 'Ann names her species');
     const W1 = (await ben.state()).body.world;
     ok(W1.species.p0.name === 'Glorbs' && W1.species.p1.name !== 'Glorbs', 'everyone sees it; Ben\'s is untouched');

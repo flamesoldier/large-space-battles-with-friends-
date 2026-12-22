@@ -21,7 +21,7 @@ import { availableParallelism, totalmem } from 'node:os';
 import {
   advanceTo, dueEvent, planEvent, applyEvent, upgradeWorld, worthOf, traceAdmirals, admiralStates, sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, dispatchAll, buildShipyard, editShipyard, editShipyards, cancelSale, setAdmiralOrder, setAdmiralStance, renameAdmiral, setFlagship, setFlagshipDefault, renameDesign, setDesignOrders, renamePlanet, setLayout, saveBlueprint, deleteBlueprint, buildDefense, giveCredits,
   proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, dropRelation, buildMerchantYard, editMerchantYard, editMerchantYards, setRoute, playerName, claimPlayer, buyBuildings, chooseHome, renameSpecies, chooseTrait, chooseResearch, chooseGovernment, purgeSpecies, inciteRebellion, offerExile, acceptExile, declineExile,
-  hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates, setAutoBuild, setAutoWorld, addAutoRule, setAutoRule, removeAutoRule,
+  hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates, setAutoBuild, setAutoWorld, addAutoRule, setAutoRule, removeAutoRule, setAutoPirate,
 } from '../src/world/world.js';
 import { decodeDesign } from '../src/shared/shipStats.js';
 import { writeJsonAtomic } from './accounts.mjs';
@@ -803,6 +803,7 @@ export class Game {
         const r = addAutoRule(W, pid, planet, a.kind, design, a.max);
         return r.ok ? { ok: true, changed: r.changed } : r;
       }
+      case 'autoPirate': { const r = setAutoPirate(W, pid, String(a.fleet)); return r.ok ? { ok: true, changed: r.changed } : r; } // keep a pirate fleet at the ships it has now
       case 'autoRule': return setAutoRule(W, pid, String(a.id), { max: a.max });
       case 'autoStop': return removeAutoRule(W, pid, String(a.id));
       case 'buy': { // 3.0: housing domes / cloning vats { planet, kind: 'dome' | 'vat', count }

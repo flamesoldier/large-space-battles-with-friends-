@@ -4267,6 +4267,42 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(w.players[1].credits > 0 && !w.autob[1], 'the other player never set anything');
   H.owner = 1; pl.credits = 1e6; const dd = C.d; run(0.5);
   ok(C.d === dd && AB.autoPlan(w, 0).domes.length === 0, 'nothing is built on a world you lost');
+  // Pirate fleets kept at strength (owner, 22 Dec 2026: "add replenish priate fleet to auto build"): the ships a fleet loses are
+  // hired again, one a turn, the design furthest under its number first; never in the log (nobody is shown who hires pirates).
+  {
+    const WW = await import('../src/world/world.js');
+    const w2 = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Ben' }], seed: 5 }), p2 = w2.players[0], H2 = w2.planets.find((P) => P.owner === 0);
+    const check2 = () => { w2.autobNext = w2.clock; runWorld(w2, w2.clock + 3600, () => { throw new Error('no battles here'); }); };
+    p2.credits = 1e7;
+    const dA = WW.buildShipyard(w2, 0, H2.id, ship, 1).yard.design, dB = WW.buildShipyard(w2, 0, H2.id, { ...makeDesign('destroyer', 4), name: 'Big' }, 1).yard.design;
+    const cA = WW.pirateCost(w2, dA), cB = WW.pirateCost(w2, dB);
+    const F = WW.hirePirates(w2, 0, dA, 6).fleet;
+    ok(WW.hirePirates(w2, 0, dB, 2, F.id).ok && WW.pirateFleetsOf(w2, 0).length === 1, 'a pirate fleet of 6 small and 2 big ships');
+    ok(!AB.setAutoPirate(w2, 0, 'x0').ok && !AB.setAutoPirate(w2, 1, F.id).ok, 'only your own pirate fleets can be replenished');
+    const pr = AB.setAutoPirate(w2, 0, F.id), R2 = pr.rule;
+    ok(pr.ok && R2.ships[dA] === 6 && R2.ships[dB] === 2 && !AB.setAutoRule(w2, 0, R2.id, { max: 3 }).ok, 'replenishing on: kept at the ships it has now');
+    const cr0 = p2.credits; check2();
+    ok(Math.abs(p2.credits - cr0) < 5 && AB.autoPlan(w2, 0).info[R2.id].done, 'at full strength nothing is hired');
+    F.ships = { [dA]: 2 }; // a battle: 4 small and both big ships lost
+    p2.credits = cA + cB + 5; check2();
+    ok(F.ships[dA] === 3 && F.ships[dB] === 1, `one ship a turn, the design furthest under its number first: ${F.ships[dA]} small, ${F.ships[dB]} big`);
+    p2.credits = 1e7; check2();
+    ok(F.ships[dA] === 6 && F.ships[dB] === 2 && WW.countShips(F.ships) === 8, 'back to full strength and no further');
+    ok(!w2.log.some((e) => /pirate/i.test(e.text)) && /8|pirate ship/.test(w2.autob[0].last.text), 'hiring pirates is never in the log; the player\'s own window says what was hired');
+    ok(WW.hirePirates(w2, 0, dA, 2, F.id).ok && R2.ships[dA] === 8, 'two more hired by hand: full strength is now 8 small');
+    F.ships = {}; check2();
+    ok(F.ships[dA] === 8 && F.ships[dB] === 2, 'a fleet wiped out is hired again whole');
+    const F2 = WW.hirePirates(w2, 0, dA, 3).fleet;
+    ok(AB.setAutoPirate(w2, 0, F2.id).ok && WW.mergePirates(w2, 0, F2.id, F.id).ok && w2.autob[0].rules.filter((r) => r.kind === 'pir').length === 1 && R2.ships[dA] === 11, 'merged into it: one auto-build left, full strength 11 small');
+    F.ships = { [dA]: 4 };
+    ok(AB.setAutoPirate(w2, 0, F.id).changed && R2.ships[dA] === 4 && R2.ships[dB] === undefined, 'set again: the fleet as it is now is the new full strength');
+    F.ships = {};
+    ok(!AB.setAutoPirate(w2, 0, F.id).ok && R2.ships[dA] === 4, 'an empty fleet has nothing to set it to');
+    ok(AB.removeAutoRule(w2, 0, R2.id).ok && WW.disbandPirates(w2, 0, F.id).ok, 'stopped, and the empty fleet disbanded');
+    const F3 = WW.hirePirates(w2, 0, dA, 1).fleet;
+    AB.setAutoPirate(w2, 0, F3.id); F3.ships = {};
+    ok(WW.disbandPirates(w2, 0, F3.id).ok && !w2.autob[0].rules.some((r) => r.kind === 'pir'), 'a disbanded fleet takes its auto-build with it');
+  }
   const old = createAutoWorld({ players: [{ name: 'A' }, { name: 'B' }], seed: 6 });
   upgradeWorld(old);
   ok(old.autob === undefined && AB.autoOf(old, 0).rules.length === 0 && AB.autoPlan(old, 0).next === null, 'a save from before auto build has it off for everyone');

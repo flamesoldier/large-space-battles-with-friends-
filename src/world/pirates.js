@@ -34,6 +34,7 @@ import { makeBattleScenario } from './battleSetup.js';
 import { BATTLE_MAX_TIME } from './rules.js';
 import { needTech } from './research.js';
 import { noteEarn, noteSpend, noteCount, noteBounty } from './stats.js';
+import { autoPirateGrew, autoPirateGone } from './autoBuild.js';
 
 export const PIRATE = -1; // the owner battle records show for pirate ships
 // Pirate sides' colours in replays (bone white and greys: none of them is a player colour).
@@ -96,6 +97,7 @@ export function hirePirates(world, pid, designId, count = 1, fleetId = null) {
     P.fleets.push(F);
   }
   F.ships[designId] = (F.ships[designId] || 0) + n;
+  autoPirateGrew(world, F); // auto build's replenishing (22 Dec 2026): more ships hired by hand is the fleet's new full strength
   if (pl.homeSet === false) pl.homeSet = true;
   return { ok: true, fleet: F, price };
 }
@@ -148,6 +150,7 @@ export function mergePirates(world, pid, fromId, intoId) {
   for (const [d, n] of Object.entries(A.ships)) if (n > 0) B.ships[d] = (B.ships[d] || 0) + n;
   if (A.rest > (B.rest || 0)) B.rest = A.rest; // resting ships keep resting in their new fleet
   world.pirates.fleets.splice(world.pirates.fleets.indexOf(A), 1);
+  autoPirateGone(world, pid, A.id); autoPirateGrew(world, B); // auto build's replenishing follows the ships
   return { ok: true };
 }
 
@@ -157,6 +160,7 @@ export function disbandPirates(world, pid, fleetId) {
   if (!F) return { ok: false, error: 'That isn\'t one of your pirate fleets.' };
   if (countShips(F.ships)) return { ok: false, error: 'It still has ships: merge them into another fleet first.' };
   world.pirates.fleets.splice(world.pirates.fleets.indexOf(F), 1);
+  autoPirateGone(world, pid, F.id);
   return { ok: true };
 }
 
