@@ -576,6 +576,50 @@ for (let k = 0; k < FORTRESSES.length; k++) {
   assert.equal(bt.ownHullInWay(e, e.weapons[0] || { cell: 0, cells: null }, e.x, e.y, 0, 300), false);
 }
 
+// Walls are solid, and fighters take a big hull's corners in order (owner, 22 Dec 2026, Battle of Xanisra Major b15464: "a ship
+// moved through walls to get inside the aegis… fighters seemed to swarm in circles at the corners of the aegis's instead of
+// attacking"). A ship shoved into a wall 8 blocks a tick (a crowd behind it; the wall itself gives 2 a tick) never gets its middle
+// onto the wall's squares; a fighter just past a back corner, its mark straight ahead of the fortress, flies on to the next corner
+// instead of back to the one it came from. Both fail on the old rules (HULLS off).
+{
+  const { HULLS } = await import('../src/sim/battle.js');
+  const d = await loadFortress(1);
+  const scen = makeTestScenario(d, 1, null, 1, true);
+  for (const on of [false, true]) {
+    HULLS.wall = on; HULLS.round = on;
+    const bt = new Battle({ designs: scen.designs, ships: scen.ships, seed: 1, maxTime: 60 });
+    const f = bt.byId[0], e = bt.ents.find((o) => o.team === 1 && o.kind === f.kind && o.w * o.h < 2000);
+    bt.step();
+    // An open square with three squares of wall to its right (the fortress's own frame).
+    let at = null;
+    for (let ty = 2; ty < f.th - 2 && !at; ty++) for (let tx = 2; tx < f.tw - 5; tx++) {
+      const i = ty * f.tw + tx;
+      if (!f.tiles[i] && !f.tiles[i - 1] && f.tiles[i + 1] && f.tiles[i + 2] && f.tiles[i + 3] && f.tiles[i + 1 - f.tw] && f.tiles[i + 1 + f.tw]) { at = [tx, ty]; break; }
+    }
+    assert.ok(at, 'found a wall with open space beside it');
+    const lx = at[0] * 4 + 2 - f.w / 2, ly = at[1] * 4 + 2 - f.h / 2;
+    e.x = f.x + lx * f.c - ly * f.s; e.y = f.y + lx * f.s + ly * f.c; e.bcx = e.bcy = 0;
+    let inWall = 0;
+    for (let k = 0; k < 30; k++) { // move()'s last lines, with the shove of a crowd for its speed
+      const px = e.x, py = e.y;
+      e.vx = f.c * 80; e.vy = f.s * 80;
+      bt.refreshNear(e); bt.collide(e);
+      e.x += e.vx * 0.1; e.y += e.vy * 0.1;
+      if (bt._walls.length) bt.keepOut(e, px, py);
+      if (bt.onBlocks(f, e.x, e.y)) inWall++;
+    }
+    if (on) assert.equal(inWall, 0, 'a ship shoved into a wall never has its middle in it'); else assert.ok(inWall > 0, 'the old rule let it in');
+    // A fighter 12 blocks past a back corner on its way round, its mark 400 blocks straight ahead of the fortress's front.
+    const kx = f.w / 2 + 15, ky = f.h / 2 + 15, loc = (x, y) => [f.x + x * f.c - y * f.s, f.y + x * f.s + y * f.c];
+    const [fx, fy] = loc(-kx + 12, ky), [ax, ay] = loc(f.w / 2 + 400, 0);
+    const dw = bt.fighterDetour(fx, fy, ax, ay, null, f.team);
+    assert.ok(dw === dw, 'the fortress is in the fighter\'s way');
+    const along = Math.cos(dw - f.a); // 1: on to the next corner, -1: back to the one behind it
+    if (on) assert.ok(along > 0.9, `a fighter past a corner flies on to the next one (${along.toFixed(2)})`); else assert.ok(along < -0.9, 'the old rule sent it back');
+  }
+  console.log('  walls are solid to a shoved ship; fighters take a fortress\'s corners in order');
+}
+
 // An enemy in among a defence's own blocks is shot when nothing is between it and the gun (owner, 21 Dec 2026: rockets
 // behind a barrier didn't fire at enemies coming through the gap, because the slice that way ran on into the far wall).
 {

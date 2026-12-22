@@ -63,6 +63,11 @@ export const NAV = { on: true };
 // by one, or stopping beside it, cost them far more ships. `on: false` is the old rule for everyone (tools/horror-range.mjs
 // measures both).
 export const HORROR_STAND = { on: true };
+// Big hulls (owner, 22 Dec 2026, Battle of Xanisra Major b15464: "a ship moved through walls to get inside the aegis… fighters
+// seemed to swarm in circles at the corners of the aegis's instead of attacking"). `wall`: a ship is never pushed out of a wall
+// on the far side (see collide / tileOverlap). `round`: a fighter going round its own side's big hull takes the corners in
+// order (see fighterDetour). `false` is the old rule for either (tools/wall-audit.mjs measures both).
+export const HULLS = { wall: true, round: true };
 const NAV_MARGIN = 80; // open space kept round the defences in a side's map
 const NAV_CELLS = 400000; // the map's cells are 4 blocks or bigger, so no map has more than about this many
 const NAV_CHECK = 10; // ticks between a ship's checks that its way to its target is clear
@@ -113,6 +118,7 @@ const WITCH_SPREAD = [-2.4, 2.4, -1.2, 1.2, 0]; // blocks to the side of straigh
 const FIGHTER_HUNT = 400, FIGHTER_NEAR = 80, FIGHTER_SAMPLE = 16, FIGHTER_LOOK = 20, FIGHTER_IDLE = 15;
 const FIGHTER_BURN = 1.3; // a fighter chasing an enemy fighter out of its gun range flies this much faster (catches up, then dogfights)
 const DETOUR_M = 30; // blocks round a big hull's grid in which a fighter with that hull in its way heads for a corner of it (fighterDetour, 14 Dec 2026)
+const DETOUR_R = 8, MARK_CELL = 4, MARK_TICKS = 20, MARK_MAX = 96, MARK_AHEAD = 3; // markField: squares of margin round the grid; marks this many squares apart share a map, kept this long; maps kept at once; squares a fighter looks along the way
 const FIGHTER_BEND = 30; // circling: blocks off the wanted distance from the hull at which a fighter turns fully in or out (1 Dec 2026)
 // Spacing between ships (see Battle.spacing): hull gap they try to keep, how hard it bends
 // their heading and slides them sideways, and how often it's refreshed.
@@ -400,6 +406,8 @@ export class Battle {
     this._ntx = 0; this._nty = 0; // nearest block square from nearTile
     this._collect = (o) => { this._near.push(o); };
     this._ob = new Float64Array(3 * 256); this._thread = false; // threadGap scratch, steerGoal's "on its way" flag
+    this._walls = []; // big hulls the ship being moved is up against (collide -> keepOut)
+    this._rem = new Float64Array(4); this.markFields = new Map(); this._markQ = null; // fighterDetour: the way on from each corner; the way to a mark among a big hull's arms (markField)
     this.newChunks = []; // wrecks made last tick: not in the grid the ships move by yet (see refreshNear)
     this.shoved = []; // debris pushed by ships since its last shove record
     this.cookoffs = []; // world x, y pairs of heavy-laser blocks destroyed this tick
@@ -1201,6 +1209,7 @@ export class Battle {
     const fresh = (e.id + this.now) % SPACING_EVERY === 0 || this.now - e.nbrT >= SPACING_EVERY;
     if (fresh) this.refreshNear(e);
     if (e.fixed) { e.vx = 0; e.vy = 0; e.va = 0; this.collide(e); return; } // defences hold their spot (and push debris off)
+    const wx = e.x + e.bcx * e.c - e.bcy * e.s, wy = e.y + e.bcx * e.s + e.bcy * e.c; // the middle of its box before it turns and moves (keepOut)
     const tg = e.targets[0];
     let tx, ty, hor = false; // hor: no enemy ship left, it is fighting the horror nearest to it (HORROR_STAND)
     const disarmed = !armedShip(e) || this.routedTeams[e.team] === 1; // routed sides run too
@@ -1374,6 +1383,7 @@ export class Battle {
     }
     this.collide(e);
     e.x += e.vx * DT; e.y += e.vy * DT;
+    if (this._walls.length) this.keepOut(e, wx, wy);
   }
 
 
@@ -1901,12 +1911,15 @@ export class Battle {
     const R = e.radius, near = e.nbr;
     const ehw = e.bhw, ehh = e.bhh;
     const ex = e.x + e.bcx * e.c - e.bcy * e.s, ey = e.y + e.bcx * e.s + e.bcy * e.c;
+    const walls = this._walls, wall = HULLS.wall && !e.tiles && !e.fixed;
+    walls.length = 0;
     for (let n = 0; n < near.length; n++) {
       const o = near[n];
       if (o === e || o.dead || o.retired) continue;
       const own = o.kind === CHUNK && o.parent === e.id; // broke off this ship: ignore until clear of it
       const dx = o.x + o.bcx * o.c - o.bcy * o.s - ex, dy = o.y + o.bcx * o.s + o.bcy * o.c - ey;
       if (dx * dx + dy * dy > (R + o.radius) ** 2) { if (own) o.parent = -1; continue; }
+      if (wall && o.tiles && o.kind === SHIP) walls.push(o); // a fortress or a giant close by: move() keeps e out of its walls (keepOut)
       // Separating axes: e's forward and side, then o's. Keep the one with the least overlap.
       let best = Infinity, bx = 0, by = 0;
       for (let k = 0; k < 4; k++) {
@@ -1964,6 +1977,62 @@ export class Battle {
         if (!o.shoved) { o.shoved = true; this.shoved.push(o); }
       }
     }
+  }
+
+  /** Is world point (x, y) on a square of big hull o that holds blocks? */
+  onBlocks(o, x, y) {
+    const dx = x - o.x, dy = y - o.y;
+    const tx = Math.floor((dx * o.c + dy * o.s + o.w / 2) / TILE), ty = Math.floor((-dx * o.s + dy * o.c + o.h / 2) / TILE);
+    return tx >= 0 && ty >= 0 && tx < o.tw && ty < o.th && o.tiles[ty * o.tw + tx] === 1;
+  }
+
+  /**
+   * Walls are solid (owner, 22 Dec 2026, Battle of Xanisra Major b15464: "a ship moved through walls to get inside the aegis"): 50
+   * flankers crowded into the angle between two arms of an Aegis pushed each other harder than the wall pushed back (a wall gives at
+   * most 2 blocks a tick, every neighbour adds its own shove), a ship's middle went into the wall, and from there "the short way out"
+   * (tileOverlap) was the far side: 28 ships ended up in the closed-in spaces inside the fortress. Now a ship's middle (of its box of
+   * live blocks) never goes onto a square of a fortress's or a giant's hull that holds blocks: the step that would put it there (or
+   * right across one) is cut down to the part along one of the hull's own two directions that stays clear, so it slides along the
+   * wall, and the speed into the wall is lost. The step counts its turn too (a shot-up ship's box is off its middle and swings as
+   * it turns). A ship already in a wall when its step began (a giant sailed onto it, or it lost the blocks on its far side) is left
+   * to tileOverlap's short way out. (px, py): where the middle of its box was before this tick's turn and step; this._walls: the
+   * big hulls near it (collide).
+   */
+  keepOut(e, px, py) {
+    for (const B of this._walls) {
+      const mx = e.x + e.bcx * e.c - e.bcy * e.s - px, my = e.y + e.bcx * e.s + e.bcy * e.c - py;
+      if (!this.wallOn(B, px, py, mx, my) || this.onBlocks(B, px, py)) continue;
+      const c = B.c, s = B.s, lx = mx * c + my * s, ly = -mx * s + my * c; // the step in the hull's frame
+      const ax = lx * c, ay = lx * s, bx = -ly * s, by = ly * c;
+      const okA = lx !== 0 && !this.wallOn(B, px, py, ax, ay), okB = ly !== 0 && !this.wallOn(B, px, py, bx, by);
+      const keepA = okA && (!okB || Math.abs(lx) >= Math.abs(ly)), keepB = okB && !keepA;
+      e.x += (keepA ? ax : keepB ? bx : 0) - mx; e.y += (keepA ? ay : keepB ? by : 0) - my;
+      let vl = e.vx * c + e.vy * s, vt = -e.vx * s + e.vy * c;
+      if (!keepA && vl * lx > 0) vl = 0;
+      if (!keepB && vt * ly > 0) vt = 0;
+      e.vx = vl * c - vt * s; e.vy = vl * s + vt * c;
+    }
+  }
+
+  /**
+   * Does the step (mx, my) from (px, py) end on, or cross, a square of big hull o that holds blocks (looked at every 2 blocks), or
+   * slip cornerwise between two such squares (a wall shot down to a chain of squares touching at their corners is still a wall)?
+   */
+  wallOn(o, px, py, mx, my) {
+    const n = Math.max(1, Math.ceil(Math.hypot(mx, my) / 2)), tw = o.tw, th = o.th, T = o.tiles;
+    const dx = px - o.x, dy = py - o.y, sx = (mx * o.c + my * o.s) / n, sy = (-mx * o.s + my * o.c) / n;
+    let gx = dx * o.c + dy * o.s + o.w / 2, gy = -dx * o.s + dy * o.c + o.h / 2;
+    let tx0 = Math.floor(gx / TILE), ty0 = Math.floor(gy / TILE);
+    for (let k = 1; k <= n; k++) {
+      gx += sx; gy += sy;
+      const tx = Math.floor(gx / TILE), ty = Math.floor(gy / TILE);
+      if (tx === tx0 && ty === ty0) continue;
+      const inX = tx >= 0 && tx < tw, inY = ty >= 0 && ty < th, inX0 = tx0 >= 0 && tx0 < tw, inY0 = ty0 >= 0 && ty0 < th;
+      if (inX && inY && T[ty * tw + tx] === 1) return true;
+      if (tx !== tx0 && ty !== ty0 && inX && inY0 && T[ty0 * tw + tx] === 1 && inX0 && inY && T[ty * tw + tx0] === 1) return true;
+      tx0 = tx; ty0 = ty;
+    }
+    return false;
   }
 
   /**
@@ -2126,25 +2195,6 @@ export class Battle {
       }
       D[i] = v;
     }
-    // And the other way round (1 Dec 2026): distance from every tile holding blocks to the nearest open one
-    // (outside the grid counts as open), so a ship that ends up inside solid hull knows the short way out.
-    if (!e.odist || e.odist.length !== n) e.odist = new Float32Array(n);
-    const O = e.odist;
-    for (let i = 0; i < n; i++) O[i] = T[i] ? 1e9 : 0;
-    for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) {
-      const i = y * tw + x; let v = O[i];
-      if (!v) continue;
-      v = Math.min(v, x > 0 ? O[i - 1] + 1 : 1, y > 0 ? O[i - tw] + 1 : 1);
-      if (y > 0) { if (x > 0 && O[i - tw - 1] + R2 < v) v = O[i - tw - 1] + R2; if (x < tw - 1 && O[i - tw + 1] + R2 < v) v = O[i - tw + 1] + R2; }
-      O[i] = v;
-    }
-    for (let y = th - 1; y >= 0; y--) for (let x = tw - 1; x >= 0; x--) {
-      const i = y * tw + x; let v = O[i];
-      if (!v) continue;
-      v = Math.min(v, x < tw - 1 ? O[i + 1] + 1 : 1, y < th - 1 ? O[i + tw] + 1 : 1);
-      if (y < th - 1) { if (x < tw - 1 && O[i + tw + 1] + R2 < v) v = O[i + tw + 1] + R2; if (x > 0 && O[i + tw - 1] + R2 < v) v = O[i + tw - 1] + R2; }
-      O[i] = v;
-    }
     // The way out of the grid (14 Dec 2026, fighterDetour): steps over open squares from each open square to the grid's edge (diagonal
     // only where both squares beside it are open, so it never squeezes between two corners). Closed-in squares stay at 1e9.
     if (!e.xdist || e.xdist.length !== n) { e.xdist = new Float32Array(n); e.xq = new Int32Array(n); }
@@ -2165,6 +2215,28 @@ export class Battle {
         if (ox && oy && (T[y * tw + nx] || T[ny * tw + x])) continue;
         X[j] = v + (ox && oy ? R2 : 1); Q[qt++] = j;
       }
+    }
+    // And the other way round (1 Dec 2026): distance from every tile holding blocks to the nearest open one
+    // (outside the grid counts as open), so a ship that ends up inside solid hull knows the short way out.
+    if (!e.odist || e.odist.length !== n) e.odist = new Float32Array(n);
+    const O = e.odist;
+    // (22 Dec 2026, HULLS.wall: a closed-in space inside the hull is no way out. A ship squeezed into a wall beside one was pushed on
+    // into it, "through walls to get inside the aegis".)
+    const shut = HULLS.wall;
+    for (let i = 0; i < n; i++) O[i] = T[i] || (shut && X[i] >= 1e9) ? 1e9 : 0;
+    for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) {
+      const i = y * tw + x; let v = O[i];
+      if (!v) continue;
+      v = Math.min(v, x > 0 ? O[i - 1] + 1 : 1, y > 0 ? O[i - tw] + 1 : 1);
+      if (y > 0) { if (x > 0 && O[i - tw - 1] + R2 < v) v = O[i - tw - 1] + R2; if (x < tw - 1 && O[i - tw + 1] + R2 < v) v = O[i - tw + 1] + R2; }
+      O[i] = v;
+    }
+    for (let y = th - 1; y >= 0; y--) for (let x = tw - 1; x >= 0; x--) {
+      const i = y * tw + x; let v = O[i];
+      if (!v) continue;
+      v = Math.min(v, x < tw - 1 ? O[i + 1] + 1 : 1, y < th - 1 ? O[i + tw] + 1 : 1);
+      if (y < th - 1) { if (x < tw - 1 && O[i + tw + 1] + R2 < v) v = O[i + tw + 1] + R2; if (x > 0 && O[i + tw - 1] + R2 < v) v = O[i + tw - 1] + R2; }
+      O[i] = v;
     }
     e.tdirty = false; e.tdistT = this.now;
   }
@@ -4187,6 +4259,9 @@ export class Battle {
       const ex = ax - o.x, ey = ay - o.y, tx = ex * o.c + ey * o.s, ty = -ex * o.s + ey * o.c;
       if (!this.tilesOnLine(o, lx, ly, tx, ty)) return;
       let la = NaN;
+      // What it's after is in among this hull's arms (or right beside it): the way there over open squares (markField).
+      if (HULLS.round && Math.abs(tx) < hw + M && Math.abs(ty) < hh + M) la = this.markWay(o, lx, ly, tx, ty);
+      if (la === la) { /* found */ } else
       if (Math.abs(lx) < hw && Math.abs(ly) < hh) { // in the grid: one square nearer the way out
         if (!o.tdist || (o.tdirty && this.now - o.tdistT >= 10)) this.buildTileDist(o);
         const X = o.xdist, T = o.tiles, tw = o.tw, th = o.th, gx = lx + hw, gy = ly + hh, cx = Math.floor(gx / TILE), cy = Math.floor(gy / TILE);
@@ -4211,7 +4286,23 @@ export class Battle {
       } else { // just outside: the corner (half the margin out) that makes the way round shortest, not one it is already at
         const kx = hw + M / 2, ky = hh + M / 2;
         let bd = Infinity;
-        for (let q = 0; q < 4; q++) {
+        if (HULLS.round) {
+          // The corners in order (22 Dec 2026): how far it still is from each corner, straight on if the hull's box isn't in the way,
+          // else by the next corner along; then the corner it can fly straight to with the shortest way in all. (Before, a fighter at a
+          // corner from which the hull was still in the way was sent to the next corner, and eight blocks on back to the first, "the
+          // corner that makes the way shortest": Xanisra Major, 60% of an Aegis's fighters' time spent circling its corners.)
+          const rem = this._rem;
+          for (let q = 0; q < 4; q++) { const qx = q & 1 ? kx : -kx, qy = q & 2 ? ky : -ky; rem[q] = this.segHitsBox(qx, qy, tx, ty, hw, hh) ? Infinity : Math.hypot(tx - qx, ty - qy); }
+          for (let pass = 0; pass < 2; pass++) for (let q = 0; q < 4; q++) rem[q] = Math.min(rem[q], 2 * kx + rem[q ^ 1], 2 * ky + rem[q ^ 2]);
+          let br = Infinity;
+          for (let q = 0; q < 4; q++) {
+            const qx = q & 1 ? kx : -kx, qy = q & 2 ? ky : -ky, d0 = Math.hypot(qx - lx, qy - ly);
+            if (rem[q] === Infinity || d0 < 1 || this.segHitsBox(lx, ly, qx, qy, hw, hh)) continue;
+            const d = d0 + rem[q];
+            if (d < bd - 1e-6 || (d < bd + 1e-6 && rem[q] < br)) { bd = d; br = rem[q]; la = Math.atan2(qy - ly, qx - lx); }
+          }
+        }
+        if (la !== la) for (let q = 0; q < 4; q++) {
           const qx = q & 1 ? kx : -kx, qy = q & 2 ? ky : -ky, d0 = Math.hypot(qx - lx, qy - ly);
           if (d0 < 8 || this.segHitsBox(lx, ly, qx, qy, hw, hh)) continue;
           const d = d0 + Math.hypot(tx - qx, ty - qy);
@@ -4223,6 +4314,80 @@ export class Battle {
       this._dtr = o;
     });
     return best;
+  }
+
+  /**
+   * The way for a fighter to a mark in among the arms of its own side's big hull o (22 Dec 2026, HULLS.round): steps over open
+   * squares from every square of o's grid, and of a margin DETOUR_R squares round it (so the way can lead round the outside of an
+   * arm), to the square of (tx, ty) (o's frame, blocks from its middle). Diagonal steps only where both squares beside are open,
+   * as for the way out (buildTileDist). One map serves every mark within MARK_CELL squares for MARK_TICKS ticks (and until the hull
+   * loses blocks); at most MARK_MAX maps are kept. Sixteenths of a square in a Uint16Array, 0xffff = no way. null: the mark is
+   * outside the margin.
+   */
+  markField(o, tx, ty) {
+    const R = DETOUR_R, tw = o.tw, th = o.th, ew = tw + 2 * R, eh = th + 2 * R;
+    const cx = Math.floor((tx + o.w / 2) / TILE) + R, cy = Math.floor((ty + o.h / 2) / TILE) + R;
+    if (cx < 0 || cy < 0 || cx >= ew || cy >= eh) return null;
+    if (!o.tdist || (o.tdirty && this.now - o.tdistT >= 10)) this.buildTileDist(o);
+    const key = (o.id * 512 + ((cy / MARK_CELL) | 0)) * 512 + ((cx / MARK_CELL) | 0);
+    let f = this.markFields.get(key);
+    if (f && f.hull === o.tdistT && this.now - f.t < MARK_TICKS) return f;
+    if (!f) {
+      if (this.markFields.size >= MARK_MAX) this.markFields.clear();
+      this.markFields.set(key, f = { d: new Uint16Array(ew * eh), q: null, t: 0, hull: 0, ew, eh });
+    }
+    const D = f.d, T = o.tiles, Q = this._markQ && this._markQ.length >= ew * eh ? this._markQ : (this._markQ = new Int32Array(ew * eh));
+    f.t = this.now; f.hull = o.tdistT;
+    D.fill(0xffff);
+    const open = (x, y) => { const gx = x - R, gy = y - R; return gx < 0 || gy < 0 || gx >= tw || gy >= th || !T[gy * tw + gx]; };
+    let qh = 0, qt = 0;
+    // From the mark's own square; if that one holds blocks (it is hard against a wall), from the open squares beside it.
+    if (open(cx, cy)) { D[cy * ew + cx] = 0; Q[qt++] = cy * ew + cx; }
+    else for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+      const nx = cx + ox, ny = cy + oy;
+      if (nx >= 0 && ny >= 0 && nx < ew && ny < eh && open(nx, ny)) { D[ny * ew + nx] = 0; Q[qt++] = ny * ew + nx; }
+    }
+    while (qh < qt) {
+      const i = Q[qh++], x = i % ew, y = (i / ew) | 0, v = D[i];
+      for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+        if (!ox && !oy) continue;
+        const nx = x + ox, ny = y + oy;
+        if (nx < 0 || ny < 0 || nx >= ew || ny >= eh) continue;
+        const j = ny * ew + nx;
+        if (D[j] !== 0xffff || !open(nx, ny)) continue;
+        if (ox && oy && (!open(nx, y) || !open(x, ny))) continue;
+        D[j] = Math.min(0xfffe, v + (ox && oy ? 23 : 16)); Q[qt++] = j;
+      }
+    }
+    return f;
+  }
+
+  /** The heading (o's frame) from (lx, ly) along markField's way to (tx, ty), looking MARK_AHEAD squares on; NaN: no way from here. */
+  markWay(o, lx, ly, tx, ty) {
+    const f = this.markField(o, tx, ty);
+    if (!f) return NaN;
+    const R = DETOUR_R, D = f.d, ew = f.ew, eh = f.eh, T = o.tiles, tw = o.tw, th = o.th;
+    const gx = lx + o.w / 2 + R * TILE, gy = ly + o.h / 2 + R * TILE;
+    let cx = Math.floor(gx / TILE), cy = Math.floor(gy / TILE);
+    if (cx < 0 || cy < 0 || cx >= ew || cy >= eh) return NaN;
+    let v = D[cy * ew + cx];
+    if (v === 0xffff || v === 0) return NaN;
+    const open = (x, y) => { const ax = x - R, ay = y - R; return ax < 0 || ay < 0 || ax >= tw || ay >= th || !T[ay * tw + ax]; };
+    let moved = false;
+    for (let k = 0; k < MARK_AHEAD && v > 0; k++) {
+      let bv = v, bx = -1, by = -1;
+      for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+        const nx = cx + ox, ny = cy + oy;
+        if ((!ox && !oy) || nx < 0 || ny < 0 || nx >= ew || ny >= eh) continue;
+        const u = D[ny * ew + nx];
+        if (u >= bv) continue;
+        if (ox && oy && (!open(nx, cy) || !open(cx, ny))) continue;
+        bv = u; bx = nx; by = ny;
+      }
+      if (bx < 0) break;
+      cx = bx; cy = by; v = bv; moved = true;
+    }
+    return moved ? Math.atan2((cy + 0.5) * TILE - gy, (cx + 0.5) * TILE - gx) : NaN;
   }
 
   /** Does the line from (x0, y0) to (x1, y1), in o's frame (blocks from its middle), cross a square of o's that holds blocks? */

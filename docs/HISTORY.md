@@ -14,6 +14,42 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Ships squeezed through an Aegis's walls; its fighters circling its corners (owner, 22 Dec 2026: "a ship moved through walls to get
+inside the aegis just after 2 minutes. fighters seemed to swarm in circles at the corners of the aegis's instead of attacking"; replay
+Battle of Xanisra Major b15464, 655 ships, 904 s to the time limit: 4 Aegis Star Citadel III + 60 corvette defences against 591 ships).**
+**NOT live yet** (on `v3-dev`, shown to him first). Nothing asked (two fixes; no rule of his changed).
+- Found in his replay (the ships' tracks against the fortress's live blocks): ~50 "Machine gun rogue" flankers (11×17) crowded into
+  the angle between two arms of one Aegis, circling it as flankers do. From 125.6 s on 28 of them ended up in the closed-in spaces
+  inside the arms. Cause: a wall pushes a ship back 2 blocks a tick at most while every neighbour in the crowd adds its own shove, so
+  a ship's middle went into the wall, and from there "the short way out" (`tileOverlap`, 1 Dec) was the far side or a closed-in space.
+- Fighters: the Aegis's own (12,009 launched in the battle) sat in knots at the corners of its grid. Cause (`fighterDetour`, 14 Dec): at
+  a corner from which the fortress was still in the way it was sent to the next corner, and 8 blocks on, back to the first ("the
+  corner that makes the way shortest" always being the one right behind it). It shows whenever the mark is straight ahead of the
+  fortress and the fighter comes from a back bay, which with fortresses side by side is nearly always.
+- Changed (`src/sim/battle.js`, switch `HULLS = { wall, round }`, both on; off = the old rule, for measuring):
+  - `keepOut` / `wallOn` / `onBlocks`, called at the end of `move()`: the middle of a ship's box of live blocks never goes onto a
+    square (TILE) of a fortress's or giant ship's hull that holds blocks, nor right across one, nor cornerwise between two (a wall
+    shot down to squares touching at corners). The step, turn included, is cut to the part along one of the hull's two directions
+    that stays clear (it slides along the wall) and the speed into the wall is lost. `collide` lists the big hulls near (`_walls`).
+    Not for wrecks, and a ship already in a wall when its step began (a giant sailed onto it) still takes the short way out.
+  - `buildTileDist`: the open-distance map (`odist`, the short way out of a wall) no longer counts closed-in spaces as open.
+  - `fighterDetour`: the corners in order (the way on from each corner round the box, then the corner it can fly straight to with the
+    shortest way in all), and for a mark in among the hull's arms or within DETOUR_M of its grid `markField` / `markWay`: steps over
+    open squares (plus a margin of 8 squares round the grid) to the mark's square, one map shared by marks within 4 squares for 2 s,
+    at most 96 kept (Uint16, ~70 KB each for an Aegis III). Own side's and allies' hulls only, as before.
+- Measured with the new `tools/wall-audit.mjs` (re-fights a replay page; `--old` for the live rules), Xanisra Major, 300 s, seed 1, old
+  → new: ship-seconds with the middle in a fortress wall 2,127 → 1; ships shut inside a fortress 18 (the first at 128 s) → 0;
+  the Aegis's fighters' time within 45 blocks of a corner of their own fortress 59.9% → 3.0%, within gun range of what they're after
+  1.7% → 5.9%; survivors 9 : 289 → 20 : 278 (the fortress's fighters now fight). Small ships with their middle in one of their own
+  side's moving giants (the Beetle Leviathans sail onto them): 465 → 226 ship-seconds, left as it is. Compute 102 s → 101 s side by
+  side; bench 1,000 vs 1,000 identical shot for shot (no big hulls in it), 20.5 s old / 19.4 s new side by side.
+- Test in `tools/test-designer.mjs` (a ship shoved 8 blocks a tick into an Aegis II wall never has its middle in it; a fighter 12
+  blocks past a back corner flies on to the next; both fail with `HULLS` off). `npm run build` done; the full `npm test` still to
+  run before it goes live (only `test-designer` and the bench were run: owner asked to keep checks light). Patch note
+  `2026-12-22-solid-walls`. Replays sent: `xanisra-major-before.html` / `xanisra-major-after.html` (the first 300 s re-fought).
+- Seen and left alone: the flankers still crowd into the angle between the arms and circle there (that is the Flanker stance at a
+  star-shaped hull; his to decide).
+
 **Ships with only horror pods: investigated, a change built and NOT kept (owner, 22 Dec 2026: "ships with only horrors pods as there
 weapons should charge at the enemy so the horror pod range should be a close range weapon even though it doesn't attack. That may be how
 it already works… (He said ships with only horrors pods don't move towards the enemy as fast as they should)"; after the numbers: "Ah

@@ -8,6 +8,13 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-22-solid-walls', date: '22 Dec 2026', title: 'Solid fortress walls; fighters fly round their own fortress',
+    items: [
+      "Fixed: a crowd of ships packed against an Aegis fortress could squeeze one of them right through a wall, and it ended up shut inside the fortress. Walls are solid now: a ship pushed against a fortress or a giant ship slides along the wall and never comes out on the far side.",
+      "Fixed: fighters launched from a big fortress circled at its corners instead of attacking. A fighter with its own side's fortress in the way now goes round it corner by corner and straight on to its target, and it finds the way in to enemies that have flown in between the fortress's arms.",
+    ],
+  },
+  {
     id: '2026-12-22-horrors-left', date: '22 Dec 2026', title: 'Long-range ships keep their distance from horrors',
     items: [
       "Fixed: once only horrors were left to fight, long-range ships stopped fighting the way their stance says and flew straight into the middle of the horrors. Artillery, Skirmisher and Front line ships now go for the horror nearest to them and keep their stance's distance from it, just as they do against ships: Artillery holds there with its guns on it and backs off when pressed, Skirmishers turn and open the range.",
