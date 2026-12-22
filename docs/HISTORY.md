@@ -15,7 +15,7 @@ the end still applies.
 ## Version 3.0 (started 5 Dec 2026)
 
 **Won, but someone else got the world: no longer sent home as beaten (owner, 23 Dec 2026: "how come goo's fleet is retreating after they
-won the battle for Orura?", then "goo didn't lose the 3 way battle earlier though?").** **On `v3-dev`, not live yet.**
+won the battle for Orura?", then "goo didn't lose the 3 way battle earlier though?").** **Live 23 Dec 2026** (owner: "good job, go live"; all tests passed, `v3-dev` fast-forwarded onto `main`).
 - Found in his balance data (22 Dec export): Goo (382 ships) and Lil Juana (1,114), trading, not allied, beat Eni (942) at Tararvex II
   (b16510, 06:37 Sydney). Juana had started the siege, so she got the world; Goo's 174 ships had destroyed 4.8M of Eni's 5.5M and were
   still on the field, but `siegeEnds` sent every fleet not allied with the winner through `fallBack` = "beaten, all the way home".
