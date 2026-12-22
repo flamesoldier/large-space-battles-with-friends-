@@ -14,6 +14,19 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Admirals' ships in the designer's Start from menu (owner, 23 Dec 2026, a player's request: "Can you make an update so i can see my
+admiral ships in use on the designer").** **NOT LIVE yet** (on `v3-dev`, waiting for "make it live").
+- Start from has a new group **Your admirals' ships**: one line per design in use by your active admirals, "Iron Duke: Admiral Dmitri
+  Dunmore, level 3" (several admirals on one design: two names and "N more"), highest level first. After your shipyards' ships in the
+  ship, merchant, defence and simulator designers; first when redesigning an admiral's ship. Ready-made ships are listed too; admirals
+  in reserve (`active` false) and other players' admirals aren't.
+- Code: `designerInfo()` (`src/galaxy/app.js`) adds `admirals: [{ name, level }]` to those designs (in the merchant designer they come as
+  `startOnly`, so its test battles are unchanged); `addYardTemplates` / `admiralsText` (`src/designer/app.js`). Page only: nothing on
+  the server, the save or the battles changes. It loads the ship as designed, not an admiral's own stance set from Fleet and admirals.
+- Checked in headless Chrome on a made-up galaxy: the menu in all five designers, loading in two, no page errors.
+- Known, not changed: a shipyard building an admiral's ship exactly (same blocks, name, stance) shares its world design, marked
+  `flagship`, so those ships can't be hired as pirates and aren't rated by the war council. Was already possible; any change or new name avoids it.
+
 **Won, but someone else got the world: no longer sent home as beaten (owner, 23 Dec 2026: "how come goo's fleet is retreating after they
 won the battle for Orura?", then "goo didn't lose the 3 way battle earlier though?").** **Live 23 Dec 2026** (owner: "good job, go live"; all tests passed, `v3-dev` fast-forwarded onto `main`).
 - Found in his balance data (22 Dec export): Goo (382 ships) and Lil Juana (1,114), trading, not allied, beat Eni (942) at Tararvex II

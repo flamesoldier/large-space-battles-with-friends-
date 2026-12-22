@@ -172,7 +172,7 @@ tpl.addEventListener('change', () => {
 
 // Opened from the galaxy: "Start from" also lists the designs your shipyards build, and in the
 // defence designer the defences you've already built come first.
-function addYardTemplates(list, defence = false, merchant = false) {
+function addYardTemplates(list, defence = false, merchant = false, flagship = false) {
   const group = (label, pick) => {
     const mine = list.map((o, k) => [o, k]).filter(([o]) => pick(o));
     if (!mine.length) return null;
@@ -189,6 +189,21 @@ function addYardTemplates(list, defence = false, merchant = false) {
   const war = !defence && group('Your shipyards', (o) => o.yard && !o.merchant), mer = !defence && group('Your merchant shipyards', (o) => o.yard && o.merchant);
   for (const g of merchant ? [mer, war] : [war, mer]) if (g) tpl.insertBefore(g, blank);
   if (defence) { const yards = group('Your shipyards', (o) => o.yard); if (yards) tpl.insertBefore(yards, blank); }
+  // 23 Dec 2026 (a player's request): the ships your admirals command now, with who flies each; first when designing an admiral's ship.
+  const adm = list.map((o, k) => [o, k]).filter(([o]) => o.admirals?.length);
+  if (adm.length) {
+    const top = (o) => Math.max(...o.admirals.map((A) => A.level)), grp = document.createElement('optgroup');
+    grp.label = 'Your admirals\' ships';
+    adm.sort(([a], [b]) => top(b) - top(a) || a.name.localeCompare(b.name));
+    for (const [o, k] of adm) grp.append(new Option(`${o.name}: ${admiralsText(o.admirals)}`, `y${k}`));
+    tpl.insertBefore(grp, flagship ? [...tpl.children].find((e) => e.tagName === 'OPTGROUP') || blank : blank);
+  }
+}
+/** Who flies a ship: "Admiral Vega, level 3", or "Admirals Vega, Kato and 3 more" when several share one design. */
+function admiralsText(list) {
+  const L = [...list].sort((a, b) => b.level - a.level);
+  if (L.length === 1) return `Admiral ${L[0].name}, level ${L[0].level}`;
+  return `Admirals ${L.length === 2 ? `${L[0].name} and ${L[1].name}` : `${L[0].name}, ${L[1].name} and ${L.length - 2} more`}`;
 }
 
 // Defence designer: the ready-made Aegis fortresses (owner, 12 Nov 2026), after your own defences.
@@ -204,7 +219,7 @@ function addFortressTemplates() {
     const o = new Option(`${f.name}: ${f.blurb}`, `f${k}`); grp.append(o);
     loadFortress(k).then((d) => { o.text = `${f.name} (${fmt(defensePrice(d))} cr): ${f.blurb}`; }).catch(() => {});
   });
-  const yards = [...tpl.querySelectorAll('optgroup')].find((g) => g.label === 'Your shipyards');
+  const yards = [...tpl.querySelectorAll('optgroup')].find((g) => g.label === 'Your shipyards' || g.label === 'Your admirals\' ships');
   tpl.insertBefore(grp, yards || [...tpl.options].find((o) => o.value === 'blank'));
 }
 
@@ -2089,7 +2104,7 @@ function syncEmbedMode() {
 if (window.parent !== window) {
   addEventListener('message', (e) => {
     if (e.source !== window.parent || e.data?.type !== 'lsb-designer-embed') return;
-    if (e.data.designs && !embed?.designs?.length) addYardTemplates(e.data.designs, e.data.mode === 'defense', e.data.mode === 'merchant');
+    if (e.data.designs && !embed?.designs?.length) addYardTemplates(e.data.designs, e.data.mode === 'defense', e.data.mode === 'merchant', e.data.mode === 'flagship');
     embed = { ...e.data, designs: e.data.designs || embed?.designs || [] }; // designs come with the first message only
     if (e.data.mode !== 'sim') applyResearch(e.data.locked); // 3.0 research
     if (e.data.guide === 'basic' && e.data.mode === 'yard' && !guideStarted) startGuide(); // the guided tutorial (11 Dec 2026)

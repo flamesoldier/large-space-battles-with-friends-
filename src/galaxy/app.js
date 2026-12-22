@@ -2683,7 +2683,10 @@ function designerInfo(withDesigns = false) {
     const myYards = new Set(world.planets.filter((p) => p.owner === ui.me).flatMap((p) => [...p.yards, ...(p.myards || [])].map((y) => y.design))); // 18 Dec 2026: merchant shipyards' ships too
     const mer = designerMode === 'merchant' || designerMode === 'medit' || designerMode === 'meditall', ship = mer || ['yard', 'edit', 'editall', 'flagship'].includes(designerMode);
     // 18 Dec 2026 (owner): the other kind's shipyard ships come too, marked startOnly (Start from only, not test battles).
-    info.designs = Object.values(world.designs).filter((d) => !!d.merchant === mer || (ship && myYards.has(d.id))).map((d) => ({ name: d.name, owner: d.owner === null ? 'Militia' : playerName(world, d.owner), mine: d.owner === ui.me, yard: myYards.has(d.id), merchant: !!d.merchant, startOnly: !!d.merchant !== mer, defence: d.owner === ui.me && !!d.fixed, fixed: !!d.fixed, data: d.data }));
+    // 23 Dec 2026: and the ships your admirals command now, each marked with who flies it (Start from's own group, highest level first).
+    const flags = new Map();
+    for (const A of admiralsOf(world, ui.me)) if (A.active) { if (!flags.has(A.ship)) flags.set(A.ship, []); flags.get(A.ship).push({ name: A.name, level: A.level }); }
+    info.designs = Object.values(world.designs).filter((d) => !!d.merchant === mer || (ship && (myYards.has(d.id) || flags.has(d.id)))).map((d) => ({ name: d.name, admirals: flags.get(d.id), owner: d.owner === null ? 'Militia' : playerName(world, d.owner), mine: d.owner === ui.me, yard: myYards.has(d.id), merchant: !!d.merchant, startOnly: !!d.merchant !== mer, defence: d.owner === ui.me && !!d.fixed, fixed: !!d.fixed, data: d.data }));
   }
   return info;
 }
