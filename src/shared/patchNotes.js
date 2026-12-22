@@ -8,13 +8,6 @@
 
 export const PATCH_NOTES = [
   {
-    id: '2026-12-22-pod-ships', date: '22 Dec 2026', title: 'Ships with only horror pods go straight in',
-    items: [
-      "Ships whose only weapons are horror pods no longer hold back on the way in. In the Charge, Flanker and Raider stances they used to keep station just ahead of your main fleet until it was about to open fire, so with a slower main fleet they crawled in at its speed. Now they fly at the enemy at full speed from the start.",
-      "Nothing else about them changes: with no guns they already fought at point-blank distance in every stance. Ships that have guns as well as pods still go in with the main fleet as before.",
-    ],
-  },
-  {
     id: '2026-12-22-horrors-left', date: '22 Dec 2026', title: 'Long-range ships keep their distance from horrors',
     items: [
       "Fixed: once only horrors were left to fight, long-range ships stopped fighting the way their stance says and flew straight into the middle of the horrors. Artillery, Skirmisher and Front line ships now go for the horror nearest to them and keep their stance's distance from it, just as they do against ships: Artillery holds there with its guns on it and backs off when pressed, Skirmishers turn and open the range.",

@@ -53,15 +53,6 @@ const SHIP = 0, CHUNK = 1;
 // fortress they were behind; "defences generate no fly zones but only for allies but i still want ships to be able
 // to weave through defences"). See navGrid / navHeading.
 export const NAV = { on: true };
-// Ships with only horror pods go straight in (owner, 22 Dec 2026: "ships with only horrors pods as there weapons should charge at
-// the enemy… (He said ships with only horrors pods don't move towards the enemy as fast as they should)"). Their stance distance
-// was already point blank in every stance (no gun: 27 to 36 blocks). What held them back: in a close-in stance (Charge,
-// Flanker, Raider) they kept station just ahead of their own main body until it was about to open fire, like every close-in
-// ship (laneIn), so with a slower main body they crawled in at its speed. A ship whose only weapons are pods has nothing to
-// wait for: it never keeps station, and it is not counted in the main body the gun ships wait for either. `on: false` is the
-// old rule (tools/pod-charge.mjs measures both).
-export const POD_RUSH = { on: true };
-const podOnly = (e) => POD_RUSH.on && e.weapons.length === 0 && e.pods !== null && e.pods.up > 0;
 // Only horrors left to fight (owner, 22 Dec 2026: a player "noticed that long range ships fight normally but then when only
 // horrors are left to fight they charge either at the horrors or maybe the center of the field"): with no enemy ship left a ship
 // flew straight at the middle of all the horrors (8 Dec 2026) and never stopped at its stance's distance, because the stance
@@ -941,7 +932,7 @@ export class Battle {
           for (const e of this.armed[t]) {
             if (e.fixed || e.still) continue;
             mob++;
-            if (e.closeIn || podOnly(e)) continue; // (pod-only ships go straight in: not a body to wait for)
+            if (e.closeIn) continue;
             const p = e.x * ux + e.y * uy; n++; sp += p; sp2 += p * p; sv += e.vx * ux + e.vy * uy;
           }
           if (n < 3 || n < mob * 0.15) this.meleeGo[t] = 1; // no main body to wait for
@@ -1750,7 +1741,7 @@ export class Battle {
     let near = Infinity;
     for (const o of e.targets) { const d = (o.x - e.x) ** 2 + (o.y - e.y) ** 2; if (d < near) near = d; }
     const close = near < CHARGE_NEAR * CHARGE_NEAR;
-    if (!this.meleeGo[t] && !close && !podOnly(e)) { // (a ship with only horror pods never waits: POD_RUSH)
+    if (!this.meleeGo[t] && !close) {
       const ahead = e.x * ux + e.y * uy - this.bodyFront[t], k = this.bodyV[t] / (e.maxSpeed + 1e-9) + (CHARGE_LEAD - ahead) / 100;
       this._mk = k < 0.15 ? 0.15 : k > 1 ? 1 : k;
     } else if (close) return null;

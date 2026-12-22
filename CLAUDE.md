@@ -106,7 +106,7 @@ Battles and weapons
   thrust; 14 Dec), kept as strong in a battle as before. Pod horrors: green, three mouths each firing over its third,
   hostile to everyone, immune to interdimensional damage; horror worlds sit like militia.
 - Laser beams and plasma bolts **stop at the first enemy horror** (pod, Aurora, Inferno, Umbra) and do their full damage to it (14 Dec). Fighters only route round their own side's big hulls.
-- Ships with only horror pods (22 Dec, `POD_RUSH`) go straight in at full speed: they never keep station ahead of the main body, and aren't counted in it; ships with guns too are unchanged.
+- Ships with only horror pods wait for the main body like every close-in ship (22 Dec: letting them charge straight in was built, measured and **declined**: pods are strong enough; HISTORY.md).
 - Only horrors left to fight (22 Dec, `HORROR_STAND`): Artillery, Skirmisher and Front line keep their stance's distance from the nearest horror; Charge, Flanker and Raider make passes through the horrors' middle as before (measured: better for them).
 - Horror unit prices (14 Dec, from measured value): Aurora circle 8,000, Inferno gate 11,500, Umbra mirror 6,500.
 - Support abilities every 30 s, reach 800, one creature gift per ship, the angel never tops a shield up.

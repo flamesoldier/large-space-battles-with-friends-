@@ -14,33 +14,27 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
-**Ships with only horror pods go straight in (owner, 22 Dec 2026: "ships with only horrors pods as there weapons should charge at the enemy
-so the horror pod range should be a close range weapon even though it doesn't attack. That may be how it already works but I'm taking my
-players word for it and I assume that would be the issue.(He said ships with only horrors pods don't move towards the enemy as fast as they
-should)")**, **not live yet** (on `v3-dev`, replay pages sent, waiting for "make it live").
-- Investigated first. The range was NOT the cause: a ship with no gun already has a point-blank stance distance in every stance
-  (`refit`: no weapon → 60, so Front line 27, Artillery / Skirmisher 36, Charge / Flanker / Raider hull + 14), and in Front line,
-  Artillery and Skirmisher pod-only ships already closed at 100% of top speed.
-- The cause: in a close-in stance (Charge, Flanker, Raider) a pod-only ship kept station just ahead of its own main body until that
-  was about to open fire, like every close-in ship (`laneIn`, the 14 Dec "go in with the main body" rule): with a slower main body
-  it came in at the body's speed (up to 60 s of it).
-- Change (`src/sim/battle.js`, `POD_RUSH = { on }`, `podOnly(e)` = no weapons and a pod still up): a pod-only ship never keeps
-  station (`laneIn`), and is not counted in the main body the gun ships wait for (`teamStats`). An exception to the 14 Dec rule
-  for pod-only ships only, asked for by him ("should charge at the enemy"); ships with guns and pods are unchanged.
-- Measured (`tools/pod-charge.mjs`, new: 8 pod-only cruisers, top speed 15, ahead of 16 Artillery titans, top speed 10, against 24
-  gun cruisers 2,400 blocks away, 4 seeds, old rule beside new): speed on the way in Charge 71% → 97% of top, Flanker 80% → 97%,
-  Raider 63% → 96%; half of them within 150 of an enemy hull at Charge 60 → 54 s, Flanker 89 → 55 s, Raider 61 → 55 s; pods burst
-  within 250 of an enemy: Charge 10 → 19, Flanker 15 → 17, Raider 13 → 19. Front line / Artillery / Skirmisher pod ships: 100% in
-  both. With a main body as fast as they are, or alone: 93–100% in both (nothing to wait for). The bigger the speed gap, the more
-  the old rule cost.
-- Battles without pod-only ships are unchanged shot for shot (`npm run bench -- 1000`: 160.5 s, survivors 141 vs 55, 218,425 block
-  deaths, 13.61 MB, as before). `tools/test-designer.mjs`: Charge pod ships 72% → 97% of top speed with a slower body; point-blank
-  stance distance in every stance. Replay pages sent: `pod-ships-before.html` / `pod-ships-after.html`. Patch note
-  `2026-12-22-pod-ships`.
+**Ships with only horror pods: investigated, a change built and NOT kept (owner, 22 Dec 2026: "ships with only horrors pods as there
+weapons should charge at the enemy so the horror pod range should be a close range weapon even though it doesn't attack. That may be how
+it already works… (He said ships with only horrors pods don't move towards the enemy as fast as they should)"; after the numbers: "Ah
+that's fine the horror pods are already very strong at the moment would not want to make them stronger")**. Nothing changed in the game.
+- Found: the range was not the cause. A ship with no gun already has a point-blank stance distance in every stance (`refit`: no
+  weapon → 60, so Front line 27, Artillery / Skirmisher 36, Charge / Flanker / Raider hull + 14), and in Front line, Artillery and
+  Skirmisher pod-only ships already close at 100% of top speed.
+- The cause of what the player saw: in a close-in stance (Charge, Flanker, Raider) a pod-only ship keeps station just ahead of its
+  own main body until that is about to open fire, like every close-in ship (`laneIn`, the 14 Dec "go in with the main body" rule):
+  with a slower main body it comes in at the body's speed (for up to 60 s).
+- Built and measured, then reverted (commit bae452b on `v3-dev`, reverted; never on `main`): `POD_RUSH`, pod-only ships never keep
+  station and are not counted in the main body. 8 pod-only cruisers (top speed 15) ahead of 16 Artillery titans (top speed 10)
+  against 24 gun cruisers, 4 seeds, old beside new: speed on the way in Charge 71% → 97% of top, Flanker 80% → 97%, Raider 63% →
+  96%; half of them within 150 of an enemy hull at Charge 60 → 54 s, Flanker 89 → 55 s, Raider 61 → 55 s; pods burst within 250 of
+  an enemy Charge 10 → 19, Flanker 15 → 17, Raider 13 → 19. That is pods made stronger, which he does not want. The measuring tool
+  (`tools/pod-charge.mjs`) and the code are in that commit if it is ever wanted again.
+- For a player who wants pod-only ships to go straight in today: give them the Front line, Artillery or Skirmisher stance.
 
 **Long-range ships keep their distance when only horrors are left (owner, 22 Dec 2026: "One of my players also noticed that long range
 ships fight normally but then when only horrors are left to fight they charge either at the horrors or maybe the center of the field he
-told me both in seperate messages")**, **not live yet** (on `v3-dev`, replay pages sent, waiting for "make it live").
+told me both in seperate messages")**, **live 22 Dec 2026** (replay pages sent first; his: "you can make the other 2 changes live").
 - Why (both of the player's messages were right): `think()` only ever picks SHIPS as targets, and every stance rule in `move()`
   (close to the distance and hold, back off, kite) needs a ship target. With no enemy ship left `move()` aimed at `horX / horY`, the
   middle of all live horrors (8 Dec 2026, so battles would end), with no target: so no stance rule ran and every ship flew at full
@@ -65,7 +59,7 @@ told me both in seperate messages")**, **not live yet** (on `v3-dev`, replay pag
   Charge identical. Replay pages sent: `horrors-left-before.html` / `horrors-left-after.html` (24 Artillery ships, 10 enemy
   frigates first, 8 horrors, seed 2: 13 → 7 ships lost). Patch note `2026-12-22-horrors-left`.
 
-**Auto build replenishes pirate fleets (owner, 22 Dec 2026: "Can you add replenish priate fleet to auto build")**, **not live yet** (on `v3-dev`, shown to him first).
+**Auto build replenishes pirate fleets (owner, 22 Dec 2026: "Can you add replenish priate fleet to auto build")**, **live 22 Dec 2026** (shown to him first; his: "That's perfect").
 - A new kind of auto-build in `world.autob[pid].rules`: `{ id, kind: 'pir', fleet, ships: { designId: n } }` = the fleet's full
   strength. `setAutoPirate(world, pid, fleetId)` (autoBuild.js) takes the fleet as it is at that moment (an empty fleet is refused:
   hire the ships first); called again it re-takes it (the Pirates window's "Set to what it has now"). `autoPirateGrew` (called from
