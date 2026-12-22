@@ -53,6 +53,16 @@ const SHIP = 0, CHUNK = 1;
 // fortress they were behind; "defences generate no fly zones but only for allies but i still want ships to be able
 // to weave through defences"). See navGrid / navHeading.
 export const NAV = { on: true };
+// Only horrors left to fight (owner, 22 Dec 2026: a player "noticed that long range ships fight normally but then when only
+// horrors are left to fight they charge either at the horrors or maybe the center of the field"): with no enemy ship left a ship
+// flew straight at the middle of all the horrors (8 Dec 2026) and never stopped at its stance's distance, because the stance
+// rules only looked at a ship target. Now it goes for the horror NEAREST to it (MV_HX / MV_HY, looked up every SPACING_EVERY
+// ticks from teamStats' list) and keeps its stance's distance from that one, exactly as it would from a ship: Artillery and
+// Front line close to their distance and hold there with their guns on it (backing off slowly when pressed), Skirmishers kite.
+// Charge ships, Flankers and Raiders keep the old rule (passes through the horrors' middle): going for the nearest horror one
+// by one, or stopping beside it, cost them far more ships. `on: false` is the old rule for everyone (tools/horror-range.mjs
+// measures both).
+export const HORROR_STAND = { on: true };
 const NAV_MARGIN = 80; // open space kept round the defences in a side's map
 const NAV_CELLS = 400000; // the map's cells are 4 blocks or bigger, so no map has more than about this many
 const NAV_CHECK = 10; // ticks between a ship's checks that its way to its target is clear
@@ -151,7 +161,7 @@ const LANCE_SPEED = WEAPON[BT.LANCE].speed;
 // Shrapnel against plating (owner, 15 Nov 2026): frame, armour and heavy armour take only this share of its damage.
 const FRAG_VS = WEAPON[BT.FLAK].vs;
 // e.mv slots (3.0 thruster placement, 9 Dec 2026): reverse / sideways speeds, turn rate each way, per-tick blend factors each way.
-const MV_BACK = 0, MV_UP = 1, MV_DOWN = 2, MV_TP = 3, MV_TN = 4, MV_KF = 5, MV_KB = 6, MV_KU = 7, MV_KD = 8, MV_KSTOP = 9, MV_HD = 10, MV_HDT = 11, MV_AP = 12, MV_AN = 13, MV_N = 14; // MV_HD / MV_HDT: a close-in ship's course and the tick it was set (see MELEE)
+const MV_BACK = 0, MV_UP = 1, MV_DOWN = 2, MV_TP = 3, MV_TN = 4, MV_KF = 5, MV_KB = 6, MV_KU = 7, MV_KD = 8, MV_KSTOP = 9, MV_HD = 10, MV_HDT = 11, MV_AP = 12, MV_AN = 13, MV_HX = 14, MV_HY = 15, MV_HT = 16, MV_N = 17; // MV_HD / MV_HDT: a close-in ship's course and the tick it was set (see MELEE)
 const LANCE_COOK_SCALE = BLOCKS[BT.LANCE].hp / COOKOFF.refHp;
 const LANCE_PAD = 20; // lanceCount: how far past a beam line's box ships are looked for
 const LANCE_ALLY_MARGIN = 0; // 0: ~1 in 3 shots hits an ally first, 4 enemies killed per ally (owner wants friendly fire); 5: almost never, but it holds fire far more
@@ -875,7 +885,12 @@ export class Battle {
       const Fi = this.Fi; let hx = 0, hy = 0, hn = 0;
       for (let i = 0; i < Fi.n; i++) if (Fi.hor[i] === 1 && Fi.hp[i] > 0) { hx += Fi.x[i]; hy += Fi.y[i]; hn++; }
       if (hn) { this.horX = hx / hn; this.horY = hy / hn; }
-    }
+      // ...and where each one is, for ships to find the one nearest them (HORROR_STAND)
+      if (!this.hPos || this.hPos.length < 2 * hn) this.hPos = new Float32Array(2 * hn + 64);
+      const hp = this.hPos; let k = 0;
+      for (let i = 0; i < Fi.n; i++) if (Fi.hor[i] === 1 && Fi.hp[i] > 0) { hp[k++] = Fi.x[i]; hp[k++] = Fi.y[i]; }
+      this.hCnt = hn;
+    } else this.hCnt = 0;
     // Dancers: how many enemies have each ship as their partner; and the middle of every armed ship (the couples drift round it).
     let ax = 0, ay = 0, an = 0;
     for (let t = 0; t < nT; t++) for (const e of this.armed[t]) { e.dancers = 0; ax += e.x; ay += e.y; an++; }
@@ -1187,12 +1202,22 @@ export class Battle {
     if (fresh) this.refreshNear(e);
     if (e.fixed) { e.vx = 0; e.vy = 0; e.va = 0; this.collide(e); return; } // defences hold their spot (and push debris off)
     const tg = e.targets[0];
-    let tx, ty;
+    let tx, ty, hor = false; // hor: no enemy ship left, it is fighting the horror nearest to it (HORROR_STAND)
     const disarmed = !armedShip(e) || this.routedTeams[e.team] === 1; // routed sides run too
     if (tg && !disarmed) { tx = tg.x; ty = tg.y; }
     else if (this.foeFight[e.team] || (this.foeArmed[e.team].length && !(this.hN > 0 && e.team !== this.hT))) { tx = this.foeCx[e.team]; ty = this.foeCy[e.team]; }
-    else if (this.hN > 0 && e.team !== this.hT) { tx = this.horX; ty = this.horY; } // only horrors left (or ships of sides that have run): go and fight them
-    else { tx = e.x + e.c; ty = e.y + e.s; }
+    else if (this.hN > 0 && e.team !== this.hT) { // only horrors left (or ships of sides that have run): go and fight them
+      tx = this.horX; ty = this.horY;
+      if (HORROR_STAND.on && !disarmed && !e.closeIn && this.hCnt > 0) { // the nearest one, at its stance's distance (22 Dec 2026; not Charge, Flankers and Raiders)
+        const m = e.mv;
+        if (fresh || !m[MV_HT]) {
+          const hp = this.hPos; let bd = Infinity, bk = 0;
+          for (let k = 0, n = 2 * this.hCnt; k < n; k += 2) { const q = (hp[k] - e.x) ** 2 + (hp[k + 1] - e.y) ** 2; if (q < bd) { bd = q; bk = k; } }
+          m[MV_HX] = hp[bk]; m[MV_HY] = hp[bk + 1]; m[MV_HT] = this.now + 1;
+        }
+        tx = m[MV_HX]; ty = m[MV_HY]; hor = true;
+      }
+    } else { tx = e.x + e.c; ty = e.y + e.s; }
     const dx = tx - e.x, dy = ty - e.y;
     // Stance distances are roughly hull to hull: a giant's guns and its target's hull are a long
     // way from their centres. (No effect on small ships.)
@@ -1246,13 +1271,13 @@ export class Battle {
         const gdx = g.x - e.x, gdy = g.y - e.y, gd = Math.hypot(gdx, gdy) - g.radius * 0.8 - e.radius * 0.5;
         if (gd < e.reach * 0.9) face = this.holdFacing(e, Math.atan2(gdy, gdx));
       }
-    } else if (tg && !disarmed && e.stance === 'skirmish') {
+    } else if ((tg || hor) && !disarmed && e.stance === 'skirmish') {
       // Skirmisher (owner, Nov 2026): the old artillery rule, kiting on purpose. Too close, it turns
       // away and opens the range (its forward guns stop bearing while it runs).
       if (d < pr * 0.7) { desired += Math.PI - e.orbit * 0.4; }
       else if (d < pr * 0.8) { desired += e.orbit * Math.PI * 0.5; slow = true; }
       else if (d < pr * 1.1) { desired += e.orbit * 0.5; slow = true; }
-    } else if (tg && !disarmed) {
+    } else if ((tg || hor) && !disarmed) {
       // Every other stance (owner, Nov 2026: "people assume ships move forward to that range then
       // fight"): close to its distance, then hold there, turned so the most firepower bears on
       // the target, braking to a stop. Pressed hard (under 60% of its distance) it backs off

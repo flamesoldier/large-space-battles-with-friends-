@@ -106,6 +106,7 @@ Battles and weapons
   thrust; 14 Dec), kept as strong in a battle as before. Pod horrors: green, three mouths each firing over its third,
   hostile to everyone, immune to interdimensional damage; horror worlds sit like militia.
 - Laser beams and plasma bolts **stop at the first enemy horror** (pod, Aurora, Inferno, Umbra) and do their full damage to it (14 Dec). Fighters only route round their own side's big hulls.
+- Only horrors left to fight (22 Dec, `HORROR_STAND`): Artillery, Skirmisher and Front line keep their stance's distance from the nearest horror; Charge, Flanker and Raider make passes through the horrors' middle as before (measured: better for them).
 - Horror unit prices (14 Dec, from measured value): Aurora circle 8,000, Inferno gate 11,500, Umbra mirror 6,500.
 - Support abilities every 30 s, reach 800, one creature gift per ship, the angel never tops a shield up.
 - **Never regenerate the Aegis fortresses for price changes** (their prices just follow).

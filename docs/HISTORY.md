@@ -14,6 +14,33 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Long-range ships keep their distance when only horrors are left (owner, 22 Dec 2026: "One of my players also noticed that long range
+ships fight normally but then when only horrors are left to fight they charge either at the horrors or maybe the center of the field he
+told me both in seperate messages")**, **not live yet** (on `v3-dev`, replay pages sent, waiting for "make it live").
+- Why (both of the player's messages were right): `think()` only ever picks SHIPS as targets, and every stance rule in `move()`
+  (close to the distance and hold, back off, kite) needs a ship target. With no enemy ship left `move()` aimed at `horX / horY`, the
+  middle of all live horrors (8 Dec 2026, so battles would end), with no target: so no stance rule ran and every ship flew at full
+  speed into that point. Horrors bunched together: the ships charge the horrors. Horrors spread out chasing ships: their middle is
+  empty space near the centre of the field.
+- Change (`src/sim/battle.js`): `teamStats` keeps every live horror's position (`hPos`, `hCnt`); in `move()` a ship that is not
+  close-in (Artillery, Skirmisher, Front line) with only horrors left takes the horror NEAREST to it as its reference (looked up
+  every `SPACING_EVERY` ticks, kept in the ship's `mv` array: `MV_HX`, `MV_HY`, `MV_HT`; `MV_N` 14 → 17, no new entity field) and
+  runs its ordinary stance rule against that point (`hor`). Switch `HORROR_STAND = { on }` (off = the old rule, for measuring).
+- Tried and not kept: the same for Charge / Flanker / Raider. Going for the nearest horror one by one lost them far more ships
+  (Charge 68% → 98% of credits lost, Flanker / Raider 68% → 92%; stopping beside it 68% → 81%), so close-in stances keep the old
+  rule (passes through the horrors' middle) exactly. Holding without backing off was worse than with (Artillery 29% against 18%).
+- Measured (`tools/horror-range.mjs`, new: a generated fleet in one stance against horrors holding the world, old rule beside new;
+  24 ships against 8 horrors, 6 seeds; every horror killed in every run): ships lost Artillery 93 → 36 of 144 (68% → 19% of
+  credits), Skirmisher 93 → 10 (68% → 11%), Front line 93 → 63 (68% → 36%); time inside the horrors' reach of 120: Artillery
+  48% → 16%, Skirmisher 48% → 3%, Front line 60% → 43%; usual distance to the nearest horror, Artillery 120 → 239 (stance 420:
+  horrors keep coming at them). Charge and Flanker identical in both. 60 Artillery against 20 horrors (4 seeds): 211 → 103 of 240
+  lost, horrors killed 76 → 80 of 80. Equal credits (24 against 22 horrors): the fleet still loses (97% → 83% of credits lost).
+- Told to him: this makes leftover horrors, and worlds the horrors hold, clearly cheaper to clear for long-range fleets.
+- Battles without that phase are unchanged shot for shot (`npm run bench -- 1000`, old beside new: 160.5 s, survivors 141 vs 55,
+  218,425 block deaths, 13.61 MB in both). `tools/test-designer.mjs`: Artillery inside the horrors' reach 82% → 23% of the time,
+  Charge identical. Replay pages sent: `horrors-left-before.html` / `horrors-left-after.html` (24 Artillery ships, 10 enemy
+  frigates first, 8 horrors, seed 2: 13 → 7 ships lost). Patch note `2026-12-22-horrors-left`.
+
 **Auto build replenishes pirate fleets (owner, 22 Dec 2026: "Can you add replenish priate fleet to auto build")**, **not live yet** (on `v3-dev`, shown to him first).
 - A new kind of auto-build in `world.autob[pid].rules`: `{ id, kind: 'pir', fleet, ships: { designId: n } }` = the fleet's full
   strength. `setAutoPirate(world, pid, fleetId)` (autoBuild.js) takes the fleet as it is at that moment (an empty fleet is refused:

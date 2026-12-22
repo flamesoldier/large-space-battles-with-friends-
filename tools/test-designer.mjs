@@ -2085,6 +2085,37 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
     }
   }
   // A horror bursts in HORROR_DEATH.count interdimensional projectiles (drawn as rift shots) half a second after it dies
+  // Only horrors left to fight (owner, 22 Dec 2026: "long range ships fight normally but then when only horrors are left to fight they
+  // charge either at the horrors or maybe the center of the field"): Artillery keeps its stance's distance from the nearest horror
+  // instead of flying into their middle; Charge ships are untouched.
+  {
+    const { HORROR_STAND } = await import('../src/sim/battle.js');
+    const fight = (stance, on) => {
+      HORROR_STAND.on = on;
+      const designs = [{ ...makeDesign('cruiser', 14), stance }, { ...makeDesign('destroyer', 19), stance }], ships = [];
+      for (let k = 0; k < 12; k++) ships.push({ design: k % 2, team: 0, x: -900 - (k % 4) * 60, y: (((k / 4) | 0) - 1.5) * 70, a: 0 });
+      const b = new Battle({ designs, ships, seed: 3, maxTime: 300, teams: 1, horrors: 4 });
+      let inReach = 0, n = 0, pref = 0;
+      while (b.step()) {
+        if (b.tick % 10 || b.tick < 300) continue;
+        const Fi = b.Fi;
+        for (const e of b.ents) {
+          if (e.kind !== 0 || e.dead || e.team !== 0 || !armedShip(e)) continue;
+          pref = e.prefRange;
+          let bd = Infinity;
+          for (let i = 0; i < Fi.n; i++) if (Fi.hor[i] === 1 && Fi.hp[i] > 0) bd = Math.min(bd, Math.hypot(Fi.x[i] - e.x, Fi.y[i] - e.y) - Math.max(0, e.radius - 12) * 0.8);
+          if (bd < Infinity) { n++; if (bd < HORROR.range) inReach++; }
+        }
+      }
+      HORROR_STAND.on = true;
+      return { share: n ? inReach / n : 0, alive: b.teamAlive[0], left: b.hN, pref, ticks: b.tick };
+    };
+    const oldA = fight('standoff', false), newA = fight('standoff', true);
+    assert.ok(newA.pref > HORROR.range * 2, `the Artillery ships stand at ${newA.pref | 0}, well outside a horror's reach of ${HORROR.range}`);
+    assert.ok(newA.share < oldA.share * 0.6 && newA.alive >= oldA.alive, `Artillery with only horrors left keeps its distance: inside their reach ${(oldA.share * 100) | 0}% → ${(newA.share * 100) | 0}% of the time, ${oldA.alive} → ${newA.alive} of 12 ships left`);
+    const oldC = fight('charge', false), newC = fight('charge', true);
+    assert.ok(oldC.alive === newC.alive && oldC.ticks === newC.ticks && oldC.left === newC.left, 'Charge ships fight the horrors exactly as before');
+  }
   // (owner, 8 Dec 2026, fourth round: "when they die they could explode in projectiles too").
   {
     const { HORROR_DEATH } = await import('../src/shared/blocks.js');

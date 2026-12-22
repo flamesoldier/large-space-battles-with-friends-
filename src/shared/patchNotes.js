@@ -8,6 +8,13 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-22-horrors-left', date: '22 Dec 2026', title: 'Long-range ships keep their distance from horrors',
+    items: [
+      "Fixed: once only horrors were left to fight, long-range ships stopped fighting the way their stance says and flew straight into the middle of the horrors. Artillery, Skirmisher and Front line ships now go for the horror nearest to them and keep their stance's distance from it, just as they do against ships: Artillery holds there with its guns on it and backs off when pressed, Skirmishers turn and open the range.",
+      "Charge ships, Flankers and Raiders fight horrors as before.",
+    ],
+  },
+  {
     id: '2026-12-22-auto-replenish', date: '22 Dec 2026', title: 'Auto build: replenish pirate fleets',
     items: [
       "New: Auto build can keep a pirate fleet at full strength. In the Pirates window press Auto replenish on a fleet: the ships it has at that moment are its full strength, and the ships it loses are hired again whenever you have the credits, also while you're away.",
