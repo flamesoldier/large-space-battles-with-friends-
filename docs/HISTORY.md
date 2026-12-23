@@ -14,6 +14,26 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Pirates go for the armed merchants first (owner, 23 Dec 2026, replay page b18690 Hesisvex IV: "this battle says the merchant ships got away but the pirates won so they shouldn't have got away"; asked whether to change the win rule: "the rule is fine but how did the armed merchant live? thats the issue")**. On `v3-dev`, NOT live yet.
+- The battle: 100 unarmed cargo merchants + 10 armed escorts (5×39, 32 lasers) vs the Astral Maggot Dreadnought + 20 Myuk destroyers. 9 escorts dead by 205 s; no cargo ship
+  was ever destroyed (93 jumped away, 7 still running). The 10th escort (27 lasers left) lived to the 15-minute limit (904 s), so by the 18 Dec rule the merchants kept
+  everything (101 of 110 "made it", 228,160 cr).
+- Why it lived: **every design in the battle is at the top speed cap** (`moveStats`: 22 × 1.5 = 33), and `pickTargets` / `pickGoal` treated an unarmed merchant as a full
+  target (`armedShip(o) || o.cargo`), nearest first. After the first clash every pirate was behind an unarmed runner it could never catch (the gaps stayed ~750–1,100 for 600 s,
+  just inside gun reach so the runner never jumped away either, and "still flying in" kept the stall rule off), and no pirate had the armed merchant as a target; it trailed a
+  pirate at the same speed. Re-fought 3 times with the old code (`tools/refight.mjs … --merchants 0`): all three ran to 904 s; seed 3 ended the same way (1 armed left, nobody hunting it).
+- Fix (`src/sim/battle.js`): `this.guns[t]` = ships of a side that can still shoot (counted in `teamStats`, only in battles with merchant ships). While a merchant side has
+  any, its unarmed merchants are treated like disarmed hulks in `pickTargets` (shot within 150, never chased) and are no goal in `pickGoal`; when the random sample finds
+  nobody, every enemy is looked at for an armed merchant. No armed merchant left: unarmed ones are targets as before. The win rule (`ambushEnds`) is unchanged.
+  Battles without merchant ships can't change (every new test starts with `o.cargo` / `hasCargo`), so no bench run.
+- Measured (same battle re-fought, seeds 1 / 2 / 3): before 904 / 904 / 904 s (time limit), merchants destroyed 13 / 11 / 9, armed left 0 / 0 / 1; after **89 / 99 / 92 s**
+  (ended "destroyed"), all 10 escorts destroyed, all 100 cargo ships jumped away, pirates left 14 / 15 / 11 of 21: pirates take the cargo every time. Side effect: pirates
+  shoot fewer cargo ships while escorts live (they were destroying 0–3 of 100 here anyway).
+- `tools/refight.mjs --merchants <side>` (new): flags that side's ships as merchant ships and prints how they ended. Test in `tools/test-world.mjs` (fails on the old code).
+  Patch note `2026-12-24-pirates-armed-first`. Replay page sent: `Hesisvex-IV-refought-pirates-go-for-armed-first.html` (seed 3; the real seed isn't in a replay).
+- Loose end, not changed: a merchant fleet with **no** armed ship (or once the last one is dead) can still be trailed at the speed cap until the 15-minute limit; the result is
+  right (runners don't save the cargo) but the replay is mostly a chase. Offered to the owner.
+
 **Beaten pirates can go back to the same trade route (owner, 23 Dec 2026: "one of my players wants to keep attacking a enemy trade route even
 though his pirate fleet is wiped out and loses. Can you make that a tickable option when autofilling a pirate fleet that once the fleet is
 rebuilt it will attack the same target again as most players would not want it to work that way")**, **live 23 Dec 2026** (shown to him first; his: "Good job,Make it live").

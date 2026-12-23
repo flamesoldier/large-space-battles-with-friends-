@@ -9,11 +9,13 @@
 //   --horrors (owner, 14 Dec 2026: "make 20 ships that sit at the back with a horror block covered in 2 layers of armour and see how much
 //   they change the battle result"): adds hcount still ships (a hub and a 20×20 summoning unit inside two layers of armour, no thrusters,
 //   no guns) in a row behind side hside's rearmost ships. Nothing else changes.
+//   --merchants 0 (23 Dec 2026, Hesisvex IV): that side's ships are merchant ships under attack by pirates (the unarmed ones run and
+//   jump away, the side never routs); a replay doesn't keep this. Prints how the merchants ended.
 //   --stance: design name (any part of it, any case) = charge | flank | raid | line | standoff | skirmish
 //   then: node tools/replay-page.mjs --file out.bin page.html "Title"
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { Battle, MELEE, STANCES } from '../src/sim/battle.js';
+import { Battle, MELEE, STANCES, armedShip } from '../src/sim/battle.js';
 import { unpackReplay, packReplay } from '../src/shared/replayFormat.js';
 import { BT, BLOCKS } from '../src/shared/blocks.js';
 import { measure } from './melee.mjs';
@@ -37,11 +39,13 @@ const designs = meta.designs.map((d) => {
   return { ...d, cells: Uint8Array.from(d.cells), stance: sw ? sw[1] : d.stance };
 });
 const still = designs.map((d) => !d.cells.some((c) => c && (c === BT.THRUSTER || BLOCKS[c]?.thrust > 0)));
+const merch = Number(flag('--merchants', -1));
 const ships = [], count = new Map();
 for (let k = 0; k < meta.shipCount; k++) {
   const di = cols.shipDesign[k], sh = { design: di, team: cols.shipTeam[k], x: cols.shipX0[k] / meta.posQ, y: cols.shipY0[k] / meta.posQ, a: cols.shipA0[k] / meta.angQ };
   if (still[di]) sh.fixed = true;
   if (String(designs[di].name).startsWith("Admiral's flagship")) sh.flag = true;
+  if (merch === sh.team) sh.cargo = true;
   ships.push(sh);
   const key = `${sh.team}|${di}`; count.set(key, (count.get(key) || 0) + 1);
 }
@@ -84,6 +88,9 @@ while (b.step()) {
   if (b.tick >= 600) { sm += m.mix; si += m.in; sp += m.past; n++; }
 }
 console.log(`mean from 60 s: mix ${(sm / (n || 1)).toFixed(2)}  in ${(si / (n || 1)).toFixed(2)}  past ${(sp / (n || 1)).toFixed(2)};  ${(b.tick / 10).toFixed(0)} s battle (${b.endReason}), survivors ${b.teamAlive.join(' : ')}, value still armed ${[0, 1].map((t) => (100 * b.armedWorth[t] / b.teamStartWorth[t]).toFixed(0) + '%').join(' : ')} (${[0, 1].map((t) => Math.round(b.armedWorth[t] / 1000) + 'k of ' + Math.round(b.teamStartWorth[t] / 1000) + 'k').join(' : ')}), ${((performance.now() - t0) / 1000).toFixed(0)} s compute`);
+if (merch >= 0) { let dead = 0, esc = 0, run = 0, arm = 0;
+  for (let k = 0; k < ships.length; k++) if (ships[k].team === merch) { const e = b.byId[k]; if (e.escaped) esc++; else if (e.dead) dead++; else if (armedShip(e)) arm++; else run++; }
+  console.log(`merchants (side ${merch}): ${dead} destroyed, ${esc} jumped away, ${run} unarmed still running, ${arm} armed still there (any armed left = the merchants keep the cargo)`); }
 if (hz) { const U = { angel: BT.ANGEL, dragon: BT.DRAGON, witch: BT.WITCH }[hz], side = Number(flag('--hside', 0)), N = 24; // W_TYPES
   const sp = { angel: b.aSpawned, dragon: b.dSpawned, witch: b.wSpawned }[hz], left = { angel: b.aN, dragon: b.dN, witch: b.wN }[hz];
   console.log(`${hz}: ${Math.round(b.wStat[(side * N + U) * 3] / 1000)}k damage to enemy ships, ${Math.round(b.wStat[(side * N + U) * 3 + 1] / 1000)}k to fighters/horrors; ${sp} summoned, ${left} still there at the end`); }

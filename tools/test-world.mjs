@@ -2882,6 +2882,15 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     ok(ef.battle.won && fw.trips.length === trips0 && vt(fw.players[1]) - bo0 === qf.vats && /got away empty-handed/.test(ef.text), 'but the pirates held the field: all the vats to Bo, no trip even though ships escaped');
     ok(sf.target?.planet === fh, 'the pirates keep waiting for the next ones');
     console.log(`  merchants escape, pirates win: ${ef.text}`);
+    // Pirates go for the armed merchants first (owner, 23 Dec 2026, Hesisvex IV: "how did the armed merchant live?"): a nearer unarmed
+    // runner is no target while its side has a ship that can still shoot; with none left, the runners are what pirates hunt.
+    const first = (escort) => {
+      const bb = new Battle({ designs: [runner, makeDesign('battleship', 3)], teams: 2, maxTime: 60, ships: [{ design: 1, team: 1, x: 0, y: 0, a: 0 },
+        { design: 0, team: 0, x: 400, y: 0, a: 0, cargo: true }, ...(escort ? [{ design: 1, team: 0, x: 0, y: 900, a: 0, cargo: true }] : [])] });
+      for (let k = 0; k < 30; k++) bb.step();
+      return bb.byId[0].targets[0]?.id;
+    };
+    ok(first(true) === 2 && first(false) === 1, 'pirates go for the armed merchant before a nearer unarmed one, and for the unarmed ones once no armed one is left');
   }
   // Several pirate fleets at one departure: a free-for-all.
   const w3 = JSON.parse(JSON.stringify(w));

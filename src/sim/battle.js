@@ -324,6 +324,7 @@ export class Battle {
     this.dealt = new Float32Array(ships.length);
     this.teleports = []; // [[ship id, tick]]: admirals' ships that teleported out (3.0), and merchant ships that got away from pirates
     this.cargoTeam = new Uint8Array(16); // sides with merchant ships: they never rout (they run or are destroyed ship by ship)
+    this.guns = new Int32Array(16); // battles with merchant ships only: how many ships of each side can still shoot (teamStats). While a side has any, its unarmed merchant ships are no target (escortsFirst, 23 Dec 2026)
     this.hasCargo = false; // 3.0 piracy: any merchant ships here (they can get away: escapeMerchants)
     this.hitW = new Float32Array(ships.length * W_TYPES);
     this.wStat = new Float64Array(MAX_TEAMS * W_TYPES * 3);
@@ -886,6 +887,7 @@ export class Battle {
     for (let t = 0; t < nT; t++) { this.armed.push([]); this.armedWorth[t] = 0; }
     for (const e of this.ents)
       if (e.kind === SHIP && !e.dead && (armedShip(e) || e.cargo)) { sx[e.team] += e.x; sy[e.team] += e.y; this.armed[e.team].push(e); this.armedWorth[e.team] += e.worth; e.hunters = 0; }
+    if (this.hasCargo) { const G = this.guns; G.fill(0); for (let t = 0; t < nT; t++) for (const e of this.armed[t]) if (armedShip(e)) G[t]++; }
     // How many close-in ships are going for each ship (their goal), so goals spread out (pickGoal).
     for (let t = 0; t < nT; t++) for (const e of this.armed[t]) if (e.goal && !e.goal.dead) e.goal.hunters++;
     if (this.hT >= 0) this.armedWorth[this.hT] = this.hN * HORROR.worth; // horrors count against every side in a rout
@@ -970,7 +972,11 @@ export class Battle {
       // broken and run) are only finished off when they're close, so nobody chases a fleeing
       // wreck across the map while the fight goes on.
       const d0 = (o.x - e.x) ** 2 + (o.y - e.y) ** 2;
-      const threat = (armedShip(o) || o.cargo) && !this.routedTeams[o.team]; // merchant ships are what pirates came for
+      // Merchant ships are what pirates came for, but the armed ones first (owner, 23 Dec 2026, Hesisvex IV: "how did the armed merchant
+      // live? thats the issue": every pirate was after an unarmed runner it could never catch, all at the same top speed, for 12 minutes,
+      // and none went for the last armed merchant, which saved the cargo at the time limit). While its side has a ship that can still
+      // shoot, an unarmed merchant is like a disarmed hulk: shot when it's close, never chased.
+      const threat = (armedShip(o) || (o.cargo && this.guns[o.team] === 0)) && !this.routedTeams[o.team];
       if (!threat && d0 > 150 * 150) return;
       const d = d0 * (threat ? 1 : 9);
       let k = best.length;
@@ -987,6 +993,8 @@ export class Battle {
       // Nobody close: pick the nearest of a random sample of enemy warships and go get them.
       const pool = this.foeArmed[e.team];
       for (let k = 0; k < Math.min(16, pool.length); k++) fn(pool[(this.rng() * pool.length) | 0]);
+      // Merchants with armed ships left: the sample is mostly unarmed runners (no target yet), so look at every one for an armed ship.
+      if (!best.length && this.hasCargo) for (const o of pool) if (o.cargo && armedShip(o)) fn(o);
     }
     e.targets = best;
     if (e.stance === 'escort' && (!e.ward || e.ward.dead)) this.pickWard(e);
@@ -1046,6 +1054,7 @@ export class Battle {
     const rx = -this.fUy[t], ry = this.fUx[t], laneC = melee && this.mid0 ? this.laneOf(e, rx, ry) : 0, m0 = this.mid0;
     const score = (o) => {
       if (this.routedTeams[o.team]) return; // a side that has run is no goal (it isn't kept as one either: live, above)
+      if (o.cargo && this.guns[o.team] > 0 && !armedShip(o)) return; // an unarmed merchant while its side can still shoot: no goal (see pickTargets)
       const d = Math.hypot(o.x - e.x, o.y - e.y);
       if (d > GOAL_REACH) return;
       if (melee) {

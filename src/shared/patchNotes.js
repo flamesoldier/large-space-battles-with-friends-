@@ -8,6 +8,14 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-24-pirates-armed-first', date: '24 Dec 2026', title: 'Fix: pirates go for armed merchant ships first',
+    items: [
+      "Fixed: pirates could leave an armed merchant ship alone for a whole battle. Every pirate chased an unarmed merchant ship it could never catch (they were all at the same top speed), the 15 minutes ran out, and the one armed ship still there saved the whole cargo.",
+      "Pirates now fight the armed merchant ships first. Unarmed merchant ships are only shot at when they're close. Once no armed merchant ship is left, pirates hunt the unarmed ones as before.",
+      "Who gets the cargo hasn't changed: pirates holding the field take it unless an armed merchant ship is still fighting. So armed escorts still protect a trip, but they now have to win the fight.",
+    ],
+  },
+  {
     id: '2026-12-23-pirates-go-back', date: '23 Dec 2026', title: 'Pirates: attack the same trade route again',
     items: [
       "New option for pirate fleets with Auto replenish on: tick 'If merchants beat it, attack the same trade route again once it's back at full strength' in the Pirates window. A beaten fleet is rebuilt and then sent after the same merchants by itself, also while you're away.",
