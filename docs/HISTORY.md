@@ -15,8 +15,8 @@ the end still applies.
 ## Version 3.0 (started 5 Dec 2026)
 
 **Horror pod bursts down a third (owner, 23 Dec 2026, on the Pyrorvex III replay b17395: "we just had a massive battle in our game but I think
-horrors overperformed a simple nerf to projectile count should work but how much?")**, **not live yet** (on `v3-dev`, my recommendation; the
-number is his to confirm).
+horrors overperformed a simple nerf to projectile count should work but how much?")**, **live 23 Dec 2026** (owner: "Make them 160/80 live on main"; my recommendation; the
+number confirmed by him).
 - `blocks.js`: `HORROR_POD.count` 240 → **160**, `HORROR_DEATH.count` 120 → **80** (before 19 Dec: 120 / 60). Bolts, health, price unchanged. The
   death burst is also that of horrors a rift engine lets out. Patch note `2026-12-23-smaller-horror-bursts`.
 - The battle: he attacked with 31.5M cr of ships, AlexanderTehAverage held with 13.6M (full block price) and 600 pods (900k cr), 598 burst.
