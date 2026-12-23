@@ -34,8 +34,8 @@ import {
   tradeOn, goodsAt, resourcesIn, RESOURCE, resourceValue, mayTradeAt, routeProblem, setRoute, quoteTrip, buildMerchantYard, editMerchantYard, editMerchantYards, quoteMerchantEdit, quoteMerchantEditAll, merchantYardsOf, merchantProblem, tripsOf, worldLanes, MERCHANT_MS,
   researchOn, researchView, chooseResearch, techOpen, lockedBlocks, lockName, govProblem, missingTechs, hasTech, TECH, TECHS, BLOCK_TECH, RESEARCH_HOURS,
   GOVS, GOV, govOn, govOf, govSwitch, growthOf, birthMult, royaltyMult, commonwealthBonus, chooseGovernment, purgeSpecies, inciteRebellion, purgeProblem, inciteProblem, rebellionQuote, exilesFor, exileProblem, offerExile, acceptExile, declineExile,
-  PIRATE, PIRATE_COLOR, MAX_PIRATE_HIRE, restingAt, piratesOn, pirateFleetsOf, hireableDesigns, pirateCost, hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates, merchantTargets, battleTargets, pirateSummary,
-  autoOf, autoPlan, autoDomeAt, autoVatAt, setAutoBuild, setAutoWorld, addAutoRule, setAutoRule, removeAutoRule, setAutoPirate, AUTO_EVERY_MIN,
+  PIRATE, PIRATE_COLOR, MAX_PIRATE_HIRE, restingAt, goingBack, piratesOn, pirateFleetsOf, hireableDesigns, pirateCost, hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates, merchantTargets, battleTargets, pirateSummary,
+  autoOf, autoPlan, autoDomeAt, autoVatAt, setAutoBuild, setAutoWorld, addAutoRule, setAutoRule, removeAutoRule, setAutoPirate, setAutoPirateAgain, AUTO_EVERY_MIN,
 } from '../world/world.js';
 import { MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, PIRATE_REST_MIN, TRADE_BASE, RESOURCE_VALUE, TOLL_SHARE, CLONES_PER_VAT, shipyardPrice, MERCHANT_YARD_MULT, merchantYardPrice, VATS_PER_FREE_VAT, BOT_INCOME_MULT } from '../shared/economy.js';
 import { readBattle, shipColors, battleOptions } from '../world/battleSetup.js';
@@ -2511,7 +2511,7 @@ function renderAuto() {
     const i = plan.info[R.id], turn = plan.next?.key === R.id;
     if (R.kind === 'pir') { // a pirate fleet kept at strength (set from the Pirates window)
       const st = i.why ? `<span class="why">Waiting: ${esc(i.why)}</span>` : i.done ? `<span class="hint">At full strength: ${fmt(i.have)} of ${fmt(i.max)} ships.</span>` : `${turn ? `<span class="turn">Next in turn: saving ${fmt(plan.next.price)} cr.</span> ` : ''}<span class="hint">${fmt(i.have)} of ${fmt(i.max)} ships${turn ? '' : ' · waiting its turn'}.</span>`;
-      h += `<div class="ab-rule"><div><b>${pirateName(R)}</b> <span class="hint">Pirate fleet kept at ${shipsText(R.ships)}</span><br>${st}</div><span></span><button class="small" data-ab="stop" data-id="${R.id}" ${off}>Stop</button></div>`;
+      h += `<div class="ab-rule"><div><b>${pirateName(R)}</b> <span class="hint">Pirate fleet kept at ${shipsText(R.ships)}${R.again ? '; if beaten, goes back to the same trade route' : ''}</span><br>${st}</div><span></span><button class="small" data-ab="stop" data-id="${R.id}" ${off}>Stop</button></div>`;
       continue;
     }
     const st = i.why ? `<span class="why">Waiting: ${esc(i.why)}</span>` : i.done ? `<span class="hint">Target reached: ${fmt(i.have)} of ${fmt(R.max)}.</span>` : turn ? `<span class="turn">Next in turn: saving ${fmt(plan.next.price)} cr.</span> <span class="hint">${fmt(i.have)} there now.</span>` : `<span class="hint">${fmt(i.have)} there now${R.max == null ? '' : ` of ${fmt(R.max)}`} · waiting its turn.</span>`;
@@ -3200,6 +3200,7 @@ function pirateOrderText(F) {
   return pirateOrderText0(F, T) + rest;
 }
 function pirateOrderText0(F, T) {
+  if (goingBack(world, F)) return `<b>Rebuilding.</b> Once it's at full strength it goes back to rob ${who(F.beaten.owner)}'s merchants at <b>${esc(world.planets[F.beaten.planet].name)}</b>. Recall it if you don't want that.`;
   if (!T) return '<b>No orders.</b> Send it after some merchants or into a battle.';
   if (T.kind === 'merchant') {
     const P = world.planets[T.planet];
@@ -3231,10 +3232,12 @@ function renderPirates(all = false) {
     if (AR) {
       const have = Object.entries(AR.ships).reduce((t, [d, k]) => t + Math.min(k, F.ships[d] || 0), 0), full = countShips(AR.ships);
       h += `<p class="hint"><b>Auto replenish is on</b>: Auto build hires back the ships this fleet loses, up to ${shipsText(AR.ships)} (${have >= full ? 'at full strength now' : `${fmt(have)} of ${fmt(full)} now`}). Hiring more into it by hand raises that.</p>
+        <label class="check"><input type="checkbox" data-pc="again" ${AR.again ? 'checked' : ''} ${busy ? 'disabled' : ''}> If merchants beat it, attack the same trade route again once it's back at full strength</label>
+        <p class="hint">It keeps going back, and keeps spending your credits on new ships, until you untick this or recall it.</p>
         <div class="row pir-row"><button class="small" data-pa="auto" ${busy || !n ? 'disabled' : ''} title="${n ? 'Take the fleet as it is right now as its full strength' : 'The fleet has no ships right now'}">Set to what it has now</button><button class="small" data-pa="autostop" ${busy ? 'disabled' : ''}>Stop replenishing</button></div>`;
     } else h += `<div class="row pir-row"><button class="small" data-pa="auto" ${busy || !n ? 'disabled' : ''} title="${n ? 'Auto build hires back the ships this fleet loses, whenever you have the credits, also while you\'re away. It takes turns with your other auto-builds.' : 'Hire the ships it should have first'}">Auto replenish</button></div>`;
     const others = mine.filter((x) => x !== F);
-    h += `<div class="row pir-row">${F.target ? `<button class="small" data-pa="recall" ${busy ? 'disabled' : ''}>Recall</button>` : ''}${others.length && n ? `<select data-pa="into"><option value="">Merge into…</option>${others.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select><button class="small" data-pa="merge" ${busy ? 'disabled' : ''}>Merge</button>` : ''}${!n ? `<button class="small danger" data-pa="disband" ${busy ? 'disabled' : ''}>Disband</button>` : ''}</div></div>`;
+    h += `<div class="row pir-row">${F.target || goingBack(world, F) ? `<button class="small" data-pa="recall" ${busy ? 'disabled' : ''}>Recall</button>` : ''}${others.length && n ? `<select data-pa="into"><option value="">Merge into…</option>${others.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select><button class="small" data-pa="merge" ${busy ? 'disabled' : ''}>Merge</button>` : ''}${!n ? `<button class="small danger" data-pa="disband" ${busy ? 'disabled' : ''}>Disband</button>` : ''}</div></div>`;
   }
   $('pir-fleets').innerHTML = h;
   if (all) { $('pir-search').value = pirSearch; renderPirateHire(); }
@@ -3324,6 +3327,17 @@ $('pirates').addEventListener('click', async (e) => {
   const r = await perform(action, local);
   if (!r.ok) return toast(r.error, true);
   toast(done); save(); renderPirates(); renderPirateHire();
+});
+
+$('pirates').addEventListener('change', async (e) => {
+  const c = e.target.closest('input[data-pc="again"]');
+  if (!c) return;
+  const fid = c.closest('[data-pf]').dataset.pf, F = pirateFleetsOf(world, ui.me).find((x) => x.id === fid), on = c.checked;
+  if (!F || busy) { c.checked = !on; return; }
+  const r = await perform({ type: 'autoPirateAgain', fleet: fid, on }, () => setAutoPirateAgain(world, ui.me, fid, on));
+  if (!r.ok) { c.checked = !on; return toast(r.error, true); }
+  toast(on ? `If merchants beat ${F.name}, it goes back to the same trade route once it's rebuilt.` : `If ${F.name} is beaten, it waits for your orders.`);
+  save(); renderPirates();
 });
 
 function syncDipBadge() {

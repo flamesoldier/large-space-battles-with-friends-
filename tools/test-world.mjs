@@ -2826,6 +2826,39 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(T2 && T2.holds === q2.holds / 2 && T2.vats === q2.vats / 2 && T2.net < q2.net && T2.clones === q2.clones / 2, 'merchants that held out sail with half their holds and vats: half the pay and citizens');
   ok(F2.target === null && countShips(F2.ships) === 1 && /Beaten/.test(F2.last.text), 'beaten pirates go back to the pirate screen with their survivors, no orders');
   const killed = Object.values(w2.log[w2.log.length - 1].battle.bounty)[0];
+  { // 23 Dec 2026: "go back" ticked on Auto replenish: once rebuilt, the same trade route again; off unless ticked
+    const AB = await import('../src/world/autoBuild.js');
+    const noBattle = () => { throw new Error('no battle expected'); };
+    const beat = (again) => { // Bo's fleet replenished at 15, then beaten down to `left` ships
+      const x = JSON.parse(JSON.stringify(w)), F = x.pirates.fleets.find((q) => q.owner === 1);
+      delete F.rest; x.players[1].credits = 0;
+      ok(!AB.setAutoPirateAgain(x, 1, F.id, true).ok, 'nothing to tick before Auto replenish is on');
+      ok(AB.setAutoPirate(x, 1, F.id).ok && !AB.autoPirateRule(x, F).again, 'going back is off to begin with');
+      if (again) ok(!AB.setAutoPirateAgain(x, 0, F.id, true).ok && AB.setAutoPirateAgain(x, 1, F.id, true).ok, 'only its owner can tick it');
+      runWorld(x, x.planets[ah].mnext, (scen) => { x.players[1].credits = 0; const R = fake(scen); for (const g of R.groups) if (!g.merchant) g.survived = 0; R.routed = [0, 1]; return R; });
+      ok(!F.target && countShips(F.ships) === 0 && F.beaten.planet === ah, 'wiped out');
+      return { x, F, R: AB.autoPirateRule(x, F), full: countShips(AB.autoPirateRule(x, F).ships) };
+    };
+    const next = (x) => runWorld(x, x.clock + 11 * 60000, noBattle), fill = 1e7;
+    const a = beat(false); a.x.players[1].credits = fill; next(a.x);
+    ok(countShips(a.F.ships) === a.full && !a.F.target && /No orders now/.test(a.F.last.text), 'not ticked: rebuilt, and waits for orders');
+    const b = beat(true);
+    ok(T.goingBack(b.x, b.F) && !/No orders/.test(b.F.last.text), 'ticked: it is going back');
+    b.x.players[1].credits = worthOf(b.x, frig) * 2.5; next(b.x);
+    ok(countShips(b.F.ships) > 0 && countShips(b.F.ships) < b.full && !b.F.target, 'half rebuilt: still waiting');
+    const saved = JSON.parse(JSON.stringify(b.x));
+    b.x.players[1].credits = fill; next(b.x);
+    ok(countShips(b.F.ships) === b.full && b.F.target?.planet === ah && !b.F.beaten && T.restingAt(b.F, b.x.clock), 'at full strength: sent after the same merchants, resting first');
+    ok(!b.x.log.some((e) => /full strength|sent after/.test(e.text)), 'and nothing about it in the log');
+    let again = 0; runWorld(b.x, b.F.rest + 91 * 60000, (scen) => { if (scen.ambush) again++; return fake(scen); });
+    ok(again === 1, 'and it attacks that route again after its rest');
+    const c = JSON.parse(JSON.stringify(saved)), Fc = c.pirates.fleets.find((q) => q.id === b.F.id);
+    ok(T.setPirateTarget(c, 1, Fc.id, null).ok, 'recalled while rebuilding'); c.players[1].credits = fill; next(c);
+    ok(!Fc.target && countShips(Fc.ships) === b.full, 'then it is rebuilt but stays home');
+    const d = JSON.parse(JSON.stringify(saved)), Fd = d.pirates.fleets.find((q) => q.id === b.F.id);
+    d.planets[ah].owner = 2; T.tidyPirates(d);
+    ok(!Fd.beaten && !T.goingBack(d, Fd) && /not going back/.test(Fd.last.text), 'the world has another holder: it doesn\'t go back');
+  }
   ok(Math.abs(killed - Math.floor((15 - 1) * worthOf(w2, frig) * E.BOUNTY_MAX)) <= 1, `Ann gets ${Math.round(E.BOUNTY_MAX * 100)}% of the pirate ships she destroyed (${killed} cr)`);
   ok(w2.stats.p[0].pirates === 14 * worthOf(w2, frig) && w2.stats.p[0].bounty === killed && !w2.stats.p[1]?.pirates, 'Pirate hunter and Bounty count them; nothing is counted for whoever hired them');
   void a2;

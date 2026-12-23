@@ -23,6 +23,8 @@
 //   world.pirates = { fleets: [{ id, owner, name, ships: { designId: n }, target, since, stats: { battles, loot, vats, lost }, last }] }
 //   target: null | { kind: 'merchant', planet } | { kind: 'battle', siege, side }
 //   last: { t, text } (the last thing that happened to it, for its owner's screen)
+//   beaten: { planet, owner } the merchants that beat it last, until its next order (23 Dec 2026: with "go back" ticked on
+//         its Auto replenish it is sent after them again once it's at full strength: sendPiratesBack; missing = none)
 //   rest: game time it may fight again (20 Dec 2026: PIRATE_REST_MS after every battle it fights; missing = ready)
 //   player.freeVats: cloning vats its next vat purchases get free
 //   player.vatLoot: vat units robbed that haven't made a free vat yet (one free vat per VATS_PER_FREE_VAT, 9 Dec 2026)
@@ -34,7 +36,7 @@ import { makeBattleScenario } from './battleSetup.js';
 import { BATTLE_MAX_TIME } from './rules.js';
 import { needTech } from './research.js';
 import { noteEarn, noteSpend, noteCount, noteBounty } from './stats.js';
-import { autoPirateGrew, autoPirateGone } from './autoBuild.js';
+import { autoPirateGrew, autoPirateGone, autoPirateRule } from './autoBuild.js';
 
 export const PIRATE = -1; // the owner battle records show for pirate ships
 // Pirate sides' colours in replays (bone white and greys: none of them is a player colour).
@@ -120,14 +122,14 @@ export function battleTargets(world) {
 export function setPirateTarget(world, pid, fleetId, target) {
   const F = findOwn(world, pid, fleetId);
   if (!F) return { ok: false, error: 'That isn\'t one of your pirate fleets.' };
-  if (target === null) { F.target = null; return { ok: true }; }
+  if (target === null) { F.target = null; delete F.beaten; return { ok: true }; } // (recalled: it doesn't go back by itself either)
   if (!countShips(F.ships)) return { ok: false, error: 'That fleet has no ships. Hire some first.' };
   if (target?.kind === 'merchant') {
     const P = world.planets[Number(target.planet)];
     if (!P) return { ok: false, error: 'No such world.' };
     if (P.owner === pid) return { ok: false, error: 'Those are your own merchants.' };
     if (!P.myards?.length || P.owner === null) return { ok: false, error: `${P.name} has no merchant shipyards.` };
-    F.target = { kind: 'merchant', planet: P.id };
+    F.target = { kind: 'merchant', planet: P.id }; delete F.beaten;
     return { ok: true };
   }
   if (target?.kind === 'battle') {
@@ -137,7 +139,7 @@ export function setPirateTarget(world, pid, fleetId, target) {
     if (target.side === null || target.side === undefined) return { ok: false, error: 'Pirates only fight for players, not the militia.' };
     const side = Number(target.side);
     if (!siegeParties(world, s).some((q) => q.owner === side && q.owner !== null)) return { ok: false, error: 'That player isn\'t in that battle.' };
-    F.target = { kind: 'battle', siege: s.id, side };
+    F.target = { kind: 'battle', siege: s.id, side }; delete F.beaten;
     return { ok: true };
   }
   return { ok: false, error: 'Unknown order.' };
@@ -174,10 +176,34 @@ export function renamePirates(world, pid, fleetId, name) {
   return { ok: true };
 }
 
+/** Will this fleet go back to the merchants that beat it once it's at full strength (its owner ticked it on Auto replenish)? */
+export const goingBack = (world, F) => !F.target && !!F.beaten && !!autoPirateRule(world, F)?.again;
+
+/**
+ * Auto build's check, after its hiring (owner, 23 Dec 2026): a beaten fleet whose owner ticked "go back" and that is at
+ * full strength again (ships that can't be hired any more aren't waited for) is sent after the same merchants. It still rests first.
+ */
+export function sendPiratesBack(world, pid) {
+  for (const F of pirateFleetsOf(world, pid)) {
+    if (!goingBack(world, F)) continue;
+    const full = autoPirateRule(world, F).ships, { planet, owner } = F.beaten;
+    if (world.planets[planet]?.owner !== owner) continue; // (tidyPirates drops it)
+    if (Object.entries(full).some(([d, n]) => (F.ships[d] || 0) < n && !hireProblem(world, d))) continue;
+    if (setPirateTarget(world, pid, F.id, { kind: 'merchant', planet }).ok) F.last = { t: world.clock, text: `Back at full strength: sent after ${playerName(world, owner)}'s merchants at ${world.planets[planet].name} again.` };
+  }
+}
+
 /** Orders that can't be carried out any more are dropped (merchant shipyards gone, the battle fought or gone). After every event. */
 export function tidyPirates(world) {
   for (const F of pirateFleets(world)) {
     const T = F.target;
+    if (F.beaten) { // nothing to go back to: the merchant shipyards are gone, or the world has another holder now
+      const P = world.planets[F.beaten.planet];
+      if (!P?.myards?.length || P.owner !== F.beaten.owner) {
+        if (goingBack(world, F)) F.last = { t: world.clock, text: `${playerName(world, F.beaten.owner)} has no merchants at ${P?.name ?? 'that world'} any more: not going back. No orders now.` };
+        delete F.beaten;
+      }
+    }
     if (!T) continue;
     if (world.players[F.owner]?.eliminated) { F.target = null; continue; }
     if (T.kind === 'merchant') {
@@ -369,8 +395,8 @@ export function ambushEnds(world, planetId, plan, result) {
   for (const o of losses.values()) {
     if (o === winner) continue;
     if (!holds(o.team) || !countShips(o.F.ships)) {
-      o.F.target = null;
-      o.F.last = { t: world.clock, text: `Beaten at ${P.name}${o.survived ? `: ${o.survived} ship${o.survived > 1 ? 's' : ''} came back` : ': every ship was lost'}. No orders now.` };
+      o.F.target = null; o.F.beaten = { planet: P.id, owner };
+      o.F.last = { t: world.clock, text: `Beaten at ${P.name}${o.survived ? `: ${o.survived} ship${o.survived > 1 ? 's' : ''} came back` : ': every ship was lost'}.${goingBack(world, o.F) ? '' : ' No orders now.'}` };
     } else if (!winner) o.F.last = { t: world.clock, text: `Attacked ${playerName(world, owner)}'s merchants at ${P.name}, but didn't take the cargo. Still waiting for the next ones.` };
   }
   // The battle record (pirates as PIRATE: anonymous).

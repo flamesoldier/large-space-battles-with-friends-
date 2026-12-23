@@ -10,7 +10,8 @@
 //   rules: [{ id, kind: 'yard' | 'myard' | 'def', planet, design, max }]   keep building this design at this world
 //                                  until it has `max` of them (null = no limit; defences destroyed are built again)
 //          and { id, kind: 'pir', fleet, ships: { designId: n } }   keep a pirate fleet at this strength (owner, 22 Dec
-//                                  2026: "add replenish pirate fleet to auto build"): the ships it loses are hired again
+//                                  2026: "add replenish pirate fleet to auto build"): the ships it loses are hired again;
+//                                  again: true = beaten by merchants, it's sent after them again once at full strength (23 Dec)
 //   turn,                          key of the auto-build that bought last (a rule's id, or 'vat')
 //   last: { t, text, cr },         what the last check bought (for the player's own window)
 // }
@@ -29,7 +30,7 @@ import { isMerchantBlock } from '../shared/blocks.js';
 import { popOf, housingOf } from './citizens.js';
 import { needTech, researchProblem } from './research.js';
 import { tradeOn, buildMerchantYard } from './trade.js';
-import { piratesOn, pirateFleets, hirePirates, hireProblem, pirateCost, MAX_PIRATE_HIRE } from './pirates.js';
+import { piratesOn, pirateFleets, hirePirates, hireProblem, pirateCost, sendPiratesBack, MAX_PIRATE_HIRE } from './pirates.js';
 import { log, registerDesign, designOf, buildShipyard, buildDefense, buyBuildings, defenseProblem, yardListValue, countShips } from './world.js';
 
 export const AUTO_EVERY_MIN = 10;
@@ -202,9 +203,24 @@ export function setAutoPirate(world, pid, fleetId) {
   touch(world);
   return { ok: true, rule: R, changed };
 }
+/** The auto-build that replenishes this pirate fleet, if any. */
+export const autoPirateRule = (world, F) => world.autob?.[F.owner]?.rules.find((r) => r.kind === 'pir' && r.fleet === F.id);
+/**
+ * Tick or untick "go back" on a replenished fleet (owner, 23 Dec 2026: "a tickable option… once the fleet is rebuilt it will
+ * attack the same target again"; off unless ticked). Returns { ok, error? }.
+ */
+export function setAutoPirateAgain(world, pid, fleetId, on) {
+  const { error } = player(world, pid);
+  if (error) return { ok: false, error };
+  const F = pirateFleets(world).find((x) => x.id === fleetId && x.owner === pid), R = F && autoPirateRule(world, F);
+  if (!R) return { ok: false, error: 'Switch on Auto replenish for that pirate fleet first.' };
+  if (on) R.again = true; else delete R.again;
+  touch(world);
+  return { ok: true };
+}
 /** A pirate fleet got ships (hired by hand, or a fleet merged in): its full strength is at least what it has now. */
 export function autoPirateGrew(world, F) {
-  const R = world.autob?.[F.owner]?.rules.find((r) => r.kind === 'pir' && r.fleet === F.id);
+  const R = autoPirateRule(world, F);
   if (!R) return;
   for (const [d, n] of Object.entries(F.ships)) if (n > (R.ships[d] || 0)) R.ships[d] = n;
 }
@@ -421,6 +437,7 @@ export function runAutoBuild(world) {
     if (!pl || pl.eliminated || !active(A)) continue;
     any = true;
     n += autoTurn(world, pid);
+    sendPiratesBack(world, pid);
   }
   if (any) world.autobNext = world.clock + AUTO_EVERY_MS; else delete world.autobNext;
   return n;

@@ -21,7 +21,7 @@ import { availableParallelism, totalmem } from 'node:os';
 import {
   advanceTo, dueEvent, planEvent, applyEvent, upgradeWorld, worthOf, traceAdmirals, admiralStates, sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, dispatchAll, buildShipyard, editShipyard, editShipyards, cancelSale, setAdmiralOrder, setAdmiralStance, renameAdmiral, setFlagship, setFlagshipDefault, renameDesign, setDesignOrders, renamePlanet, setLayout, saveBlueprint, deleteBlueprint, buildDefense, giveCredits,
   proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, dropRelation, buildMerchantYard, editMerchantYard, editMerchantYards, setRoute, playerName, claimPlayer, buyBuildings, chooseHome, renameSpecies, chooseTrait, chooseResearch, chooseGovernment, purgeSpecies, inciteRebellion, offerExile, acceptExile, declineExile,
-  hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates, setAutoBuild, setAutoWorld, addAutoRule, setAutoRule, removeAutoRule, setAutoPirate,
+  hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates, setAutoBuild, setAutoWorld, addAutoRule, setAutoRule, removeAutoRule, setAutoPirate, setAutoPirateAgain,
 } from '../src/world/world.js';
 import { decodeDesign } from '../src/shared/shipStats.js';
 import { writeJsonAtomic } from './accounts.mjs';
@@ -804,6 +804,7 @@ export class Game {
         return r.ok ? { ok: true, changed: r.changed } : r;
       }
       case 'autoPirate': { const r = setAutoPirate(W, pid, String(a.fleet)); return r.ok ? { ok: true, changed: r.changed } : r; } // keep a pirate fleet at the ships it has now
+      case 'autoPirateAgain': return setAutoPirateAgain(W, pid, String(a.fleet), a.on === true); // beaten, it goes back to the same merchants once at full strength
       case 'autoRule': return setAutoRule(W, pid, String(a.id), { max: a.max });
       case 'autoStop': return removeAutoRule(W, pid, String(a.id));
       case 'buy': { // 3.0: housing domes / cloning vats { planet, kind: 'dome' | 'vat', count }

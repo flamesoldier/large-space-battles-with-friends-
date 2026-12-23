@@ -8,6 +8,14 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-23-pirates-go-back', date: '23 Dec 2026', title: 'Pirates: attack the same trade route again',
+    items: [
+      "New option for pirate fleets with Auto replenish on: tick 'If merchants beat it, attack the same trade route again once it's back at full strength' in the Pirates window. A beaten fleet is rebuilt and then sent after the same merchants by itself, also while you're away.",
+      "It's off unless you tick it: a beaten fleet otherwise waits for your orders, as before. With it on, the fleet keeps going back and keeps spending your credits on new ships until you untick it or press Recall.",
+      "It still rests 2 h 50 min after each battle, and it won't go back if the merchant shipyards are gone or the world has a new owner.",
+    ],
+  },
+  {
     id: '2026-12-23-smaller-horror-bursts', date: '23 Dec 2026', title: 'Horror pods: smaller bursts',
     items: [
       "Horror pods did too much in big battles. A pod now bursts in 160 projectiles (was 240), and a horror that dies bursts in 80 (was 120). That is still more than before the bursts were doubled on 19 December.",

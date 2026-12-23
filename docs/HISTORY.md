@@ -14,6 +14,19 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Beaten pirates can go back to the same trade route (owner, 23 Dec 2026: "one of my players wants to keep attacking a enemy trade route even
+though his pirate fleet is wiped out and loses. Can you make that a tickable option when autofilling a pirate fleet that once the fleet is
+rebuilt it will attack the same target again as most players would not want it to work that way")**, **not live yet** (shown to him first).
+- A tick box on a fleet with Auto replenish on (Pirates window), **off by default**: `again: true` on its `'pir'` auto-build
+  (`setAutoPirateAgain`, server action `autoPirateAgain { fleet, on }`). A fleet beaten in an ambush remembers `F.beaten = { planet, owner }`
+  (`ambushEnds`); `sendPiratesBack` (pirates.js, after each auto build check) orders it there again once it is at full strength.
+- Defaults I chose and told him: only at full strength (designs that can't be hired any more aren't waited for); the usual 2 h 50 min rest
+  still counts; any new order or Recall cancels it; not if the merchant shipyards are gone or the world has another holder (`tidyPirates`);
+  merchant routes only (a siege battle is over once fought). Nothing goes in the log (pirates stay anonymous).
+- Saves: both fields missing = off, so the running game needs no upgrade; fleets beaten before this have nothing to go back to.
+- Checked: `tools/test-world.mjs` (new checks), `test-server` (stopped once with an error not looked into, then 4 clean runs), `test-sync`, the
+  hot-seat page clicked through at phone size and seen at computer size. No battle code changed. Patch note `2026-12-23-pirates-go-back`.
+
 **Horror pod bursts down a third (owner, 23 Dec 2026, on the Pyrorvex III replay b17395: "we just had a massive battle in our game but I think
 horrors overperformed a simple nerf to projectile count should work but how much?")**, **live 23 Dec 2026** (owner: "Make them 160/80 live on main"; my recommendation; the
 number confirmed by him).
