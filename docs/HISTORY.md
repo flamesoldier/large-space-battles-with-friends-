@@ -16,7 +16,7 @@ the end still applies.
 
 **Beaten pirates can go back to the same trade route (owner, 23 Dec 2026: "one of my players wants to keep attacking a enemy trade route even
 though his pirate fleet is wiped out and loses. Can you make that a tickable option when autofilling a pirate fleet that once the fleet is
-rebuilt it will attack the same target again as most players would not want it to work that way")**, **not live yet** (shown to him first).
+rebuilt it will attack the same target again as most players would not want it to work that way")**, **live 23 Dec 2026** (shown to him first; his: "Good job,Make it live").
 - A tick box on a fleet with Auto replenish on (Pirates window), **off by default**: `again: true` on its `'pir'` auto-build
   (`setAutoPirateAgain`, server action `autoPirateAgain { fleet, on }`). A fleet beaten in an ambush remembers `F.beaten = { planet, owner }`
   (`ambushEnds`); `sendPiratesBack` (pirates.js, after each auto build check) orders it there again once it is at full strength.
