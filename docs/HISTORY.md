@@ -14,7 +14,7 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
-**Pirates go for the armed merchants first (owner, 23 Dec 2026, replay page b18690 Hesisvex IV: "this battle says the merchant ships got away but the pirates won so they shouldn't have got away"; asked whether to change the win rule: "the rule is fine but how did the armed merchant live? thats the issue")**. On `v3-dev`, NOT live yet.
+**Pirates go for the armed merchants first (owner, 23 Dec 2026, replay page b18690 Hesisvex IV: "this battle says the merchant ships got away but the pirates won so they shouldn't have got away"; asked whether to change the win rule: "the rule is fine but how did the armed merchant live? thats the issue")**. **LIVE 24 Dec 2026, ~1 am Sydney (owner: "Great work,make it live").**
 - The battle: 100 unarmed cargo merchants + 10 armed escorts (5×39, 32 lasers) vs the Astral Maggot Dreadnought + 20 Myuk destroyers. 9 escorts dead by 205 s; no cargo ship
   was ever destroyed (93 jumped away, 7 still running). The 10th escort (27 lasers left) lived to the 15-minute limit (904 s), so by the 18 Dec rule the merchants kept
   everything (101 of 110 "made it", 228,160 cr).
@@ -25,7 +25,8 @@ the end still applies.
 - Fix (`src/sim/battle.js`): `this.guns[t]` = ships of a side that can still shoot (counted in `teamStats`, only in battles with merchant ships). While a merchant side has
   any, its unarmed merchants are treated like disarmed hulks in `pickTargets` (shot within 150, never chased) and are no goal in `pickGoal`; when the random sample finds
   nobody, every enemy is looked at for an armed merchant. No armed merchant left: unarmed ones are targets as before. The win rule (`ambushEnds`) is unchanged.
-  Battles without merchant ships can't change (every new test starts with `o.cargo` / `hasCargo`), so no bench run.
+  Battles without merchant ships can't change (every new test starts with `o.cargo` / `hasCargo`); `npm run bench -- 1000` old and new side by side: identical
+  (218,425 block deaths, 12,261 debris chunks, 13.61 MB). `npm test` passed.
 - Measured (same battle re-fought, seeds 1 / 2 / 3): before 904 / 904 / 904 s (time limit), merchants destroyed 13 / 11 / 9, armed left 0 / 0 / 1; after **89 / 99 / 92 s**
   (ended "destroyed"), all 10 escorts destroyed, all 100 cargo ships jumped away, pirates left 14 / 15 / 11 of 21: pirates take the cargo every time. Side effect: pirates
   shoot fewer cargo ships while escorts live (they were destroying 0–3 of 100 here anyway).
