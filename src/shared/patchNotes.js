@@ -8,6 +8,13 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-23-smaller-horror-bursts', date: '23 Dec 2026', title: 'Horror pods: smaller bursts',
+    items: [
+      "Horror pods did too much in big battles. A pod now bursts in 160 projectiles (was 240), and a horror that dies bursts in 80 (was 120). That is still more than before the bursts were doubled on 19 December.",
+      "The horrors themselves haven't changed, and nor has the pod's price. Pods are still at their best when the enemy outvalues you.",
+    ],
+  },
+  {
     id: '2026-12-23-won-elsewhere', date: '23 Dec 2026', title: 'Fix: winning fleets sent home as if beaten',
     items: [
       "Fixed: when two players who aren't allied beat the same enemy, only one of them gets the world. The other's fleet was treated as beaten and sent all the way home, even though it had won. It now flies to the nearest friendly world, and the admiral decides from there what to do next. Any orders you gave still stand.",

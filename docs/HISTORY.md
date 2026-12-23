@@ -14,6 +14,22 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Horror pod bursts down a third (owner, 23 Dec 2026, on the Pyrorvex III replay b17395: "we just had a massive battle in our game but I think
+horrors overperformed a simple nerf to projectile count should work but how much?")**, **not live yet** (on `v3-dev`, my recommendation; the
+number is his to confirm).
+- `blocks.js`: `HORROR_POD.count` 240 → **160**, `HORROR_DEATH.count` 120 → **80** (before 19 Dec: 120 / 60). Bolts, health, price unchanged. The
+  death burst is also that of horrors a rift engine lets out. Patch note `2026-12-23-smaller-horror-bursts`.
+- The battle: he attacked with 31.5M cr of ships, AlexanderTehAverage held with 13.6M (full block price) and 600 pods (900k cr), 598 burst.
+- New tool `tools/horror-share.mjs`: fights a replay page again with given burst counts, credits of blocks destroyed by source. Pyrorvex III,
+  seed 1 (no admiral bonuses), at 240/120, 160/80, 120/60. Horrors' (bursts + bolts) damage to the attacker: 3.74M / 3.15M / 2.42M cr = 24 / 20 /
+  15% of his losses, 4.2 / 3.5 / 2.7 × the pods' price; to their own side 0.51M / 0.41M / 0.30M. Bolts alone about 1M each time. Defender's
+  value still armed at the end 6.9M / 5.7M / 5.4M, attacker's 3.4M / 2.6M / 2.0M (rout): **the defender wins every time**, and the attacker's
+  total losses hardly move (15.3 / 15.9 / 15.7M): flak takes what the bursts don't.
+- Also seen (nothing changed): the defender's flak destroyed 4.8M for 1.06M cr of flak (4.5×). The attacker's 462 Inferno gates cost 5.3M and
+  destroyed 0.54M (0.1×).
+- Pod cannon ships vs the mixed fleet, mean of seeds 1-5, 240 / 160 / 120: outvalued 0.4:1 −0.35 / −0.57 / −0.68; even −0.01 / −0.05 / +0.02;
+  outvaluing 2.5:1 +0.68 / +0.84 / +0.81. Replays sent: `pods-small-before-240` / `-after-160`, `Pyrorvex-refight-160`.
+
 **DON'T USE: admirals' ships in the designer's Start from menu (23 Dec 2026).** **Built, never live, taken out again** (owner: "this fix
 wouldn't help him after all so don't worry about it mark it as don't use").
 - A player asked: "Can you make an update so i can see my admiral ships in use on the designer". Built as a "Your admirals' ships" group in
