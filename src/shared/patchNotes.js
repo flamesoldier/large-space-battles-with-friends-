@@ -8,6 +8,14 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-24-slowest-ship', date: '24 Dec 2026', title: "Fleets: ship speeds, and which ship is the slowest",
+    items: [
+      "A fleet flies at the speed of its slowest ship, the admiral's ship included. Select a fleet on the map: its list of ships now shows every design's speed and marks the slowest, and a new Slowest ship line says how fast the fleet would fly without it.",
+      "The Slowest ship line is also on an admiral at a world, and on each of your admirals in Fleet and admirals.",
+      "Fixed: a fleet's Speed was shown on a different scale from its ships' speeds (a fleet of ships with speed 33 said 11). It now uses the same numbers. Only what's shown has changed: fleets fly exactly as fast as before.",
+    ],
+  },
+  {
     id: '2026-12-24-pirates-not-sailing', date: '24 Dec 2026', title: 'Pirates: see when no merchants are sailing',
     items: [
       "Fixed: a pirate fleet waiting at a world with no trade route, or a blocked one, still said the merchants would set off soon, but nothing ever came. The Pirates window now says that no merchants are sailing from there, and why.",

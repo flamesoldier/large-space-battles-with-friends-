@@ -53,7 +53,7 @@ import { endReport } from '../world/stats.js';
 import { endCardHTML, reportArt, savePicture, END_CARD_CSS } from './endCard.js';
 import { leaderboardHTML } from './leaderboard.js';
 import { economyHTML } from './economy.js';
-import { HOUR_MS, PLAYER_COLORS, CHOOSABLE_COLORS, NEUTRAL_COLOR, MIN_PLAYERS, MAX_PLAYERS, HYPERLANE_SPEEDUP, MIN_FLEET_SPEED, LOCK_HOURS, PLAN_NOTICE_HOURS } from '../world/rules.js';
+import { HOUR_MS, PLAYER_COLORS, CHOOSABLE_COLORS, NEUTRAL_COLOR, MIN_PLAYERS, MAX_PLAYERS, HYPERLANE_SPEEDUP, TRAVEL_SCALE, MIN_FLEET_SPEED, LOCK_HOURS, PLAN_NOTICE_HOURS } from '../world/rules.js';
 
 /* global __ONLINE__ */
 const ONLINE = typeof __ONLINE__ !== 'undefined' && __ONLINE__;
@@ -853,6 +853,36 @@ function updateLive() {
 
 /** An admiral's own ship in a list of ships: its name, marked as the admiral's (the ready-made one's name says so already). */
 const flagName = (id) => { const n = world.designs[id]?.name ?? '?'; return `${esc(n)}${/admiral/i.test(n) ? '' : ' <span class="hint">(admiral\'s ship)</span>'}`; };
+/**
+ * What holds a fleet back (owner, 24 Dec 2026: a player was "confused as to which ship is slowing down his fleet"): a fleet flies at its
+ * slowest ship's speed, the admiral's ship (flag) included. { min, ids: the slowest designs, next: the speed without them, or null }.
+ */
+function slowestOf(ships, flag = null) {
+  const ids = [...new Set([...(flag ? [flag] : []), ...Object.keys(ships).filter((d) => ships[d] > 0)])].filter((d) => world.designs[d]);
+  if (!ids.length) return null;
+  const sp = (d) => world.designs[d].speed ?? 0, min = Math.min(...ids.map(sp)), same = (d) => sp(d) < min + 0.05; // (0.05: the same as shown, to one decimal)
+  const rest = ids.filter((d) => !same(d));
+  return { min, ids: ids.filter(same), next: rest.length ? Math.min(...rest.map(sp)) : null };
+}
+/**
+ * A fleet's speed on the ships' own scale (f.speed is ships' speed × TRAVEL_SCALE). A retreat through normal space keeps a boosted number in
+ * f.speed (retreatPlan): the ships' speed is shown. An admiral who levelled up in the battle it just left may have a new ship since it set off.
+ */
+function fleetSpeedText(f, slow) {
+  const now = f.speed / TRAVEL_SCALE;
+  if (!slow) return now.toFixed(1);
+  if (f.legs.some((l) => !l.lane) || Math.abs(now - slow.min) < 0.05) return slow.min.toFixed(1);
+  return `${now.toFixed(1)} <span class="hint">(until it arrives: it set off before its ships changed; then ${slow.min.toFixed(1)})</span>`;
+}
+/** The "Slowest ship" line of a fleet's details, or '' for a fleet of one design. */
+function slowestRow(ships, flag = null) {
+  const S = slowestOf(ships, flag);
+  if (!S || (S.next === null && S.ids.length < 2)) return '';
+  if (S.next === null) return `<dt>Slowest ship</dt><dd>none: every ship flies at ${S.min.toFixed(1)}</dd>`;
+  const names = S.ids.map((d) => (d === flag ? flagName(d) : esc(world.designs[d].name)));
+  const shown = names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ');
+  return `<dt>Slowest ship${names.length > 1 ? 's' : ''}</dt><dd>${shown}: <b>${S.min.toFixed(1)}</b> <span class="hint">(the whole fleet flies at this speed; without ${names.length > 1 ? 'them' : 'it'}: ${S.next.toFixed(1)})</span></dd>`;
+}
 const admiralsAt = (P) => Object.values(world.admirals || {}).filter((A) => A.active && A.at === P.id);
 function garrisonTable(P) {
   const byOwner = new Map();
@@ -1410,6 +1440,7 @@ function admiralPanel(P) {
       <dt>Admiral's ship</dt><dd>${esc(D?.name ?? '?')} <span class="hint">(${fmt(worthOf(world, A.ship))} of ${fmt(flagshipBudget(A.level))} cr${A.dflt ? `, your level ${A.level} default` : A.custom ? '' : ', ready-made'})</span></dd>
       <dt>Ships with the admiral</dt><dd>${countShips(ships) ? forceText(countShips(ships), fleetValue(world, ships)) : 'no ships'}</dd>
       <dt>Whole fleet</dt><dd>${forceText(countShips(ships) + 1, fleetValue(world, ships) + worthOf(world, A.ship))}</dd>
+      ${slowestRow(ships, A.ship)}
       ${countShips(wait) ? `<dt>Waiting at home</dt><dd>${forceText(countShips(wait), fleetValue(world, wait))}</dd>` : ''}
     </dl>`;
   if (A.fleet !== null) html += `<div class="row"><button class="small" data-act="fleet" data-fleet="${A.fleet}">Show the fleet</button></div>`;
@@ -1559,7 +1590,7 @@ function visitingAdmirals(P) {
   for (const A of here) {
     const ships = admiralShips(world, A);
     html += `<div class="route"><b>Admiral ${esc(A.name)}</b> <span class="tag">level ${A.level}</span> <span class="hint">of ${esc(world.planets[A.planet].name)}</span></div>
-      <dl class="kv"><dt>Orders</dt><dd>${ORDER_TEXT(A)}</dd>${admiralStatusRow(A) || admiralPlanText(A)}<dt>Ships with the admiral</dt><dd>${countShips(ships) ? forceText(countShips(ships), fleetValue(world, ships)) : 'no ships'}</dd><dt>Whole fleet</dt><dd>${forceText(countShips(ships) + 1, fleetValue(world, ships) + worthOf(world, A.ship))} <span class="hint">with the admiral's ship</span></dd></dl>`;
+      <dl class="kv"><dt>Orders</dt><dd>${ORDER_TEXT(A)}</dd>${admiralStatusRow(A) || admiralPlanText(A)}<dt>Ships with the admiral</dt><dd>${countShips(ships) ? forceText(countShips(ships), fleetValue(world, ships)) : 'no ships'}</dd><dt>Whole fleet</dt><dd>${forceText(countShips(ships) + 1, fleetValue(world, ships) + worthOf(world, A.ship))} <span class="hint">with the admiral's ship</span></dd>${slowestRow(ships, A.ship)}</dl>`;
     html += admiralOrderRows(A) + admiralStanceRow(A);
     html += `<div class="row"><button class="small" data-act="goto" data-planet="${A.planet}">Show the admiral's home</button></div>`;
   }
@@ -1568,7 +1599,6 @@ function visitingAdmirals(P) {
 
 function fleetPanel(f) {
   const T = world.planets[f.to], F = world.planets[f.from];
-  const rows = Object.entries(f.ships).map(([d, n]) => `<tr><td>${esc(world.designs[d].name)}</td><td>${fmt(n)}</td></tr>`).join('');
   const lanes = f.legs.filter((l) => l.lane).length;
   const N = world.planets[f.legs[f.leg].to];
   const canStop = !world.auto && f.owner === ui.me && !f.retreat && f.leg < f.legs.length - 1;
@@ -1580,6 +1610,8 @@ function fleetPanel(f) {
     <p class="hint">These fleets are drawn on top of each other on the map. ${CLICK} one to see it.</p>
     <div class="list">${stack.map((o, i) => `<button data-act="fleet" data-fleet="${o.id}"${o === f ? ' aria-current="true" style="outline:2px solid var(--azure);background:rgba(110,190,255,.14)"' : ''}><span class="swatch" style="background:${colorOf(o.owner)}"></span><span>${o === f ? '<b>▶ ' : ''}Fleet ${i + 1}: ${forceText(fleetCount(world, o), fleetWorth(world, o))} → ${esc(world.planets[o.legs[o.leg].to].name)}${o === f ? ' (showing)</b>' : ''}</span><em>${o.owner === null ? 'Militia' : esc(playerName(world, o.owner))}</em></button>`).join('')}</div>` : '';
   const FA = f.adm ? world.admirals?.[f.adm] : null; // 3.0: the admiral leading it
+  const slow = slowestOf(f.ships, FA?.ship), row = (d, n, name) => `<tr><td>${name}${slow?.next != null && slow.ids.includes(d) ? ' <span class="tag st-no">slowest</span>' : ''}</td><td>${fmt(n)}</td><td>${(world.designs[d]?.speed ?? 0).toFixed(1)}</td></tr>`;
+  const rows = Object.entries(f.ships).map(([d, n]) => row(d, n, esc(world.designs[d].name))).join('');
   return `<h1><span class="swatch" style="background:${colorOf(f.owner)}"></span>${FA ? `Admiral ${esc(FA.name)}'s fleet` : 'Fleet'}${S ? ` ${k} of ${stack.length}` : ''}${FA ? ` <span class="tag">level ${FA.level}</span>` : ''}${f.retreat ? ` <span class="tag">${FA?.recall ? 'going home' : 'retreating'}</span>` : ''}${f.turned != null ? ' <span class="tag">turned back</span>' : ''}</h1>
     <div class="sub">${who(f.owner)}${S ? ` · <span style="color:var(--azure)">fleet ${k} of ${stack.length} here, ${forceText(S.n, S.v)} in all</span>` : ''}</div>
     <dl class="kv">
@@ -1591,11 +1623,12 @@ function fleetPanel(f) {
       <dt>Arrives in</dt><dd data-arrive="${f.arrive}"></dd>
       ${FA ? `<dt>Orders</dt><dd>${ORDER_TEXT(FA)}</dd>${admiralStatusRow(FA)}<dt>Home</dt><dd>${esc(world.planets[FA.planet].name)}</dd><dt>Admiral's ship</dt><dd>${esc(world.designs[FA.ship]?.name ?? '?')}</dd>` : world.auto && !f.retreat ? `<dt>Plan</dt><dd>${G ? `head for ${esc(G.name)}` : 'the nearest enemy'}</dd>` : ''}
       <dt>Route</dt><dd>${lanes} lane / ${f.legs.length - lanes} space</dd>
-      <dt>Speed</dt><dd>${f.speed.toFixed(1)}</dd>
+      <dt>Speed</dt><dd>${fleetSpeedText(f, slow)}</dd>
+      ${slowestRow(f.ships, FA?.ship)}
       <dt>Value</dt><dd>${fmt(fleetWorth(world, f))} cr${FA ? ` <span class="hint">(incl. the admiral's ship, ${fmt(worthOf(world, FA.ship))})</span>` : ''}</dd>
     </dl>
     ${FA && FA.owner === ui.me && !me().eliminated ? `<h2>Orders for Admiral ${esc(FA.name)}</h2>${admiralOrderRows(FA)}` : ''}
-    <h2>Ships</h2><table><tbody>${FA ? `<tr><td>${flagName(FA.ship)}</td><td>1</td></tr>` : ''}${rows}</tbody></table>
+    <h2>Ships</h2><table><thead><tr><th>Design</th><th>Ships</th><th>Speed</th></tr></thead><tbody>${FA ? row(FA.ship, 1, flagName(FA.ship)) : ''}${rows}</tbody></table>
     ${stackHtml}
     ${f.legs.length > 1 ? `<p class="hint">Route: ${[f.from, ...f.legs.map((l) => l.to)].map((id, k) => { const N = esc(world.planets[id].name); return k === f.leg + 1 ? `<b>${N}</b>` : N; }).join(' → ')}</p>` : ''}
     <p class="hint">${FA ? `Admirals lead their world's ships one hyperlane at a time, deciding again at every world. Give the admiral orders here, at the world the fleet is at, or at the admiral's home world. At an enemy world the battle starts ${fmtHours(HOLD_MS / HOUR_MS)} after they arrive; if the fleet loses, it falls back home with what's left.`
@@ -3373,7 +3406,7 @@ function admiralStanceRows() {
   const row = (id, name, hint, s) => {
     const sel = (key, info) => `<select data-ord="${key}" data-adm="${esc(id)}" title="${esc(info[s[key]]?.hint || 'Your admirals\' ships differ. Pick one to set them all.')}">${s[key] ? '' : '<option value="" selected disabled>Mixed</option>'}${stanceOptions(info, s[key])}</select>`;
     const A = world.admirals[id];
-    const more = A ? `<div class="ords"><dl class="kv"><dt>Orders</dt><dd>${ORDER_TEXT(A)}</dd>${admiralStatusRow(A) || admiralPlanText(A)}<dt>Doing now</dt><dd>${admiralWhere(A, !!admiralStatus(A))}</dd></dl>${admiralOrderRows(A)}<div class="row"><button class="small" data-act="goto" data-planet="${A.at ?? A.planet}">Show on the map</button></div></div>` : '';
+    const more = A ? `<div class="ords"><dl class="kv"><dt>Orders</dt><dd>${ORDER_TEXT(A)}</dd>${admiralStatusRow(A) || admiralPlanText(A)}<dt>Doing now</dt><dd>${admiralWhere(A, !!admiralStatus(A))}</dd>${slowestRow(admiralShips(world, A), A.ship)}</dl>${admiralOrderRows(A)}<div class="row"><button class="small" data-act="goto" data-planet="${A.at ?? A.planet}">Show on the map</button></div></div>` : '';
     return `<div class="order${A ? ' adm' : ''}"><div class="nm"><b title="${esc(name)}">${esc(name)}</b><span class="hint">${hint}</span></div><label>Ship's stance${sel('stance', STANCE_INFO)}</label><label>Start${sel('place', PLACE_INFO)}</label>${more}</div>`;
   };
   const all = list.map((A) => admiralStance(world, A)), same = (k) => (all.every((s) => s[k] === all[0][k]) ? all[0][k] : null);
