@@ -15,7 +15,7 @@ the end still applies.
 ## Version 3.0 (started 5 Dec 2026)
 
 **Ship speeds and the slowest ship on fleets (owner, 24 Dec 2026: "one of my players is confused as to which ship is slowing down his fleet can
-you add which ship is the slowest ship of a fleet and also show ship speeds on fleets not just at planets")**, **not live yet** (shown to him first).
+you add which ship is the slowest ship of a fleet and also show ship speeds on fleets not just at planets")**, **live 24 Dec 2026** (shown to him first; his: "Awesome! Make it live!").
 - `src/galaxy/app.js` only: `slowestOf` / `slowestRow`. The fleet panel's ship table has a Speed column and a "slowest" tag; a "Slowest ship" line
   (its speed, and the fleet's without it) on the fleet panel, both admiral sections of a world, and Fleet and admirals. The admiral's ship counts.
 - Also fixed: the fleet panel showed `f.speed`, which is the ships' speed × `TRAVEL_SCALE` (1/3), so a fleet of 33s said 11. Shown ÷ that now; no
@@ -24,7 +24,7 @@ you add which ship is the slowest ship of a fleet and also show ship speeds on f
 - Patch note `2026-12-24-slowest-ship`.
 
 **The Pirates window says when no merchants are sailing (owner, 24 Dec 2026: "One of my players can't raid a particular planet with pirates
-anymore"; the player: "My pirate fleets 28 and 29 are both assigned to turducken 5 but neither has left")**, **not live yet** (shown to him first).
+anymore"; the player: "My pirate fleets 28 and 29 are both assigned to turducken 5 but neither has left")**, **live 24 Dec 2026** (shown to him first; his: "Awesome! Make it live!").
 - Not a raid bug: in the save of 24 Dec 15:22 Sydney, Ciggith had 17 merchant worlds and only one route (TURDUCKEN X). The other 16 stopped
   about 21:30 on 23 Dec, just after a wave of raids; all other players' routes were there. Code only drops a route when its owner deletes it or the
   world is captured (which destroys the shipyards too). 16 of Leigh's 20 waiting fleets were at such worlds.
