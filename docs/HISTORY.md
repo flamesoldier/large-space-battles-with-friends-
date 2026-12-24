@@ -14,6 +14,15 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**The Pirates window says when no merchants are sailing (owner, 24 Dec 2026: "One of my players can't raid a particular planet with pirates
+anymore"; the player: "My pirate fleets 28 and 29 are both assigned to turducken 5 but neither has left")**, **not live yet** (shown to him first).
+- Not a raid bug: in the save of 24 Dec 15:22 Sydney, Ciggith had 17 merchant worlds and only one route (TURDUCKEN X). The other 16 stopped
+  about 21:30 on 23 Dec, just after a wave of raids; all other players' routes were there. Code only drops a route when its owner deletes it or the
+  world is captured (which destroys the shipyards too). 16 of Leigh's 20 waiting fleets were at such worlds.
+- The fault: the window went on counting down to a departure (`mnext` runs on without a route). New `notSailing(world, planet)` in pirates.js (same
+  test as `planAmbush`) gives the reason; `pirateOrderText0` shows it and the list marks those worlds. No rule changed.
+- Checked: `tools/test-world.mjs`, and the window with his real save. Patch note `2026-12-24-pirates-not-sailing`.
+
 **Pirates go for the armed merchants first (owner, 23 Dec 2026, replay page b18690 Hesisvex IV: "this battle says the merchant ships got away but the pirates won so they shouldn't have got away"; asked whether to change the win rule: "the rule is fine but how did the armed merchant live? thats the issue")**. **LIVE 24 Dec 2026, ~1 am Sydney (owner: "Great work,make it live").**
 - The battle: 100 unarmed cargo merchants + 10 armed escorts (5×39, 32 lasers) vs the Astral Maggot Dreadnought + 20 Myuk destroyers. 9 escorts dead by 205 s; no cargo ship
   was ever destroyed (93 jumped away, 7 still running). The 10th escort (27 lasers left) lived to the 15-minute limit (904 s), so by the 18 Dec rule the merchants kept

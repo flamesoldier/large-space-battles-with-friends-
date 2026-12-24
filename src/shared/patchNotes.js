@@ -8,6 +8,13 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-24-pirates-not-sailing', date: '24 Dec 2026', title: 'Pirates: see when no merchants are sailing',
+    items: [
+      "Fixed: a pirate fleet waiting at a world with no trade route, or a blocked one, still said the merchants would set off soon, but nothing ever came. The Pirates window now says that no merchants are sailing from there, and why.",
+      "The list of merchants to rob marks those worlds 'not sailing now'. You can still send a fleet there: it waits, and attacks if the merchants start sailing again.",
+    ],
+  },
+  {
     id: '2026-12-24-pirates-armed-first', date: '24 Dec 2026', title: 'Fix: pirates go for armed merchant ships first',
     items: [
       "Fixed: pirates could leave an armed merchant ship alone for a whole battle. Every pirate chased an unarmed merchant ship it could never catch (they were all at the same top speed), the 15 minutes ran out, and the one armed ship still there saved the whole cargo.",

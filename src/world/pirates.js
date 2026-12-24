@@ -221,6 +221,19 @@ export const ambushersAt = (world, P) => pirateFleets(world).filter((F) => F.tar
   && F.owner !== P.owner && !world.players[F.owner]?.eliminated && countShips(F.ships) > 0 && !restingAt(F, world.clock)); // resting: this departure goes by
 
 /**
+ * Why no merchants sail from this world at the moment, for the Pirates window (24 Dec 2026), or null when they do. The same
+ * test as planAmbush: pirates waiting here meet nobody until it changes.
+ */
+export function notSailing(world, planetId) {
+  const P = world.planets[planetId];
+  if (!P || P.owner === null || !P.myards?.length) return 'it has no merchant shipyards';
+  if (!world.routes?.[P.id]) return 'its owner has no trade route set there';
+  const q = quoteTrip(world, P.owner, P.id);
+  if (!q.ok) return 'its trade route is blocked';
+  return q.ships > 0 && Number.isFinite(q.hours) ? null : 'its merchant ships can\'t move';
+}
+
+/**
  * A world's merchants are about to set off: if pirates are waiting and the merchants would really sail, the departure
  * is a battle. Returns { kind: 'battle', battle } or null.
  */

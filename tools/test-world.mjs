@@ -2811,6 +2811,12 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   T.lootVats(Bo, E.VATS_PER_FREE_VAT * 2 - q.vats);
   const bv = Bo.credits, r = buyBuildings(w, 1, Bo.home, 'vat', 3);
   ok(r.ok && r.free === 2 && Math.abs(bv - Bo.credits - E.VAT_PRICE) < 1e-6 && !Bo.freeVats && Bo.vatLoot === 0, '2 free vats from 20 robbed units, the next one paid for');
+  { // 24 Dec 2026: the Pirates window says when nothing sails from the world a fleet waits at
+    const x = JSON.parse(JSON.stringify(w)), stop = x.routes[ah].stops[1];
+    ok(T.notSailing(x, ah) === null, 'merchants with a route sail');
+    x.planets[stop].owner = null; ok(/blocked/.test(T.notSailing(x, ah)), 'a blocked route: nothing sails');
+    delete x.routes[ah]; ok(/no trade route/.test(T.notSailing(x, ah)) && T.planAmbush(x, ah) === null, 'no route: nothing sails, nothing to rob');
+  }
   // Merchants who hold out sail with what's left; beaten pirates go back with no orders; destroying them pays 20%.
   const w2 = JSON.parse(JSON.stringify(w)); // also: a save and load keeps pirates
   const F2 = w2.pirates.fleets.find((F) => F.owner === 1);
