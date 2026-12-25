@@ -16,7 +16,7 @@ the end still applies.
 
 **Vassals (owner, 25 Dec 2026: "i want an option that's like conquering but so the other players can still have fun: the vassal diplomatic option… both players have to agree… once this is done it can't be undone unless the player that owns
 the vassal dies then their vassals are free. vassals have the same diplomatic relations as their lord… vassals can no longer use pirate fleets against their lord or any of their lords allies any planets they take go to their lord. there should
-be several warnings and a explanation when agreeing to become a vassal")**, **on v3-dev, not live yet**.
+be several warnings and a explanation when agreeing to become a vassal")**, **live 25 Dec 2026** (his: "Great work, Make it live").
 - Asked first, his answers: vassals share the lord's win; a vassal's own old world won back goes to the lord too; a lord who becomes a vassal hands their vassals to the new lord; credits to the lord's enemies are blocked.
 - Changed before going live (owner, same evening: "lords should still be able to declare war on a vassal this would also free the vassal. a player can also ask to become a vassal which will give the same warbing. The warning should be a text box
   saying all that's going to happen and the player types understood. Accepting a vassal from the lords side or asking another player to become their vassal does not need a warning"): `dropRelation` to war on your own vassal frees them;
