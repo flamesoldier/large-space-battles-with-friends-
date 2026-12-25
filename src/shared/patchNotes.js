@@ -8,6 +8,15 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-25-find-loose-blocks', date: '25 Dec 2026', title: "Designers: find the block that isn't joined to your ship",
+    items: [
+      "If blocks aren't joined to your ship, or a unit is broken or touching another of its kind, a red bar now shows at the top of the grid. Show me moves the view straight to the problem; press it again for the next one.",
+      "Remove takes off every block that isn't joined to the ship in one go. Undo brings them back.",
+      "Red rings mark these blocks when you're zoomed out, the overview in the corner shows them as red dots, and a red arrow points to the nearest one when none is in view.",
+      "Works in every designer: ships, defences, merchant ships and admirals' ships, on computers and phones. The rules haven't changed: blocks still have to join edge to edge, not just at a corner.",
+    ],
+  },
+  {
     id: '2026-12-25-admiral-designs', date: '25 Dec 2026', title: 'New: Admiral designs, a ship ready for every level',
     items: [
       "A new Admiral designs button at the top of the screen (in the Menu on a phone) shows the ship your admirals get at each level, from level 1 up to two levels past your best admiral. Change any of them there. It's free.",

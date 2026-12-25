@@ -93,6 +93,12 @@ main { grid-area: grid; position: relative; min-width: 0; min-height: 0; }
   padding: 7px 14px; font-size: 13px; pointer-events: none; transition: opacity .25s; opacity: 0;
 }
 #toast.on { opacity: 1; }
+/* What stops the ship being built, over the grid (25 Dec 2026): Show me, Remove. */
+#fixbar { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; max-width: calc(100% - 24px); background: #1a0d12; border: 1px solid var(--bad); font-size: 13px; }
+#fixbar[hidden], #fixbar button[hidden] { display: none; }
+#fixbar { width: max-content; }
+#fixbar button { padding: 5px 10px; white-space: nowrap; }
+#app.has-fix #toast { top: 62px; }
 
 /* stats */
 .price { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -308,6 +314,11 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
   .quick { display: flex; gap: 6px; position: absolute; left: 8px; bottom: 8px; z-index: 2; }
   .quick button { min-width: 58px; min-height: 44px; background: #0b111b; text-transform: none; letter-spacing: 0; font-size: 13px; }
   #hover { top: 56px; }
+  #fixbar { top: 56px; left: 8px; right: 8px; width: auto; transform: none; max-width: none; gap: 6px; }
+  #toast { top: 56px; }
+  #fix-text { flex: 1 1 0; min-width: 0; line-height: 1.25; }
+  #fixbar button { min-height: 44px; }
+  #app.has-fix #hover, #app.has-fix #toast { top: 122px; }
   .zoom button { min-width: 44px; min-height: 44px; }
   /* the whole list, over the grid */
   #app.pal-open #palette { grid-row: 2 / 4; z-index: 8; overflow-y: auto; overscroll-behavior: contain; align-content: start; grid-template-columns: minmax(0, 1fr); background: #0b111b; }
@@ -389,6 +400,7 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
   <main>
     <canvas id="grid" aria-label="Ship grid. Left drag to place blocks, right drag to erase."></canvas>
     <div id="hover" hidden></div>
+    <div id="fixbar" role="status" hidden><span id="fix-text"></span><button id="fix-show" title="Move the view to the problem; press again for the next one">Show me</button><button id="fix-remove" title="Take every block that isn't joined to the ship off the design (Undo brings them back)"></button></div>
     <button id="stats-btn" class="phone-only" aria-pressed="false" title="Cost, stats and checks">Stats<span id="stats-cost"><span id="stats-cost-n" class="num-slot"></span> cr</span></button>
     <div class="quick phone-only" role="group" aria-label="Undo and redo"><button id="undo2">Undo</button><button id="redo2">Redo</button></div>
     <div class="nav">

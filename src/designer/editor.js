@@ -267,6 +267,15 @@ export class ShipEditor {
     return n;
   }
 
+  /** Remove these cells (never the hub) as one undo step. Returns how many. */
+  removeCells(list) {
+    this.checkpoint();
+    let n = 0;
+    for (const i of list) if (this.cells[i] && this.cells[i] !== BT.HUB) { this.write(i, 0); n++; }
+    this.changed();
+    return n;
+  }
+
   /** Forget all undo history (after restoring a saved session, say). */
   resetHistory() { this.undoStack.length = 0; this.redoStack.length = 0; this.rec = null; }
 }

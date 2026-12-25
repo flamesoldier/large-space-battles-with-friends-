@@ -14,6 +14,17 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Designers: finding a block that isn't joined to the ship (owner, 25 Dec 2026: "One of my players was complaining they couldn't build their ship because of a red block(not connected to the ship) and couldn't find it could you
+fix this for all the designers?")**, on `v3-dev`, **not live**.
+- Why: a loose block only had a faint red tint on its own square; Fit zooms out to include it, so on the 1024 x 640 grid it was under a pixel; Checks said how many, not where.
+- New `src/designer/problems.js` `problemSpots` (each clump of loose blocks, each broken unit; if most blocks are loose the hub is what's out of place: it is shown and Remove is not offered). `designer/app.js`: `syncProblems` (bar
+  `#fixbar`: Show me, Remove), `drawProblems` (rings when small on screen, an arrow at the edge when none is in view), red dots on the overview. `ShipEditor.removeCells` is one undo step. One page serves every designer. Phone messages moved below the Stats button.
+- Checked: test-designer (spots, removal, undo, hub cut off), screenshots at 1360 x 800 and 390 x 780. No battle or saved-game change.
+
+**Cargo or citizens, measured, nothing changed (owner, 25 Dec 2026: "my player says citizens eventually are more profitable than trade even though i designed trade to be more profitable is this correct?"; "all tests should be reinvesting
+tests")**: `tools/trade-vs-citizens.mjs` (`--real 7` plays it on the real rules). Everything reinvested from 100,000 cr, no pirates, cr/h on day 7: 5 worlds at 1,300 a hold: cargo 37.4M, vat ships 3.4M; 3 worlds at 300: cargo 67k, vat ships
+1.07M; domes 408k. Cargo beats vat ships from about 600 a hold on 3 worlds, 850 on 5, 1,450 on 8 (Purist 750 / 1,100 / 1,900, Liberation 850 / 1,300 / 2,300). Typical best route pays 500 / 2,100 / 4,400. Advised: leave the numbers.
+
 **Admiral designs: a ship for every level, two levels ahead (owner, 25 Dec 2026, after his admiral reached level 9 still flying a level 8 ship: "this is probably a
 problem for all my players i think it requires a new button admiral designs. allowing to change the default design for every level of admiral they have and 2
 additional levels")**, **live 25 Dec 2026** (shown to him first; his: "great work, make it live!"). Asked whether setting a design should also replace hand-made ships at that level (or a "Use it for all of them" button): not answered, so they stay.

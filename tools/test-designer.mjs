@@ -13,6 +13,7 @@ import { analyzeDesign, cropDesign, encodeDesign, decodeDesign, weaponFacing, de
 import { binOf, binOpen, lineOfFire } from '../src/shared/arcs.js';
 import { shipyardPrice } from '../src/shared/economy.js';
 import { ShipEditor } from '../src/designer/editor.js';
+import { problemSpots } from '../src/designer/problems.js';
 import { makeTestScenario } from '../src/designer/testBattle.js';
 import { FORTRESSES, loadFortress } from '../src/shared/fortresses.js';
 import { defensePrice } from '../src/shared/economy.js';
@@ -105,6 +106,24 @@ assert.ok(!f.fill(0, 0, BT.FRAME), 'fill refuses open space');
 assert.ok(f.fill(fx + 5, fy, BT.FRAME)); assert.equal(f.get(fx + 4, fy), BT.FRAME);
 assert.equal(f.toDesign().w, 9, 'crop keeps hub to nose');
 // Line tool: a staircase whose blocks all share an edge, mirrored, one undo step.
+// Finding unconnected blocks (owner, 25 Dec 2026): where they are, taken off in one undo step, never the ship itself.
+{
+  const E = new ShipEditor(60, 40), hx = E.hub() % 60, hy = (E.hub() / 60) | 0;
+  for (let x = 1; x <= 8; x++) E.setCell(hx + x, hy, BT.ARMOR);
+  assert.equal(problemSpots(E.toDesign()).spots.length, 0, 'nothing to show on a sound ship');
+  E.setCell(2, 2, BT.ARMOR); E.setCell(hx + 9, hy + 1, BT.FRAME); E.setCell(hx + 10, hy + 1, BT.FRAME); // one far away, two touching only by a corner
+  const d = E.toDesign(), info = analyzeDesign(d), P = problemSpots(d, info), at = P.spots.map((s) => [s.x0 + d.x0, s.y0 + d.y0, s.n]);
+  assert.deepEqual(at, [[2, 2, 1], [hx + 9, hy + 1, 2]], 'each clump of unconnected blocks is one spot, at its place');
+  assert.ok(!P.hubCut);
+  assert.equal(E.removeCells(info.loose.map((c) => (((c / d.w) | 0) + d.y0) * 60 + (c % d.w) + d.x0)), 3);
+  assert.ok(analyzeDesign(E.toDesign()).ok, 'removing them leaves a sound ship');
+  assert.ok(E.undo() && analyzeDesign(E.toDesign()).loose.length === 3, 'one undo brings them all back');
+  const F = new ShipEditor(60, 40);
+  for (let x = 2; x < 12; x++) F.setCell(x, 5, BT.ARMOR);
+  const Q = problemSpots(F.toDesign());
+  assert.ok(Q.hubCut && Q.spots.length === 1 && Q.spots[0].kind === 'hub', "a hub away from the ship: it's the hub that is shown, and the ship is never offered for removal");
+}
+
 {
   const L = new ShipEditor(); L.mirror = false;
   const h0 = L.hub(), lx = h0 % L.w, ly = (h0 / L.w) | 0;

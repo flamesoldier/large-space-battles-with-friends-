@@ -13,6 +13,7 @@ import { FORTRESSES, loadFortress } from '../shared/fortresses.js';
 import { Battle, DT, armedShip } from '../sim/battle.js';
 import { packReplay } from '../shared/replayFormat.js';
 import { ShipEditor } from './editor.js';
+import { problemSpots } from './problems.js';
 import { makeGuide, rectOf } from '../galaxy/guide.js';
 import { TUT_W, TUT_H, TUT_HUB, TUT_LASERS, TUT_THRUSTERS, tutorialHull, tutorialDefence } from './tutorialShip.js';
 import { makeTestScenario, makeVersusScenario, summarise, DEFAULT_COPIES } from './testBattle.js';
@@ -307,10 +308,76 @@ function refresh(force = false) {
   const items = [...errs.map((s) => `<li class="err">${s}</li>`), ...warns.map((s) => `<li class="warn">${s}</li>`)];
   $('issues').innerHTML = items.join('') || `<li class="ok">${merchantMode() ? 'Ready to trade.' : 'Ready for battle.'}</li>`;
   designErrs = errs.length;
+  syncProblems();
   $('test-btn').disabled = !a.ok;
   $('test-btn').title = a.ok ? '' : 'Fix the red issues first';
   syncEmbed();
   saveCurrent();
+}
+
+// Finding what stops a ship being built (owner, 25 Dec 2026: a player "couldn't find" a red block that wasn't connected):
+// a bar over the grid says what's wrong, Show me flies the view to each spot in turn, Remove takes the unconnected blocks
+// off (Undo brings them back). draw() rings the spots, points to the nearest one off screen; the overview has red dots.
+let problems = { spots: [], hubCut: false }, showAt = -1, flashUntil = 0;
+function syncProblems() {
+  problems = problemSpots(design, info);
+  const n = info.loose.length, units = problems.spots.filter((s) => s.kind === 'unit').length, on = problems.spots.length > 0;
+  $('fixbar').hidden = !on;
+  $('app').classList.toggle('has-fix', on);
+  if (!on) { showAt = -1; return; }
+  $('fix-text').textContent = problems.hubCut ? "The hub isn't joined to the ship"
+    : n ? `${fmt(n)} block${n > 1 ? 's' : ''} not joined to the ship` : `${fmt(units)} broken or touching unit${units > 1 ? 's' : ''}`;
+  $('fix-remove').hidden = problems.hubCut || !n;
+  $('fix-remove').textContent = `Remove ${n > 1 ? `all ${fmt(n)}` : 'it'}`;
+}
+$('fix-show').addEventListener('click', () => {
+  refresh(true);
+  const S = problems.spots;
+  if (!S.length) return;
+  showAt = (showAt + 1) % S.length;
+  const s = S[showAt], w = s.x1 - s.x0 + 1, h = s.y1 - s.y0 + 1, r = canvas.getBoundingClientRect();
+  $('app').classList.remove('show-stats'); $('stats-btn').setAttribute('aria-pressed', 'false'); // phones: the stats cover the grid
+  cam.x = design.x0 + s.x0 + w / 2; cam.y = design.y0 + s.y0 + h / 2;
+  cam.zoom = Math.max(MIN_ZOOM, Math.min(22, (r.width * 0.5) / w, (r.height * 0.4) / h));
+  clampCam();
+  flashUntil = performance.now() + 3000; dirty = true;
+  const what = s.kind === 'hub' ? 'This is the hub. Every block must be joined to it edge to edge.'
+    : s.kind === 'unit' ? 'This unit is broken, or touching another of its kind.' : `${s.n === 1 ? 'This block is' : `These ${fmt(s.n)} blocks are`} not joined to the ship. Corners don't count: blocks join edge to edge.`;
+  toast(`${S.length > 1 ? `${showAt + 1} of ${S.length}: ` : ''}${what}`, 4500);
+});
+$('fix-remove').addEventListener('click', () => {
+  refresh(true);
+  if (problems.hubCut || !info.loose.length) return;
+  const n = ed.removeCells(info.loose.map((c) => (((c / design.w) | 0) + design.y0) * ed.w + (c % design.w) + design.x0));
+  refresh(true);
+  toast(`Removed ${fmt(n)} block${n > 1 ? 's' : ''} that ${n > 1 ? "weren't" : "wasn't"} joined to the ship. Undo brings ${n > 1 ? 'them' : 'it'} back.`, 5000);
+});
+/** Rings round the problem spots that are small on screen (or just shown), and an arrow at the edge to the nearest when none is in view. */
+function drawProblems(z) {
+  const S = problems.spots;
+  if (!S.length) return;
+  const k = dpr(), W = canvas.width, H = canvas.height, flash = performance.now() < flashUntil, pulse = flash ? (Math.sin(performance.now() / 120) + 1) / 2 : 0;
+  let seen = false, near = null, nd = Infinity, rings = 0;
+  S.forEach((s, i) => {
+    const cx = sx(design.x0 + (s.x0 + s.x1 + 1) / 2), cy = sy(design.y0 + (s.y0 + s.y1 + 1) / 2), hw = ((s.x1 - s.x0 + 1) * z) / 2, hh = ((s.y1 - s.y0 + 1) * z) / 2;
+    if (cx + hw < 0 || cy + hh < 0 || cx - hw > W || cy - hh > H) {
+      const d = Math.hypot(cx - W / 2, cy - H / 2);
+      if (d < nd) { nd = d; near = [cx, cy]; }
+      return;
+    }
+    seen = true;
+    const mine = flash && i === showAt, R = Math.max(14 * k, Math.hypot(hw, hh) + 6 * k) + (mine ? pulse * 10 * k : 0);
+    if (!mine && (Math.max(hw, hh) > 40 * k || rings++ > 200)) return; // big enough to see by its red tint
+    g.lineWidth = 5 * k; g.strokeStyle = 'rgba(5,8,13,0.8)'; g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 2.5 * k; g.strokeStyle = '#ff6b6b'; g.stroke();
+  });
+  if (seen || !near) return;
+  const a = Math.atan2(near[1] - H / 2, near[0] - W / 2), mx = W / 2 - 34 * k, my = H / 2 - 110 * k; // clear of the bar and the overview
+  const t = Math.min(mx / Math.max(1e-6, Math.abs(Math.cos(a))), my / Math.max(1e-6, Math.abs(Math.sin(a))));
+  g.save(); g.translate(W / 2 + Math.cos(a) * t, H / 2 + Math.sin(a) * t); g.rotate(a);
+  g.beginPath(); g.moveTo(20 * k, 0); g.lineTo(-10 * k, -14 * k); g.lineTo(-3 * k, 0); g.lineTo(-10 * k, 14 * k); g.closePath();
+  g.fillStyle = '#ff6b6b'; g.strokeStyle = 'rgba(5,8,13,0.9)'; g.lineWidth = 3 * k; g.stroke(); g.fill();
+  g.restore();
 }
 
 let saveTimer = 0;
@@ -486,6 +553,7 @@ function draw() {
       if (ed.mirror && block !== BT.HUB && ed.mirrorY(hy) !== hy) previewRect(hx, ed.mirrorY(hy), 1, 1, block, true);
     }
   }
+  if (info) drawProblems(z);
   drawGuideCells();
   if (loupe) drawLoupe();
 }
@@ -526,6 +594,10 @@ function drawMinimap() {
   mg.fillStyle = 'rgba(134,170,220,0.06)'; mg.fillRect(ox, oy, ed.w * s, ed.h * s);
   mg.imageSmoothingEnabled = true; // averaging keeps thin hulls visible when shrunk
   mg.drawImage(bmp, ox, oy, ed.w * s, ed.h * s);
+  if (info) for (const p of problems.spots.slice(0, 500)) { // what stops the ship being built: a red dot, however small it is
+    mg.beginPath(); mg.arc(ox + (design.x0 + (p.x0 + p.x1 + 1) / 2) * s, oy + (design.y0 + (p.y0 + p.y1 + 1) / 2) * s, 3.5 * d, 0, Math.PI * 2);
+    mg.fillStyle = '#ff6b6b'; mg.fill(); mg.strokeStyle = '#05080d'; mg.lineWidth = d; mg.stroke();
+  }
   const r = canvas.getBoundingClientRect(), vw = r.width / cam.zoom, vh = r.height / cam.zoom;
   mg.strokeStyle = 'rgba(230,238,255,0.9)'; mg.lineWidth = d;
   mg.strokeRect(ox + (cam.x - vw / 2) * s, oy + (cam.y - vh / 2) * s, vw * s, vh * s);
@@ -2276,6 +2348,7 @@ function loop(now) {
   refresh();
   guideTick();
   tourTick();
+  if (flashUntil) { dirty = true; if (now > flashUntil) flashUntil = 0; } // the ring round a spot just shown
   if (dirty) { dirty = false; draw(); drawMinimap(); }
   requestAnimationFrame(loop);
 }
