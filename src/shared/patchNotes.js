@@ -8,6 +8,13 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-25-liberation-wording', date: '25 Dec 2026', title: 'Liberation Front: clearer explanation',
+    items: [
+      "The Liberation Front's description ended with \"Never declares war\", which sounded like its players couldn't go to war. They can, like everyone else, from the Diplomacy window.",
+      "What it meant: when your species takes up arms on an ally's world, that doesn't start a war with your ally. The government card and the tutorial now say so. Only the words changed, not the rules.",
+    ],
+  },
+  {
     id: '2026-12-25-find-loose-blocks', date: '25 Dec 2026', title: "Designers: find the block that isn't joined to your ship",
     items: [
       "If blocks aren't joined to your ship, or a unit is broken or touching another of its kind, a red bar now shows at the top of the grid. Show me moves the view straight to the problem; press it again for the next one.",

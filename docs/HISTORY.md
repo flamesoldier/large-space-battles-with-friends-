@@ -14,6 +14,10 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Liberation Front wording (owner, 25 Dec 2026: "The liberation front explainer makes it seem like they can't declare war where it meant that rebellions on friendly planets doesn't declare war can you fix this")**, on `v3-dev`, **not
+live**. "Never declares war" replaced in the government card (`GOVS`, `src/world/government.js`) and the governments lesson (`src/galaxy/tutorial.js`): taking up arms on an ally's world doesn't start a war with them; you can still declare
+war on anyone. Words only, no rule changed.
+
 **Designers: finding a block that isn't joined to the ship (owner, 25 Dec 2026: "One of my players was complaining they couldn't build their ship because of a red block(not connected to the ship) and couldn't find it could you
 fix this for all the designers?")**, **live 25 Dec 2026** (his: "Great work, Make it live").
 - Why: a loose block only had a faint red tint on its own square; Fit zooms out to include it, so on the 1024 x 640 grid it was under a pixel; Checks said how many, not where.
