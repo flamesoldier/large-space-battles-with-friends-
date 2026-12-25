@@ -274,23 +274,25 @@ export function buildShipyard(world, pid, planetId, design, count = 1) {
   if (pl.eliminated) return { ok: false, error: `${pl.name} is out of the game.` };
   if (p.owner !== pid) return { ok: false, error: `You don't hold ${p.name}.` };
   const n = Number(count);
-  if (!Number.isInteger(n) || n < 1 || n > MAX_SHIPYARD_ORDER) return { ok: false, error: `Build 1 to ${MAX_SHIPYARD_ORDER} shipyards at a time.` };
+  if (!Number.isInteger(n) || n < 1 || n > MAX_SHIPYARD_ORDER) return { ok: false, error: `Build 1 to ${MAX_SHIPYARD_ORDER.toLocaleString()} shipyards at a time.` };
   if (design.cells?.some(isMerchantBlock)) return { ok: false, error: 'Cargo holds and cloning vats are for merchant ships: build a merchant shipyard for this design.' };
   const rp = researchProblem(world, pid, design); // 3.0 research: no unresearched weapons
   if (rp) return { ok: false, error: rp };
   let id;
   try { id = registerDesign(world, pid, design); } catch (e) { return { ok: false, error: e.message }; }
   const quotes = [];
+  const list = shipyardPrice(design); // (once: it counts every block)
   let existing = yardListValue(p), price = 0;
+  if (pl.credits + 1e-6 < list * n) return { ok: false, error: `${n > 1 ? `${n.toLocaleString()} shipyards need` : 'Needs'} ${Math.round(list * n).toLocaleString()} credits; you have ${Math.floor(pl.credits).toLocaleString()}.` };
   for (let k = 0; k < n; k++) {
-    const list = shipyardPrice(design), q = { list, price: list + crowdingSurcharge(list, existing) };
+    const q = { list, price: list + crowdingSurcharge(list, existing) };
     quotes.push(q); price += q.price; existing += list;
   }
   if (pl.credits + 1e-6 < price) return { ok: false, error: `${n > 1 ? `${n} shipyards need` : 'Needs'} ${Math.round(price).toLocaleString()} credits; you have ${Math.floor(pl.credits).toLocaleString()}.` };
   pl.credits -= price;
   noteSpend(world, pid, 'yards', price);
   const next = nextBuildAt(world, p), yards = quotes.map((q) => ({ id: `y${newId(world)}`, design: id, list: q.list, paid: q.price, built: 0, since: world.clock, next }));
-  p.yards.push(...yards);
+  for (const y of yards) p.yards.push(y); // (never spread: an order can be 100,000s)
   settleHome(world, pid); // 3.0: building anything settles a player on their starting world
   log(world, 'yard', `${pl.name} built ${n > 1 ? `${n} shipyards` : 'a shipyard'} for ${world.designs[id].name} at ${p.name} (${price.toLocaleString()} cr).`, { planet: p.id, players: [pid] });
   if (world.admirals) ensureAdmiral(world, p, pid); // 3.0: the first shipyard brings the world its admiral
@@ -466,7 +468,7 @@ export function buildDefense(world, pid, planetId, design, count = 1) {
   if (!p || !pl) return { ok: false, error: 'No such world or player.' };
   if (pl.eliminated) return { ok: false, error: `${pl.name} is out of the game.` };
   if (p.owner !== pid) return { ok: false, error: `You don't hold ${p.name}.` };
-  if (!Number.isInteger(count) || count < 1 || count > MAX_DEFENSE_ORDER) return { ok: false, error: `Build between 1 and ${MAX_DEFENSE_ORDER} at a time.` };
+  if (!Number.isInteger(count) || count < 1 || count > MAX_DEFENSE_ORDER) return { ok: false, error: `Build between 1 and ${MAX_DEFENSE_ORDER.toLocaleString()} at a time.` };
   const why = defenseProblem(design) || researchProblem(world, pid, design); // 3.0 research: defences follow it too (owner)
   if (why) return { ok: false, error: why };
   const each = defensePrice(design), price = each * count;
@@ -4064,7 +4066,7 @@ export function buyBuildings(world, pid, planetId, kind, count = 1) {
   const nt = needTech(world, pid, kind === 'dome' ? 'dome' : 'vats'); // 3.0 research
   if (nt) return { ok: false, error: nt };
   const n = Math.floor(Number(count));
-  if (!Number.isFinite(n) || n < 1 || n > MAX_BUILDING_ORDER) return { ok: false, error: `Buy 1 to ${MAX_BUILDING_ORDER} at a time.` };
+  if (!Number.isFinite(n) || n < 1 || n > MAX_BUILDING_ORDER) return { ok: false, error: `Buy 1 to ${MAX_BUILDING_ORDER.toLocaleString()} at a time.` };
   const pl = world.players[pid];
   // 3.0 piracy: vats taken from merchants make that many of your next vats free.
   const free = kind === 'vat' ? Math.min(n, pl.freeVats || 0) : 0;

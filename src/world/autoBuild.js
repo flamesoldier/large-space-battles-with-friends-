@@ -36,8 +36,10 @@ import { log, registerDesign, designOf, buildShipyard, buildDefense, buyBuilding
 export const AUTO_EVERY_MIN = 10;
 const AUTO_EVERY_MS = AUTO_EVERY_MIN * 60000;
 export const MAX_AUTO_RULES = 100; // a player's auto-builds of shipyards, merchant shipyards and defences
-export const MAX_AUTO_NUMBER = 100000; // the biggest target, or spare housing, that can be typed
-const MAX_AUTO_DOMES = 500; // most domes one check buys a player (a guard; the next check carries on)
+export const MAX_AUTO_NUMBER = 1000000; // the biggest target, or spare housing, that can be typed
+// Most domes, and most turns of everything else, one check buys a player (25 Dec 2026, owner: 1,000,000; were 500 and 5,000, and 100 of any
+// one thing): only a guard, the credits are the real limit, and the next check carries on.
+const MAX_AUTO_DOMES = 1000000, MAX_AUTO_TURNS = 1000000;
 const KIND_NAME = { yard: 'shipyard', myard: 'merchant shipyard', def: 'defence' };
 
 const BLANK = Object.freeze({ keep: 0, dome: Object.freeze({ on: false, spare: 0 }), vat: Object.freeze({ on: false, max: null }), w: Object.freeze({}), rules: Object.freeze([]), turn: null });
@@ -361,7 +363,7 @@ export function autoPlan(world, pid) {
   }
   if (parts.length && !out.next) { // still short of a dome: the credits are being saved for it, nothing else is bought
     let at = parts.findIndex((p) => p.key === A.turn) + 1; // nobody yet (or that auto-build is gone): from the top
-    for (let guard = 0; guard < 5000; guard++) {
+    for (let guard = 0; guard < MAX_AUTO_TURNS; guard++) {
       let p = null;
       for (let k = 0; k < parts.length && !p; k++) { const q = parts[(at + k) % parts.length]; if (q.wants()) p = q; }
       if (!p) break;

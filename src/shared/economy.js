@@ -46,10 +46,10 @@ export const shipyardPriceAt = (design, existingListValue) => shipyardPrice(desi
 export const DEFENSE_PRICE_SHARE = 0.2;
 export const defensePrice = (design) => Math.max(1, Math.round(designCost(design) * DEFENSE_PRICE_SHARE));
 // Most defences one order can buy (just a guard against typos).
-export const MAX_DEFENSE_ORDER = 1000;
+export const MAX_DEFENSE_ORDER = 1000000; // (25 Dec 2026, owner: "I want the game to have no limits (as much as possible)"; was 1,000)
 // Most shipyards (or merchant shipyards) one order can buy (owner, 10 Dec 2026: "there should be an option to enter the amount of
 // shipyards wanted"; the limit only guards against typos).
-export const MAX_SHIPYARD_ORDER = 100;
+export const MAX_SHIPYARD_ORDER = 1000000; // (25 Dec 2026; was 100)
 
 // Bounty: after every battle each player is paid this share of the value (full block price, defences
 // and militia included) of the enemy ships they destroyed there (owner, 29 Nov 2026; payKillBounties in
@@ -162,7 +162,7 @@ export const DOME_PRICE = Math.round((OWN * DOME_CAPACITY * (BUILDING_PAYBACK_HO
 const T = BUILDING_PAYBACK_HOURS;
 export const VAT_PRICE = Math.round((OWN * VAT_RATE * (T * T / 2 - (K * T * T * T) / 6)) / 10) * 10;
 // Most domes or vats one order can buy (a guard against typos).
-export const MAX_BUILDING_ORDER = 100;
+export const MAX_BUILDING_ORDER = 1000000; // (25 Dec 2026; was 100)
 
 // 3.0 bounty (owner, 7 Dec 2026: "big players can too easily kill smaller players so i want to introduce a dynamic
 // bounty… 20%… down to 10%… a 5 planet player versus a 10 planet player would be similar to a 25 planet player versus

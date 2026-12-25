@@ -42,7 +42,7 @@ export const PIRATE = -1; // the owner battle records show for pirate ships
 // Pirate sides' colours in replays (bone white and greys: none of them is a player colour).
 export const PIRATE_COLORS = ['#ece4cf', '#b8b0a0', '#8f897d', '#d9c9a3', '#a8a8a8', '#7d776c'];
 export const PIRATE_COLOR = PIRATE_COLORS[0];
-export const MAX_PIRATE_HIRE = 1000;
+export const MAX_PIRATE_HIRE = 1000000; // (25 Dec 2026; was 1,000)
 
 export const PIRATE_REST_MS = PIRATE_REST_MIN * 60 * 1000;
 /** Is this pirate fleet resting at time t (it fought a battle less than PIRATE_REST_MS before)? F.rest: when it's ready again. */
@@ -85,7 +85,7 @@ export function hirePirates(world, pid, designId, count = 1, fleetId = null) {
   const why = hireProblem(world, designId) || needTech(world, pid, 'pirates');
   if (why) return { ok: false, error: why };
   const n = Math.floor(Number(count));
-  if (!Number.isFinite(n) || n < 1 || n > MAX_PIRATE_HIRE) return { ok: false, error: `Hire 1 to ${MAX_PIRATE_HIRE} at a time.` };
+  if (!Number.isFinite(n) || n < 1 || n > MAX_PIRATE_HIRE) return { ok: false, error: `Hire 1 to ${MAX_PIRATE_HIRE.toLocaleString()} at a time.` };
   let F = null;
   if (fleetId !== null && fleetId !== undefined) { F = findOwn(world, pid, fleetId); if (!F) return { ok: false, error: 'That isn\'t one of your pirate fleets.' }; }
   const price = Math.round(n * pirateCost(world, designId));

@@ -144,6 +144,7 @@ Galaxy
   route (13 Dec). Piracy is anonymous on screen until the galaxy is won: **only the final
   end screen** names who hired the most (Pirate king, 15 Dec); destroying pirates may show anywhere.
 - Auto build (22 Dec, `src/world/autoBuild.js`): off until a player sets it; domes first (keep N places empty, 0 = when full), the rest **takes turns** (one each, credits saved for whoever's turn it is); targets (blank = none); domes / vats set for all worlds with a per-world change; a keep-back amount; a pirate fleet can be kept at the ships it had (Auto replenish, never in the log); beaten by merchants it waits for orders, unless its player ticked "attack the same trade route again" (23 Dec, off by default).
+- **As few limits as possible** (25 Dec): an order or one auto build check buys up to 1,000,000 of a thing; credits are the limit.
 - Shipyards build 3 ships every 90 min (14 Dec; slows army growth, battles must stay fightable by ~day 20).
 - Defences: no thrusters, 1/5 of block price, **built at once** (14 Dec), **front faces the enemy**, can be arranged and saved as blueprints.
 - Tutorial tours open the designers on their own starter design, never the player's last one (14 Dec).

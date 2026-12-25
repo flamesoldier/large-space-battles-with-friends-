@@ -178,7 +178,7 @@ export function buildMerchantYard(world, pid, planetId, design, count = 1) {
   if (pl.eliminated) return { ok: false, error: `${pl.name} is out of the game.` };
   if (P.owner !== pid) return { ok: false, error: `You don't hold ${P.name}.` };
   const n = Number(count);
-  if (!Number.isInteger(n) || n < 1 || n > MAX_SHIPYARD_ORDER) return { ok: false, error: `Build 1 to ${MAX_SHIPYARD_ORDER} merchant shipyards at a time.` };
+  if (!Number.isInteger(n) || n < 1 || n > MAX_SHIPYARD_ORDER) return { ok: false, error: `Build 1 to ${MAX_SHIPYARD_ORDER.toLocaleString()} merchant shipyards at a time.` };
   const why = needTech(world, pid, 'merchant') || merchantProblem(design) || researchProblem(world, pid, design); // 3.0 research
   if (why) return { ok: false, error: why };
   let id;
@@ -192,7 +192,7 @@ export function buildMerchantYard(world, pid, planetId, design, count = 1) {
   P.myards ||= [];
   const yards = [];
   for (let k = 0; k < n; k++) yards.push({ id: `m${world.nextId++}`, design: id, list: each, paid: each, since: world.clock, built: 0 });
-  P.myards.push(...yards);
+  for (const y of yards) P.myards.push(y); // (never spread: an order can be 100,000s)
   if (!(P.mnext > world.clock)) P.mnext = world.clock + MERCHANT_MS;
   if (pl.homeSet === false) pl.homeSet = true; // building anything settles a player on their starting world
   log(world, 'yard', `${pl.name} built ${n > 1 ? `${n} merchant shipyards` : 'a merchant shipyard'} for ${D.name} at ${P.name} (${price.toLocaleString()} cr).`, { planet: P.id, players: [pid] });

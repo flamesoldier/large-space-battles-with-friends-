@@ -3086,7 +3086,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     ok(yb.ok && yb.count === 7 && yb.yards.length === 7 && yw.planets[home].yards.length === 7 && Math.abs(c0 - pl.credits - 7 * one) < 1e-6, `7 shipyards in one go: ${yb.price} cr = 7 × ${one}`);
     ok(new Set(yw.planets[home].yards.map((y) => y.next)).size === 1 && new Set(yw.planets[home].yards.map((y) => y.id)).size === 7, 'they build together, each its own yard');
     ok(yw.log.filter((e) => /built 7 shipyards/.test(e.text)).length === 1, 'one log line');
-    ok(!buildShipyard(yw, 0, home, laserShip, 0).ok && !buildShipyard(yw, 0, home, laserShip, 101).ok && !buildShipyard(yw, 0, home, laserShip, 2.5).ok, 'counts outside 1–100 or not whole refused');
+    ok(!buildShipyard(yw, 0, home, laserShip, 0).ok && !buildShipyard(yw, 0, home, laserShip, 1000001).ok && !buildShipyard(yw, 0, home, laserShip, 2.5).ok, 'counts outside 1–1,000,000 or not whole refused');
     pl.credits = one * 2.5;
     ok(!buildShipyard(yw, 0, home, laserShip, 3).ok && yw.planets[home].yards.length === 7 && pl.credits === one * 2.5, 'all or nothing: 3 yards with money for 2.5 builds none');
     pl.credits = 1e7;
@@ -4312,6 +4312,12 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   check();
   ok(H.yards.length === 1 && forts() === 1 && Math.abs(pl.credits - (fortCr * 2 + 500)) < 5, `one shipyard and one defence bought, ${Math.round(pl.credits)} cr left`);
   ok(w.log.filter((e) => /auto build/.test(e.text)).length === 1 && /Ann's auto build: a .* shipyard at .*, a Fort defence at /.test(w.log.at(-1).text), `one line in the log for the check: ${w.log.at(-1).text}`);
+  { // 25 Dec 2026: no more 100 a check: the credits are the limit (and orders this big don't overflow the stack)
+    const big = JSON.parse(JSON.stringify(w)), B = big.players[0], H2 = big.planets[H.id]; big.autob[0].rules = []; B.credits = yardCr * 150000;
+    AB.addAutoRule(big, 0, H.id, 'yard', ship, null); big.autob[0].keep = 0; const had = H2.yards.length;
+    AB.runAutoBuild(big);
+    ok(H2.yards.length - had === 150000 && B.credits < yardCr, `150,000 shipyards in one auto build check (${H2.yards.length - had})`);
+  }
   pl.credits = 500 + yardCr - 10; check();
   ok(H.yards.length === 1 && forts() === 1, 'ten credits short of the shipyard above the amount kept back: nothing is bought, not even the cheap defence');
   pl.credits = 500 + yardCr + fortCr * 4; check();

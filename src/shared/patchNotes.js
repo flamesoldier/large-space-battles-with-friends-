@@ -8,6 +8,14 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-25-build-limits', date: '25 Dec 2026', title: 'Auto build: up to 1,000,000 at a time',
+    items: [
+      "Auto build used to stop at 100 of each thing every 10 minutes (shipyards, merchant shipyards, cloning vats, and domes on one world). It can now build up to 1,000,000 every 10 minutes, so your credits are the real limit.",
+      "Orders you place by hand go up to 1,000,000 too: shipyards, merchant shipyards, defences, domes, cloning vats and pirate ships. So do auto build targets and empty places to keep.",
+      "Careful: an auto build with no limit can now spend everything you have in one go. To hold some back, type an amount in \"Never spend my last\" in the Auto build window.",
+    ],
+  },
+  {
     id: '2026-12-25-horrors-carried-off', date: '25 Dec 2026', title: 'Fix: horrors no longer get carried off the map by wrecks',
     items: [
       "Fixed: a horror caught in a hollow of a big flying wreck could be carried right off the map, faster than any ship can fly. Nobody could catch it, so the battle ran to its 15-minute limit and a winning attacker was beaten off. This happened to Leigh at World Forge.",

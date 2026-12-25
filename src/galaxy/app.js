@@ -2350,7 +2350,8 @@ let yardAutoNext = false; // the next Build window opens with Auto build ticked 
 /** What `n` shipyards for `design` cost here now, bought one after another (2.0 saves add the crowding surcharge to each). */
 function yardsQuote(P, design, n) {
   let existing = yardListValue(P), price = 0, list = 0, surcharge = 0;
-  for (let k = 0; k < n; k++) { const l = shipyardPrice(design), x = crowdingSurcharge(l, existing); list += l; surcharge += x; price += l + x; existing += l; }
+  const l = shipyardPrice(design);
+  for (let k = 0; k < n; k++) { const x = crowdingSurcharge(l, existing); list += l; surcharge += x; price += l + x; existing += l; }
   return { price, list, surcharge };
 }
 /**

@@ -14,6 +14,16 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Order and auto build limits raised to 1,000,000 (owner, 25 Dec 2026: "my players wanted the auot build limit moved from 100 every 10 minutes to 1000000 … I understand this will
+let lil yuana and Leigh build and absurd amount of things but that's fine I want the game to have no limits(as much as possible)")**, on `v3-dev`, **not live yet** (waiting for "make it live").
+- `MAX_SHIPYARD_ORDER`, `MAX_BUILDING_ORDER` (100), `MAX_DEFENSE_ORDER`, `MAX_PIRATE_HIRE` (1,000), `MAX_AUTO_NUMBER` (100,000) -> 1,000,000; so by-hand orders too (same checks). In autoBuild.js `MAX_AUTO_DOMES`
+  (500) and the 5,000 turns a check (`MAX_AUTO_TURNS`) -> 1,000,000. `MAX_AUTO_RULES` stays 100.
+- `buildShipyard` / `buildMerchantYard` no longer spread the new yards into push (overflow past ~100k); `buildShipyard` and the page's `yardsQuote` price the design once, not once a yard, and too dear an order is refused first.
+- Measured on his save of 25 Dec (copy): one check for everyone 0.6 s; Leigh (768M cr, "Merchant Armored" yards at 679,005) 12,205 -> 13,335 merchant shipyards at Hesennar, 767M spent, save 24.0 -> 24.1 MB.
+  Worst case, all his credits on the cheapest merchant yard anyone has (1,374 cr): 558,908 yards, 0.2 s, but the save 72 MB and that world 49 MB (1.6 MB zipped) each time it's sent: a yard is one record.
+  Vats / domes, no limit: 0.1 s, no growth (they're counts). Not measured: a battle with hundreds of thousands of ships or defences (the out-of-memory loose end in CLAUDE.md).
+- `tools/test-world.mjs`: 150,000 shipyards in one check. Patch note `2026-12-25-build-limits`.
+
 **Horrors carried off the map by wrecks (owner, 25 Dec 2026, replay page b28884 World Forge: "it said that leigh lost this battle but he shouldn't of. it
 went to time which is why he lost but i should of been well and truly defeated by then")**, **live 25 Dec 2026** (shown to him first; his: "Just the horror fix is fine": World Forge itself stays his, no one-off change).
 - The battle: Leigh 495 ships (107M cr, 57 Aegis with rifts) v Flamesoldier 2,399 (27M). Flamesoldier had 20 ships at 300 s, his last fortress fell at 408 s, 3 broken
