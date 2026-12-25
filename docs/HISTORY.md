@@ -16,7 +16,7 @@ the end still applies.
 
 **Battles an hour behind: real battles measured and made faster, same results shot for shot (owner, 26 Dec 2026: "battles are taking a long
 time to compute were currently 58 min behind with more battles backed up, can you do anything to help?"; he sent the balance download of
-25 Dec, 13:18 UTC)**, **not live yet** (on `v3-dev`, shown to him).
+25 Dec, 13:18 UTC)**, **live 26 Dec 2026** (his: "Great work, We will go live with that and see how it goes"; `npm test` all passed before the push).
 - **Measured on his game, not the bench** (new `tools/next-battles.mjs <balance download | game.json>`: plays the saved world on exactly as
   the server does and fights the battles it reaches; `--list`, `--skip`, `--until`, `--out`; prints a "mark" (sha1 of every ship's place and
   every block's health) so old code and new can be compared exactly; `tools/prof-top.mjs` reads a `node --cpu-prof` profile). The download:
@@ -68,7 +68,7 @@ time to compute were currently 58 min behind with more battles backed up, can yo
   health behind; it now counts the live blocks itself). `npm run bench -- 1000`: identical to the old code line for line (218,425 block deaths, 12,261 chunks, 13.61 MB). `test-world`, `test-ahead`, `test-server` pass. `npm run build` done.
 - **What is left in #0 with the new code** (whole battle): `refit` 21% (with `thrustInfo` 8%), `markField` 10%, `flood` 9%: a giant hull (140,000–200,000 blocks) is gone over block by block every tick it loses a block. The next thing to make cheaper.
 - **Not solved, told him**: Hesennar. Any player can make the server fight 28,000+ big ships every second merchant departure by hiring a few
-  pirates, and no tuning makes 360 million blocks quick. His decision what to do about battles that size.
+  pirates, and no tuning makes 360 million blocks quick. His decision what to do about battles that size: offered leave it / cap the merchant ships that fight / fight a scaled-down sample / limit merchant shipyards; he chose to go live and see how it goes first.
 
 **Vassals (owner, 25 Dec 2026: "i want an option that's like conquering but so the other players can still have fun: the vassal diplomatic option… both players have to agree… once this is done it can't be undone unless the player that owns
 the vassal dies then their vassals are free. vassals have the same diplomatic relations as their lord… vassals can no longer use pirate fleets against their lord or any of their lords allies any planets they take go to their lord. there should
