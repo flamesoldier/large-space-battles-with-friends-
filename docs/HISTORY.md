@@ -15,7 +15,7 @@ the end still applies.
 ## Version 3.0 (started 5 Dec 2026)
 
 **Horrors carried off the map by wrecks (owner, 25 Dec 2026, replay page b28884 World Forge: "it said that leigh lost this battle but he shouldn't of. it
-went to time which is why he lost but i should of been well and truly defeated by then")**, on `v3-dev`, **not live yet** (waiting for "make it live").
+went to time which is why he lost but i should of been well and truly defeated by then")**, **live 25 Dec 2026** (shown to him first; his: "Just the horror fix is fine": World Forge itself stays his, no one-off change).
 - The battle: Leigh 495 ships (107M cr, 57 Aegis with rifts) v Flamesoldier 2,399 (27M). Flamesoldier had 20 ships at 300 s, his last fortress fell at 408 s, 3 broken
   runners after 510 s. 1,855 horrors came through; the last ones near the fleets died about 610 s, nobody fired from 630 to 840 s, 2 horrors were left at the 15-minute
   limit, so by the 8 Dec rule (all horrors must be killed) nobody took the world and Leigh was "beaten off" with 189 ships.
