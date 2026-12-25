@@ -14,6 +14,22 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Horrors carried off the map by wrecks (owner, 25 Dec 2026, replay page b28884 World Forge: "it said that leigh lost this battle but he shouldn't of. it
+went to time which is why he lost but i should of been well and truly defeated by then")**, on `v3-dev`, **not live yet** (waiting for "make it live").
+- The battle: Leigh 495 ships (107M cr, 57 Aegis with rifts) v Flamesoldier 2,399 (27M). Flamesoldier had 20 ships at 300 s, his last fortress fell at 408 s, 3 broken
+  runners after 510 s. 1,855 horrors came through; the last ones near the fleets died about 610 s, nobody fired from 630 to 840 s, 2 horrors were left at the 15-minute
+  limit, so by the 8 Dec rule (all horrors must be killed) nobody took the world and Leigh was "beaten off" with 189 ships.
+- Why: the last three horrors sat in hollows of big flying pieces of Aegis (277x235, 238x138, 404x192 cells) and were pushed along at exactly the wrecks' speeds, 60.8 / 39.5 /
+  47.7 (a horror's own speed is 20, `HORROR_SHOVE` allows 3x; ships top out at 33), past 16,384 blocks, where a replay's positions stop. One was carried for 331+ s. In the whole battle 415 of 1,855
+  were carried over 5 s, 85 over 10 s, 16 over 20 s. `creatureFree` (21 Dec) didn't count: the hollow was open to the outside, the horror just couldn't outfly it.
+- Fix (`battle.js`): `creatureDrop(i)`, once a second for every creature: moving faster than 1.2x its own speed, at a wreck that flies faster than the creature can, `CREATURE_CARRY.s` = 10 s in a
+  row (`Fi.cr`, a fighter array) -> it comes out behind the wreck's outline with its arrival flash, the jump recorded at one tick. `CREATURE_CARRY.on` = false: the old way. The win rule is unchanged.
+- Measured with the new `tools/refight-from.mjs` (fights a replay on from a moment part way through, big wrecks included): World Forge from 330 s, old beside new:
+  904 s, time, 2 horrors left (41,000 blocks out), just as in the game -> 774 s, every horror destroyed, Leigh wins with 226 ships. 26 horrors dropped 28 times, 221 drops of Auroras (some of those are `creatureFree`), jumps 214 blocks at the median.
+  `npm run bench -- 1000`: identical shot for shot (160.5 s, 141 v 55, 218,425 block deaths, 13.61 MB).
+- Replays sent: `World-Forge-BEFORE.html` / `World-Forge-AFTER.html` (from 330 s, one ship in 5, wrecks of 1,500+ blocks: 904 s with 1 horror left -> 503 s, all destroyed).
+- Patch note `2026-12-25-horrors-carried-off`.
+
 **Ship speeds and the slowest ship on fleets (owner, 24 Dec 2026: "one of my players is confused as to which ship is slowing down his fleet can
 you add which ship is the slowest ship of a fleet and also show ship speeds on fleets not just at planets")**, **live 24 Dec 2026** (shown to him first; his: "Awesome! Make it live!").
 - `src/galaxy/app.js` only: `slowestOf` / `slowestRow`. The fleet panel's ship table has a Speed column and a "slowest" tag; a "Slowest ship" line

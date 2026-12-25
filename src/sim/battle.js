@@ -160,6 +160,9 @@ const OWN_CLEAR_SPEED = 6;
 // across a 1,000-block hull and shots were leaving through a gap and flying through the far arm.
 const BIG_HULL_CELLS = 6400, TILE = 4;
 const CREATURE_SHUT = 3; // seconds a creature stays shut in a big hull before it tears back through outside (creatureFree)
+/** Seconds a creature is carried along by a flying wreck, faster than it can fly itself, before it tears back through behind the wreck
+ *  (creatureDrop; 25 Dec 2026, World Forge: the last horrors rode off in the hollows of broken Aegis pieces at 40-60, ships top out at 33). */
+export const CREATURE_CARRY = { on: true, s: 10, k: 1.2 }; // k: carried = moving at more than this x its own speed
 // A ship holding its distance drifts sideways at this share of its back-off speed (see move()).
 const HOLD_DRIFT = 1;
 // Plasma cannon aiming: an ally within this many blocks of the line counts as in the way.
@@ -2176,6 +2179,36 @@ export class Battle {
     return true;
   }
 
+  /**
+   * A creature (any horror) carried along by a flying wreck for CREATURE_CARRY.s s (owner, 25 Dec 2026, World Forge: he was beaten, but
+   * the last two horrors were pushed off the map in the hollows of big Aegis pieces, faster than any ship, so the battle ran to the time
+   * limit and Leigh was "beaten off"): it tears back through just behind the wreck, out of its way, with its arrival flash. Checked
+   * once a second each. True if it moved.
+   */
+  creatureDrop(i) {
+    const Fi = this.Fi, h = Fi.hor[i], K = CREATURE_CARRY, own = (h === 4 ? WITCH : h === 3 ? DRAGON : h === 2 ? ANGEL : HORROR).speed;
+    if (!K.on) return false;
+    const x = Fi.x[i], y = Fi.y[i], R = HORROR.r + HORROR_SKIN + 4, vx = Fi.vx[i], vy = Fi.vy[i];
+    let o = null;
+    if (vx * vx + vy * vy > (own * K.k) ** 2) this.grid.queryBox(x - R, y - R, x + R, y + R, (e) => {
+      if (e.kind !== CHUNK || e.dead || e.vx * e.vx + e.vy * e.vy <= own * own || (o && o.alive >= e.alive)) return;
+      const dx = x - e.x, dy = y - e.y;
+      if (Math.abs(dx * e.c + dy * e.s - e.bcx) < e.bhw + R && Math.abs(-dx * e.s + dy * e.c - e.bcy) < e.bhh + R) o = e;
+    });
+    if (!o) { Fi.cr[i] = 0; return false; }
+    if (++Fi.cr[i] < K.s) return false;
+    Fi.cr[i] = 0;
+    // Straight back along the wreck's path from where it is, to the first open spot past the wreck's whole outline.
+    const v = Math.hypot(o.vx, o.vy), ux = -o.vx / v, uy = -o.vy / v, cx = o.x + o.bcx * o.c - o.bcy * o.s, cy = o.y + o.bcx * o.s + o.bcy * o.c;
+    let d = Math.max(0, Math.hypot(o.bhw, o.bhh) + R - ((x - cx) * ux + (y - cy) * uy));
+    for (let k = 0; k < 40 && this.solidAt(x + ux * d, y + uy * d, R); k++) d += 2 * R;
+    this.fighterPoint(i, this.now); // where it was (the viewer shows the jump at one tick)
+    Fi.x[i] = x + ux * d; Fi.y[i] = y + uy * d; Fi.vx[i] = ux * own; Fi.vy[i] = uy * own;
+    this.fighterPoint(i, this.now);
+    this.recExplosion(Fi.x[i], Fi.y[i], h === 2 ? 17 : h === 3 ? 21 : h === 4 ? 22 : 15);
+    return true;
+  }
+
   /** Distance (in tiles) from every tile of big hull e to the nearest one holding a block. */
   buildTileDist(e) {
     const tw = e.tw, th = e.th, T = e.tiles, n = tw * th, R2 = Math.SQRT2;
@@ -3925,6 +3958,7 @@ export class Battle {
       at: new Int32Array(cap), // a dragon (14 Dec 2026): how many breaths it has begun (odd and even sweep opposite ways; its mark is in ft, lx, ly: dragonInhale). // a witch (13 Dec 2026): the ship whose hull she's holding on to while she strikes, as its id + 1 (0: none); her place on it is lx, ly (the taxi fields, which a creature never uses otherwise)
       hd: new Float32Array(cap), // a dragon drawing breath or breathing: the way it faces (its velocity can be shoved about: steerFighter)
       tr: new Uint8Array(cap), // a creature: seconds in a row it has been shut in a big hull (creatureFree)
+      cr: new Uint8Array(cap), // a creature: seconds in a row a flying wreck has carried it along (creatureDrop)
       gc: new Float32Array(cap), sv: new Uint8Array(cap), // sv: a witch's hex missiles left in the salvo she's firing (gc: her time to the next one) // an angel: seconds until she can give a white shield again
     };
   }
@@ -3942,7 +3976,7 @@ export class Battle {
     Fi.x[i] = x; Fi.y[i] = y; Fi.vx[i] = Math.cos(ang) * FIGHTER.speed; Fi.vy[i] = Math.sin(ang) * FIGHTER.speed;
     Fi.hp[i] = FIGHTER.hp * (own >= 0 ? this.byId[own].hpK : 1); Fi.team[i] = team; Fi.target[i] = target; Fi.t0[i] = this.now;
     Fi.cd[i] = 0.5 + this.rng() * 0.5; Fi.ln[i] = ln; Fi.rt[i] = -1; Fi.own[i] = own;
-    Fi.uid[i] = ++this.fUid; Fi.ft[i] = -1; Fi.fi[i] = -1; Fi.hor[i] = 0; Fi.tr[i] = 0; Fi.gc[i] = 0; Fi.sv[i] = 0; Fi.ab[i] = 0; Fi.at[i] = 0;
+    Fi.uid[i] = ++this.fUid; Fi.ft[i] = -1; Fi.fi[i] = -1; Fi.hor[i] = 0; Fi.tr[i] = 0; Fi.cr[i] = 0; Fi.gc[i] = 0; Fi.sv[i] = 0; Fi.ab[i] = 0; Fi.at[i] = 0;
     Fi.rec[i] = this.shotStart(K_FIGHTER, team, x, y, ang);
   }
 
@@ -4112,7 +4146,7 @@ export class Battle {
       }
       if (Fi.rt[i] >= 0) { this.taxiFighter(i); this.fighterPoint(i, this.now); continue; } // every tick: corners stay sharp
       if (Fi.hor[i] === 4 && Fi.sv[i] > 0 && this.witchHold(i)) { this.fighterPoint(i, this.now); continue; } // a witch at a hull, striking: she leaps to it and holds on (every tick recorded: the leap stays sharp, and she rides the ship)
-      if (Fi.hor[i] && (this.now + Fi.rec[i]) % 10 === 0 && this.creatureFree(i)) continue; // shut in a big hull: out again (21 Dec 2026)
+      if (Fi.hor[i] && (this.now + Fi.rec[i]) % 10 === 0 && (this.creatureFree(i) || this.creatureDrop(i))) continue; // shut in a big hull: out again (21 Dec 2026); carried off by a wreck: dropped (25 Dec 2026)
       if (Fi.ln[i] > 0) Fi.ln[i]--; else { this.steerFighter(i); if (Fi.hor[i]) this.horrorBody(i); else this.fighterWall(i); }
       Fi.x[i] += Fi.vx[i] * DT; Fi.y[i] += Fi.vy[i] * DT;
       if ((this.now - Fi.t0[i]) % MISSILE_EVERY === 0 || ((Fi.hor[i] === 3 || Fi.hor[i] === 2) && Fi.sv[i] > 0)) this.fighterPoint(i, this.now); // a dragon swinging round to breathe: every tick, so the replay has the turn as it was

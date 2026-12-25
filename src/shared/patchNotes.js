@@ -8,6 +8,14 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-25-horrors-carried-off', date: '25 Dec 2026', title: 'Fix: horrors no longer get carried off the map by wrecks',
+    items: [
+      "Fixed: a horror caught in a hollow of a big flying wreck could be carried right off the map, faster than any ship can fly. Nobody could catch it, so the battle ran to its 15-minute limit and a winning attacker was beaten off. This happened to Leigh at World Forge.",
+      "A horror that a wreck has carried along for 10 seconds now tears its way out just behind the wreck, with the same flash as when it arrives, and goes back to the fight. This goes for every kind of horror.",
+      "The rule itself hasn't changed: an attacker still has to destroy every horror to take a world.",
+    ],
+  },
+  {
     id: '2026-12-24-slowest-ship', date: '24 Dec 2026', title: "Fleets: ship speeds, and which ship is the slowest",
     items: [
       "A fleet flies at the speed of its slowest ship, the admiral's ship included. Select a fleet on the map: its list of ships now shows every design's speed and marks the slowest, and a new Slowest ship line says how fast the fleet would fly without it.",
