@@ -3103,7 +3103,7 @@ function startRebellion(world, P, owner, ships, key, n) {
 /** Make sure `a` and the rebels' player `b` are at war (rebels fight; only players at war fight). Returns a log phrase or ''. */
 function rebelWar(world, a, b) {
   if (a === null || b === null || a === b || hostile(world, a, b)) return '';
-  const r = dropRelation(world, a, headOf(world, b), 'war'); // (a vassal's wars are their lord's: 25 Dec 2026)
+  const r = dropRelation(world, a, lordOf(world, b) === a ? b : headOf(world, b), 'war'); // (a vassal's wars are their lord's: 25 Dec 2026)
   return r.ok && hostile(world, a, b) ? ` ${playerName(world, a)} and ${playerName(world, b)} are now at war.` : '';
 }
 
@@ -3132,10 +3132,9 @@ export function purgeProblem(world, pid, planetId, key) {
   if (key === playerSpecies(pid)) return 'You can\'t purge your own species.';
   if (!world.species?.[key]) return 'No such species.';
   if (!((world.citizens[planetId]?.p?.[key] || 0) >= 1)) return `There are no ${world.species[key].name} on ${P.name}.`;
-  // Vassals (25 Dec 2026): a purge declares war, which a vassal can't do, nor can a lord and vassal ever fight each other.
+  // Vassals (25 Dec 2026): a purge declares war, which a vassal can't do (their lord can, on them too: it frees them).
   const o = rebelOwner(world, key);
   if (o !== null && o !== pid && !hostile(world, pid, o)) {
-    if (headOf(world, o) === headOf(world, pid)) return `Purging them would mean war with ${playerName(world, o)}, and a lord and their vassals can't fight each other.`;
     if (lordOf(world, pid) !== null) return `Purging them would declare war on ${playerName(world, o)}. You're a vassal: only your lord declares wars.`;
   }
   return null;
@@ -4059,7 +4058,7 @@ export function declineAlliance(world, pid, other) {
 function vassalBound(world, pid, other) {
   const mine = lordOf(world, pid), theirs = lordOf(world, other);
   if (mine !== null) return `You're ${playerName(world, mine)}'s vassal: your diplomacy follows theirs.`;
-  if (theirs === pid) return `${playerName(world, other)} is your vassal: you are always allied.`;
+  if (theirs === pid) return `${playerName(world, other)} is your vassal: you are allied unless you declare war on them.`;
   if (theirs !== null) return `${playerName(world, other)} is ${playerName(world, theirs)}'s vassal: make your agreement with ${playerName(world, theirs)}.`;
   return null;
 }
@@ -4101,7 +4100,7 @@ function followLords(world, between) {
   return { vassals, sentHome, text: vassals.length ? ` ${listNames(world, vassals)} (vassal${vassals.length > 1 ? 's' : ''}) follow${vassals.length > 1 ? '' : 's'}.` : '' };
 }
 
-/** Why `lord` can't ask `pid` to be their vassal (or `pid` can't accept), or null. */
+/** Why `pid` can't become `lord`'s vassal (whoever asks), or null. */
 export function vassalProblem(world, lord, pid) {
   const L = world.players[lord], V = world.players[pid];
   if (!L || !V || lord === pid) return 'No such player.';
@@ -4114,22 +4113,28 @@ export function vassalProblem(world, lord, pid) {
   return null;
 }
 
-/** `from` asks `to` to become their vassal. Nothing changes until they accept. */
-export function askVassal(world, from, to) {
-  const why = vassalProblem(world, from, to);
+/**
+ * `from` asks `to` to become their vassal, or (serve) offers to become `to`'s. Nothing changes until they accept, unless
+ * `to` had already offered the same thing: then this accepts it. Returns { ok, error?, agreed? }.
+ */
+export function askVassal(world, from, to, serve = false) {
+  const why = serve ? vassalProblem(world, to, from) : vassalProblem(world, from, to);
   if (why) return { ok: false, error: why };
-  if (vassalAsk(world, from, to)) return { ok: false, error: `You've already asked ${world.players[to].name}.` };
-  (world.vassalAsks ??= []).push({ from, to, t: world.clock });
-  log(world, 'diplomacy', `${playerName(world, from)} asked ${playerName(world, to)} to become their vassal.`, { players: [from, to], diplomacy: { kind: 'vassalAsk', from, to } });
-  return { ok: true };
+  const theirs = vassalAsk(world, to, from);
+  if (theirs && !!theirs.serve !== serve) return { ...acceptVassal(world, from, to), agreed: true };
+  if (vassalAsk(world, from, to)) return { ok: false, error: `You already have an offer waiting for ${playerName(world, to)}. Withdraw it first.` };
+  (world.vassalAsks ??= []).push({ from, to, t: world.clock, ...(serve ? { serve: true } : {}) });
+  log(world, 'diplomacy', serve ? `${playerName(world, from)} offered to become ${playerName(world, to)}'s vassal.` : `${playerName(world, from)} asked ${playerName(world, to)} to become their vassal.`,
+    { players: [from, to], diplomacy: { kind: 'vassalAsk', from, to, serve } });
+  return { ok: true, agreed: false };
 }
 
-/** Turn down (or withdraw) an offer to become a vassal between two players. */
+/** Turn down (or withdraw) a vassal offer between two players. */
 export function declineVassal(world, pid, other) {
   const a = vassalAsk(world, other, pid) || vassalAsk(world, pid, other);
   if (!a) return { ok: false, error: 'There is no such offer.' };
   world.vassalAsks = world.vassalAsks.filter((x) => x !== a);
-  log(world, 'diplomacy', a.to === pid ? `${playerName(world, pid)} won't become ${playerName(world, other)}'s vassal.` : `${playerName(world, pid)} no longer asks ${playerName(world, other)} to become their vassal.`,
+  log(world, 'diplomacy', `${playerName(world, pid)} ${a.to === pid ? 'turned down' : 'withdrew'} the vassal offer ${a.to === pid ? 'from' : 'to'} ${playerName(world, other)}.`,
     { players: [pid, other], diplomacy: { kind: 'vassalDecline', a: pid, b: other } });
   return { ok: true };
 }
@@ -4143,9 +4148,11 @@ export function vassalPreview(world, pid, lord) {
   }));
 }
 
-/** `pid` becomes `lord`'s vassal, for good. Any vassals of theirs become the new lord's too. */
-export function acceptVassal(world, pid, lord) {
-  if (!vassalAsk(world, lord, pid)) return { ok: false, error: 'That offer is gone.' };
+/** `me` accepts `other`'s vassal offer, whichever of them it makes the vassal. Any vassals of the new vassal become the lord's too. */
+export function acceptVassal(world, me, other) {
+  const ask = vassalAsk(world, other, me);
+  if (!ask) return { ok: false, error: 'That offer is gone.' };
+  const [pid, lord] = ask.serve ? [other, me] : [me, other];
   const why = vassalProblem(world, lord, pid);
   if (why) return { ok: false, error: why };
   const moved = vassalsOf(world, pid);
@@ -4429,16 +4436,18 @@ export function dropRelation(world, pid, other, level) {
   const A = world.players[pid], B = world.players[other];
   if (!A || !B || pid === other) return { ok: false, error: 'No such player.' };
   if (!RELATIONS.includes(level)) return { ok: false, error: 'No such relation.' };
-  const bound = vassalBound(world, pid, other);
+  const freed = level === 'war' && lordOf(world, other) === pid; // a lord may declare war on their vassal, which frees them (owner, 25 Dec 2026)
+  const bound = freed ? null : vassalBound(world, pid, other);
   if (bound) return { ok: false, error: bound };
   const now = relationOf(world, pid, other);
   if (rank(level) >= rank(now)) return { ok: false, error: `You're ${RELATION_NAME[now].toLowerCase()} with ${B.name}: you can only drop to a lower level alone. Propose a higher one instead.` };
+  if (freed) delete world.vassals[other];
   setRelation(world, pid, other, level);
   const F = followLords(world, [pid, other]); // vassals of either go with them, before anyone looks for a friendly world to go home to
   const sentHome = [...(now === 'ally' ? guestsHome(world, pid, other) : []), ...F.sentHome];
   // Fleets waiting in a siege stay: who fights whom is worked out when the battle starts.
   const tail = sentHome.length ? ` ${sentHome.join('; ')}.` : '';
-  const what = level === 'war' ? (now === 'ally' ? `broke the alliance with ${B.name}. They are at war now.` : `declared war on ${B.name}.`)
+  const what = freed ? `declared war on their vassal ${B.name}, who is free now and can choose their own diplomacy again.` : level === 'war' ? (now === 'ally' ? `broke the alliance with ${B.name}. They are at war now.` : `declared war on ${B.name}.`)
     : `dropped relations with ${B.name} to ${RELATION_NAME[level]}.`;
   log(world, 'diplomacy', `${A.name} ${what}${F.text}${tail}`, { players: [pid, other, ...F.vassals], diplomacy: { kind: level === 'war' ? 'break' : 'drop', a: pid, b: other, level } });
   checkPlayers(world);

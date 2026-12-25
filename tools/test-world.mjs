@@ -4435,7 +4435,18 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(rel(w, A, B) === 'ally' && rel(w, A, C) === 'ally' && rel(w, A, D) === 'trade' && rel(w, A, E) === 'war', 'A has B\'s relations, without C, D or E agreeing');
   ok(!shipsAt(w.planets[w.players[E].home], A)[dz] && w.fleets.some((f) => f.owner === A && f.retreat), 'A\'s ships on a former ally\'s world go home');
   ok(!proposalsFor(w, A).length && !w.proposals.length && !w.vassalAsks.length, 'old proposals and offers are over');
-  for (const x of [B, C, D, E]) ok(!proposeAlliance(w, A, x).ok && !T.dropRelation(w, A, x, 'war').ok && !proposeAlliance(w, x, A).ok && !T.dropRelation(w, x, A, 'war').ok, `nobody can change relations between A and ${x} directly, the lord neither`);
+  for (const x of [B, C, D, E]) ok(!proposeAlliance(w, A, x).ok && !T.dropRelation(w, A, x, 'war').ok && !proposeAlliance(w, x, A).ok && !T.dropRelation(w, x, A, 'neutral').ok && (x === B || !T.dropRelation(w, x, A, 'war').ok), `nobody can change relations between A and ${x} directly`);
+  { // The lord declares war on a vassal: that one is free, the lord's other vassals are at war with them too.
+    const g = structuredClone(w); T.askVassal(g, B, D); T.acceptVassal(g, D, B);
+    ok(T.dropRelation(g, B, A, 'war').ok && T.lordOf(g, A) === null && T.lordOf(g, D) === B && rel(g, A, B) === 'war' && rel(g, A, D) === 'war' && rel(g, A, C) === 'ally' && proposeAlliance(g, A, E).ok, 'war on a vassal frees them, their other relations stay');
+  }
+  { // Offering yourself: the lord accepts, or the two offers cross.
+    const g = mk(3);
+    ok(T.askVassal(g, A, B, true).ok && !T.askVassal(g, A, B).ok && T.vassalAsksFor(g, B)[0].serve && T.lordOf(g, A) === null && !T.acceptVassal(g, A, B).ok, 'A offers to be B\'s vassal: B has to accept');
+    ok(T.acceptVassal(g, B, A).ok && T.lordOf(g, A) === B && T.lordOf(g, B) === null && !g.vassalAsks.length, 'B accepts: A is the vassal');
+    const h = mk(3); T.askVassal(h, A, B); ok(T.askVassal(h, B, A, true).agreed && T.lordOf(h, B) === A, 'asked, and offering the same: agreed');
+    const k = mk(3); T.askVassal(k, A, B, true); ok(!T.askVassal(k, B, A, true).agreed && T.lordOf(k, A) === null && T.lordOf(k, B) === null && T.declineVassal(k, A, B).ok, 'both offering to serve is no agreement');
+  }
   ok(T.dropRelation(w, B, C, 'war').ok && rel(w, A, C) === 'war', 'the lord declares war: so does the vassal');
   ok(proposeAlliance(w, E, B).ok && acceptAlliance(w, B, E).ok && rel(w, A, E) === 'ally' && w.log.at(-1).players.includes(A), 'the lord makes an alliance: the vassal has it too, and hears of it');
   // Credits to the lord's enemies.
@@ -4509,8 +4520,9 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     for (const p of [0, 1, 2]) { for (const t of RS.TECHS) g.research.p[p].done[t.key] = 0; T.chooseGovernment(g, p, 'purist'); for (const q of [0, 1, 2]) g.citizens[g.players[p].home].p[playerSpecies(q)] = 1000; }
     T.askVassal(g, B, A); T.acceptVassal(g, A, B);
     const why = (p, s) => T.purgeProblem(g, p, g.players[p].home, playerSpecies(s));
-    ok(/can't fight each other/.test(why(A, B)) && /can't fight each other/.test(why(B, A)) && /only your lord/.test(why(A, C)) && !why(C, A), 'who can purge whom');
+    ok(/only your lord/.test(why(A, B)) && !why(B, A) && /only your lord/.test(why(A, C)) && !why(C, A), 'who can purge whom');
     ok(T.purgeSpecies(g, C, g.players[C].home, playerSpecies(A)).ok && rel(g, C, B) === 'war' && rel(g, C, A) === 'war', 'purging a vassal\'s species is war with their lord');
+    ok(T.purgeSpecies(g, B, g.players[B].home, playerSpecies(A)).ok && T.lordOf(g, A) === null && rel(g, A, B) === 'war', 'a lord purging their vassal\'s species declares war on them and frees them');
   }
 }
 

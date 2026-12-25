@@ -31,7 +31,7 @@ import {
   isOpenSeat, colorChoices, renameDesign, setDesignOrders, renamePlanet, setLayout, layoutAt, saveBlueprint, deleteBlueprint, buildDefense, defenseProblem, cancelSale, jobsAt,
   worldIncome, buyBuildings, renameSpecies, setSpeciesPortrait, homeChoices, mayChooseHome, chooseHome, TRAITS, TRAIT_KEYS, traitOf, mayChooseTrait, chooseTrait,
   relationOf, RELATIONS, RELATION_NAME, proposalOf, proposalLevel, dropRelation, atPeace,
-  lordOf, vassalsOf, vassalAsk, vassalAsksFor, askVassal, acceptVassal, declineVassal, vassalPreview, vassalProblem,
+  lordOf, vassalsOf, vassalAsk, vassalAsksFor, askVassal, acceptVassal, declineVassal, vassalPreview,
   tradeOn, goodsAt, resourcesIn, RESOURCE, resourceValue, mayTradeAt, routeProblem, setRoute, quoteTrip, buildMerchantYard, editMerchantYard, editMerchantYards, quoteMerchantEdit, quoteMerchantEditAll, merchantYardsOf, merchantProblem, tripsOf, worldLanes, MERCHANT_MS,
   researchOn, researchView, chooseResearch, techOpen, lockedBlocks, lockName, govProblem, missingTechs, hasTech, TECH, TECHS, BLOCK_TECH, RESEARCH_HOURS,
   GOVS, GOV, govOn, govOf, govSwitch, growthOf, birthMult, royaltyMult, commonwealthBonus, chooseGovernment, purgeSpecies, inciteRebellion, purgeProblem, inciteProblem, rebellionQuote, exilesFor, exileProblem, offerExile, acceptExile, declineExile,
@@ -2993,13 +2993,13 @@ function renderDiplomacy() {
     if (myLord === p.id) status += ' <span class="tag gold">your lord</span>';
     else if (theirLord === ui.me) status += ' <span class="tag gold">your vassal</span>';
     else if (theirLord !== null) status += ` <span class="tag">vassal of ${esc(playerName(world, theirLord))}</span>`;
-    if (asks) status += ' <span class="tag gold">wants you as their vassal</span>';
-    if (asked) status += ' <span class="tag">you asked them to be your vassal</span>';
+    if (asks) status += ` <span class="tag gold">${asks.serve ? 'offers to be your vassal' : 'wants you as their vassal'}</span>`;
+    if (asked) status += ` <span class="tag">${asked.serve ? 'you offered to be their vassal' : 'you asked them to be your vassal'}</span>`;
     if (out) acts = '<span class="hint">Out of the game</span>';
     else if (myLord !== null) acts = myLord === p.id ? '<span class="hint">You follow their diplomacy</span>' : `<span class="hint">Set by your lord, ${esc(playerName(world, myLord))}</span>`;
-    else if (theirLord !== null) acts = theirLord === ui.me ? '<span class="hint">Follows your diplomacy</span>' : `<span class="hint">Follows ${esc(playerName(world, theirLord))}: make agreements with them</span>`;
+    else if (theirLord !== null) acts = theirLord === ui.me ? `<span class="hint">Follows your diplomacy</span><button class="small danger" data-dip="drop" data-level="war" data-p="${p.id}" title="Frees them: they stop being your vassal">${armedBreak === `${p.id}:war` ? `${CLICK} again: war, and they're free` : 'Declare war'}</button>` : `<span class="hint">Follows ${esc(playerName(world, theirLord))}: make agreements with them</span>`;
     else {
-      if (asks) acts += `<button class="small go" data-dip="vassal-read" data-p="${p.id}">Read their vassal offer…</button><button class="small" data-dip="vassal-no" data-p="${p.id}">Decline</button>`;
+      if (asks) acts += `<button class="small go" data-dip="${asks.serve ? 'vassal-take' : 'vassal-read'}" data-p="${p.id}">${asks.serve ? 'Accept as my vassal' : 'Read their vassal offer…'}</button><button class="small" data-dip="vassal-no" data-p="${p.id}">Decline</button>`;
       if (asked) acts += `<button class="small" data-dip="vassal-no" data-p="${p.id}">Withdraw vassal offer</button>`;
       if (theirs) acts += `<button class="small go" data-dip="accept" data-p="${p.id}">Accept ${RELATION_NAME[proposalLevel(theirs)].toLowerCase()}</button><button class="small" data-dip="decline" data-p="${p.id}">Decline</button>`;
       else if (mine) acts += `<button class="small" data-dip="decline" data-p="${p.id}">Withdraw</button>`;
@@ -3009,7 +3009,7 @@ function renderDiplomacy() {
         const key = `${p.id}:${lv}`, armed = armedBreak === key;
         acts += `<button class="small${lv === 'war' ? ' danger' : ''}" data-dip="drop" data-level="${lv}" data-p="${p.id}">${armed ? `${CLICK} again: ${REL_DOWN[lv].toLowerCase()}` : REL_DOWN[lv]}</button>`;
       }
-      if (!asked && !vassalProblem(world, ui.me, p.id)) acts += `<button class="small" data-dip="vassal-ask" data-p="${p.id}">Ask to be my vassal…</button>`;
+      if (!asked && !asks && !p.bot) acts += `<button class="small" data-dip="vassal-ask" data-p="${p.id}">Ask to be my vassal</button><button class="small" data-dip="vassal-serve" data-p="${p.id}">Offer to be their vassal…</button>`;
     }
     // Credit gifts (owner, Nov 2026): to anyone, ally or enemy.
     if (!out && !(myLord !== null && rel === 'war')) acts += `<button class="small" data-dip="gift" data-p="${p.id}">Send credits</button>`;
@@ -3973,7 +3973,13 @@ $('dip-list').addEventListener('click', async (e) => {
     renderDiplomacy(); setTimeout(() => { if (armedBreak === key) { armedBreak = null; if ($('diplomacy').open) renderDiplomacy(); } }, 3000); return;
   }
   armedBreak = null;
-  if (act === 'vassal-ask' || act === 'vassal-read') { openVassal(act === 'vassal-ask' ? 'ask' : 'read', other); return; }
+  if (act === 'vassal-serve' || act === 'vassal-read') { openVassal(act === 'vassal-serve' ? 'serve' : 'read', other); return; }
+  if (act === 'vassal-ask' || act === 'vassal-take') { // the lord's side: no warning (owner)
+    const ask = act === 'vassal-ask', nm = playerName(world, other);
+    const r = await perform({ type: ask ? 'vassalAsk' : 'vassalAccept', player: other }, () => (ask ? askVassal : acceptVassal)(world, ui.me, other));
+    if (!r.ok) toast(r.error, true); else toast(lordOf(world, other) === ui.me ? `${nm} is now your vassal.` : `You asked ${nm} to become your vassal. They have to accept it.`);
+    renderDiplomacy(); afterEvent(); syncDipBadge(); return;
+  }
   if (act === 'vassal-no') {
     const r = await perform({ type: 'vassalDecline', player: other }, () => declineVassal(world, ui.me, other));
     if (!r.ok) toast(r.error, true); else toast('Done.');
@@ -4007,17 +4013,10 @@ $('dip-list').addEventListener('click', async (e) => {
 });
 
 // ------------------------------------------------------------ vassals
-// Owner, 25 Dec 2026: "there should be several warnings and a explanation when agreeing to become a vassal". Reading an
-// offer is three steps: what it means and what changes with everyone, warnings to tick one by one, then typing the word.
-// Asking is one page. The rules are in src/world/vassals.js.
-let vas = null; // { mode: 'ask' | 'read', other, step }
-const VASSAL_WARN = [
-  (L) => `This is <b>permanent</b>. I can't undo it, and neither can ${L}. It only ends if ${L} is knocked out of the game.`,
-  (L) => `I can <b>no longer choose my own diplomacy</b>. When ${L} makes peace, an alliance or a war, so do I, without being asked.`,
-  (L) => `<b>Every world I take goes to ${L}</b>, even my own old worlds if I lose them and win them back. I can't gain worlds any more.`,
-  (L) => `My <b>pirates can't attack</b> ${L} or any of their allies, and I <b>can't send credits</b> to their enemies.`,
-];
-function openVassal(mode, other) { vas = { mode, other, step: 1 }; renderVassal(); if (!$('vassal').open) $('vassal').showModal(); $('vassal').scrollTop = 0; } // (opening focuses the button at the bottom: on a phone that scrolled past the title)
+// Owner, 25 Dec 2026: whoever becomes the vassal (accepting an offer, or offering themselves) first gets one text box with
+// everything that will happen and types "understood". The lord's side needs no warning. The rules are in src/world/vassals.js.
+let vas = null; // { mode: 'read' | 'serve', other }
+function openVassal(mode, other) { vas = { mode, other }; renderVassal(); if (!$('vassal').open) $('vassal').showModal(); $('vassal').scrollTop = 0; } // (opening focuses a button at the bottom: on a phone that scrolled past the title)
 function vassalChanges(other) {
   const rows = vassalPreview(world, ui.me, other);
   const chip = (x) => `<span class="rel-chip">${`<span class="swatch" style="background:${colorOf(x.id)}"></span>`}${esc(playerName(world, x.id))}</span>`;
@@ -4029,56 +4028,33 @@ function vassalChanges(other) {
   return `<div class="vas-changes">${by || '<p class="hint">None of your relations change today.</p>'}${by && same.length ? `<p class="hint">No change with ${same.map((x) => esc(playerName(world, x.id))).join(', ')}.</p>` : ''}</div>`;
 }
 function renderVassal() {
-  const L = `<b>${esc(playerName(world, vas.other))}</b>`, body = $('vassal-body'), go = $('vassal-go'), back = $('vassal-back');
-  go.className = 'go'; go.disabled = false; back.hidden = vas.step === 1;
-  if (vas.mode === 'ask') {
-    $('vassal-title').textContent = `Ask ${playerName(world, vas.other)} to be your vassal?`;
-    const mine = vassalsOf(world, vas.other);
-    body.innerHTML = `<p>Instead of conquering ${L}, you become their lord and they keep playing. They have to accept. If they do:</p>
-      <ul><li><b>You are allies for good.</b> You can't fight each other, and neither of you can end it. If you are knocked out of the game, they are free.</li>
-      <li><b>They follow your diplomacy.</b> They get your allies, trading partners and enemies, and change whenever you do.</li>
-      <li><b>Every world they take becomes yours.</b> They keep the worlds they have now, with everything on them, and their own ships, admirals and credits.</li>
-      <li><b>They can't turn on you:</b> their pirates can't attack you or your allies, and they can't send credits to your enemies.</li>
-      <li><b>If your side wins the galaxy, they share the win.</b></li></ul>${mine.length ? `<p>Their own vassals (${mine.map((v) => esc(playerName(world, v))).join(', ')}) would become yours too.</p>` : ''}
-      <p class="hint">Nothing changes until they accept. You can withdraw the offer before then.</p>`;
-    go.textContent = 'Send the offer';
-    return;
-  }
-  $('vassal-title').textContent = `Become ${playerName(world, vas.other)}'s vassal? (${vas.step} of 3)`;
-  if (vas.step === 1) {
-    const mine = vassalsOf(world, ui.me);
-    body.innerHTML = `<p>${L} asks you to become their vassal: instead of being conquered, you serve them as your lord and keep playing.</p>
-      <h4>What you keep</h4><ul><li>All the worlds you hold now, with their shipyards, defences, citizens and income.</li><li>Your ships, admirals, designs, research, government and credits. ${L} can't command any of them.</li><li>Peace with ${L}: they can't attack you. If their side wins the galaxy, <b>you share the win</b>.</li></ul>
-      <h4>What you give up</h4><ul><li><b>Your diplomacy.</b> Your relations are always the same as ${L}'s.</li><li><b>New worlds.</b> Every world you take belongs to ${L}, your own old ones won back too. Taking a world still destroys its shipyards.</li><li><b>Pirates against their side</b>, and sending credits to their enemies.</li></ul>
-      ${mine.length ? `<p><b>Your vassals</b> (${mine.map((v) => esc(playerName(world, v))).join(', ')}) become ${L}'s vassals.</p>` : ''}
-      <h4>What changes straight away</h4>${vassalChanges(vas.other)}
-      <p class="hint">Ships of yours on the worlds of anyone who stops being your ally fly home. Pirate fleets you sent against ${L}'s side are called off. The only way out is ${L} being knocked out of the game: then you're free, with the relations you have at that moment.</p>`;
-    go.textContent = 'Next: the warnings';
-  } else if (vas.step === 2) {
-    body.innerHTML = `<p><b class="why">Read each warning and tick it.</b></p>${VASSAL_WARN.map((f, i) => `<label class="check vas-warn"><input type="checkbox" data-vw="${i}"> <span>${f(L)}</span></label>`).join('')}`;
-    go.textContent = 'Next: last step'; go.disabled = true;
-  } else {
-    body.innerHTML = `<p><b class="why">Last warning: this can't be undone.</b></p><p>From the moment you press the button you are ${L}'s vassal until they are knocked out of the game. If you're not sure, cancel: the offer stays open, and you can talk to them in Chat first.</p>
-      <label class="check" style="display:block">Type <b>VASSAL</b> to confirm:<br><input id="vassal-word" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" style="width:10em;margin-top:6px"></label>`;
-    go.textContent = `Become ${playerName(world, vas.other)}'s vassal for good`; go.className = 'danger'; go.disabled = true;
-    $('vassal-word').focus();
-  }
+  const L = `<b>${esc(playerName(world, vas.other))}</b>`, mine = vassalsOf(world, ui.me);
+  $('vassal-title').textContent = `Become ${playerName(world, vas.other)}'s vassal?`;
+  $('vassal-body').innerHTML = `<div class="vas-box"><p>${vas.mode === 'read' ? `${L} asks you to become their vassal.` : `You are offering to become ${L}'s vassal. It starts the moment they accept; until then you can withdraw the offer.`} Instead of being conquered, you serve them as your lord and keep playing.</p>
+    <p><b class="why">You can't undo this.</b> It only ends if ${L} is knocked out of the game or declares war on you. Then you're free, and keep the relations you have until you change them. (If ${L} declares war on you, their other vassals are at war with you too.)</p>
+    <h4>What you give up</h4><ul><li><b>Your diplomacy.</b> You are ${L}'s ally, and your relations with everyone else are always the same as theirs. When they make peace, an alliance or a war, so do you, without being asked.</li>
+    <li><b>New worlds.</b> Every world you take belongs to ${L}, even your own old worlds if you lose them and win them back.</li>
+    <li><b>Pirates against their side.</b> Your pirates can't attack ${L} or any of their allies. Any already sent are called off.</li>
+    <li><b>Sending credits</b> to ${L}'s enemies.</li></ul>
+    ${mine.length ? `<p><b>Your own vassals</b> (${mine.map((v) => esc(playerName(world, v))).join(', ')}) become ${L}'s vassals.</p>` : ''}
+    <h4>What you keep</h4><ul><li>The worlds you hold now, with everything on them, and their income.</li><li>Your ships, admirals, designs, research, government and credits. ${L} can't command any of them.</li><li>If ${L}'s side wins the galaxy while you're their vassal, <b>you share the win</b>.</li></ul>
+    <h4>What changes ${vas.mode === 'read' ? 'straight away' : 'if they accept, as things stand now'}</h4>${vassalChanges(vas.other)}
+    <p class="hint">Your ships on the worlds of anyone who stops being your ally fly home.</p></div>
+    <label class="check" style="display:block">Type <b>UNDERSTOOD</b> to go on:<br><input id="vassal-word" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" style="width:12em;margin-top:6px"></label>`;
+  $('vassal-go').textContent = vas.mode === 'read' ? `Become ${playerName(world, vas.other)}'s vassal` : 'Send the offer';
+  $('vassal-go').disabled = true;
 }
-$('vassal-body').addEventListener('input', () => {
-  if (vas?.step === 2) $('vassal-go').disabled = [...$('vassal-body').querySelectorAll('[data-vw]')].some((x) => !x.checked);
-  else if (vas?.step === 3) $('vassal-go').disabled = $('vassal-word').value.trim().toUpperCase() !== 'VASSAL';
-});
-$('vassal-back').addEventListener('click', () => { vas.step--; renderVassal(); });
+const vassalSure = () => $('vassal-word')?.value.trim().toUpperCase() === 'UNDERSTOOD';
+$('vassal-body').addEventListener('input', () => { $('vassal-go').disabled = !vassalSure(); });
 $('vassal-cancel').addEventListener('click', () => $('vassal').close());
 $('vassal-go').addEventListener('click', async () => {
-  if (!vas || busy) return;
-  if (vas.mode === 'read' && vas.step < 3) { vas.step++; renderVassal(); $('vassal').scrollTop = 0; return; }
+  if (!vas || busy || !vassalSure()) return;
   const { mode, other } = vas, name = playerName(world, other);
-  const r = mode === 'ask' ? await perform({ type: 'vassalAsk', player: other }, () => askVassal(world, ui.me, other))
+  const r = mode === 'serve' ? await perform({ type: 'vassalAsk', player: other, serve: true, sure: true }, () => askVassal(world, ui.me, other, true))
     : await perform({ type: 'vassalAccept', player: other, sure: true }, () => acceptVassal(world, ui.me, other));
   if (!r.ok) return toast(r.error, true);
   $('vassal').close();
-  toast(mode === 'ask' ? `You asked ${name} to become your vassal. They have to accept it.` : `You are now ${name}'s vassal.`);
+  toast(lordOf(world, ui.me) === other ? `You are now ${name}'s vassal.` : `You offered to become ${name}'s vassal. They have to accept it.`);
   renderDiplomacy(); afterEvent(); syncDipBadge();
 });
 

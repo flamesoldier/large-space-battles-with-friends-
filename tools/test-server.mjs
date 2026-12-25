@@ -519,6 +519,7 @@ try {
     { // 25 Dec 2026: vassals: the warnings have to be confirmed, only the player asked can accept (checked on a refusal: the rest of this test needs both free)
       ok((await ann.act({ type: 'vassalAsk', player: 1 })).body.ok, 'Ann asks Ben to be her vassal');
       ok(!(await ben.act({ type: 'vassalAccept', player: 0 })).body.ok && !(await ann.act({ type: 'vassalAccept', player: 1, sure: true })).body.ok, 'no accepting without confirming, or for somebody else');
+      ok(!(await ben.act({ type: 'vassalAsk', player: 0, serve: true })).body.ok, 'nor offering yourself without confirming');
       const no = await ben.act({ type: 'vassalDecline', player: 0 });
       ok(no.body.ok && !no.body.state.world.vassalAsks.length && !Object.keys(no.body.state.world.vassals).length, 'Ben declines');
     }
