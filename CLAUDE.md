@@ -62,7 +62,7 @@ dependencies but esbuild, WebGL2 viewer.
   `tools/replay-shots.mjs` (headless Chrome screenshots: `/usr/bin/google-chrome`, Playwright in
   `/opt/npm-tools/node_modules`), `tools/sim-galaxy.mjs`, `tools/replay-page.mjs`, `tools/fortress-gen/`, `tools/melee.mjs` (how far the sides get in among each other),
   `tools/bot-game.mjs` (a bot game on the real server code: time per game day, the server thread's longest stall), `tools/map-fairness.mjs` (how even new maps are),
-  `tools/admiral-audit.mjs` (admirals flying back and forth, waiting, passing their own besieged worlds), `tools/defence-sight.mjs` (guns vs enemies inside a fort), `tools/horror-share.mjs` (what horrors destroyed in a replay page, at other burst counts), `tools/horror-aegis.mjs` (horrors stuck at an Aegis), `tools/aim-audit.mjs` (where cannon shells and flak bursts land, from a replay page), `tools/wall-audit.mjs` (ships in a big hull's walls, fighters at their own fortress's corners, from a replay page). `tools/refight.mjs --merchants <side>` re-fights a pirate attack. `tools/refight-from.mjs` fights a replay on from part way through (huge battles). The balance download has every admiral move (`kind: 'admiral'`) and the saved `world`.
+  `tools/admiral-audit.mjs` (admirals flying back and forth, waiting, passing their own besieged worlds), `tools/defence-sight.mjs` (guns vs enemies inside a fort), `tools/horror-share.mjs` (what horrors destroyed in a replay page, at other burst counts), `tools/horror-aegis.mjs` (horrors stuck at an Aegis), `tools/aim-audit.mjs` (where cannon shells and flak bursts land, from a replay page), `tools/wall-audit.mjs` (ships in a big hull's walls, fighters at their own fortress's corners, from a replay page). `tools/next-battles.mjs <balance download>` fights the battles a saved game is about to fight and times them (`--list` first), `tools/prof-top.mjs` reads a `node --cpu-prof` profile. `tools/refight.mjs --merchants <side>` re-fights a pirate attack. `tools/refight-from.mjs` fights a replay on from part way through (huge battles). The balance download has every admiral move (`kind: 'admiral'`) and the saved `world`.
 
 ## Decisions that stand (his; ask before changing)
 
@@ -175,6 +175,7 @@ Galaxy
 - The server's own thread answers the players: nothing heavy on it (battles, the look-ahead and replay compression run
   in workers; `catchUp` breathes). Faster than 1× the clock waits for the world (`HOLD_MS`); at 1× it never does.
 - Compare battle compute side by side (old and new at the same time): one run after another varies ±5% here.
+- Slow battles: measure the owner's real ones (26 Dec, `tools/next-battles.mjs` on his balance download; the bench's fleets hid a 5× cost). A speed-only change must print the same "mark" as the old code.
 - Battles depend only on their scenario (`battleKey`): that's what lets battles be fought ahead in parallel and orders
   go through during a battle. Don't add hidden state (e.g. ids from `world.nextId`) to a battle's seed.
 

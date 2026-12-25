@@ -14,6 +14,62 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Battles an hour behind: real battles measured and made faster, same results shot for shot (owner, 26 Dec 2026: "battles are taking a long
+time to compute were currently 58 min behind with more battles backed up, can you do anything to help?"; he sent the balance download of
+25 Dec, 13:18 UTC)**, **not live yet** (on `v3-dev`, shown to him).
+- **Measured on his game, not the bench** (new `tools/next-battles.mjs <balance download | game.json>`: plays the saved world on exactly as
+  the server does and fights the battles it reaches; `--list`, `--skip`, `--until`, `--out`; prints a "mark" (sha1 of every ship's place and
+  every block's health) so old code and new can be compared exactly; `tools/prof-top.mjs` reads a `node --cpu-prof` profile). The download:
+  855 battles, 11.7 h of compute in all, 6.8 h of it on day 8; b26540 2,826 ships 122 min, b28884 2,894 ships (57 mobile Aegis citadels) 102
+  min. Hulls are now giant (Aegis citadels 173,250 blocks, =uwu= 201,779, a 399,863-block cube). Due when he wrote: **#0** the siege of
+  "to DEMOCRACY!" (5,492 ships, 6.82M blocks, 30 giant defences: the one the game was waiting on), **#3** +21 min pirates (88 ships) against
+  Leigh's merchants at Hesennar: **28,597 ships, 360M blocks** (27,455 "Merchant Armored" of 12,804 blocks from 28,508 merchant shipyards,
+  possible since the limits went on 25 Dec), **#4** +29 min World Forge, 132 mobile Aegis citadels, 25.7M blocks; #7 +124 min 14,375 ships.
+- **#0's first 30 s, old code: 329 ms a tick; `navReach` 36% and `nearestFighter` 17%.** From 60 s it got far worse: 1,281 ms a tick
+  60–90 s, 2,028 ms 90–100 s (`navGrow` 49% at 82 s and climbing).
+- **Route maps round a side's own defences** (`battle.js` `navField` / `navReach`; the no-fly maps of 23 Nov): a side's map kept the 32
+  distance maps last used (`NAV_FIELDS`) and worked any other out from nothing. This battle's ships wanted 244 in its first 30 s and over 500
+  every 5 s in the fight (one per goal square and ship size): 2,802 maps made in the first 30 s, 4,483 in the 5 s before 80 s (56 s of
+  compute for 5 s of battle). Now, with the rules untouched (`G.recent` is the same 32 in the same order; anything else is "a new map"):
+  - a map made on the defences' map as it is now (`G.gen`) has the same answers as a new one, so it is kept (`G.fields`, up to
+    `NAV_KEEP_BYTES` 384 MB over a battle's maps, 16-bit distances, `navWiden` to 32 if one ever outgrows them) and handed out in a new
+    one's place. `F.vcur` is how far the new one would have grown; `navTurn` puts each of the 32 exactly there before the defences' map
+    changes (they then grow on the new map, as ever, so their mixed history is the old code's);
+  - the defences' map is only "changed" when a square of it really changed (`navGrid` draws into a second buffer and compares: most lost
+    blocks don't free a 9-block square);
+  - when it does change, the kept maps outside the 32 are carried over instead of dropped (`navMend`, `navOpen`): defences only lose blocks,
+    so squares only open, and each newly open square takes its distance from its neighbours and passes shorter ways on (a decrease-only
+    repair; anything final below `F.cur` is corrected, the rest goes in the map's own queue). A map whose starting squares could change
+    (`F.sr`, the edge for a goal off the map) is dropped, and all of them if anything closed or the map's box moved;
+  - a ship in a square nothing its size fits in asked for a distance that can't exist and the old code grew the whole map (375,000 squares)
+    to find out, ~300 times every 5 s: `navReach` now answers at once and `navTurn` grows it to the end only if that map is still one of
+    the 32 when the defences' map changes.
+- **Guns looking for fighters** (`nearestFighter`, `fighterNear`): every idle gun of a fortress searched its own reach every 0.2–0.4 s: 13.3
+  million searches in #0's first 30 s, 1 in 364 finding one. A ship with 8+ guns (`FIGHTER_LOOK_GUNS`) now looks once a tick for the
+  nearest enemy fighter to the ship (out to the reach of the gun asking) and each gun whose reach that is beyond skips its search; the
+  search itself walks the grid's cells directly instead of making a function per search.
+- **Start spots** (`battleSetup.js` `fleetSpots`): placing Hesennar's 28,509 ships took **66 s** (525 million candidate spots, 18,000 a
+  ship, 49 million full tests), each time the battle was planned: on the server's own thread when it starts, again for every order a
+  player gives while it is fought (`actDuringBattle` plans it again on a copy), and in the look-ahead thread every 15 s. Now the "certainly
+  taken" map is drawn for the ships being placed (each run of one size) instead of the fleet's smallest ship (full tests 49M → 0.23M, 66 →
+  16 s, every ship in the same place), and the last 6 fleets of 400+ ships are remembered by each ship's size and first spot (`spotMemo`):
+  the same battle planned again costs nothing. (A "cells to the nearest free cell" map to skip whole rings is in there too, `findNear`; on
+  this fleet it skips little, because thin slivers between boxes stay unmarked. Left as is: it only runs when a search is already costing
+  more than it.)
+- **Thrusters once a design** (`refit`, `_ti0`): `thrustInfo` for a ship with every block still there is its design's; 27,455 merchant
+  ships of one design spent 20 s on it before the first tick. Hesennar's set-up (plan + build the battle): 139 → 61 s.
+- **Server**: `WORKER_BYTES` 200 → 600 MB a battle (`game.mjs`), for the route maps kept.
+- **Measured, #0** (2 CPUs here, another job running beside each): first 100 s of the battle **1,187 s old, 277 s new**; the same mark
+  (`debae5a13df1db8c`: every ship in the same place, every block the same health) from old code and new at 100 s, through 8 changes of the
+  defences' map. Ticks at 90–100 s: 2,028 → ~300 ms. Whole battle with the new code: 904 s (the time limit) in 2,146 s here, 237 ms a tick, 2.4 GB, mark `28f0eb5cd72555b3` (the old code was not run to the end: at 2 s a tick and rising it was on course for 5 hours or more here). Hesennar's 28,597-ship battle: same mark after
+  3 s (`531303181e6f4712`) with the new start spots and thrusters; its ticks start at 177 ms, memory 3.1 GB at the start. World Forge (#4):
+  ~300 ms a tick in its first 60 s, profile flat (fighters 33%, guns 17%, start spots 10%).
+- Tests: `tools/test-designer.mjs` passes (it caught the first version of the thruster shortcut trusting `e.alive`, which a test sets blocks'
+  health behind; it now counts the live blocks itself). `npm run bench -- 1000`: identical to the old code line for line (218,425 block deaths, 12,261 chunks, 13.61 MB). `test-world`, `test-ahead`, `test-server` pass. `npm run build` done.
+- **What is left in #0 with the new code** (whole battle): `refit` 21% (with `thrustInfo` 8%), `markField` 10%, `flood` 9%: a giant hull (140,000–200,000 blocks) is gone over block by block every tick it loses a block. The next thing to make cheaper.
+- **Not solved, told him**: Hesennar. Any player can make the server fight 28,000+ big ships every second merchant departure by hiring a few
+  pirates, and no tuning makes 360 million blocks quick. His decision what to do about battles that size.
+
 **Vassals (owner, 25 Dec 2026: "i want an option that's like conquering but so the other players can still have fun: the vassal diplomatic option… both players have to agree… once this is done it can't be undone unless the player that owns
 the vassal dies then their vassals are free. vassals have the same diplomatic relations as their lord… vassals can no longer use pirate fleets against their lord or any of their lords allies any planets they take go to their lord. there should
 be several warnings and a explanation when agreeing to become a vassal")**, **live 25 Dec 2026** (his: "Great work, Make it live").

@@ -354,6 +354,12 @@ export function fleetSpots(ds, r, top) {
   const spanY = Math.max(160, Math.sqrt(n) * 45, Math.sqrt(area * 3));
   const spread = Math.max(30 + Math.sqrt(n) * 10, area / spanY);
   const spots = ds.map((d) => startSpot(d, n, spanY, r(), r(), top, spread));
+  // 26 Dec 2026: the same fleet asked for again gets the spots worked out last time. Where every ship ends up depends only
+  // on each ship's size and first spot, and the server plans the same battle over and over (once to fight it, again for
+  // every order a player gives while it is fought, and every 15 s while it looks ahead): a real 28,509-ship fleet cost
+  // 66 s each time, on the thread that answers the players.
+  const memo = n >= SPOT_MEMO_MIN ? spotMemo(ds, spots) : null;
+  if (memo && memo.out) { for (let i = 0; i < n; i++) { spots[i].depth = memo.out[2 * i]; spots[i].across = memo.out[2 * i + 1]; } return spots; }
   const order = ds.map((_, i) => i).sort((a, b) => ds[b].w * ds[b].h - ds[a].w * ds[a].h || a - b);
   // Placed boxes in a grid hash (each box listed in every cell it covers).
   const CELL = 64, cells = new Map(), placed = [];
@@ -363,11 +369,15 @@ export function fleetSpots(ds, r, top) {
   };
   // Quick "certainly taken" map (21 Nov 2026: placing 50,000 ships took 158 s, since most ships'
   // first spot is taken and each then tries thousands of candidates). A cell is marked when it
-  // lies wholly inside a placed box grown by the smallest ship's half size and the gap, so any
-  // ship centred there would overlap it. It only skips candidates the full test would reject,
+  // lies wholly inside a placed box grown by the half size of the ships now being placed and the gap, so any
+  // such ship centred there would overlap it. It only skips candidates the full test would reject,
   // so every ship ends up exactly where it did before.
-  let hwMin = Infinity, hhMin = Infinity, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-  for (const d of ds) { hwMin = Math.min(hwMin, d.w / 2); hhMin = Math.min(hhMin, d.h / 2); }
+  // 26 Dec 2026 (a real fleet of 28,509 big merchant ships took 66 s: 525 million candidates, 18,000 a ship): the map
+  // is now drawn for the ships being placed (ships go biggest first, so for each run of one size: `runHw`, `runHh`),
+  // not for the smallest ship in the fleet, and `near` holds how many cells it is from each cell to the nearest one not
+  // certainly taken, so the rings of candidates that lie wholly in taken cells are not tried at all. `near` is worked
+  // out again only when the candidates tried since would pay for it; an old one still holds (cells only fill up).
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (const sp of spots) { x0 = Math.min(x0, sp.depth); x1 = Math.max(x1, sp.depth); y0 = Math.min(y0, sp.across); y1 = Math.max(y1, sp.across); }
   const pad = spread + 200;
   x0 -= pad; x1 += pad; y0 -= pad; y1 += pad;
@@ -375,13 +385,41 @@ export function fleetSpots(ds, r, top) {
   while (((x1 - x0) / G) * ((y1 - y0) / G) > 3e7) G *= 2;
   const GW = Math.ceil((x1 - x0) / G) || 1, GH = Math.ceil((y1 - y0) / G) || 1;
   const taken = n > 200 ? new Uint8Array(GW * GH) : null; // small fleets: not worth it
+  // Each run of ships of one area (they are placed one after another): the smallest half size among them.
+  const runHw = new Float64Array(n), runHh = new Float64Array(n);
+  for (let a = 0; a < n;) {
+    const ar = ds[order[a]].w * ds[order[a]].h;
+    let b = a, hw = Infinity, hh = Infinity;
+    for (; b < n && ds[order[b]].w * ds[order[b]].h === ar; b++) { hw = Math.min(hw, ds[order[b]].w / 2); hh = Math.min(hh, ds[order[b]].h / 2); }
+    for (let k = a; k < b; k++) { runHw[k] = hw; runHh[k] = hh; }
+    a = b;
+  }
+  let curHw = -1, curHh = -1; // the half size `taken` is drawn for
+  let near = null, nearOk = false, tried = 0; // see above; `tried`: candidates since `near` was last worked out
   const markTaken = (x, y, hw, hh) => {
-    const ex = hw + hwMin + START_GAP, ey = hh + hhMin + START_GAP;
+    const ex = hw + curHw + START_GAP, ey = hh + curHh + START_GAP;
     const i0 = Math.max(0, Math.floor((x - ex - x0) / G) + 1), i1 = Math.min(GW - 1, Math.ceil((x + ex - x0) / G) - 2);
     const j0 = Math.max(0, Math.floor((y - ey - y0) / G) + 1), j1 = Math.min(GH - 1, Math.ceil((y + ey - y0) / G) - 2);
     for (let j = j0; j <= j1; j++) taken.fill(1, j * GW + i0, j * GW + i1 + 1);
   };
+  // Cells (in every direction, diagonals too) to the nearest cell not marked, the map's edge counting as one.
+  const findNear = () => {
+    if (!near) near = new Uint16Array(GW * GH);
+    for (let j = 0; j < GH; j++) for (let i = 0, k = j * GW; i < GW; i++, k++) {
+      if (!taken[k] || i === 0 || j === 0 || i === GW - 1 || j === GH - 1) { near[k] = taken[k] ? 1 : 0; continue; }
+      const m = Math.min(near[k - 1], near[k - GW - 1], near[k - GW], near[k - GW + 1]);
+      near[k] = m < 65534 ? m + 1 : 65535;
+    }
+    for (let j = GH - 2; j > 0; j--) for (let i = GW - 2, k = j * GW + i; i > 0; i--, k--) {
+      const v = near[k];
+      if (v < 2) continue;
+      const m = Math.min(near[k + 1], near[k + GW + 1], near[k + GW], near[k + GW - 1]) + 1;
+      if (m < v) near[k] = m;
+    }
+    nearOk = true; tried = 0;
+  };
   const free = (x, y, hw, hh) => {
+    tried++;
     if (taken) {
       const i = Math.floor((x - x0) / G), j = Math.floor((y - y0) / G);
       if (i >= 0 && i < GW && j >= 0 && j < GH && taken[j * GW + i]) return false;
@@ -396,14 +434,30 @@ export function fleetSpots(ds, r, top) {
     });
     return ok;
   };
-  for (const i of order) {
+  for (let at = 0; at < n; at++) {
+    const i = order[at];
     const d = ds[i], hw = d.w / 2, hh = d.h / 2, sp = spots[i];
+    if (taken && (runHw[at] !== curHw || runHh[at] !== curHh)) { // a new run: the map again, for ships this size
+      curHw = runHw[at]; curHh = runHh[at]; nearOk = false; tried = 0;
+      if (placed.length) { taken.fill(0); for (const b of placed) markTaken(b.x, b.y, b.hw, b.hh); }
+    }
     let x = sp.depth, y = sp.across;
     if (!free(x, y, hw, hh)) {
       // Rings of candidates round the wanted spot, nearest first; none further forward than the
       // ship's own length. There's room to spare, so this ends quickly.
       const step = Math.max(4, (Math.min(d.w, d.h) + START_GAP) / 2);
-      search: for (let ring = 1; ring < 400; ring++) {
+      // Every point within (near − 1) cells of the wanted spot is in a cell certainly taken: those rings can't hold a free spot.
+      let first = 1;
+      if (taken) {
+        if (!nearOk && tried > 2 * GW * GH) findNear();
+        const ci = Math.floor((x - x0) / G), cj = Math.floor((y - y0) / G);
+        if (nearOk && ci >= 0 && ci < GW && cj >= 0 && cj < GH) {
+          const clear = (near[cj * GW + ci] - 1) * G;
+          if (clear > step) first = Math.max(1, Math.floor((clear - 1e-6) / step));
+          if (tried > 2 * GW * GH && first < 400) nearOk = false; // worth working out again before the next search
+        }
+      }
+      search: for (let ring = first; ring < 400; ring++) {
         const R = ringDirs(ring), m = R.length >> 1;
         for (let j = 0; j < m; j++) {
           const cx = sp.depth + R[2 * j] * ring * step, cy = sp.across + R[2 * j + 1] * ring * step;
@@ -418,7 +472,26 @@ export function fleetSpots(ds, r, top) {
     if (taken) markTaken(x, y, hw, hh);
     keys(x - hw, y - hh, x + hw, y + hh, (key) => { let a = cells.get(key); if (!a) cells.set(key, (a = [])); a.push(q); });
   }
+  if (memo) { memo.out = new Float64Array(2 * n); for (let i = 0; i < n; i++) { memo.out[2 * i] = spots[i].depth; memo.out[2 * i + 1] = spots[i].across; } }
   return spots;
+}
+
+// fleetSpots' last few big fleets: each ship's size and first spot (`key`) and where they all ended up (`out`).
+const SPOT_MEMO_MIN = 400, SPOT_MEMOS = 6, spotMemos = [];
+function spotMemo(ds, spots) {
+  const n = ds.length, key = new Float64Array(4 * n);
+  for (let i = 0; i < n; i++) { key[4 * i] = ds[i].w; key[4 * i + 1] = ds[i].h; key[4 * i + 2] = spots[i].depth; key[4 * i + 3] = spots[i].across; }
+  find: for (let m = 0; m < spotMemos.length; m++) {
+    const M = spotMemos[m], k = M.key;
+    if (k.length !== key.length) continue;
+    for (let i = 0; i < k.length; i++) if (k[i] !== key[i]) continue find;
+    spotMemos.splice(m, 1); spotMemos.push(M); // most recently used last
+    return M;
+  }
+  const M = { key, out: null };
+  spotMemos.push(M);
+  if (spotMemos.length > SPOT_MEMOS) spotMemos.shift();
+  return M;
 }
 
 /** Defence order front to back: Back first (it fills the rows by the world), Front last. */

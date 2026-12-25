@@ -85,7 +85,9 @@ export const CPUS = cpuQuota(), MEMORY = memoryLimit();
 const AHEAD_WORKERS = Number.isInteger(Number(process.env.LSB_BATTLE_WORKERS)) && process.env.LSB_BATTLE_WORKERS !== ''
   ? Math.max(0, Number(process.env.LSB_BATTLE_WORKERS))
   : Math.max(1, Math.min(31, CPUS - 1));
-const SHIP_BYTES = 170e3, WORKER_BYTES = 200e6, MAIN_BYTES = 800e6, MEM_SHARE = 0.85;
+// WORKER_BYTES 200 → 600 MB (26 Dec 2026): a battle among its own side's defences may now keep up to 384 MB of route maps
+// (battle.js NAV_KEEP_BYTES) instead of working them out again and again.
+const SHIP_BYTES = 170e3, WORKER_BYTES = 600e6, MAIN_BYTES = 800e6, MEM_SHARE = 0.85;
 const battleBytes = (ships) => ships * SHIP_BYTES + WORKER_BYTES;
 const AHEAD_MS = 3 * 60e3, AHEAD_EVENTS = 400, AHEAD_EVERY = 15e3;
 // Catching up on many events at once (after a long battle, a jump ahead, a fast game; owner, 14 Dec 2026): players are

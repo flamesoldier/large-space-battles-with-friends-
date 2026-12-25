@@ -8,6 +8,14 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-26-faster-battles', date: '26 Dec 2026', title: 'Big battles work out much faster',
+    items: [
+      "Battles fought among a side's own defences were taking far too long to work out, and the galaxy fell more than an hour behind. A real one from this game (5,492 ships among 30 giant defences) now works out about four times faster in its opening, and far more than that once the fighting starts.",
+      "Nothing about how battles play has changed: the same battle gives exactly the same result, shot for shot.",
+      "Very large fleets also take their starting places much faster, so the galaxy no longer stops for a minute at a time while a huge battle is being set up.",
+    ],
+  },
+  {
     id: '2026-12-25-vassals', date: '25 Dec 2026', title: 'New: vassals, a way to win a war without knocking a friend out',
     items: [
       "In Diplomacy you can now ask another player to become your vassal, or offer to become theirs. The other player has to accept. Whoever becomes the vassal first reads what will happen and types \"understood\", because a vassal can't undo it.",

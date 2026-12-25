@@ -72,7 +72,10 @@ const NAV_MARGIN = 80; // open space kept round the defences in a side's map
 const NAV_CELLS = 400000; // the map's cells are 4 blocks or bigger, so no map has more than about this many
 const NAV_CHECK = 10; // ticks between a ship's checks that its way to its target is clear
 const NAV_REBUILD = 50; // at most this often a side's map is rebuilt after its defences lose blocks
+const FIGHTER_LOOK_GUNS = 8; // ships with this many guns look once a tick for enemy fighters near them before each gun searches (nearestFighter)
 const NAV_FIELDS = 32; // distance maps kept per side's map (see navField)
+const NAV_KEEP = 1024, NAV_KEEP_BYTES = 384e6; // …and how many more with the same answers are kept beside them, by count and by memory over all of a battle's maps (26 Dec 2026)
+const NAV_INF = 0xffffffff; // navReach: no way there
 const NAV_GOAL = 24; // a distance map's goal is the square of this many map squares it falls in (about 100 blocks)
 const NAV_SECTORS = 16; // a goal outside the map: which of these stretches of its edge faces it
 const NAV_DX = [-1, 0, 1, -1, 1, -1, 0, 1], NAV_DY = [-1, -1, -1, 0, 0, 1, 1, 1];
@@ -374,6 +377,7 @@ export class Battle {
     this.teamStartWorth = new Array(nT).fill(0);
     this.armedWorth = new Array(nT).fill(0);
     this._worth = new Map(); // design index -> credit value
+    this._ti0 = new Map(); this._nBlocks = new Map(); // design index -> thrustInfo of the whole ship (refit), its number of blocks
     this.hBursts = []; // [tick, x, y, …]: horrors that died and burst a little later (8 Dec 2026, fourth round)
     this.horX = 0; this.horY = 0; // middle of the live horrors (8 Dec 2026), where ships with no enemy ship left go
     this.foeCx = new Array(nT).fill(0); // centre of each side's armed enemies
@@ -404,6 +408,7 @@ export class Battle {
     this.fFoe = new Int32Array(nT); this.fFoeLast = new Int32Array(nT); // enemy fighters alive, per side: 0 means nobody needs to look for any
     this._fCount = new Int32Array(nT);
     this._ft = 0;
+    this._ffE = null; this._ffT = -1; this._ffR = 0; this._ffD = Infinity; // nearestFighter's one look for this ship this tick (fighterNear)
     this._ax = 0; this._ay = 0; this._hx = 0; this._hy = 0; this._hnx = 0; this._hny = 0; this._tin = false; this._mx = 0; this._my = 0; this._sx = 0; this._sy = 0;
     this._near = []; // collision candidates, reused every call
     this._tbx = 0; this._tby = 0; // push direction from tileOverlap
@@ -454,6 +459,13 @@ export class Battle {
   }
 
   // ---------------------------------------------------------------- setup
+  /** How many blocks a design has. */
+  designBlocks(di) {
+    let n = this._nBlocks.get(di);
+    if (n === undefined) { n = 0; for (const t of this.designs[di].cells) if (t) n++; this._nBlocks.set(di, n); }
+    return n;
+  }
+
   spawnShip(spec) {
     const d = this.designs[spec.design];
     const e = this.makeEntity(SHIP, spec.team, d.w, d.h, d.cells.slice());
@@ -622,13 +634,14 @@ export class Battle {
 
   /** Recompute mobility and weapon list after blocks are lost. */
   refit(e) {
-    let mass = 0, thrust = 0, range = 0, gunCost = 0, plating = 0, hasThr = false;
+    let mass = 0, thrust = 0, range = 0, gunCost = 0, plating = 0, hasThr = false, live = 0;
     let x0 = e.w, x1 = -1, y0 = e.h, y1 = -1;
     const T = this.prepTiles(e), tw = e.tw; // big hulls: the tile map is filled in the same pass
     if (T) e.tdirty = true;
     for (let i = 0, x = 0, y = 0; i < e.types.length; i++, x === e.w - 1 ? (x = 0, y++) : x++) {
       const t = e.types[i];
       if (!t || e.hp[i] <= 0) continue;
+      live++;
       if (T) T[((y / TILE) | 0) * tw + ((x / TILE) | 0)] = 1;
       mass += BLOCKS[t].mass;
       if (isThruster(t)) hasThr = true;
@@ -636,7 +649,13 @@ export class Battle {
       else if (t === BT.ARMOR || t === BT.HEAVY || t === BT.FRAME) plating++;
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
     }
-    const ti = thrustInfo(e.types, e.w, e.h, e.hp); // only thrusters with a clear line out of the hull push, each the ways it's open to
+    // only thrusters with a clear line out of the hull push, each the ways it's open to
+    // 26 Dec 2026: a ship with every block still there moves as its design does, worked out once a design (a real fleet of
+    // 27,455 merchant ships of one design spent 20 s on this before the battle's first tick).
+    let ti = null;
+    const whole = e.design >= 0 && e.kind === SHIP ? this.designBlocks(e.design) === live && this.designs[e.design].cells.length === e.types.length : false;
+    if (whole) ti = this._ti0.get(e.design);
+    if (!ti) { ti = thrustInfo(e.types, e.w, e.h, e.hp); if (whole) this._ti0.set(e.design, ti); }
     thrust = ti.all;
     this.setBox(e, x0, x1, y0, y1);
     // Flak goes for lightly armoured ships first (owner, 14 Nov 2026: "a high weapon to armour and
@@ -1417,10 +1436,13 @@ export class Battle {
     x0 -= NAV_MARGIN; y0 -= NAV_MARGIN; x1 += NAV_MARGIN; y1 += NAV_MARGIN;
     const C = Math.max(4, Math.ceil(Math.sqrt(((x1 - x0) * (y1 - y0)) / NAV_CELLS)));
     const W = Math.ceil((x1 - x0) / C), H = Math.ceil((y1 - y0) / C), N = W * H;
-    if (!G || G.empty || G.N !== N) G = { N, occ: new Uint8Array(N), d2: new Uint16Array(N), fields: new Map() };
-    else G.occ.fill(0); // distance maps are kept: defences only lose blocks, so their routes still work (just not always the shortest)
-    Object.assign(G, { empty: false, t: this.now, x0, y0, C, W, H });
-    const occ = G.occ;
+    // 26 Dec 2026: `recent` is the NAV_FIELDS distance maps the rules keep, `fields` those plus more with the same answers
+    // (see navField); the squares are drawn into a second buffer, so a rebuild that changes nothing costs nothing after.
+    const fresh = !G || G.empty || G.N !== N;
+    if (fresh) G = { N, occ: new Uint8Array(N), d2: new Uint16Array(N), spare: null, d2o: null, moved: false, fields: new Map(), recent: new Map(), pool: [], gen: 0 };
+    // distance maps are kept: defences only lose blocks, so their routes still work (just not always the shortest)
+    const occ = fresh ? G.occ : (G.spare ||= new Uint8Array(N));
+    if (!fresh) occ.fill(0);
     for (const f of defs) {
       const w = f.w, h = f.h, c = f.c, s = f.s, types = f.types, hp = f.hp;
       for (let j = 0; j < h; j++) {
@@ -1434,6 +1456,16 @@ export class Battle {
         }
       }
     }
+    if (!fresh) {
+      let same = G.x0 === x0 && G.y0 === y0 && G.C === C && G.W === W && G.H === H;
+      if (same) { const o = G.occ; for (let k = 0; k < N; k++) if (o[k] !== occ[k]) { same = false; break; } }
+      if (same) { G.t = this.now; this.navG[team] = G; return G; } // blocks were lost but no square came free: the same map
+      this.navTurn(G); // while the old map is still here
+      G.moved = !(G.x0 === x0 && G.y0 === y0 && G.C === C && G.W === W && G.H === H);
+      G.spare = G.occ; G.occ = occ; G.gen++;
+      (G.d2o ||= new Uint16Array(N)).set(G.d2);
+    }
+    Object.assign(G, { empty: false, t: this.now, x0, y0, C, W, H });
     // Distance to the nearest defence square: 2 per straight step, 3 per diagonal one.
     const d2 = G.d2;
     for (let k = 0; k < N; k++) d2[k] = occ[k] ? 0 : 65000;
@@ -1451,6 +1483,7 @@ export class Battle {
       if (y < H - 1) { v = Math.min(v, d2[k + W] + 2); if (x < W - 1) v = Math.min(v, d2[k + W + 1] + 3); if (x > 0) v = Math.min(v, d2[k + W - 1] + 3); }
       d2[k] = v;
     }
+    if (!fresh) this.navMend(G);
     this.navG[team] = G;
     return G;
   }
@@ -1480,11 +1513,37 @@ export class Battle {
     const bx = ((gx / NAV_GOAL) | 0) * NAV_GOAL, by = ((gy / NAV_GOAL) | 0) * NAV_GOAL; // the goal's NAV_GOAL × NAV_GOAL square
     gx = Math.min(G.W - 1, bx + (NAV_GOAL >> 1)); gy = Math.min(G.H - 1, by + (NAV_GOAL >> 1));
     const key = sector >= 0 ? -(sector * 64 + Math.min(63, need)) - 1 : (gy * G.W + gx) * 64 + Math.min(63, need);
+    // 26 Dec 2026 (owner: "battles are taking a long time to compute"; a real 5,492-ship battle among 30 giant defences):
+    // its ships wanted 244 distance maps in the first 30 s and over 500 every 5 s once the fighting began, and each one
+    // dropped was worked out again from nothing (4,483 times in 5 s: half the battle's compute). The rules are unchanged:
+    // the NAV_FIELDS last used are kept as they are (`recent`, in the same order as ever) and any other is a new map.
+    // But a map worked out on the defences' map as it is now (`gen`) has the same answers as a new one, so those are
+    // kept as well (`fields`, as many as NAV_KEEP_BYTES holds) and handed out in a new one's place. `vcur` is how far the
+    // new one would have grown by now: navTurn puts the kept one exactly there before the defences' map changes under
+    // it, and navMend carries the others over to the changed map. Every answer is the one the old code gave.
+    const R = G.recent;
     let F = G.fields.get(key);
-    if (F) { G.fields.delete(key); G.fields.set(key, F); return F; } // most recently used last
-    if (G.fields.size >= NAV_FIELDS) { const k = G.fields.keys().next().value; F = G.fields.get(k); G.fields.delete(k); }
-    else F = { d: new Uint32Array(G.N), b: [new Int32Array(256), new Int32Array(256), new Int32Array(256), new Int32Array(256)], bn: new Int32Array(4), left: 0, cur: 0, need: 0 };
-    F.d.fill(0xffffffff); F.bn.fill(0); F.left = 0; F.cur = 0; F.need = need;
+    if (R.has(key)) { R.delete(key); R.set(key, 1); G.fields.delete(key); G.fields.set(key, F); return F; } // most recently used last
+    if (R.size >= NAV_FIELDS) R.delete(R.keys().next().value);
+    R.set(key, 1);
+    if (F && F.gen === G.gen) { G.fields.delete(key); G.fields.set(key, F); F.vcur = 0; return F; }
+    if (F) G.fields.delete(key);
+    else {
+      let maps = 0;
+      for (const g of this.navG) if (g && !g.empty) maps++;
+      if (G.fields.size >= Math.max(NAV_FIELDS, Math.min(NAV_KEEP, (NAV_KEEP_BYTES / (2 * G.N * Math.max(1, maps))) | 0))) { const k = G.fields.keys().next().value; F = G.fields.get(k); G.fields.delete(k); }
+      else F = G.pool.pop() || { d: new Uint16Array(G.N), inf: 0xffff, b: [new Int32Array(256), new Int32Array(256), new Int32Array(256), new Int32Array(256)], bn: new Int32Array(4), left: 0, cur: 0, need: 0, gx: 0, gy: 0, sector: -1, sr: 0, gen: 0, vcur: 0 };
+    }
+    F.need = need; F.gx = gx; F.gy = gy; F.sector = sector; F.gen = G.gen; F.vcur = 0;
+    this.navSeed(G, F);
+    G.fields.set(key, F);
+    return F;
+  }
+
+  /** A distance map's start: nothing reached but the squares round its goal. */
+  navSeed(G, F) {
+    const gx = F.gx, gy = F.gy, need = F.need, sector = F.sector;
+    F.d.fill(F.inf); F.bn.fill(0); F.left = 0; F.cur = 0; F.sr = 0;
     const W = G.W, H = G.H, occ = G.occ, d2 = G.d2, d = F.d;
     // Seeds: a goal outside the map is the stretch of its edge facing that way (NAV_SECTORS of them round the middle);
     // a goal on the map, the open squares round it (wider until some are found).
@@ -1499,13 +1558,109 @@ export class Battle {
       }
     }
     for (let r = NAV_GOAL >> 1; r <= 4 * NAV_GOAL && !F.left; r *= 2) {
+      F.sr = r; // how far out it had to look (navMend)
       for (let y = Math.max(0, gy - r); y <= Math.min(H - 1, gy + r); y++) for (let x = Math.max(0, gx - r); x <= Math.min(W - 1, gx + r); x++) {
         const c = y * W + x;
         if (!occ[c] && d2[c] >= need && d[c] !== 0) { d[c] = 0; this.navPush(F, c, 0); }
       }
     }
-    G.fields.set(key, F);
-    return F;
+  }
+
+  /** A distance map whose distances have outgrown 16 bits (a very long way round) carries on in 32. */
+  navWiden(F) {
+    const d = F.d, w = new Uint32Array(d.length);
+    for (let k = 0; k < d.length; k++) w[k] = d[k] === 0xffff ? NAV_INF : d[k];
+    F.d = w; F.inf = NAV_INF;
+  }
+
+  /**
+   * The defences' map is about to change (navGrid; G still holds the old one). Each of the NAV_FIELDS distance maps the
+   * rules keep is put exactly where the old code's would be: grown to the end if a ship in a square nothing can reach
+   * asked (navReach answers that without growing it), worked out again to `vcur` if it was handed out in a new one's
+   * place and had grown further than that. From here on it grows on the new map, as ever. The others wait for navMend.
+   */
+  navTurn(G) {
+    for (const [key, F] of G.fields) {
+      if (!G.recent.has(key)) { if (F.gen !== G.gen) { G.fields.delete(key); if (G.pool.length < NAV_FIELDS) G.pool.push(F); } continue; }
+      const V = F.vcur;
+      if (V === NAV_INF) { if (F.left > 0) this.navGrow(G, F, NAV_INF); }
+      else if (F.left > 0 ? F.cur !== V : V <= F.cur) { this.navSeed(G, F); this.navGrow(G, F, V - 1); }
+    }
+  }
+
+  /**
+   * The defences' map has changed (G.spare, G.d2o: the old one). The distance maps the rules don't keep would each be
+   * made new on the changed map the next time a ship asked; instead they are carried over to it here. Defences only
+   * lose blocks, so squares only open: each newly open square takes its distance from the squares round it and passes
+   * any shorter way on (the same distances a new map gives, for the work of the squares that changed). A map whose own
+   * starting squares might change is dropped, and all of them if anything closed or the map itself moved.
+   */
+  navMend(G) {
+    const N = G.N, W = G.W, H = G.H, occ = G.occ, d2 = G.d2, occ0 = G.spare, d20 = G.d2o;
+    let open = !G.moved;
+    const ch = [];
+    for (let k = 0; k < N && open; k++) {
+      if (occ[k] === occ0[k] && d2[k] === d20[k]) continue;
+      if (occ[k] > occ0[k] || d2[k] < d20[k]) open = false; else ch.push(k);
+    }
+    const byNeed = new Map();
+    for (const [key, F] of G.fields) {
+      if (G.recent.has(key)) continue;
+      let ok = open;
+      if (ok) {
+        const need = F.need;
+        let D = byNeed.get(need);
+        if (!D) { D = ch.filter((k) => !occ[k] && d2[k] >= need && (occ0[k] || d20[k] < need)); byNeed.set(need, D); }
+        const sr = F.sr, gx = F.gx, gy = F.gy, edge = F.sector >= 0;
+        for (let i = 0; i < D.length && ok; i++) {
+          const c = D[i], x = c % W, y = (c - x) / W;
+          if ((Math.abs(x - gx) <= sr && Math.abs(y - gy) <= sr) || (edge && (x === 0 || y === 0 || x === W - 1 || y === H - 1))) ok = false;
+        }
+        if (ok && D.length) this.navOpen(G, F, D);
+      }
+      if (ok) F.gen = G.gen;
+      else { G.fields.delete(key); if (G.pool.length < NAV_FIELDS) G.pool.push(F); }
+    }
+  }
+
+  /** navMend for one distance map: squares D have opened. Distances already final (below F.cur) are put right here;
+   *  anything from F.cur on goes into the map's own queue, to be reached when a ship asks that far. */
+  navOpen(G, F, D) {
+    const W = G.W, H = G.H, occ = G.occ, d2 = G.d2, need = F.need, cur = F.cur, inf = F.inf, d = F.d;
+    const heap = this._navHeap || (this._navHeap = []); // distance × 2^20 + square, smallest first
+    heap.length = 0;
+    const push = (v) => { let i = heap.length; heap.push(v); while (i > 0) { const p = (i - 1) >> 1; if (heap[p] <= v) break; heap[i] = heap[p]; i = p; } heap[i] = v; };
+    const pop = () => {
+      const top = heap[0], v = heap.pop(), n = heap.length;
+      if (n) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && heap[c + 1] < heap[c]) c++; if (heap[c] >= v) break; heap[i] = heap[c]; i = c; } heap[i] = v; }
+      return top;
+    };
+    for (let i = 0; i < D.length; i++) {
+      const c = D[i], x = c % W, y = (c - x) / W;
+      let best = d[c];
+      for (let n = 0; n < 8; n++) {
+        const ox = NAV_DX[n], oy = NAV_DY[n], nx = x + ox, ny = y + oy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const v = d[ny * W + nx];
+        if (v === inf || v > cur) continue; // only distances that are final
+        const nf = v + (ox && oy ? 3 : 2);
+        if (nf < best) best = nf;
+      }
+      if (best < d[c]) { d[c] = best; if (best < cur) push(best * 1048576 + c); else this.navPush(F, c, best); }
+    }
+    while (heap.length) {
+      const v = pop(), c = v % 1048576, tf = (v - c) / 1048576;
+      if (d[c] !== tf) continue;
+      const x = c % W, y = (c - x) / W;
+      for (let n = 0; n < 8; n++) {
+        const ox = NAV_DX[n], oy = NAV_DY[n], nx = x + ox, ny = y + oy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const nc = ny * W + nx;
+        if (occ[nc] || d2[nc] < need) continue;
+        const nf = tf + (ox && oy ? 3 : 2);
+        if (nf < d[nc]) { d[nc] = nf; if (nf < cur) push(nf * 1048576 + nc); else this.navPush(F, nc, nf); }
+      }
+    }
   }
 
   /** Dial's bucket queue: steps cost 2 or 3, so four buckets by distance (mod 4) hold the whole frontier. */
@@ -1516,15 +1671,31 @@ export class Battle {
     a[F.bn[k]++] = c; F.left++;
   }
 
-  /** Grow field F until square c's distance is final (or nothing is left to reach). */
+  /** Square c's distance in field F, growing the field until it is final; NAV_INF: no way there. */
   navReach(G, F, c) {
-    const W = G.W, H = G.H, occ = G.occ, d2 = G.d2, d = F.d, need = F.need, bn = F.bn;
-    while (F.left > 0 && F.cur <= d[c]) {
+    let v = F.d[c];
+    if (v === F.inf) {
+      // A square no ship of this size fits in is never reached: the old code grew the whole map to find that out (26 Dec
+      // 2026: 300 times every 5 s in a real battle, ships against their own fortress's walls). navTurn does it if it matters.
+      if (G.occ[c] || G.d2[c] < F.need) { F.vcur = NAV_INF; return NAV_INF; }
+      if (F.left > 0) { this.navGrow(G, F, 0, c); v = F.d[c]; }
+      if (v === F.inf) { F.vcur = NAV_INF; return NAV_INF; }
+    } else if (F.left > 0 && F.cur <= v) this.navGrow(G, F, 0, c);
+    if (v >= F.vcur) F.vcur = v + 1;
+    return v;
+  }
+
+  /** Grow field F until square c's distance is final, or (c < 0) every square up to distance `level` is; or nothing is left to reach. */
+  navGrow(G, F, level, c = -1) {
+    const W = G.W, H = G.H, occ = G.occ, d2 = G.d2, need = F.need, bn = F.bn;
+    let d = F.d;
+    while (F.left > 0 && F.cur <= (c < 0 ? level : d[c] === F.inf ? NAV_INF : d[c])) {
       const k = F.cur & 3;
       if (!bn[k]) { F.cur++; continue; }
       const top = F.b[k][--bn[k]]; F.left--;
       const tf = F.cur;
       if (d[top] !== tf) continue; // a stale entry
+      if (tf >= 0xfff0 && F.inf === 0xffff) { this.navWiden(F); d = F.d; }
       const x = top % W, y = (top - x) / W;
       for (let n = 0; n < 8; n++) {
         const ox = NAV_DX[n], oy = NAV_DY[n], nx = x + ox, ny = y + oy;
@@ -1535,7 +1706,6 @@ export class Battle {
         if (nf < d[nc]) { d[nc] = nf; this.navPush(F, nc, nf); }
       }
     }
-    return d[c];
   }
 
   /**
@@ -1556,7 +1726,7 @@ export class Battle {
       e.navT = this.now;
       const ux = (px - G.x0) / C, uy = (py - G.y0) / C, out = ux < 0 || uy < 0 || ux >= W || uy >= G.H;
       const sector = out ? Math.floor(((Math.atan2(uy - G.H / 2, ux - W / 2) + Math.PI) / TWO_PI) * NAV_SECTORS) % NAV_SECTORS : -1;
-      const FF = this.navField(G, gx, gy, need, sector), F = FF.d, esc = Math.ceil(need / 2) + 2;
+      const FF = this.navField(G, gx, gy, need, sector), esc = Math.ceil(need / 2) + 2;
       let c = isy * W + isx;
       if (this.navReach(G, FF, c) === 0xffffffff) { // against a wall: the best square close by
         let best = -1, bf = 0xffffffff;
@@ -1568,6 +1738,7 @@ export class Battle {
         c = best;
       }
       // Walk downhill; keep the furthest square still in sight.
+      const F = FF.d; // (after the reaches: a map that outgrows 16 bits changes its array)
       let far = c;
       for (let step = 0; step < 24 && F[c] > 0; step++) {
         const x = c % W, y = (c - x) / W;
@@ -4789,16 +4960,60 @@ export class Battle {
    */
   nearestFighter(x, y, r, team, e = null, w = null) {
     if (!this.fFoe[team]) return -1;
-    const Fi = this.Fi;
+    // A ship's gun (26 Dec 2026): one look per ship a tick says whether any enemy fighter is near the ship at all. A
+    // fortress's thousands of idle guns each searched their own reach every few ticks: 13 million searches in a real
+    // battle's first 30 s, 1 in 400 finding anything.
+    if (e && e.weapons.length >= FIGHTER_LOOK_GUNS) {
+      if (this._ffE !== e || this._ffT !== this.now || this._ffR < r) { this._ffE = e; this._ffT = this.now; this._ffR = r; this._ffD = this.fighterNear(e, r); }
+      if (this._ffD - Math.hypot(x - e.x, y - e.y) > r + 0.01) return -1; // the nearest one to the ship is out of this gun's reach
+    }
+    const Fi = this.Fi, hp = Fi.hp, fx = Fi.x, fy = Fi.y, ft = Fi.team, fr = this.fr, ff = this.friendlyFire, tk = team << 4;
     let best = -1, bd = r * r;
-    this.fgrid.queryBox(x - r, y - r, x + r, y + r, (o) => {
-      const j = o.i;
-      if (Fi.hp[j] <= 0 || !this.fighterFoe(j, team)) return;
-      const d = (Fi.x[j] - x) ** 2 + (Fi.y[j] - y) ** 2;
-      if (d >= bd || (e && !this.bears(e, w, x, y, Fi.x[j], Fi.y[j]))) return;
-      bd = d; best = j;
-    });
+    // SpatialGrid.queryBox's walk, written out: no function made and called per search.
+    const g = this.fgrid, n = g.n, start = g.start, count = g.count, items = g.items, ents = g.ents, q = ++g.qid;
+    const x0 = g.cx(x - r), x1 = g.cx(x + r), y0 = g.cx(y - r), y1 = g.cx(y + r);
+    for (let cy = y0; cy <= y1; cy++) {
+      for (let c = cy * n + x0, cEnd = cy * n + x1; c <= cEnd; c++) {
+        const m = count[c];
+        if (!m) continue;
+        for (let k = start[c], kEnd = k + m; k < kEnd; k++) {
+          const o = ents[items[k]];
+          if (o._q === q) continue;
+          o._q = q;
+          const j = o.i;
+          if (hp[j] <= 0 || !(ff || !fr[tk | ft[j]])) continue;
+          const d = (fx[j] - x) ** 2 + (fy[j] - y) ** 2;
+          if (d >= bd || (e && !this.bears(e, w, x, y, fx[j], fy[j]))) continue;
+          bd = d; best = j;
+        }
+      }
+    }
     return best;
+  }
+
+  /** How far from e's middle the nearest live enemy fighter (or horror) is, looking as far as a gun of `reach` anywhere on e could shoot; Infinity: none. */
+  fighterNear(e, reach) {
+    const Fi = this.Fi, hp = Fi.hp, fx = Fi.x, fy = Fi.y, ft = Fi.team, fr = this.fr, ff = this.friendlyFire, tk = e.team << 4;
+    const g = this.fgrid, n = g.n, start = g.start, count = g.count, items = g.items, ents = g.ents, q = ++g.qid;
+    const x = e.x, y = e.y, r = e.radius + reach;
+    const x0 = g.cx(x - r), x1 = g.cx(x + r), y0 = g.cx(y - r), y1 = g.cx(y + r);
+    let bd = Infinity;
+    for (let cy = y0; cy <= y1; cy++) {
+      for (let c = cy * n + x0, cEnd = cy * n + x1; c <= cEnd; c++) {
+        const m = count[c];
+        if (!m) continue;
+        for (let k = start[c], kEnd = k + m; k < kEnd; k++) {
+          const o = ents[items[k]];
+          if (o._q === q) continue;
+          o._q = q;
+          const j = o.i;
+          if (hp[j] <= 0 || !(ff || !fr[tk | ft[j]])) continue;
+          const d = (fx[j] - x) ** 2 + (fy[j] - y) ** 2;
+          if (d < bd) bd = d;
+        }
+      }
+    }
+    return Math.sqrt(bd);
   }
 
   /** Cannons and lasers with no enemy ship in reach shoot at an enemy fighter. False if none. */
