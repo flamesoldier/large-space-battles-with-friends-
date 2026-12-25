@@ -17,7 +17,7 @@ import { defensePrice } from '../shared/economy.js';
 import { HOUR_MS } from './rules.js';
 import { lockedBlocks } from './research.js';
 import {
-  quoteShipyard, buildShipyard, buildDefense, defenseProblem, declineAlliance, proposalsFor, exilesFor, declineExile,
+  quoteShipyard, buildShipyard, buildDefense, defenseProblem, declineAlliance, proposalsFor, vassalAsksFor, declineVassal, exilesFor, declineExile,
   pinned, jobsAt, incomeOf,
 } from './world.js';
 
@@ -69,6 +69,7 @@ export function botTurn(world, pid) {
   const pl = world.players[pid];
   const r = mulberry32((world.seed * 31 + pid * 977 + Math.floor(world.clock / 60000)) >>> 0);
   for (const pr of proposalsFor(world, pid)) declineAlliance(world, pid, pr.from);
+  for (const a of vassalAsksFor(world, pid)) declineVassal(world, pid, a.from);
   for (const x of exilesFor(world, pid)) declineExile(world, pid, x.id); // bots take no one's citizens (22 Dec 2026)
   const { ships, defence } = botDesigns(world, pid);
   const mine = world.planets.filter((P) => P.owner === pid);

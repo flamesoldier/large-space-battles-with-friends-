@@ -66,7 +66,9 @@ export function shipsOf(world, pid, admirals = false) {
 
 export function noteIncome(world, pid, credits) { const s = playerStats(world, pid); if (s) s.earned += credits; }
 export function noteBuilt(world, pid, n, fixed = false) { const s = playerStats(world, pid); if (s) { if (fixed) s.defences += n; else s.built += n; } }
-export function noteCapture(world, pid) {
+export function noteCapture(world, pid, owner = pid) { // owner: who holds it now (a vassal's lord: 25 Dec 2026)
+  const L = owner !== pid ? playerStats(world, owner) : null;
+  if (L) L.peak = Math.max(L.peak, worldsOf(world, owner));
   const s = playerStats(world, pid);
   if (!s) return;
   s.taken++;
@@ -199,7 +201,7 @@ export function backfillStats(world) {
   const seen = new Set();
   for (const e of log) {
     if (e.battle && !seen.has(e.battle.id)) { seen.add(e.battle.id); noteBattle(world, e.battle, world.planets[e.planet]?.name ?? '?', e.t); }
-    if (e.capture) { const s = playerStats(world, e.capture.by); if (s) s.taken++; }
+    if (e.capture) { const s = playerStats(world, e.capture.via ?? e.capture.by); if (s) s.taken++; }
   }
   // Income: walk captures back from today's owners to find who held each world when.
   const start = log.find((e) => e.kind === 'start')?.t ?? 0;

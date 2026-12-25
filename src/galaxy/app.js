@@ -31,6 +31,7 @@ import {
   isOpenSeat, colorChoices, renameDesign, setDesignOrders, renamePlanet, setLayout, layoutAt, saveBlueprint, deleteBlueprint, buildDefense, defenseProblem, cancelSale, jobsAt,
   worldIncome, buyBuildings, renameSpecies, setSpeciesPortrait, homeChoices, mayChooseHome, chooseHome, TRAITS, TRAIT_KEYS, traitOf, mayChooseTrait, chooseTrait,
   relationOf, RELATIONS, RELATION_NAME, proposalOf, proposalLevel, dropRelation, atPeace,
+  lordOf, vassalsOf, vassalAsk, vassalAsksFor, askVassal, acceptVassal, declineVassal, vassalPreview, vassalProblem,
   tradeOn, goodsAt, resourcesIn, RESOURCE, resourceValue, mayTradeAt, routeProblem, setRoute, quoteTrip, buildMerchantYard, editMerchantYard, editMerchantYards, quoteMerchantEdit, quoteMerchantEditAll, merchantYardsOf, merchantProblem, tripsOf, worldLanes, MERCHANT_MS,
   researchOn, researchView, chooseResearch, techOpen, lockedBlocks, lockName, govProblem, missingTechs, hasTech, TECH, TECHS, BLOCK_TECH, RESEARCH_HOURS,
   GOVS, GOV, govOn, govOf, govSwitch, growthOf, birthMult, royaltyMult, commonwealthBonus, chooseGovernment, purgeSpecies, inciteRebellion, purgeProblem, inciteProblem, rebellionQuote, exilesFor, exileProblem, offerExile, acceptExile, declineExile,
@@ -1641,6 +1642,10 @@ function fleetPanel(f) {
 }
 
 function alliesText(pid) {
+  const lord = lordOf(world, pid), vs = vassalsOf(world, pid);
+  return (lord !== null ? `<b>Vassal of ${esc(playerName(world, lord))}</b> · ` : vs.length ? `<b>Lord of ${vs.map((v) => esc(playerName(world, v))).join(', ')}</b> · ` : '') + alliesText0(pid);
+}
+function alliesText0(pid) {
   const al = world.players.filter((p) => p.id !== pid && allied(world, p.id, pid));
   const peace = world.players.filter((p) => p.id !== pid && !p.eliminated && atPeace(world, p.id, pid));
   return (al.length ? `Allied with ${al.map((p) => esc(p.name)).join(', ')}` : 'No allies') + (peace.length ? ` · at peace with ${peace.map((p) => esc(p.name)).join(', ')}` : '');
@@ -2965,7 +2970,7 @@ const REL_UP = { ally: 'Propose alliance', trade: 'Propose trading', neutral: 'P
 const REL_DOWN = { trade: 'Drop to trading', neutral: 'Drop to neutral', war: 'Declare war' };
 const REL_WANTS = { ally: 'wants an alliance', trade: 'wants to trade', neutral: 'wants peace' };
 function renderDiplomacy() {
-  const meP = me(), others = world.players.filter((p) => p.id !== ui.me && !p.eliminated);
+  const meP = me(), others = world.players.filter((p) => p.id !== ui.me && !p.eliminated), myLord = lordOf(world, ui.me);
   $('dip-who').innerHTML = `${who(ui.me)} · ${alliesText(ui.me)}`;
   // Purist Regime offers to send you a species (22 Dec 2026)
   const offers = meP.eliminated ? [] : exilesFor(world, ui.me);
@@ -2983,8 +2988,19 @@ function renderDiplomacy() {
     if (p.bot) status += ' <span class="tag">bot</span>';
     let acts = '';
     const r = RELATIONS.indexOf(rel);
+    // Vassals (25 Dec 2026): nobody can change a relation with a vassal in it.
+    const theirLord = lordOf(world, p.id), asks = vassalAsk(world, p.id, ui.me), asked = vassalAsk(world, ui.me, p.id);
+    if (myLord === p.id) status += ' <span class="tag gold">your lord</span>';
+    else if (theirLord === ui.me) status += ' <span class="tag gold">your vassal</span>';
+    else if (theirLord !== null) status += ` <span class="tag">vassal of ${esc(playerName(world, theirLord))}</span>`;
+    if (asks) status += ' <span class="tag gold">wants you as their vassal</span>';
+    if (asked) status += ' <span class="tag">you asked them to be your vassal</span>';
     if (out) acts = '<span class="hint">Out of the game</span>';
+    else if (myLord !== null) acts = myLord === p.id ? '<span class="hint">You follow their diplomacy</span>' : `<span class="hint">Set by your lord, ${esc(playerName(world, myLord))}</span>`;
+    else if (theirLord !== null) acts = theirLord === ui.me ? '<span class="hint">Follows your diplomacy</span>' : `<span class="hint">Follows ${esc(playerName(world, theirLord))}: make agreements with them</span>`;
     else {
+      if (asks) acts += `<button class="small go" data-dip="vassal-read" data-p="${p.id}">Read their vassal offer…</button><button class="small" data-dip="vassal-no" data-p="${p.id}">Decline</button>`;
+      if (asked) acts += `<button class="small" data-dip="vassal-no" data-p="${p.id}">Withdraw vassal offer</button>`;
       if (theirs) acts += `<button class="small go" data-dip="accept" data-p="${p.id}">Accept ${RELATION_NAME[proposalLevel(theirs)].toLowerCase()}</button><button class="small" data-dip="decline" data-p="${p.id}">Decline</button>`;
       else if (mine) acts += `<button class="small" data-dip="decline" data-p="${p.id}">Withdraw</button>`;
       if (p.bot && !theirs) acts += '<span class="hint">Bots never make agreements</span>';
@@ -2993,9 +3009,10 @@ function renderDiplomacy() {
         const key = `${p.id}:${lv}`, armed = armedBreak === key;
         acts += `<button class="small${lv === 'war' ? ' danger' : ''}" data-dip="drop" data-level="${lv}" data-p="${p.id}">${armed ? `${CLICK} again: ${REL_DOWN[lv].toLowerCase()}` : REL_DOWN[lv]}</button>`;
       }
+      if (!asked && !vassalProblem(world, ui.me, p.id)) acts += `<button class="small" data-dip="vassal-ask" data-p="${p.id}">Ask to be my vassal…</button>`;
     }
     // Credit gifts (owner, Nov 2026): to anyone, ally or enemy.
-    if (!out) acts += `<button class="small" data-dip="gift" data-p="${p.id}">Send credits</button>`;
+    if (!out && !(myLord !== null && rel === 'war')) acts += `<button class="small" data-dip="gift" data-p="${p.id}">Send credits</button>`;
     const gift = giftTo === p.id && !out
       ? `<div class="gift" style="grid-column:1/-1;display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px"><span class="hint">Send to ${esc(p.name)} (you have ${fmt(Math.floor(meP.credits))} cr):</span><input id="gift-amt" type="number" min="1" step="1" max="${Math.floor(meP.credits)}" placeholder="credits" style="width:9em"><button class="small go" data-dip="send" data-p="${p.id}">Send</button><button class="small" data-dip="nogift" data-p="${p.id}">Cancel</button></div>`
       : '';
@@ -3006,7 +3023,8 @@ function renderDiplomacy() {
   const chip = (id, cls) => `<span class="rel-chip ${cls}" title="${esc(playerName(world, id))}"><span class="swatch" style="background:${colorOf(id)}"></span>${esc(playerName(world, id))}</span>`;
   const LINES = [['ally', 'Allies', 'good', 'ally'], ['trade', 'Trading', 'trade', 'trade'], ['neutral', 'Neutral', 'neutral', 'neutral'], ['war', 'At war', 'bad', 'foe']];
   const rows = ps.map((a) => {
-    let h = `<div class="rel-row ${a.id === ui.me ? 'mine' : ''}"><div class="rel-who">${who(a.id)}</div><div class="rel-lines">`;
+    const lord = lordOf(world, a.id);
+    let h = `<div class="rel-row ${a.id === ui.me ? 'mine' : ''}"><div class="rel-who">${who(a.id)}${lord !== null ? `<br><span class="hint">vassal of ${esc(playerName(world, lord))}</span>` : ''}</div><div class="rel-lines">`;
     for (const [lv, lab, cls, chipCls] of LINES) {
       const list = ps.filter((b) => b.id !== a.id && relationOf(world, a.id, b.id) === lv);
       if (!list.length && (lv === 'trade' || lv === 'neutral')) continue;
@@ -3269,7 +3287,7 @@ function pirateOrderText0(F, T) {
 }
 function renderPirates(all = false) {
   const pl = me(), mine = pirateFleetsOf(world, ui.me), S = pirateSummary(world, ui.me);
-  const mts = merchantTargets(world, ui.me), bts = battleTargets(world).filter((b) => b.sides.length);
+  const mts = merchantTargets(world, ui.me), bts = battleTargets(world, ui.me).filter((b) => b.sides.length);
   let h = `<p class="hint" style="font-size:13px">Pirates don't travel: they appear in the battle you send them to and vanish after. Nobody is shown who hired them: battles, the combat log and replays just say <b>Pirates</b>. ${pl.freeVats ? `<b>You have ${fmt(pl.freeVats)} free cloning vat${pl.freeVats === 1 ? '' : 's'}</b> from robbed merchants: your next ${pl.freeVats === 1 ? 'one is' : pl.freeVats + ' are'} free (build them in a world's Citizens section).` : ''} ${VATS_PER_FREE_VAT === 1 ? 'Every cloning vat unit your pirates rob from merchant ships gives you one free cloning vat' : `Every ${VATS_PER_FREE_VAT} cloning vat units your pirates rob from merchant ships give you one free cloning vat`}${pl.vatLoot ? ` (${fmt(pl.vatLoot)} of ${VATS_PER_FREE_VAT} so far)` : ''}.</p>`;
   h += `<h4>Your pirate fleets${mine.length ? ` <span class="hint">· ${fmt(S.ships)} ships · ${fmtCr(S.value)}</span>` : ''}</h4>`;
   if (!mine.length) h += '<p class="hint">None yet: hire some below.</p>';
@@ -3399,7 +3417,7 @@ $('pirates').addEventListener('change', async (e) => {
 });
 
 function syncDipBadge() {
-  const n = proposalsFor(world, ui.me).length + (me()?.eliminated ? 0 : exilesFor(world, ui.me).length), b = $('dip-badge');
+  const n = proposalsFor(world, ui.me).length + (me()?.eliminated ? 0 : vassalAsksFor(world, ui.me).length) + (me()?.eliminated ? 0 : exilesFor(world, ui.me).length), b = $('dip-badge');
   b.hidden = !n; b.textContent = String(n);
 }
 // Battle simulator (owner, Nov 2026: new players might never find the designer's Test battle):
@@ -3613,7 +3631,7 @@ function guideTick() {
   const home = world.planets[me().home]?.owner === ui.me ? world.planets[me().home] : world.planets.find((p) => p.owner === ui.me);
   if (myYardCount() > guideYards && guideStage !== 'finale') { guideStage = 'finale'; if (designerFor !== null && designerMode === 'yard') closeDesigner(); }
   // Anything else covering the screen (another window, a replay, the designer for something else): wait.
-  const other = ['tutorial', 'tut-choose', 'diplomacy', 'orders', 'lb', 'notes', 'combat', 'trade', 'research', 'pirates', 'species', 'claim', 'homepick', 'traitpick'].some(isOpen)
+  const other = ['tutorial', 'tut-choose', 'diplomacy', 'vassal', 'orders', 'lb', 'notes', 'combat', 'trade', 'research', 'pirates', 'species', 'claim', 'homepick', 'traitpick'].some(isOpen)
     || !$('replay-overlay').hidden || !$('endcard').hidden || (isOpen('yard-dlg') && yardMode !== 'yard');
   if (other || (designerFor !== null && (designerMode !== 'yard' || guideStage !== 'finale'))) { guide.hide(); return; }
   if (guideStage === 'welcome') {
@@ -3699,7 +3717,7 @@ function tourTick() {
   const selMine = sel?.kind === 'planet' && world.planets[sel.id]?.owner === ui.me ? world.planets[sel.id] : null;
   // Windows a tour doesn't use, a replay, the end card or the arranger: wait until they're closed.
   const mine = { defences: ['yard-dlg'], research: ['research'], trade: ['trade', 'yard-dlg'], pirates: ['pirates'] }[T.kind];
-  const others = ['tutorial', 'tut-choose', 'diplomacy', 'orders', 'lb', 'notes', 'combat', 'trade', 'research', 'pirates', 'species', 'claim', 'homepick', 'traitpick', 'econ', 'yard-dlg'].filter((id) => !mine.includes(id));
+  const others = ['tutorial', 'tut-choose', 'diplomacy', 'vassal', 'orders', 'lb', 'notes', 'combat', 'trade', 'research', 'pirates', 'species', 'claim', 'homepick', 'traitpick', 'econ', 'yard-dlg'].filter((id) => !mine.includes(id));
   const dmode = { defences: 'defense', trade: 'merchant' }[T.kind];
   if (others.some(isOpen) || !$('replay-overlay').hidden || !$('endcard').hidden || (arrangeOpen() && T.kind !== 'defences')
     || (isOpen('yard-dlg') && yardMode !== dmode) || designerFor !== null) { guide.hide(); return; } // the designer shows its own part
@@ -3955,6 +3973,12 @@ $('dip-list').addEventListener('click', async (e) => {
     renderDiplomacy(); setTimeout(() => { if (armedBreak === key) { armedBreak = null; if ($('diplomacy').open) renderDiplomacy(); } }, 3000); return;
   }
   armedBreak = null;
+  if (act === 'vassal-ask' || act === 'vassal-read') { openVassal(act === 'vassal-ask' ? 'ask' : 'read', other); return; }
+  if (act === 'vassal-no') {
+    const r = await perform({ type: 'vassalDecline', player: other }, () => declineVassal(world, ui.me, other));
+    if (!r.ok) toast(r.error, true); else toast('Done.');
+    renderDiplomacy(); afterEvent(); syncDipBadge(); return;
+  }
   if (act === 'gift') { giftTo = other; renderDiplomacy(); $('gift-amt')?.focus(); return; }
   if (act === 'nogift') { giftTo = null; renderDiplomacy(); return; }
   if (act === 'send') {
@@ -3980,6 +4004,82 @@ $('dip-list').addEventListener('click', async (e) => {
   toast(act === 'propose' && !r.agreed ? `Proposed ${RELATION_NAME[level].toLowerCase()} to ${name}. They have to accept it.`
     : act === 'propose' || act === 'accept' || act === 'drop' ? `You and ${name}: ${RELATION_NAME[now]}.` : 'Done.');
   renderDiplomacy(); afterEvent();
+});
+
+// ------------------------------------------------------------ vassals
+// Owner, 25 Dec 2026: "there should be several warnings and a explanation when agreeing to become a vassal". Reading an
+// offer is three steps: what it means and what changes with everyone, warnings to tick one by one, then typing the word.
+// Asking is one page. The rules are in src/world/vassals.js.
+let vas = null; // { mode: 'ask' | 'read', other, step }
+const VASSAL_WARN = [
+  (L) => `This is <b>permanent</b>. I can't undo it, and neither can ${L}. It only ends if ${L} is knocked out of the game.`,
+  (L) => `I can <b>no longer choose my own diplomacy</b>. When ${L} makes peace, an alliance or a war, so do I, without being asked.`,
+  (L) => `<b>Every world I take goes to ${L}</b>, even my own old worlds if I lose them and win them back. I can't gain worlds any more.`,
+  (L) => `My <b>pirates can't attack</b> ${L} or any of their allies, and I <b>can't send credits</b> to their enemies.`,
+];
+function openVassal(mode, other) { vas = { mode, other, step: 1 }; renderVassal(); if (!$('vassal').open) $('vassal').showModal(); $('vassal').scrollTop = 0; } // (opening focuses the button at the bottom: on a phone that scrolled past the title)
+function vassalChanges(other) {
+  const rows = vassalPreview(world, ui.me, other);
+  const chip = (x) => `<span class="rel-chip">${`<span class="swatch" style="background:${colorOf(x.id)}"></span>`}${esc(playerName(world, x.id))}</span>`;
+  const by = RELATIONS.slice().reverse().map((lv) => {
+    const list = rows.filter((x) => x.now === lv && x.was !== lv);
+    return list.length ? `<div class="rel-line"><span class="rel-lab ${REL_CLASS[lv]}">${RELATION_NAME[lv]}</span>${list.map((x) => `${chip(x)} <span class="hint">was ${RELATION_NAME[x.was].toLowerCase()}</span>`).join(' ')}</div>` : '';
+  }).join('');
+  const same = rows.filter((x) => x.now === x.was);
+  return `<div class="vas-changes">${by || '<p class="hint">None of your relations change today.</p>'}${by && same.length ? `<p class="hint">No change with ${same.map((x) => esc(playerName(world, x.id))).join(', ')}.</p>` : ''}</div>`;
+}
+function renderVassal() {
+  const L = `<b>${esc(playerName(world, vas.other))}</b>`, body = $('vassal-body'), go = $('vassal-go'), back = $('vassal-back');
+  go.className = 'go'; go.disabled = false; back.hidden = vas.step === 1;
+  if (vas.mode === 'ask') {
+    $('vassal-title').textContent = `Ask ${playerName(world, vas.other)} to be your vassal?`;
+    const mine = vassalsOf(world, vas.other);
+    body.innerHTML = `<p>Instead of conquering ${L}, you become their lord and they keep playing. They have to accept. If they do:</p>
+      <ul><li><b>You are allies for good.</b> You can't fight each other, and neither of you can end it. If you are knocked out of the game, they are free.</li>
+      <li><b>They follow your diplomacy.</b> They get your allies, trading partners and enemies, and change whenever you do.</li>
+      <li><b>Every world they take becomes yours.</b> They keep the worlds they have now, with everything on them, and their own ships, admirals and credits.</li>
+      <li><b>They can't turn on you:</b> their pirates can't attack you or your allies, and they can't send credits to your enemies.</li>
+      <li><b>If your side wins the galaxy, they share the win.</b></li></ul>${mine.length ? `<p>Their own vassals (${mine.map((v) => esc(playerName(world, v))).join(', ')}) would become yours too.</p>` : ''}
+      <p class="hint">Nothing changes until they accept. You can withdraw the offer before then.</p>`;
+    go.textContent = 'Send the offer';
+    return;
+  }
+  $('vassal-title').textContent = `Become ${playerName(world, vas.other)}'s vassal? (${vas.step} of 3)`;
+  if (vas.step === 1) {
+    const mine = vassalsOf(world, ui.me);
+    body.innerHTML = `<p>${L} asks you to become their vassal: instead of being conquered, you serve them as your lord and keep playing.</p>
+      <h4>What you keep</h4><ul><li>All the worlds you hold now, with their shipyards, defences, citizens and income.</li><li>Your ships, admirals, designs, research, government and credits. ${L} can't command any of them.</li><li>Peace with ${L}: they can't attack you. If their side wins the galaxy, <b>you share the win</b>.</li></ul>
+      <h4>What you give up</h4><ul><li><b>Your diplomacy.</b> Your relations are always the same as ${L}'s.</li><li><b>New worlds.</b> Every world you take belongs to ${L}, your own old ones won back too. Taking a world still destroys its shipyards.</li><li><b>Pirates against their side</b>, and sending credits to their enemies.</li></ul>
+      ${mine.length ? `<p><b>Your vassals</b> (${mine.map((v) => esc(playerName(world, v))).join(', ')}) become ${L}'s vassals.</p>` : ''}
+      <h4>What changes straight away</h4>${vassalChanges(vas.other)}
+      <p class="hint">Ships of yours on the worlds of anyone who stops being your ally fly home. Pirate fleets you sent against ${L}'s side are called off. The only way out is ${L} being knocked out of the game: then you're free, with the relations you have at that moment.</p>`;
+    go.textContent = 'Next: the warnings';
+  } else if (vas.step === 2) {
+    body.innerHTML = `<p><b class="why">Read each warning and tick it.</b></p>${VASSAL_WARN.map((f, i) => `<label class="check vas-warn"><input type="checkbox" data-vw="${i}"> <span>${f(L)}</span></label>`).join('')}`;
+    go.textContent = 'Next: last step'; go.disabled = true;
+  } else {
+    body.innerHTML = `<p><b class="why">Last warning: this can't be undone.</b></p><p>From the moment you press the button you are ${L}'s vassal until they are knocked out of the game. If you're not sure, cancel: the offer stays open, and you can talk to them in Chat first.</p>
+      <label class="check" style="display:block">Type <b>VASSAL</b> to confirm:<br><input id="vassal-word" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" style="width:10em;margin-top:6px"></label>`;
+    go.textContent = `Become ${playerName(world, vas.other)}'s vassal for good`; go.className = 'danger'; go.disabled = true;
+    $('vassal-word').focus();
+  }
+}
+$('vassal-body').addEventListener('input', () => {
+  if (vas?.step === 2) $('vassal-go').disabled = [...$('vassal-body').querySelectorAll('[data-vw]')].some((x) => !x.checked);
+  else if (vas?.step === 3) $('vassal-go').disabled = $('vassal-word').value.trim().toUpperCase() !== 'VASSAL';
+});
+$('vassal-back').addEventListener('click', () => { vas.step--; renderVassal(); });
+$('vassal-cancel').addEventListener('click', () => $('vassal').close());
+$('vassal-go').addEventListener('click', async () => {
+  if (!vas || busy) return;
+  if (vas.mode === 'read' && vas.step < 3) { vas.step++; renderVassal(); $('vassal').scrollTop = 0; return; }
+  const { mode, other } = vas, name = playerName(world, other);
+  const r = mode === 'ask' ? await perform({ type: 'vassalAsk', player: other }, () => askVassal(world, ui.me, other))
+    : await perform({ type: 'vassalAccept', player: other, sure: true }, () => acceptVassal(world, ui.me, other));
+  if (!r.ok) return toast(r.error, true);
+  $('vassal').close();
+  toast(mode === 'ask' ? `You asked ${name} to become your vassal. They have to accept it.` : `You are now ${name}'s vassal.`);
+  renderDiplomacy(); afterEvent(); syncDipBadge();
 });
 
 // ------------------------------------------------------------ combat log
@@ -4024,7 +4124,7 @@ function entryPlayers(e) {
   const B = e.battle;
   if (B) return [B.attacker, ...(B.attackers || []), B.defender, ...(B.defenders || []), ...(B.players || []).map((q) => q.id)];
   if (e.siege) return [e.siege.by, e.siege.against];
-  if (e.capture) return [e.capture.by, e.capture.from];
+  if (e.capture) return [e.capture.by, e.capture.from, e.capture.via ?? e.capture.by];
   return e.players || [];
 }
 /** Does a log entry involve pid or (alone = false) any of pid's allies? */

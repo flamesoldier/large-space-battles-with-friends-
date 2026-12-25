@@ -20,7 +20,7 @@ import { gzip } from 'node:zlib';
 import { availableParallelism, totalmem } from 'node:os';
 import {
   advanceTo, dueEvent, planEvent, applyEvent, upgradeWorld, worthOf, traceAdmirals, admiralStates, sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, dispatchAll, buildShipyard, editShipyard, editShipyards, cancelSale, setAdmiralOrder, setAdmiralStance, renameAdmiral, setFlagship, setFlagshipDefault, setLevelDesign, renameDesign, setDesignOrders, renamePlanet, setLayout, saveBlueprint, deleteBlueprint, buildDefense, giveCredits,
-  proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, dropRelation, buildMerchantYard, editMerchantYard, editMerchantYards, setRoute, playerName, claimPlayer, buyBuildings, chooseHome, renameSpecies, chooseTrait, chooseResearch, chooseGovernment, purgeSpecies, inciteRebellion, offerExile, acceptExile, declineExile,
+  proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, dropRelation, askVassal, acceptVassal, declineVassal, buildMerchantYard, editMerchantYard, editMerchantYards, setRoute, playerName, claimPlayer, buyBuildings, chooseHome, renameSpecies, chooseTrait, chooseResearch, chooseGovernment, purgeSpecies, inciteRebellion, offerExile, acceptExile, declineExile,
   hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates, setAutoBuild, setAutoWorld, addAutoRule, setAutoRule, removeAutoRule, setAutoPirate, setAutoPirateAgain,
 } from '../src/world/world.js';
 import { decodeDesign } from '../src/shared/shipStats.js';
@@ -758,6 +758,12 @@ export class Game {
         const other = index(a.player, nPl);
         if (other === null || other === pid) return { ok: false, error: 'No such player.' };
         return dropRelation(W, pid, other, String(a.level));
+      }
+      case 'vassalAsk': case 'vassalAccept': case 'vassalDecline': { // 25 Dec 2026: vassals; accepting is for good, so it needs { sure: true }
+        const other = index(a.player, nPl);
+        if (other === null || other === pid) return { ok: false, error: 'No such player.' };
+        if (a.type === 'vassalAccept' && a.sure !== true) return { ok: false, error: 'Read and confirm the warnings first.' };
+        return { vassalAsk: askVassal, vassalAccept: acceptVassal, vassalDecline: declineVassal }[a.type](W, pid, other);
       }
       case 'mbuild': { // 3.0 trade: a merchant shipyard { planet, design }
         const planet = index(a.planet, nP);

@@ -162,6 +162,7 @@ export function tutorialPages(click = 'Click') {
       <li>Allies' ships defend each other's worlds and join each other's attacks. A world taken together goes to whoever got there first. If allies arrive at the same moment, it goes by lot, weighted by the value of the ships each brought: 70,000 cr against 30,000 cr is a 70% chance.</li>
       <li>When an alliance ends, each side's ships on the other's worlds fly home.</li>
       <li>You can also gift credits to another player.</li>
+      <li><b>Vassals:</b> instead of conquering a player, ask them to become your <b>vassal</b>. If they accept, it can't be undone: they are your ally, follow your diplomacy, and every world they take becomes yours, but they keep what they have and share your win. If you're knocked out, your vassals are free.</li>
       <li><b>How to win:</b> the galaxy is won the moment one alliance holds every world, militia worlds included. Everyone in that alliance wins.</li></ul>` },
 
     { title: 'Trade', art: ART.allies, html: `

@@ -31,12 +31,13 @@
 
 import { BOUNTY_MAX, MERCHANT_SHIPS, VATS_PER_FREE_VAT, PIRATE_REST_MIN } from '../shared/economy.js';
 import { tradeOn, quoteTrip, fleetOf, merchantsLeave } from './trade.js';
-import { log, hostile, playerName, worthOf, siegeParties, countShips, designOf, newBattleId } from './world.js';
+import { log, hostile, allied, playerName, worthOf, siegeParties, countShips, designOf, newBattleId } from './world.js';
 import { makeBattleScenario } from './battleSetup.js';
 import { BATTLE_MAX_TIME } from './rules.js';
 import { needTech } from './research.js';
 import { noteEarn, noteSpend, noteCount, noteBounty } from './stats.js';
 import { yardN } from './yards.js';
+import { lordOf } from './vassals.js';
 import { autoPirateGrew, autoPirateGone, autoPirateRule } from './autoBuild.js';
 
 export const PIRATE = -1; // the owner battle records show for pirate ships
@@ -105,17 +106,31 @@ export function hirePirates(world, pid, designId, count = 1, fleetId = null) {
   return { ok: true, fleet: F, price };
 }
 
+/**
+ * Vassals (owner, 25 Dec 2026: "vassals can no longer use pirate fleets against their lord or any of their lords allies"): is
+ * player `o` off limits to `pid`'s pirates? The lord, and everyone allied with the lord (their other vassals too).
+ */
+export function piratesBarred(world, pid, o) {
+  const lord = lordOf(world, pid);
+  return lord !== null && o !== null && o !== undefined && o !== pid && allied(world, lord, o);
+}
+/** Would fighting for `side` in siege `s` set `pid`'s pirates against their lord's side? */
+export function battleBarred(world, pid, s, side) {
+  return lordOf(world, pid) !== null && siegeParties(world, s).some((q) => q.owner !== side && hostile(world, side, q.owner) && piratesBarred(world, pid, q.owner));
+}
+const barredText = (world, pid) => `You're ${playerName(world, lordOf(world, pid))}'s vassal: your pirates can't attack them or their allies.`;
+
 /** Worlds whose merchants `pid` may lie in wait for: any other player's world with merchant shipyards. */
 export function merchantTargets(world, pid) {
-  return world.planets.filter((P) => P.myards?.length && P.owner !== null && P.owner !== pid).map((P) => P.id);
+  return world.planets.filter((P) => P.myards?.length && P.owner !== null && P.owner !== pid && !piratesBarred(world, pid, P.owner)).map((P) => P.id);
 }
 
 /** Upcoming battles (sieges still in their hold) and the players in each a pirate fleet could join. Players only: pirates
  * fought for the militia for an hour on 20 Dec 2026 and the owner took it out again ("pirates can no longer fight for militia"). */
-export function battleTargets(world) {
+export function battleTargets(world, pid = null) { // pid: only the sides this player's pirates may fight for (vassals)
   return world.sieges.filter((s) => s.startsAt > world.clock).map((s) => ({
     siege: s.id, planet: s.planet, startsAt: s.startsAt,
-    sides: siegeParties(world, s).map((q) => q.owner).filter((o) => o !== null && world.players[o]),
+    sides: siegeParties(world, s).map((q) => q.owner).filter((o) => o !== null && world.players[o] && (pid === null || !battleBarred(world, pid, s, o))),
   }));
 }
 
@@ -130,6 +145,7 @@ export function setPirateTarget(world, pid, fleetId, target) {
     if (!P) return { ok: false, error: 'No such world.' };
     if (P.owner === pid) return { ok: false, error: 'Those are your own merchants.' };
     if (!P.myards?.length || P.owner === null) return { ok: false, error: `${P.name} has no merchant shipyards.` };
+    if (piratesBarred(world, pid, P.owner)) return { ok: false, error: barredText(world, pid) };
     F.target = { kind: 'merchant', planet: P.id }; delete F.beaten;
     return { ok: true };
   }
@@ -140,6 +156,7 @@ export function setPirateTarget(world, pid, fleetId, target) {
     if (target.side === null || target.side === undefined) return { ok: false, error: 'Pirates only fight for players, not the militia.' };
     const side = Number(target.side);
     if (!siegeParties(world, s).some((q) => q.owner === side && q.owner !== null)) return { ok: false, error: 'That player isn\'t in that battle.' };
+    if (battleBarred(world, pid, s, side)) return { ok: false, error: barredText(world, pid) };
     F.target = { kind: 'battle', siege: s.id, side }; delete F.beaten;
     return { ok: true };
   }
@@ -200,7 +217,8 @@ export function tidyPirates(world) {
     const T = F.target;
     if (F.beaten) { // nothing to go back to: the merchant shipyards are gone, or the world has another holder now
       const P = world.planets[F.beaten.planet];
-      if (!P?.myards?.length || P.owner !== F.beaten.owner) {
+      if (piratesBarred(world, F.owner, F.beaten.owner)) delete F.beaten; // a vassal's pirates don't go back to their lord's side
+      else if (!P?.myards?.length || P.owner !== F.beaten.owner) {
         if (goingBack(world, F)) F.last = { t: world.clock, text: `${playerName(world, F.beaten.owner)} has no merchants at ${P?.name ?? 'that world'} any more: not going back. No orders now.` };
         delete F.beaten;
       }
@@ -210,8 +228,10 @@ export function tidyPirates(world) {
     if (T.kind === 'merchant') {
       const P = world.planets[T.planet];
       if (!P?.myards?.length || P.owner === null || P.owner === F.owner) { F.target = null; F.last = { t: world.clock, text: `${P?.name ?? 'That world'} has no merchants to intercept any more: back with no orders.` }; }
+      else if (piratesBarred(world, F.owner, P.owner)) { F.target = null; F.last = { t: world.clock, text: `Called off at ${P.name}. ${barredText(world, F.owner)} No orders now.` }; }
     } else if (T.kind === 'battle' && !world.sieges.some((s) => s.id === T.siege)) F.target = null;
     else if (T.kind === 'battle' && T.side === null) { F.target = null; F.last = { t: world.clock, text: 'Pirates can no longer fight for the militia: back with no orders.' }; } // 20 Dec 2026
+    else if (T.kind === 'battle' && battleBarred(world, F.owner, world.sieges.find((s) => s.id === T.siege), T.side)) { F.target = null; F.last = { t: world.clock, text: `Called out of a battle. ${barredText(world, F.owner)} No orders now.` }; }
   }
 }
 
@@ -433,7 +453,7 @@ export function ambushEnds(world, planetId, plan, result) {
 // ---------------------------------------------------------------- pirates in sieges
 
 /** Pirate fleets ordered to join this siege's battle. */
-export const joinersOf = (world, s) => pirateFleets(world).filter((F) => F.target?.kind === 'battle' && F.target.siege === s.id && F.target.side !== null && countShips(F.ships) > 0 && !restingAt(F, s.startsAt) && !world.players[F.owner]?.eliminated);
+export const joinersOf = (world, s) => pirateFleets(world).filter((F) => F.target?.kind === 'battle' && F.target.siege === s.id && F.target.side !== null && countShips(F.ships) > 0 && !restingAt(F, s.startsAt) && !world.players[F.owner]?.eliminated && !battleBarred(world, F.owner, s, F.target.side));
 
 /**
  * Add pirate sides to a siege battle being planned: each fleet whose chosen player fights there gets its own team in

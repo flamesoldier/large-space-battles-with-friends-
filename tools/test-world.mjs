@@ -4417,4 +4417,101 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(old.autob === undefined && AB.autoOf(old, 0).rules.length === 0 && AB.autoPlan(old, 0).next === null, 'a save from before auto build has it off for everyone');
 }
 
+// ---- 25 Dec 2026: vassals (owner: "an option that's like conquering but so the other players can still have fun")
+{
+  const T = await import('../src/world/world.js');
+  const mk = (n = 5, seed = 41) => createWorld({ players: Array.from({ length: n }, (_, i) => ({ name: 'ABCDEF'[i] })), seed });
+  const rel = (w, a, b) => T.relationOf(w, a, b), set = (w, a, b, r) => { w.relations[a < b ? `${a}|${b}` : `${b}|${a}`] = r; };
+  const [A, B, C, D, E] = [0, 1, 2, 3, 4];
+  const w = mk();
+  set(w, B, C, 'ally'); set(w, B, D, 'trade'); set(w, A, E, 'ally'); // B: allied with C, trades with D. A: allied with E, at war with C and D
+  const dz = Object.keys(w.designs)[0];
+  w.planets[w.players[E].home].garrison.push({ owner: A, design: dz, n: 3 }); // A's guests on E's world
+  T.proposeAlliance(w, C, A);
+  ok(T.askVassal(w, B, A).ok && !T.askVassal(w, B, A).ok && T.vassalAsksFor(w, A).length === 1 && T.lordOf(w, A) === null && rel(w, A, B) === 'war', 'B asks A: nothing changes until A accepts');
+  ok(!T.acceptVassal(w, B, A).ok && !T.acceptVassal(w, C, B).ok, 'only the player asked can accept');
+  ok(T.vassalPreview(w, A, B).map((x) => `${x.id}${x.was}>${x.now}`).join() === '1war>ally,2war>ally,3war>trade,4ally>war', 'the preview says what will change');
+  ok(T.acceptVassal(w, A, B).ok && T.lordOf(w, A) === B && T.vassalsOf(w, B).join() === '0', 'A accepts');
+  ok(rel(w, A, B) === 'ally' && rel(w, A, C) === 'ally' && rel(w, A, D) === 'trade' && rel(w, A, E) === 'war', 'A has B\'s relations, without C, D or E agreeing');
+  ok(!shipsAt(w.planets[w.players[E].home], A)[dz] && w.fleets.some((f) => f.owner === A && f.retreat), 'A\'s ships on a former ally\'s world go home');
+  ok(!proposalsFor(w, A).length && !w.proposals.length && !w.vassalAsks.length, 'old proposals and offers are over');
+  for (const x of [B, C, D, E]) ok(!proposeAlliance(w, A, x).ok && !T.dropRelation(w, A, x, 'war').ok && !proposeAlliance(w, x, A).ok && !T.dropRelation(w, x, A, 'war').ok, `nobody can change relations between A and ${x} directly, the lord neither`);
+  ok(T.dropRelation(w, B, C, 'war').ok && rel(w, A, C) === 'war', 'the lord declares war: so does the vassal');
+  ok(proposeAlliance(w, E, B).ok && acceptAlliance(w, B, E).ok && rel(w, A, E) === 'ally' && w.log.at(-1).players.includes(A), 'the lord makes an alliance: the vassal has it too, and hears of it');
+  // Credits to the lord's enemies.
+  w.players[A].credits = 1000;
+  ok(!T.giveCredits(w, A, C, 10).ok && T.giveCredits(w, A, D, 10).ok && T.giveCredits(w, A, B, 10).ok, 'no credits to the lord\'s enemies; anyone else is fine');
+  // Two vassals of one lord; two lords' vassals; who can't be asked.
+  T.askVassal(w, B, D); ok(T.acceptVassal(w, D, B).ok && rel(w, A, D) === 'ally' && rel(w, D, C) === 'war', 'fellow vassals are allies');
+  ok(!T.askVassal(w, A, C).ok && !T.askVassal(w, C, A).ok, 'a vassal can\'t have vassals, and nobody serves two lords');
+  // A lord becoming a vassal brings their vassals along.
+  T.askVassal(w, C, B);
+  ok(T.acceptVassal(w, B, C).ok && T.vassalsOf(w, C).join() === '0,1,3' && !T.vassalsOf(w, B).length && rel(w, A, C) === 'ally' && rel(w, A, D) === 'ally' && rel(w, A, E) === rel(w, C, E), 'B serves C: B\'s vassals now serve C');
+  // The lord is knocked out: everyone is free and keeps what they had.
+  for (const P of w.planets) if (P.owner === C) { P.owner = E; P.garrison = P.garrison.filter((g) => g.owner !== C); }
+  w.fleets = w.fleets.filter((f) => f.owner !== C);
+  checkWin(w);
+  ok(w.players[C].eliminated && !Object.keys(w.vassals).length && rel(w, A, B) === 'ally' && T.dropRelation(w, A, B, 'war').ok, 'with the lord knocked out the vassals are free to choose again');
+  const bw = mk(3); bw.players[1].bot = true; ok(!T.askVassal(bw, 0, 1).ok, 'bots can\'t be asked');
+
+  // Worlds a vassal takes go to the lord: with nobody there, after a battle, and their own lost world too.
+  for (const how of ['empty', 'battle', 'own']) {
+    const g = mk(3, 5), P = g.planets[g.players[C].home];
+    if (how === 'own') g.planets.find((q) => q.owner === null).owner = A; // so A isn't out
+    g.players[A].credits = 1e8;
+    const from = how === 'own' ? g.planets.find((q) => q.owner === A && q.id !== g.players[A].home) : g.planets[g.players[A].home], to = how === 'own' ? g.planets[g.players[A].home] : P;
+    if (how === 'own') { to.owner = C; to.garrison = []; from.garrison = []; }
+    const y = buildShipyard(g, A, from.id, { ...makeDesign('frigate', 3), name: 'F' });
+    advanceTo(g, g.clock + YARD_MS * 4 + 1);
+    to.garrison = how === 'battle' ? [{ owner: C, design: y.yard.design, n: 1 }] : [];
+    T.askVassal(g, B, A); T.acceptVassal(g, A, B);
+    const f = sendFleet(g, A, from.id, to.id, { [y.yard.design]: 12 }, { avoid: true });
+    ok(f.ok, `${how}: the vassal attacks`);
+    const lordHad = g.planets.filter((q) => q.owner === B).length;
+    runWorld(g, f.fleet.arrive + HOLD_MS + 1000, resolve);
+    const e = g.log.findLast((x) => x.capture);
+    ok(to.owner === B && g.planets.filter((q) => q.owner === B).length === lordHad + 1 && shipsAt(to, A)[y.yard.design] > 0 && (how !== 'battle' || e.battle), `${how}: the world is the lord's, the vassal's ships are guests there`);
+    ok(/belongs to their lord, B\./.test(e.text) && e.capture.by === B && e.capture.via === A && e.players.includes(B) && g.stats.p[A].taken === 1 && !g.stats.p[B]?.taken, `${how}: the log says so; the vassal is credited with taking it (${e.text})`);
+  }
+  // The lord's win is the vassal's too.
+  { const g = mk(3); T.askVassal(g, B, A); T.acceptVassal(g, A, B); for (const P of g.planets) if (P.owner !== A) { P.owner = B; P.garrison = []; } checkWin(g); ok(g.winner?.join() === '0,1', 'the vassal shares the lord\'s win'); }
+
+  // Pirates: not against the lord or the lord's allies.
+  {
+    const g = createAutoWorld({ players: [{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }], seed: 5 });
+    set(g, B, C, 'ally'); g.players[A].credits = 1e7;
+    const d = registerDesign(g, A, makeDesign('frigate', 5)), hm = (p) => g.planets[g.players[p].home];
+    for (const p of [B, C, D]) hm(p).myards = [{ id: `m${p}`, design: d, list: 1, paid: 1, built: g.clock }];
+    const F = T.hirePirates(g, A, d, 3).fleet, F2 = T.hirePirates(g, A, d, 3).fleet, F3 = T.hirePirates(g, A, d, 3).fleet, F4 = T.hirePirates(g, A, d, 3).fleet;
+    T.setPirateTarget(g, A, F.id, { kind: 'merchant', planet: hm(C).id }); T.setPirateTarget(g, A, F2.id, { kind: 'merchant', planet: hm(D).id });
+    F4.beaten = { planet: hm(B).id, owner: B };
+    // D attacks C's world: A's pirates were to fight for D.
+    const fl = { id: 9001, owner: D, from: hm(D).id, to: hm(C).id, path: [hm(D).id, hm(C).id], ships: { [d]: 2 }, wait: 9000, arrive: g.clock, depart: g.clock, next: Infinity, speed: 1 };
+    g.fleets.push(fl); hm(C).garrison.push({ owner: C, design: d, n: 1 });
+    g.sieges.push({ id: 9000, planet: hm(C).id, leader: D, fleets: [9001], startsAt: g.clock + HOLD_MS, against: C, opened: g.clock, together: [] });
+    ok(T.setPirateTarget(g, A, F3.id, { kind: 'battle', siege: 9000, side: D }).ok, 'before: pirates may fight for anyone');
+    T.askVassal(g, B, A); ok(T.acceptVassal(g, A, B).ok, 'A becomes B\'s vassal');
+    ok(F.target === null && /Called off/.test(F.last.text) && F2.target && F3.target === null && !F4.beaten, 'pirates sent against the lord\'s side are called off, the others go on');
+    ok(!T.setPirateTarget(g, A, F.id, { kind: 'merchant', planet: hm(B).id }).ok && !T.setPirateTarget(g, A, F.id, { kind: 'merchant', planet: hm(C).id }).ok && T.merchantTargets(g, A).join() === String(hm(D).id), 'no more robbing the lord or the lord\'s allies');
+    ok(!T.setPirateTarget(g, A, F3.id, { kind: 'battle', siege: 9000, side: D }).ok && T.battleTargets(g, A)[0].sides.join() === String(C) && T.setPirateTarget(g, A, F3.id, { kind: 'battle', siege: 9000, side: C }).ok, 'nor fighting against them in a battle; fighting for them is fine');
+    F3.target = { kind: 'battle', siege: 9000, side: D };
+    ok(!T.joinersOf(g, g.sieges[0]).length, 'and they never turn up for one');
+    ok(T.merchantTargets(g, B).includes(hm(C).id), 'everyone else\'s pirates are as before');
+    ok(T.dropRelation(g, B, C, 'war').ok && T.setPirateTarget(g, A, F.id, { kind: 'merchant', planet: hm(C).id }).ok && proposeAlliance(g, B, C).ok && acceptAlliance(g, C, B).ok && F.target === null, 'a new ally of the lord is off limits at once');
+    const old = createAutoWorld({ players: [{ name: 'A' }, { name: 'B' }], seed: 6 }); delete old.vassals; delete old.vassalAsks;
+    ok(T.lordOf(old, 0) === null && upgradeWorld(old) !== null && old.vassals && old.vassalAsks.length === 0 && T.askVassal(old, 0, 1).ok, 'a saved game from before vassals opens and can use them');
+  }
+  // Purges declare war: a vassal can't, and a purge of a vassal's species is war with the lord as well.
+  {
+    const RS = await import('../src/world/research.js');
+    const g = createResearchWorld({ players: [{ name: 'A' }, { name: 'B' }, { name: 'C' }], seed: 95 });
+    g.relations = { '0|1': 'neutral', '0|2': 'neutral', '1|2': 'neutral' };
+    for (const p of [0, 1, 2]) { for (const t of RS.TECHS) g.research.p[p].done[t.key] = 0; T.chooseGovernment(g, p, 'purist'); for (const q of [0, 1, 2]) g.citizens[g.players[p].home].p[playerSpecies(q)] = 1000; }
+    T.askVassal(g, B, A); T.acceptVassal(g, A, B);
+    const why = (p, s) => T.purgeProblem(g, p, g.players[p].home, playerSpecies(s));
+    ok(/can't fight each other/.test(why(A, B)) && /can't fight each other/.test(why(B, A)) && /only your lord/.test(why(A, C)) && !why(C, A), 'who can purge whom');
+    ok(T.purgeSpecies(g, C, g.players[C].home, playerSpecies(A)).ok && rel(g, C, B) === 'war' && rel(g, C, A) === 'war', 'purging a vassal\'s species is war with their lord');
+  }
+}
+
 console.log(`world: ${checks} checks passed`);

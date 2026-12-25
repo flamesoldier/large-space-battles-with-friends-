@@ -133,6 +133,7 @@ Galaxy
   own enemies. Allies arriving together draw lots weighted by everything each brings. Every player has their own start
   spot; 3+ player battles line up head on with the biggest attacker facing the holder.
 - Diplomacy: Allied / Trading / Neutral / At war; **only war fights**; raising needs both, dropping is one-sided.
+- Vassals (25 Dec, `src/world/vassals.js`): the lord asks, the other accepts after warnings; permanent until the lord is knocked out; relations always the lord's; every world a vassal takes is the lord's (own old ones too); no pirates against the lord's side, no credits to the lord's enemies; vassals share the win; a lord who becomes a vassal brings theirs along.
 - Governments are **permanent** (Commonwealth: admirals +5% per species at home, the first too, and when it loses a world 10% of every species there flees to its nearest world, past housing (16 Dec); Purist: double royalties, purge
   declares war; Liberation: births ×2, "take up arms" never declares war). Each unlocks its unit.
 - Purist send-away (22 Dec): the whole species on one world to another player's world (not at war, never militia or own worlds); they must accept (24 h, bots decline), arrive at once past housing; several offers at once, the first to accept gets them.

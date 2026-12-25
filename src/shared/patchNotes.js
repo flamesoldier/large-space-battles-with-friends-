@@ -8,6 +8,17 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-25-vassals', date: '25 Dec 2026', title: 'New: vassals, a way to win a war without knocking a friend out',
+    items: [
+      "In Diplomacy you can now ask another player to become your vassal. They have to accept, after an explanation and several warnings, because it can't be undone. It only ends if the lord is knocked out of the game: then all their vassals are free.",
+      "A vassal keeps the worlds, ships, admirals and credits they have. Lord and vassal are always allied, and if the lord's side wins the galaxy, the vassal shares the win.",
+      "A vassal follows their lord's diplomacy. The lord's allies, trading partners and enemies become theirs straight away, without anyone else having to agree, and change whenever the lord's do. To make peace with a vassal, talk to their lord.",
+      "Every world a vassal takes belongs to their lord, even one of the vassal's own old worlds won back. The vassal's ships can stay there as an ally's.",
+      "A vassal can't send pirates against their lord or their lord's allies (fleets already sent are called off), can't send credits to their lord's enemies, and can't purge a species if that would start a war.",
+      "A lord can have as many vassals as will accept. If a lord becomes someone's vassal, their own vassals go to the new lord too. Bots can't be vassals.",
+    ],
+  },
+  {
     id: '2026-12-25-liberation-wording', date: '25 Dec 2026', title: 'Liberation Front: clearer explanation',
     items: [
       "The Liberation Front's description ended with \"Never declares war\", which sounded like its players couldn't go to war. They can, like everyone else, from the Diplomacy window.",

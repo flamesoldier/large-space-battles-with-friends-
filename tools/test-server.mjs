@@ -516,6 +516,12 @@ try {
     const dr = await ben.act({ type: 'drop', player: 0, level: 'neutral' });
     ok(dr.body.ok && rel(dr.body.state.world) === 'neutral', 'Ben drops to neutral alone');
     ok(!(await ben.act({ type: 'drop', player: 0, level: 'ally' })).body.ok, 'nobody drops up');
+    { // 25 Dec 2026: vassals: the warnings have to be confirmed, only the player asked can accept (checked on a refusal: the rest of this test needs both free)
+      ok((await ann.act({ type: 'vassalAsk', player: 1 })).body.ok, 'Ann asks Ben to be her vassal');
+      ok(!(await ben.act({ type: 'vassalAccept', player: 0 })).body.ok && !(await ann.act({ type: 'vassalAccept', player: 1, sure: true })).body.ok, 'no accepting without confirming, or for somebody else');
+      const no = await ben.act({ type: 'vassalDecline', player: 0 });
+      ok(no.body.ok && !no.body.state.world.vassalAsks.length && !Object.keys(no.body.state.world.vassals).length, 'Ben declines');
+    }
     const Wd = 13, Hd = 12, cells = new Uint8Array(Wd * Hd);
     for (let y = 0; y < 10; y++) for (let x = 1; x < 11; x++) cells[y * Wd + x] = BT.CARGO;
     for (let x = 0; x < Wd; x++) { cells[10 * Wd + x] = BT.FRAME; cells[11 * Wd + x] = BT.FRAME; }

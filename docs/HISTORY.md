@@ -14,6 +14,18 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Vassals (owner, 25 Dec 2026: "i want an option that's like conquering but so the other players can still have fun: the vassal diplomatic option… both players have to agree… once this is done it can't be undone unless the player that owns
+the vassal dies then their vassals are free. vassals have the same diplomatic relations as their lord… vassals can no longer use pirate fleets against their lord or any of their lords allies any planets they take go to their lord. there should
+be several warnings and a explanation when agreeing to become a vassal")**, **on v3-dev, not live yet**.
+- Asked first, his answers: vassals share the lord's win; a vassal's own old world won back goes to the lord too; a lord who becomes a vassal hands their vassals to the new lord; credits to the lord's enemies are blocked.
+- Mine: only the lord-to-be can ask; the vassal keeps the worlds they hold; freed vassals keep the relations they have at that moment; bots can't be asked; the lord's own pirates are not restricted; a purge that would declare war is
+  refused for a vassal (and between lord, vassals and each other), and purging a vassal's species is war with the lord.
+- Code: `src/world/vassals.js` (rules, lookups; `world.vassals`, `world.vassalAsks`, defaults in `upgradeWorld`); `world.js` diplomacy section: `askVassal`, `acceptVassal`, `declineVassal`, `followLords` (copies the lord's relations into
+  `world.relations` after every change, so nothing else had to change), `vassalBound`, `vassalEnds` (from `checkPlayers`); `capture(…taker…)` gives the world to the lord, `capture.via` = the vassal, who is credited with taking it. Pirates:
+  `piratesBarred`, `battleBarred`; orders already given are called off by `tidyPirates`. Server actions `vassalAsk`, `vassalAccept` (needs `sure: true`), `vassalDecline`. Page: Diplomacy window, `#vassal` (explanation with what
+  changes, four warnings to tick, type VASSAL).
+- Checked: all of `npm test`; clicked through at 1360x850 and 390x844. Battles untouched, so no replay. Patch note `2026-12-25-vassals`.
+
 **Liberation Front wording (owner, 25 Dec 2026: "The liberation front explainer makes it seem like they can't declare war where it meant that rebellions on friendly planets doesn't declare war can you fix this")**, **live 25 Dec 2026**
 (his: "go live thankyou"). "Never declares war" replaced in the government card (`GOVS`, `src/world/government.js`) and the governments lesson (`src/galaxy/tutorial.js`): taking up arms on an ally's world doesn't start a war with them; you can still declare
 war on anyone. Words only, no rule changed.
