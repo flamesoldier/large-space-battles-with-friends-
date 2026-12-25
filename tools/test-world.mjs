@@ -8,7 +8,7 @@ import {
   createWorld as createWorld0, advanceTo, runWorld, buildShipyard, editShipyard, editShipyards, quoteEdit, quoteShipyard, sendFleet, previewFleet,
   colorChoices, claimPlayer, shipsAt, incomeOf, allied, YARD_MS, HOLD_MS, designOf, upgradeWorld,
   proposeAlliance, acceptAlliance, breakAlliance, proposalsFor, dueEvent, siegeAt, renameDesign, renamePlanet,
-  buildDefense, setLayout, saveBlueprint, deleteBlueprint, planEvent, applyEvent, registerDesign, jobsAt, setAdmiralOrder, setAdmiralStance, admiralStance, renameAdmiral, setFlagship, setFlagshipDefault, defaultShip, grantAdmiral, admiralOf, admiralWaits, admiralShips, waitingFor, payBounties, payKillBounties, giveCredits, worthOf, fleetValue, stopFleet, setRally, rallyAll,
+  buildDefense, setLayout, saveBlueprint, deleteBlueprint, planEvent, applyEvent, registerDesign, jobsAt, setAdmiralOrder, setAdmiralStance, admiralStance, renameAdmiral, setFlagship, setFlagshipDefault, setLevelDesign, topDesignLevel, defaultShip, grantAdmiral, admiralOf, admiralWaits, admiralShips, waitingFor, payBounties, payKillBounties, giveCredits, worthOf, fleetValue, stopFleet, setRally, rallyAll,
   checkWin, nextHop, isLocked, pinned, togetherDraw, setDesignOrders, dispatchAll, holdReason, addShips, setDestination, destinationAll, countShips, makeBot, fleetSpeed, retreatPlan, addLane, addLatePlayer, lateSpotProblem, MAX_SEATS,
   buyBuildings, renameSpecies, setSpeciesPortrait, homeChoices, mayChooseHome, chooseHome, worldIncome, warPlan, admiralNextMove,
   applyAdmiralBonuses, admiralBonus, admiralPower, BOON_SHARE,
@@ -2380,6 +2380,16 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     grantAdmiral(wd, Bready, levelFor(1).need + levelFor(levelFor(0).need).need);
     ok(Bready.level === 3 && !Bready.custom && !Bready.dflt, 'at level 3 (no default there) a default ship grows into the ready-made one');
     ok(setFlagshipDefault(wd, 0, Ad.id, false).ok && defaultShip(wd, 0, 2) === null && !wd.flagshipDefaults[0], 'and it can be turned off');
+    // Admiral designs (25 Dec 2026): a default for any level up to 2 past the highest admiral, with nobody there yet.
+    const top = topDesignLevel(wd, 0), small = { ...makeDesign('destroyer', 5), name: 'Planned' };
+    ok(top === 5 && !setLevelDesign(wd, 0, 6, small).ok && !setLevelDesign(wd, 0, 0, small).ok && !setLevelDesign(wd, 0, '2', small).ok, 'level designs: from 1 to two past the highest admiral (3), nothing else');
+    ok(!setLevelDesign(wd, 0, 1, tooBig).ok && !setLevelDesign(wd, 0, 2, noThr).ok, 'level designs: the level\'s value and thrusters still count');
+    const l2 = setLevelDesign(wd, 0, 2, small);
+    ok(l2.ok && l2.n === 2 && wd.designs[Bnew.ship].name === 'Planned' && Bhand.ship === handShip && wd.designs[Bnew.ship].flagship, 'level designs: admirals of that level change, a hand-made ship stays');
+    ok(setLevelDesign(wd, 0, 4, small).ok && defaultShip(wd, 0, 4) === Bnew.ship && defaultShip(wd, 1, 4) === null, 'level designs: a level nobody has reached yet');
+    grantAdmiral(wd, Bready, levelFor(1400000 - 1).need * 2);
+    ok(Bready.level === 4 && Bready.ship === Bnew.ship && Bready.dflt, 'and an admiral reaching it takes the ship');
+    ok(setLevelDesign(wd, 0, 2, null).ok && setLevelDesign(wd, 0, 4, null).ok && !wd.flagshipDefaults[0], 'level designs: turned off again');
   }
 
   // A whole game with bots: every admiral is either parked or flying, every fleet has one, no ship belongs to nobody.

@@ -18,7 +18,7 @@ import { SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, SHIPYARD_C
   DOME_PRICE, VAT_PRICE, VAT_RATE, DOME_CAPACITY, AUTO_DOME_HOURS, POP_GROWTH, CITIZEN_TAX, CITIZEN_ROYALTY, BUILDING_PAYBACK_HOURS, MAX_BUILDING_ORDER, REBEL_HOURS as GOV_REBEL_HOURS, EXILE_OFFER_HOURS, COMMONWEALTH_SPECIES_BONUS } from '../shared/economy.js';
 import { speciesAt, popOf, housingOf, refugeesFrom, playerSpecies, citizenRateParts } from '../world/citizens.js';
 import { portraitHTML, shrinkPicture } from './species.js';
-import { flagshipBudget, levelFor, BOONS, ADMIRAL_LEVEL_BONUS } from '../shared/flagship.js';
+import { flagshipBudget, makeFlagship, levelFor, BOONS, ADMIRAL_LEVEL_BONUS } from '../shared/flagship.js';
 import { Battle, DT } from '../sim/battle.js';
 import { packReplay } from '../shared/replayFormat.js';
 import { mulberry32 } from '../shared/rng.js';
@@ -26,7 +26,7 @@ import {
   createWorld, advanceTo, dueEvent, planEvent, applyEvent, siegeAt, siegeParties, hostile, defendersAt, countYards, yardN, buildShipyard, editShipyard, editShipyards, quoteEditAll, editableYards, quoteEdit, quoteShipyard,
   sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, nextHop, pinned, holdReason, previewFleet, shipsAt, incomeOf, allied, playerName, designOf, fleetValue, fleetWorth, fleetCount, worthOf, countShips, fmtHours,
   sellValue, nextSaleAt, yardListValue, YARD_MS, HOLD_MS, upgradeWorld, yardIdle,
-  admiralOf, admiralsOf, admiralBonus, setAdmiralOrder, setAdmiralStance, admiralStance, renameAdmiral, setFlagship, setFlagshipDefault, defaultShip, admiralWaits, admiralReport, admiralShips, waitingFor, admiralNextMove, attackOnHold,
+  admiralOf, admiralsOf, admiralBonus, setAdmiralOrder, setAdmiralStance, admiralStance, renameAdmiral, setFlagship, setFlagshipDefault, setLevelDesign, topDesignLevel, defaultShip, admiralWaits, admiralReport, admiralShips, waitingFor, admiralNextMove, attackOnHold,
   proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, proposalsFor, hasProposed, giveCredits,
   isOpenSeat, colorChoices, renameDesign, setDesignOrders, renamePlanet, setLayout, layoutAt, saveBlueprint, deleteBlueprint, buildDefense, defenseProblem, cancelSale, jobsAt,
   worldIncome, buyBuildings, renameSpecies, setSpeciesPortrait, homeChoices, mayChooseHome, chooseHome, TRAITS, TRAIT_KEYS, traitOf, mayChooseTrait, chooseTrait,
@@ -1933,6 +1933,15 @@ async function setFlagDefault(aid, on) {
   save(); renderPanel(true); renderEvents();
 }
 
+async function setLevel(level, design) { // Admiral designs: the default ship for a level (null = none)
+  if (busy) return false;
+  const r = await perform({ type: 'levelDesign', level, design: design ? encodeDesign(design) : null }, () => setLevelDesign(world, ui.me, level, design));
+  if (!r.ok) { toast(r.error, true); return false; }
+  toast(design ? `${design.name || 'Unnamed'} is your ship for level ${level} admirals${r.n ? ` (${r.n} admiral${r.n > 1 ? 's' : ''} changed to it)` : ''}.` : `Level ${level} has no design of yours now: admirals reaching it get the ready-made ship, or keep one you made by hand.`);
+  save(); renderPanel(true); renderEvents();
+  return true;
+}
+
 // ------------------------------------------------------------ shipyards
 async function editYard(planetId, yardId, design) {
   const r = await perform({ type: 'edit', planet: planetId, yard: yardId, design: encodeDesign(design) }, () => editShipyard(world, ui.me, planetId, yardId, design));
@@ -2713,20 +2722,29 @@ function designerInfo(withDesigns = false) {
     const A = world.admirals[designerArg];
     if (A) Object.assign(info, { admiral: A.name, level: A.level, budget: flagshipBudget(A.level) }, withDesigns ? { start: { ...world.designs[A.ship].data, ...admiralStance(world, A) } } : {});
   }
+  if (P && designerMode === 'level') { // Admiral designs (25 Dec 2026): starts from the level's design, else the best one below it
+    const L = designerArg;
+    Object.assign(info, { mode: 'flagship', forLevel: L, level: L, budget: flagshipBudget(L) }, withDesigns ? { start: levelStart(L) } : {});
+  }
   // Every design in play in this galaxy (yours and other players'), so test battles can be fought
   // against the ships people are really building. Sent once, when the designer opens.
   if (withDesigns) {
     const myYards = new Set(world.planets.filter((p) => p.owner === ui.me).flatMap((p) => [...p.yards, ...(p.myards || [])].map((y) => y.design))); // 18 Dec 2026: merchant shipyards' ships too
-    const mer = designerMode === 'merchant' || designerMode === 'medit' || designerMode === 'meditall', ship = mer || ['yard', 'edit', 'editall', 'flagship'].includes(designerMode);
+    const mer = designerMode === 'merchant' || designerMode === 'medit' || designerMode === 'meditall', ship = mer || ['yard', 'edit', 'editall', 'flagship', 'level'].includes(designerMode);
+    // 25 Dec 2026: another player's admiral's ship nobody flies (one planned for a level to come) isn't in play: never shown.
+    const flown = new Set(Object.values(world.admirals || {}).map((A) => A.ship));
+    for (const p of world.planets) for (const y of p.yards) flown.add(y.design);
     // 18 Dec 2026 (owner): the other kind's shipyard ships come too, marked startOnly (Start from only, not test battles).
-    info.designs = Object.values(world.designs).filter((d) => !!d.merchant === mer || (ship && myYards.has(d.id))).map((d) => ({ name: d.name, owner: d.owner === null ? 'Militia' : playerName(world, d.owner), mine: d.owner === ui.me, yard: myYards.has(d.id), merchant: !!d.merchant, startOnly: !!d.merchant !== mer, defence: d.owner === ui.me && !!d.fixed, fixed: !!d.fixed, data: d.data }));
+    info.designs = Object.values(world.designs).filter((d) => !d.flagship || d.owner === ui.me || flown.has(d.id)).filter((d) => !!d.merchant === mer || (ship && myYards.has(d.id))).map((d) => ({ name: d.name, owner: d.owner === null ? 'Militia' : playerName(world, d.owner), mine: d.owner === ui.me, yard: myYards.has(d.id), merchant: !!d.merchant, startOnly: !!d.merchant !== mer, defence: d.owner === ui.me && !!d.fixed, fixed: !!d.fixed, data: d.data }));
   }
   return info;
 }
 function openDesigner(planetId, mode = 'yard', arg = null) {
   if (!DESIGNER_PAGE) return toast('This build has no ship designer. Run npm run build.', true);
   designerFor = planetId; designerMode = mode; designerArg = arg;
-  $('designer-for').textContent = mode === 'flagship'
+  $('designer-for').textContent = mode === 'level'
+    ? `Designing your ship for level ${arg} admirals: free, worth up to ${fmt(flagshipBudget(arg))} cr. Nothing changes until you press Use for level ${arg}.`
+    : mode === 'flagship'
     ? `Designing Admiral ${world.admirals[arg]?.name}'s ship: free, worth up to ${fmt(flagshipBudget(world.admirals[arg]?.level ?? 1))} cr. Nothing changes until you press Use as admiral's ship.`
     : mode === 'editall'
     ? `Designing a new ship for all ${fmt(countYards(editableYards(world.planets[planetId], arg)))} ${world.designs[arg]?.name ?? ''} shipyards at ${world.planets[planetId].name}. Nothing is spent until you press Change shipyards.`
@@ -2750,9 +2768,11 @@ function openDesigner(planetId, mode = 'yard', arg = null) {
   designerTimer = setInterval(() => { if (designerFor !== null) $('designer-frame').contentWindow?.postMessage(designerInfo(), '*'); }, 2000);
 }
 function closeDesigner() {
+  const back = designerFor !== null && designerMode === 'level'; // Admiral designs opens again
   designerFor = null; clearInterval(designerTimer);
   document.body.classList.remove('designing');
   $('designer-overlay').hidden = true; $('designer-frame').srcdoc = '';
+  if (back) openLevels();
 }
 $('designer-close').addEventListener('click', closeDesigner);
 addEventListener('message', (e) => {
@@ -2769,6 +2789,7 @@ addEventListener('message', (e) => {
       : designerMode === 'editall' ? editAllYards(designerFor, designerArg, d)
       : designerMode === 'edit' ? editYard(designerFor, designerArg, d)
       : designerMode === 'flagship' ? setFlag(designerArg, d)
+      : designerMode === 'level' ? setLevel(designerArg, d)
       : build(designerFor, d, 1)).then((ok) => { if (ok) closeDesigner(); });
   }
 });
@@ -3466,6 +3487,43 @@ $('orders-list').addEventListener('change', async (e) => {
   toast(key === 'stance' ? `Every ${D?.name ?? 'ship'} now fights as ${STANCE_INFO[r.stance]?.label ?? r.stance}, from its next battle.`
     : `Every ${D?.name ?? 'ship'} now starts at ${(PLACE_INFO[r.place]?.label ?? r.place).toLowerCase()}, from its next battle.`);
   save(); renderOrders(); renderPanel(true);
+});
+
+// ------------------------------------------------------------ admiral designs
+// Owner, 25 Dec 2026: "a new button admiral designs. allowing to change the default design for every level of admiral they have and 2
+// additional levels". Every level from 1 (new admirals start there) to two past the best admiral.
+/** Where designing for level L starts: its design, else a ship you made for an admiral there, else your best one below it, else the ready-made ship. */
+function levelStart(L) {
+  for (let k = L; k > 0; k--) {
+    const id = defaultShip(world, ui.me, k) ?? admiralsOf(world, ui.me).find((A) => A.level === k && A.custom && worthOf(world, A.ship) <= flagshipBudget(k))?.ship;
+    if (id) return world.designs[id].data;
+  }
+  return encodeDesign(makeFlagship(L));
+}
+function renderLevels() {
+  const mine = admiralsOf(world, ui.me), top = topDesignLevel(world, ui.me), out = me().eliminated, box = $('lvl-list');
+  box.innerHTML = '';
+  for (let L = top; L >= 1; L--) {
+    const id = defaultShip(world, ui.me, L), D = id ? world.designs[id] : null, here = mine.filter((A) => A.level === L), hand = here.filter((A) => A.custom && !A.dflt).length;
+    const who = !here.length ? 'No admirals at this level yet' : `${here.length} admiral${here.length > 1 ? 's' : ''}: ${here.slice(0, 3).map((A) => esc(A.name)).join(', ')}${here.length > 3 ? ` and ${here.length - 3} more` : ''}${hand ? ` · ${hand} in ${hand > 1 ? 'ships' : 'a ship'} you made by hand` : ''}`;
+    const row = document.createElement('div');
+    row.className = 'lvl';
+    row.innerHTML = `<canvas width="300" height="120"></canvas><div class="nm"><b>Level ${L}: ${D ? esc(D.name) : 'ready-made ship'}</b><span class="hint">${D ? `${fmt(worthOf(world, id))} of ${fmt(flagshipBudget(L))} cr` : `Up to ${fmt(flagshipBudget(L))} cr`}</span><span class="hint">${who}</span></div>
+      <div class="acts"><button class="small go" data-lv="${L}" data-k="edit" ${out ? 'disabled' : ''}>${D ? 'Change design…' : 'Design a ship…'}</button>${D ? `<button class="small" data-lv="${L}" data-k="stop" ${out ? 'disabled' : ''} title="Admirals reaching level ${L} get the ready-made ship again. Those flying this one keep it until their next level.">Stop using it</button>` : ''}</div>`;
+    thumb(row.querySelector('canvas'), D ? designOf(world, id) : makeFlagship(L));
+    box.append(row);
+  }
+}
+function openLevels() { renderLevels(); if (!$('lvl').open) $('lvl').showModal(); }
+$('lvl-btn').addEventListener('click', openLevels);
+$('lvl-close').addEventListener('click', () => $('lvl').close());
+$('lvl-list').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-lv]');
+  if (!b || b.disabled || busy) return;
+  const L = Number(b.dataset.lv);
+  if (b.dataset.k === 'stop') { if (await setLevel(L, null)) renderLevels(); return; }
+  $('lvl').close();
+  openDesigner((world.planets.find((p) => p.owner === ui.me) ?? world.planets[0]).id, 'level', L);
 });
 
 // ------------------------------------------------------------ tutorial

@@ -8,6 +8,15 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-25-admiral-designs', date: '25 Dec 2026', title: 'New: Admiral designs, a ship ready for every level',
+    items: [
+      "A new Admiral designs button at the top of the screen (in the Menu on a phone) shows the ship your admirals get at each level, from level 1 up to two levels past your best admiral. Change any of them there. It's free.",
+      "Design ahead: when an admiral reaches a level that has a design, they switch to it by themselves, so they no longer fly an old, smaller ship until you log in and redesign it.",
+      "Setting a design for a level also changes your admirals already at that level, from their next battle. A ship you redesigned by hand for one admiral stays until that admiral reaches a level with a design.",
+      "A design for a level still to come stays private: other players don't see it in their designer or battle simulator until one of your admirals flies it.",
+    ],
+  },
+  {
     id: '2026-12-25-build-limits', date: '25 Dec 2026', title: 'Auto build: up to 1,000,000 at a time',
     items: [
       "Auto build used to stop at 100 of each thing every 10 minutes (shipyards, merchant shipyards, cloning vats, and domes on one world). It can now build up to 1,000,000 every 10 minutes, so your credits are the real limit.",

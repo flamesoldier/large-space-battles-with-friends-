@@ -19,7 +19,7 @@ import { join } from 'node:path';
 import { gzip } from 'node:zlib';
 import { availableParallelism, totalmem } from 'node:os';
 import {
-  advanceTo, dueEvent, planEvent, applyEvent, upgradeWorld, worthOf, traceAdmirals, admiralStates, sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, dispatchAll, buildShipyard, editShipyard, editShipyards, cancelSale, setAdmiralOrder, setAdmiralStance, renameAdmiral, setFlagship, setFlagshipDefault, renameDesign, setDesignOrders, renamePlanet, setLayout, saveBlueprint, deleteBlueprint, buildDefense, giveCredits,
+  advanceTo, dueEvent, planEvent, applyEvent, upgradeWorld, worthOf, traceAdmirals, admiralStates, sendFleet, stopFleet, setRally, rallyAll, setDestination, destinationAll, dispatchAll, buildShipyard, editShipyard, editShipyards, cancelSale, setAdmiralOrder, setAdmiralStance, renameAdmiral, setFlagship, setFlagshipDefault, setLevelDesign, renameDesign, setDesignOrders, renamePlanet, setLayout, saveBlueprint, deleteBlueprint, buildDefense, giveCredits,
   proposeAlliance, acceptAlliance, declineAlliance, breakAlliance, dropRelation, buildMerchantYard, editMerchantYard, editMerchantYards, setRoute, playerName, claimPlayer, buyBuildings, chooseHome, renameSpecies, chooseTrait, chooseResearch, chooseGovernment, purgeSpecies, inciteRebellion, offerExile, acceptExile, declineExile,
   hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates, setAutoBuild, setAutoWorld, addAutoRule, setAutoRule, removeAutoRule, setAutoPirate, setAutoPirateAgain,
 } from '../src/world/world.js';
@@ -713,6 +713,11 @@ export class Game {
       case 'flagshipDefault': { // 15 Dec 2026: this admiral's ship becomes the player's ship for every admiral reaching his level
         if (typeof a.admiral !== 'string') return { ok: false, error: 'No such admiral.' };
         return setFlagshipDefault(W, pid, a.admiral, a.on === true);
+      }
+      case 'levelDesign': { // 25 Dec 2026 (Admiral designs): the player's default admiral's ship for a level; design null = none
+        let design = null;
+        if (a.design !== null) { try { design = decodeDesign(a.design); } catch (e) { return { ok: false, error: e.message }; } }
+        return setLevelDesign(W, pid, a.level, design);
       }
       case 'unsell': {
         const planet = index(a.planet, nP);

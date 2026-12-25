@@ -2758,20 +2758,25 @@ export function setFlagship(world, pid, aid, design) {
   const { A, error } = ownAdmiral(world, pid, aid);
   if (error) return { ok: false, error };
   if (design === null) { A.ship = readyShip(world, pid, A.level); A.custom = false; A.dflt = false; return { ok: true }; }
-  const a = analyzeDesign(design);
-  if (!a.ok) return { ok: false, error: `“${design.name}” can't be built: ${a.errors[0]}` };
-  const rp = researchProblem(world, pid, design); // 3.0 research: a redesigned ship follows it (the ready-made one doesn't: owner)
-  if (rp) return { ok: false, error: rp };
-  const cap = flagshipBudget(A.level);
-  if (a.cost > cap) return { ok: false, error: `Admiral ${A.name}'s ship can be worth up to ${cap.toLocaleString()} cr at level ${A.level}; this one is ${a.cost.toLocaleString()} cr.` };
-  if (!(a.byType?.[BT.THRUSTER] || a.byType?.[BT.MEGA] || a.byType?.[BT.GIGA] || a.byType?.[BT.TERA]) || a.travelSpeed < MIN_FLEET_SPEED) return { ok: false, error: 'The admiral\'s ship needs thrusters: it has to fly with the fleet.' };
-  let id;
-  try { id = registerDesign(world, pid, design); } catch (e) { return { ok: false, error: e.message }; }
-  world.designs[id].flagship = true;
+  const f = flagshipDesign(world, pid, design, A.level, `Admiral ${A.name}'s ship`);
+  if (f.error) return { ok: false, error: f.error };
+  const { id, cost } = f;
   A.ship = id; A.custom = true; A.dflt = false;
   delete A.stance; delete A.place; // the new ship fights the way the designer showed (setAdmiralStance)
-  log(world, 'admiral', `${playerName(world, pid)} gave Admiral ${A.name} a new ship: ${world.designs[id].name} (${a.cost.toLocaleString()} cr).`, { planet: A.planet, players: [pid], admiral: A.id });
+  log(world, 'admiral', `${playerName(world, pid)} gave Admiral ${A.name} a new ship: ${world.designs[id].name} (${cost.toLocaleString()} cr).`, { planet: A.planet, players: [pid], admiral: A.id });
   return { ok: true };
+}
+
+/** Check a design as an admiral's ship at `level` and store it as one of the player's: { id, cost } or { error }. `whose` starts the too-dear message. */
+function flagshipDesign(world, pid, design, level, whose) {
+  const a = analyzeDesign(design);
+  if (!a.ok) return { error: `“${design.name}” can't be built: ${a.errors[0]}` };
+  const rp = researchProblem(world, pid, design); // 3.0 research: a redesigned ship follows it (the ready-made one doesn't: owner)
+  if (rp) return { error: rp };
+  const cap = flagshipBudget(level);
+  if (a.cost > cap) return { error: `${whose} can be worth up to ${cap.toLocaleString()} cr at level ${level}; this one is ${a.cost.toLocaleString()} cr.` };
+  if (!(a.byType?.[BT.THRUSTER] || a.byType?.[BT.MEGA] || a.byType?.[BT.GIGA] || a.byType?.[BT.TERA]) || a.travelSpeed < MIN_FLEET_SPEED) return { error: 'The admiral\'s ship needs thrusters: it has to fly with the fleet.' };
+  try { const id = registerDesign(world, pid, design); world.designs[id].flagship = true; return { id, cost: a.cost }; } catch (e) { return { error: e.message }; }
 }
 
 /**
@@ -2798,6 +2803,37 @@ export function setFlagshipDefault(world, pid, aid, on) {
   for (const B of Object.values(world.admirals))
     if (B !== A && B.owner === pid && B.level === A.level && (!B.custom || B.dflt)) { B.ship = A.ship; B.custom = true; B.dflt = true; n++; }
   log(world, 'admiral', `${playerName(world, pid)} made ${world.designs[A.ship].name} the default ship for level ${A.level} admirals${n ? ` (${n} more admiral${n > 1 ? 's' : ''} changed to it)` : ''}.`, { planet: A.planet, players: [pid], admiral: A.id });
+  return { ok: true, n };
+}
+
+/** Levels past a player's highest admiral that Admiral designs lets them design for (owner, 25 Dec 2026). */
+export const LEVELS_AHEAD = 2;
+/** The highest level Admiral designs shows a player: their highest admiral's (at least 1) + LEVELS_AHEAD. */
+export function topDesignLevel(world, pid) {
+  let top = 1;
+  for (const A of Object.values(world.admirals || {})) if (A.owner === pid && A.level > top) top = A.level;
+  return top + LEVELS_AHEAD;
+}
+/**
+ * Set the player's default design for a level straight from the Admiral designs window (owner, 25 Dec 2026), with no admiral needed there
+ * yet; null = no default. Same rules as setFlagshipDefault: that level's ready-made and default ships change, hand-made ones stay.
+ */
+export function setLevelDesign(world, pid, level, design) {
+  const p = world.players[pid];
+  if (!p || p.eliminated) return { ok: false, error: 'You are out of the game.' };
+  if (!Number.isInteger(level) || level < 1 || level > topDesignLevel(world, pid)) return { ok: false, error: `You can design ships up to level ${topDesignLevel(world, pid)} for now.` };
+  if (design === null) {
+    const mine = world.flagshipDefaults?.[pid];
+    if (mine) { delete mine[level]; if (!Object.keys(mine).length) delete world.flagshipDefaults[pid]; }
+    return { ok: true, n: 0 };
+  }
+  const f = flagshipDesign(world, pid, design, level, 'An admiral\'s ship');
+  if (f.error) return { ok: false, error: f.error };
+  ((world.flagshipDefaults ??= {})[pid] ??= {})[level] = f.id;
+  let n = 0;
+  for (const A of Object.values(world.admirals || {}))
+    if (A.owner === pid && A.level === level && (!A.custom || A.dflt)) { if (A.ship !== f.id) n++; A.ship = f.id; A.custom = true; A.dflt = true; }
+  log(world, 'admiral', `${playerName(world, pid)} made ${world.designs[f.id].name} the default ship for level ${level} admirals${n ? ` (${n} admiral${n > 1 ? 's' : ''} changed to it)` : ''}.`, { players: [pid] });
   return { ok: true, n };
 }
 

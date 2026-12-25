@@ -2049,13 +2049,14 @@ function syncEmbedMode() {
     const cost = info.cost, over = cost > embed.budget, slow = info.ok && !THRUSTERS.some((t) => info.byType[t]);
     const b = $('use-design');
     b.hidden = false;
-    $('use-label').textContent = 'Use as admiral\'s ship';
+    const lv = embed.forLevel; // Admiral designs (25 Dec 2026): the default ship for a level, not one admiral's
+    $('use-label').textContent = lv ? `Use for level ${lv}` : 'Use as admiral\'s ship';
     numSlot($('use-price'), fmt(cost));
     b.disabled = !info.ok || over || slow;
-    b.title = !info.ok ? 'Fix the red issues first' : over ? `At level ${embed.level} Admiral ${embed.admiral}'s ship can be worth up to ${fmt(embed.budget)} cr` : slow ? 'It needs thrusters: it flies with the fleet' : `Admiral ${embed.admiral} commands this ship from the next battle`;
+    b.title = !info.ok ? 'Fix the red issues first' : over ? `At level ${embed.level} ${lv ? 'an admiral' : `Admiral ${embed.admiral}`}'s ship can be worth up to ${fmt(embed.budget)} cr` : slow ? 'It needs thrusters: it flies with the fleet' : lv ? `Your ship for level ${lv} admirals` : `Admiral ${embed.admiral} commands this ship from the next battle`;
     $('yard-label').textContent = 'Allowed';
     $('yard').textContent = fmt(embed.budget);
-    $('yard-hint').textContent = `Admiral ${embed.admiral}'s ship is free, worth up to ${fmt(embed.budget)} cr at level ${embed.level} (twice as much each level). It flies with the admiral's fleet, so a slow one slows them all. If it's destroyed in battle it teleports out.`;
+    $('yard-hint').textContent = `${lv ? 'An admiral' : `Admiral ${embed.admiral}`}'s ship is free, worth up to ${fmt(embed.budget)} cr at level ${embed.level} (twice as much each level). It flies with the admiral's fleet, so a slow one slows them all. If it's destroyed in battle it teleports out.`;
     showCredits(null);
     return;
   }

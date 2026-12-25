@@ -14,6 +14,18 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Admiral designs: a ship for every level, two levels ahead (owner, 25 Dec 2026, after his admiral reached level 9 still flying a level 8 ship: "this is probably a
+problem for all my players i think it requires a new button admiral designs. allowing to change the default design for every level of admiral they have and 2
+additional levels")**, on `v3-dev`, **not live yet** (shown to him first).
+- Before: a default for a level (15 Dec) could only be set from an admiral already at that level, so nobody could prepare the next one.
+- New top button and window (`#lvl`, `renderLevels` in `galaxy/app.js`): every level from 1 (new admirals start there; mine, he said "every level they have") to the best
+  admiral's + `LEVELS_AHEAD` 2. Design / Change opens the designer (`designerMode` 'level'; the designer gets mode 'flagship' + `forLevel`), starting from that level's
+  design, else the best one below it, else the ready-made ship.
+- `setLevelDesign` / `topDesignLevel` in `world.js`, server action `levelDesign`; stored in the same `world.flagshipDefaults`, so no save change. The 15 Dec rule is kept:
+  ready-made and default ships of that level change, hand-made ones stay (the window says how many). `flagshipDesign` = the checks shared with `setFlagship`.
+- A design planned for a level to come is hidden from other players' designer and simulator until flown (`designerInfo`); admirals' ships could never be hired as pirates.
+- Checked: `npm test`; clicked through at 1400x850 and 390x844. Battles untouched, no replay. Patch note `2026-12-25-admiral-designs`.
+- Same day, not a game change: his "broadside level 9" ship (154 Umbra mirrors, 2,553,970 cr), sent as a file.
 **Shipyards of one design are one stack (owner, 25 Dec 2026: "Can you stack multiple shipyards of the same design to save on resources?")**, **live 25 Dec 2026** (his: "Great work,make it live!").
 - New `src/world/yards.js`: a record in `planet.yards` / `planet.myards` has a count `n` (absent = 1); `list` is each, `paid` and `built` are totals. `stackYards` joins records with the same design, list price and
   build moment that aren't being changed or sold (after every buy and change, and once in `upgradeWorld` for older saves); `splitYard` takes one out for "Edit one". Every reader counts with `yardN` / `countYards`
