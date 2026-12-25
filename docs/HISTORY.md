@@ -15,7 +15,7 @@ the end still applies.
 ## Version 3.0 (started 5 Dec 2026)
 
 **Designers: finding a block that isn't joined to the ship (owner, 25 Dec 2026: "One of my players was complaining they couldn't build their ship because of a red block(not connected to the ship) and couldn't find it could you
-fix this for all the designers?")**, on `v3-dev`, **not live**.
+fix this for all the designers?")**, **live 25 Dec 2026** (his: "Great work, Make it live").
 - Why: a loose block only had a faint red tint on its own square; Fit zooms out to include it, so on the 1024 x 640 grid it was under a pixel; Checks said how many, not where.
 - New `src/designer/problems.js` `problemSpots` (each clump of loose blocks, each broken unit; if most blocks are loose the hub is what's out of place: it is shown and Remove is not offered). `designer/app.js`: `syncProblems` (bar
   `#fixbar`: Show me, Remove), `drawProblems` (rings when small on screen, an arrow at the edge when none is in view), red dots on the overview. `ShipEditor.removeCells` is one undo step. One page serves every designer. Phone messages moved below the Stats button.
