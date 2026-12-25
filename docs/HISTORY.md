@@ -16,7 +16,7 @@ the end still applies.
 
 **Admiral designs: a ship for every level, two levels ahead (owner, 25 Dec 2026, after his admiral reached level 9 still flying a level 8 ship: "this is probably a
 problem for all my players i think it requires a new button admiral designs. allowing to change the default design for every level of admiral they have and 2
-additional levels")**, on `v3-dev`, **not live yet** (shown to him first).
+additional levels")**, **live 25 Dec 2026** (shown to him first; his: "great work, make it live!"). Asked whether setting a design should also replace hand-made ships at that level (or a "Use it for all of them" button): not answered, so they stay.
 - Before: a default for a level (15 Dec) could only be set from an admiral already at that level, so nobody could prepare the next one.
 - New top button and window (`#lvl`, `renderLevels` in `galaxy/app.js`): every level from 1 (new admirals start there; mine, he said "every level they have") to the best
   admiral's + `LEVELS_AHEAD` 2. Design / Change opens the designer (`designerMode` 'level'; the designer gets mode 'flagship' + `forLevel`), starting from that level's
