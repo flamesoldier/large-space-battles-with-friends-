@@ -12,6 +12,7 @@ export const PATCH_NOTES = [
     items: [
       "Auto build used to stop at 100 of each thing every 10 minutes (shipyards, merchant shipyards, cloning vats, and domes on one world). It can now build up to 1,000,000 every 10 minutes, so your credits are the real limit.",
       "Orders you place by hand go up to 1,000,000 too: shipyards, merchant shipyards, defences, domes, cloning vats and pirate ships. So do auto build targets and empty places to keep.",
+      "Shipyards and merchant shipyards of the same design on one world are now kept as one stack, so thousands of them no longer make the game slower to load. They cost, build and earn exactly the same. Open a stack to change just one of them with Edit one; Edit all still changes the lot.",
       "Careful: an auto build with no limit can now spend everything you have in one go. To hold some back, type an amount in \"Never spend my last\" in the Auto build window.",
     ],
   },

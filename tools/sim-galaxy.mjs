@@ -14,7 +14,7 @@
 
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { createWorld, buildShipyard, quoteShipyard, dueEvent, planEvent, applyEvent, advanceTo, countShips, holdReason, allied } from '../src/world/world.js';
+import { countYards, createWorld, buildShipyard, quoteShipyard, dueEvent, planEvent, applyEvent, advanceTo, countShips, holdReason, allied } from '../src/world/world.js';
 import { makeDesign } from '../src/shared/designs.js';
 import { Battle } from '../src/sim/battle.js';
 import { readBattle, shipColors, battleOptions } from '../src/world/battleSetup.js';
@@ -108,7 +108,7 @@ function report() {
   const h = w.clock / HOUR_MS, recent = battles.filter((b) => b.t > h - 12);
   const ships = w.players.map((p) => w.planets.reduce((s, P) => s + P.garrison.filter((g) => g.owner === p.id).reduce((a, g) => a + g.n, 0), 0) + w.fleets.filter((f) => f.owner === p.id).reduce((a, f) => a + countShips(f.ships), 0));
   const worlds = w.players.map((p) => w.planets.filter((P) => P.owner === p.id).length);
-  const yards = w.players.map((p) => w.planets.reduce((s, P) => s + (P.owner === p.id ? P.yards.length : 0), 0));
+  const yards = w.players.map((p) => w.planets.reduce((s, P) => s + (P.owner === p.id ? countYards(P.yards) : 0), 0));
   const big = recent.reduce((m, b) => Math.max(m, b.ships), 0), cpu = recent.reduce((s, b) => s + b.ms, 0) / 1000;
   // Where each player's ships are: flying, waiting in a siege, or sitting at a world (and why).
   const where = w.players.map((p) => {

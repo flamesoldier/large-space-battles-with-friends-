@@ -14,13 +14,22 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Shipyards of one design are one stack (owner, 25 Dec 2026: "Can you stack multiple shipyards of the same design to save on resources?")**, on `v3-dev`, **not live yet** (waiting for "make it live").
+- New `src/world/yards.js`: a record in `planet.yards` / `planet.myards` has a count `n` (absent = 1); `list` is each, `paid` and `built` are totals. `stackYards` joins records with the same design, list price and
+  build moment that aren't being changed or sold (after every buy and change, and once in `upgradeWorld` for older saves); `splitYard` takes one out for "Edit one". Every reader counts with `yardN` / `countYards`
+  (world, trade, pirates, autoBuild, stats, balance, the page, tools/sim-*). Lost: each yard's own built / paid history inside a stack.
+- **One way**: code from before this would read a stack of 12,205 as one shipyard, so never roll the server back past it without splitting the stacks first.
+- Measured on his save of 25 Dec: 14,001 records -> 539 (1,088 shipyards and 12,913 merchant shipyards, unchanged), save 24.0 -> 22.7 MB; the extreme case below 72 -> 22.9 MB. Old and new code played that save forward 24 game
+  hours side by side with stand-in battles (5,220 events, 75 battles): credits, ships, fleets, trips, shipyards built and paid all identical.
+- The page: a design's box shows the stack; opened, "Edit one" (a stack) or "Edit". In patch note `2026-12-25-build-limits`.
+
 **Order and auto build limits raised to 1,000,000 (owner, 25 Dec 2026: "my players wanted the auot build limit moved from 100 every 10 minutes to 1000000 … I understand this will
 let lil yuana and Leigh build and absurd amount of things but that's fine I want the game to have no limits(as much as possible)")**, on `v3-dev`, **not live yet** (waiting for "make it live").
 - `MAX_SHIPYARD_ORDER`, `MAX_BUILDING_ORDER` (100), `MAX_DEFENSE_ORDER`, `MAX_PIRATE_HIRE` (1,000), `MAX_AUTO_NUMBER` (100,000) -> 1,000,000; so by-hand orders too (same checks). In autoBuild.js `MAX_AUTO_DOMES`
   (500) and the 5,000 turns a check (`MAX_AUTO_TURNS`) -> 1,000,000. `MAX_AUTO_RULES` stays 100.
 - `buildShipyard` / `buildMerchantYard` no longer spread the new yards into push (overflow past ~100k); `buildShipyard` and the page's `yardsQuote` price the design once, not once a yard, and too dear an order is refused first.
 - Measured on his save of 25 Dec (copy): one check for everyone 0.6 s; Leigh (768M cr, "Merchant Armored" yards at 679,005) 12,205 -> 13,335 merchant shipyards at Hesennar, 767M spent, save 24.0 -> 24.1 MB.
-  Worst case, all his credits on the cheapest merchant yard anyone has (1,374 cr): 558,908 yards, 0.2 s, but the save 72 MB and that world 49 MB (1.6 MB zipped) each time it's sent: a yard is one record.
+  Worst case, all his credits on the cheapest merchant yard anyone has (1,374 cr): 558,908 yards, 0.2 s, but the save 72 MB and that world 49 MB (1.6 MB zipped) each time it's sent: a yard is one record (since fixed: stacks, above).
   Vats / domes, no limit: 0.1 s, no growth (they're counts). Not measured: a battle with hundreds of thousands of ships or defences (the out-of-memory loose end in CLAUDE.md).
 - `tools/test-world.mjs`: 150,000 shipyards in one check. Patch note `2026-12-25-build-limits`.
 

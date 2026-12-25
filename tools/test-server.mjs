@@ -529,7 +529,7 @@ try {
     ok(mb.body.ok && mb.body.state.world.planets[home].myards.length === 1, 'Ann builds a merchant shipyard at home');
     { // 10 Dec 2026 (owner): several merchant shipyards in one go; merchant shipyards can be edited.
       const m3 = await ann.act({ type: 'mbuild', planet: home, design: hauler, count: 3 });
-      ok(m3.body.ok && m3.body.count === 3 && m3.body.state.world.planets[home].myards.length === 4, 'Ann builds 3 more merchant shipyards in one go');
+      ok(m3.body.ok && m3.body.count === 3 && m3.body.state.world.planets[home].myards[0].n === 4, 'Ann builds 3 more merchant shipyards in one go');
       ok(!(await ann.act({ type: 'mbuild', planet: home, design: hauler, count: 1e6 })).body.ok, 'silly counts refused');
       const cells2 = cells.slice(); for (let k = 0; k < cells2.length; k++) if (cells2[k] === BT.FRAME) cells2[k] = BT.ARMOR;
       const hauler2 = encodeDesign({ name: 'Armoured hauler', cls: 'cruiser', w: Wd, h: Hd, cells: cells2, hub: 10 * Wd + 12, stance: 'line' });
@@ -537,7 +537,7 @@ try {
       ok(!(await ben.act({ type: 'medit', planet: home, yard: myard, design: hauler2 })).body.ok, 'Ben can\'t change Ann\'s merchant shipyard');
       ok(!(await ann.act({ type: 'medit', planet: home, yard: 5, design: hauler2 })).body.ok && !(await ann.act({ type: 'medit', planet: home, yard: myard, design: { w: 1 } })).body.ok, 'nonsense refused');
       const me = await ann.act({ type: 'medit', planet: home, yard: myard, design: hauler2 });
-      ok(me.body.ok && me.body.state.world.designs[me.body.state.world.planets[home].myards[0].design].name === 'Armoured hauler', 'Ann changes a merchant shipyard to another merchant ship');
+      ok(me.body.ok && me.body.state.world.planets[home].myards.map((y) => `${me.body.state.world.designs[y.design].name === 'Armoured hauler'}${y.n || 1}`).join() === 'false3,true1', 'Ann changes one of her 4 merchant shipyards to another merchant ship');
     }
     const W1 = mb.body.state.world, lanes = W1.lanes.filter(([a, b]) => a === home || b === home).map(([a, b]) => (a === home ? b : a));
     ok(!(await ann.act({ type: 'route', planet: home, stops: [home, lanes[0]] })).body.ok, 'a militia world can\'t be on a route');

@@ -156,7 +156,7 @@ export function snapshotRecord(world) {
     for (const P of world.planets) {
       if (P.owner === id) {
         worlds++; if (!world.citizens) income += P.income;
-        for (const y of P.yards) { const o = d(y.design); o.yards++; o.built += y.built || 0; }
+        for (const y of P.yards) { const o = d(y.design); o.yards += y.n || 1; o.built += y.built || 0; }
       }
       for (const s of P.garrison) if (s.owner === id && s.n > 0) d(s.design).ships += s.n;
     }

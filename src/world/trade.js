@@ -19,6 +19,7 @@
 //   planet.myards = [{ id, design, list, paid, since, built }], planet.mnext = next departure (game ms)
 //   player.trade = { trips, earned, tolls, clones }
 
+import { yardN, countYards, stackYards, splitYard } from './yards.js';
 import { mulberry32 } from '../shared/rng.js';
 import { analyzeDesign, merchantProblem } from '../shared/shipStats.js';
 import {
@@ -190,13 +191,12 @@ export function buildMerchantYard(world, pid, planetId, design, count = 1) {
   pl.credits -= price;
   noteSpend(world, pid, 'merchant', price);
   P.myards ||= [];
-  const yards = [];
-  for (let k = 0; k < n; k++) yards.push({ id: `m${world.nextId++}`, design: id, list: each, paid: each, since: world.clock, built: 0 });
-  for (const y of yards) P.myards.push(y); // (never spread: an order can be 100,000s)
+  P.myards.push({ id: `m${world.nextId++}`, design: id, list: each, paid: price, since: world.clock, built: 0, ...(n > 1 ? { n } : {}) });
+  stackYards(P.myards); // joins the ones of this design already here (yards.js)
   if (!(P.mnext > world.clock)) P.mnext = world.clock + MERCHANT_MS;
   if (pl.homeSet === false) pl.homeSet = true; // building anything settles a player on their starting world
   log(world, 'yard', `${pl.name} built ${n > 1 ? `${n} merchant shipyards` : 'a merchant shipyard'} for ${D.name} at ${P.name} (${price.toLocaleString()} cr).`, { planet: P.id, players: [pid] });
-  return { ok: true, yard: yards[0], yards, count: n, price };
+  return { ok: true, yard: P.myards.find((y) => y.design === id && y.list === each), count: n, price };
 }
 
 /**
@@ -217,7 +217,7 @@ export function editMerchantYard(world, pid, planetId, yardId, design) {
   const P = world.planets[planetId], pl = world.players[pid];
   if (!P || !pl || P.owner !== pid) return { ok: false, error: 'You don\'t hold that world.' };
   if (pl.eliminated) return { ok: false, error: `${pl.name} is out of the game.` };
-  const y = (P.myards || []).find((x) => x.id === yardId);
+  let y = (P.myards || []).find((x) => x.id === yardId);
   if (!y) return { ok: false, error: 'No such merchant shipyard.' };
   const why = merchantProblem(design) || researchProblem(world, pid, design);
   if (why) return { ok: false, error: why };
@@ -231,7 +231,9 @@ export function editMerchantYard(world, pid, planetId, yardId, design) {
   pl.credits -= q.price;
   noteSpend(world, pid, 'merchant', q.price);
   const old = world.designs[y.design]?.name ?? '?';
+  y = splitYard(P.myards, y, `m${world.nextId++}`); // one of a stack: only that one changes
   y.design = id; y.list = q.to; y.paid += q.price;
+  stackYards(P.myards);
   log(world, 'yard', `${pl.name}'s merchant shipyard at ${P.name} now makes ${D.name} (was ${old})${q.price ? ` (${q.price.toLocaleString()} cr)` : ''}.`, { planet: P.id, players: [pid] });
   return { ok: true, price: q.price };
 }
@@ -244,7 +246,8 @@ export function quoteMerchantEditAll(world, P, fromId, design) {
   const Y = merchantYardsOf(P, fromId);
   if (!Y.length) return { price: 0, from: 0, to: merchantYardPrice(design), n: 0 };
   const q = quoteMerchantEdit(world, Y[0], design); // every merchant shipyard of one design quotes the same
-  return { ...q, price: q.price * Y.length, n: Y.length };
+  const n = countYards(Y);
+  return { ...q, price: q.price * n, n };
 }
 
 /**
@@ -264,16 +267,17 @@ export function editMerchantYards(world, pid, planetId, fromId, design) {
   let id;
   try { id = registerDesign(world, pid, design, false, true); } catch (e) { return { ok: false, error: e.message }; }
   if (id === fromId) return { ok: false, error: 'Those merchant shipyards already make this ship.' };
-  const q = quoteMerchantEdit(world, Y[0], design), price = q.price * Y.length;
+  const n = countYards(Y), q = quoteMerchantEdit(world, Y[0], design), price = q.price * n;
   if (pl.credits + 1e-6 < price) return { ok: false, error: `Needs ${Math.round(price).toLocaleString()} credits; you have ${Math.floor(pl.credits).toLocaleString()}.` };
   const a = analyzeDesign(design), D = world.designs[id];
   D.merchant = true; D.cargo = a.cargo; D.clones = a.clones;
   pl.credits -= price;
   noteSpend(world, pid, 'merchant', price);
   const old = world.designs[fromId]?.name ?? '?';
-  for (const y of Y) { y.design = id; y.list = q.to; y.paid += q.price; }
-  log(world, 'yard', `${pl.name}'s ${Y.length} ${old} merchant shipyards at ${P.name} now make ${D.name}${price ? ` (${price.toLocaleString()} cr)` : ''}.`, { planet: P.id, players: [pid] });
-  return { ok: true, price, n: Y.length };
+  for (const y of Y) { y.design = id; y.list = q.to; y.paid += q.price * yardN(y); }
+  stackYards(P.myards);
+  log(world, 'yard', `${pl.name}'s ${n.toLocaleString()} ${old} merchant shipyards at ${P.name} now make ${D.name}${price ? ` (${price.toLocaleString()} cr)` : ''}.`, { planet: P.id, players: [pid] });
+  return { ok: true, price, n };
 }
 
 // ---------------------------------------------------------------- routes
@@ -332,7 +336,8 @@ export function fleetOf(world, P) {
   for (const y of P.myards || []) {
     const D = world.designs[y.design];
     if (!D) continue;
-    ships += MERCHANT_SHIPS; holds += MERCHANT_SHIPS * (D.cargo || 0); vats += MERCHANT_SHIPS * (D.clones || 0);
+    const k = MERCHANT_SHIPS * yardN(y);
+    ships += k; holds += k * (D.cargo || 0); vats += k * (D.clones || 0);
     speed = Math.min(speed, D.speed || 0);
   }
   return { ships, holds, vats, speed: speed === Infinity ? 0 : speed };
@@ -403,7 +408,7 @@ export function merchantsLeave(world, planetId, cut = null) {
   if (P.owner === null || !P.myards?.length) return null;
   let q = quoteTrip(world, P.owner, P.id);
   if (!q.ok || !Number.isFinite(q.hours) || q.ships <= 0) return null;
-  for (const y of P.myards) y.built += MERCHANT_SHIPS;
+  for (const y of P.myards) y.built += MERCHANT_SHIPS * yardN(y);
   if (cut?.taken) return null;
   if (cut?.left) {
     const L = cut.left;
@@ -454,7 +459,7 @@ export function tripReturns(world, tripId) {
 /** A world changes hands: its merchant shipyards are destroyed and its route is gone (trips already out still come home and are paid). */
 export function tradeCapture(world, P) {
   if (!tradeOn(world)) return 0;
-  const n = P.myards?.length || 0;
+  const n = countYards(P.myards);
   delete P.myards; delete P.mnext;
   delete world.routes[P.id];
   return n;

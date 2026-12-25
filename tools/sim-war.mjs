@@ -66,7 +66,7 @@ export function playGame(seed, opt = {}) {
   const loginAt = w.players.map(() => Math.floor(rnd() * o.login) * HOUR_MS);
   const yardWorlds = (pid) => { // home first, then the player's worlds nearest home
     const H = w.planets[w.players[pid].home], mine = w.planets.filter((P) => P.owner === pid);
-    const have = mine.filter((P) => P.yards.length).sort((a, b) => b.yards.length - a.yards.length);
+    const have = mine.filter((P) => P.yards.length).sort((a, b) => W.countYards(b.yards) - W.countYards(a.yards));
     const rest = mine.filter((P) => !P.yards.length).sort((a, b) => Math.hypot(a.x - H.x, a.y - H.y) - Math.hypot(b.x - H.x, b.y - H.y));
     return [...have, ...rest].slice(0, Math.max(1, o.yards));
   };
@@ -80,7 +80,7 @@ export function playGame(seed, opt = {}) {
     for (const P of w.planets) for (const g of P.garrison) if (g.owner === +worst[0]) { const t = truthOf(g.design); if (t) types[t.type] += g.n * W.worthOf(w, g.design); }
     const theirs = types.indexOf(Math.max(...types));
     designs[pid] = [newDesign(pid, (theirs + 2) % 3, ' counter')]; design[pid] = designs[pid][0]; countered[pid] = true;
-    for (const P of w.planets) if (P.owner === pid) for (const y of [...P.yards]) W.editShipyard(w, pid, P.id, y.id, design[pid]);
+    for (const P of w.planets) if (P.owner === pid) for (const d of new Set(P.yards.map((y) => y.design))) W.editShipyards(w, pid, P.id, d, design[pid]);
   };
   const shop = (pid) => {
     const pl = w.players[pid];
@@ -91,9 +91,9 @@ export function playGame(seed, opt = {}) {
     let n = Math.min(2000, Math.floor(pl.credits / Math.max(1, q.price)));
     if (!(n > 0)) return;
     // the first shipyard world keeps half of the shipyards, the others share the rest (a home world with most of the yards, like the owner's games)
-    const tot = ys.reduce((s, P) => s + P.yards.length, 0) + n;
+    const tot = ys.reduce((s, P) => s + W.countYards(P.yards), 0) + n;
     ys.forEach((P, k) => {
-      const want = Math.round(tot * (ys.length === 1 ? 1 : k === 0 ? 0.5 : 0.5 / (ys.length - 1))) - P.yards.length;
+      const want = Math.round(tot * (ys.length === 1 ? 1 : k === 0 ? 0.5 : 0.5 / (ys.length - 1))) - W.countYards(P.yards);
       let c = Math.max(0, Math.min(n, k === ys.length - 1 ? n : want));
       const L = designs[pid];
       for (let j = 0; j < L.length && c > 0; j++) {
@@ -250,7 +250,7 @@ export function playGame(seed, opt = {}) {
     const plan = W.planEvent(w, ev, { lite: !o.real });
     let res = null, info = null;
     const P = ev.kind === 'siege' ? w.planets[ev.siege.planet] : null;
-    const before = P ? { owner: P.owner, yards: P.yards.length, admHere: P.owner !== null && Object.values(w.admirals).some((A) => A.active && A.planet === P.id && A.owner === P.owner && A.at === P.id) } : null;
+    const before = P ? { owner: P.owner, yards: W.countYards(P.yards), admHere: P.owner !== null && Object.values(w.admirals).some((A) => A.active && A.planet === P.id && A.owner === P.owner && A.at === P.id) } : null;
     if (o.pre) o.pre(w, ev, plan);
     // What the council's ratings say about this battle before it teaches anything: each side's rated strength.
     const ratedNow = (B) => {
@@ -314,7 +314,7 @@ export function playGame(seed, opt = {}) {
     for (const pl of w.players) if (pl.eliminated && !M.out.some((x) => x.id === pl.id)) M.out.push({ id: pl.id, day: w.clock / HOUR_MS / 24 });
   }
   M.days = w.clock / HOUR_MS / 24; M.winner = w.winner; M.world = o.keepWorld ? w : undefined;
-  M.final = w.players.map((p) => ({ worlds: w.planets.filter((P) => P.owner === p.id).length, yards: w.planets.reduce((s, P) => s + (P.owner === p.id ? P.yards.length : 0), 0), out: p.eliminated }));
+  M.final = w.players.map((p) => ({ worlds: w.planets.filter((P) => P.owner === p.id).length, yards: w.planets.reduce((s, P) => s + (P.owner === p.id ? W.countYards(P.yards) : 0), 0), out: p.eliminated }));
   M.militiaLeft = w.planets.filter((P) => P.owner === null).length;
   return M;
 }

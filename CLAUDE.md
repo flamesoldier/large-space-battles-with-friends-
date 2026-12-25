@@ -157,6 +157,7 @@ Galaxy
 
 ## Engineering rules learned the hard way
 
+- **Shipyards are stacks** (25 Dec, `src/world/yards.js`): one record a design with a count `n`; never count records, use `countYards` / `yardN`.
 - Declare every entity field in `makeEntity()`; the entity literal is at **127 properties**: 128+ gives every ship its
   own V8 hidden class (bench compute doubled). Put new per-ship data in an existing typed array (`mv`, `ang`) instead.
 - **A new block or weapon needs its own picture in the designer too** (15 Dec, his: no plain squares): a unit a line in `UNIT_ART`, a single

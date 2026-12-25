@@ -36,6 +36,7 @@ import { makeBattleScenario } from './battleSetup.js';
 import { BATTLE_MAX_TIME } from './rules.js';
 import { needTech } from './research.js';
 import { noteEarn, noteSpend, noteCount, noteBounty } from './stats.js';
+import { yardN } from './yards.js';
 import { autoPirateGrew, autoPirateGone, autoPirateRule } from './autoBuild.js';
 
 export const PIRATE = -1; // the owner battle records show for pirate ships
@@ -246,7 +247,7 @@ export function planAmbush(world, planetId) {
   if (!q.ok || !Number.isFinite(q.hours) || q.ships <= 0) return null; // nothing sails, nothing to rob: they wait for the next one
   const groups = [], owner = P.owner, color = world.players[owner]?.color || null;
   const merch = new Map();
-  for (const y of P.myards) if (world.designs[y.design]) merch.set(y.design, (merch.get(y.design) || 0) + MERCHANT_SHIPS);
+  for (const y of P.myards) if (world.designs[y.design]) merch.set(y.design, (merch.get(y.design) || 0) + MERCHANT_SHIPS * yardN(y));
   for (const [design, n] of merch) groups.push({ team: 0, side: 1, owner, design, n, merchant: true, color });
   const pir = {};
   waiting.forEach((F, k) => {

@@ -28,6 +28,7 @@ import { DOME_PRICE, VAT_PRICE, DOME_CAPACITY, shipyardPrice, crowdingSurcharge,
 import { analyzeDesign, merchantProblem } from '../shared/shipStats.js';
 import { isMerchantBlock } from '../shared/blocks.js';
 import { popOf, housingOf } from './citizens.js';
+import { yardN } from './yards.js';
 import { needTech, researchProblem } from './research.js';
 import { tradeOn, buildMerchantYard } from './trade.js';
 import { piratesOn, pirateFleets, hirePirates, hireProblem, pirateCost, sendPiratesBack, MAX_PIRATE_HIRE } from './pirates.js';
@@ -237,8 +238,8 @@ export function autoPirateGone(world, pid, fleetId) {
 /** How many of a rule's design its world has now (defences: standing there; shipyards: also ones being changed). */
 function haveOf(world, pid, R) {
   const P = world.planets[R.planet];
-  if (R.kind === 'yard') return P.yards.reduce((s, y) => s + (y.design === R.design ? 1 : 0), 0);
-  if (R.kind === 'myard') return (P.myards || []).reduce((s, y) => s + (y.design === R.design ? 1 : 0), 0);
+  if (R.kind === 'yard') return P.yards.reduce((s, y) => s + (y.design === R.design ? yardN(y) : 0), 0);
+  if (R.kind === 'myard') return (P.myards || []).reduce((s, y) => s + (y.design === R.design ? yardN(y) : 0), 0);
   return P.garrison.reduce((s, g) => s + (g.owner === pid && g.design === R.design ? g.n : 0), 0);
 }
 

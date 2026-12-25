@@ -24,6 +24,7 @@
 //
 // No imports from world.js (it imports this file): the few helpers needed are copied.
 
+import { yardN } from './yards.js';
 import { HOUR_MS } from './rules.js';
 import { citizenRates, popOf, speciesOwner } from './citizens.js';
 import { BOT_INCOME_MULT } from '../shared/economy.js';
@@ -43,7 +44,7 @@ export const worldsOf = (world, pid) => world.planets.reduce((n, p) => n + (p.ow
 /** Shipyards a player has right now: how many, and what they cost (list price). */
 export function yardsOf(world, pid) {
   let n = 0, value = 0;
-  for (const P of world.planets) if (P.owner === pid) for (const y of P.yards) { n++; value += y.list ?? y.paid ?? 0; }
+  for (const P of world.planets) if (P.owner === pid) for (const y of P.yards) { n += yardN(y); value += (y.list ?? y.paid ?? 0) * yardN(y); }
   return { n, value };
 }
 

@@ -2650,7 +2650,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   const c0 = A.credits, r1 = T.buildMerchantYard(tw, 0, ah, hauler);
   ok(r1.ok && Math.abs(c0 - A.credits - E.merchantYardPrice(hauler)) < 1e-6 && Math.abs(E.merchantYardPrice(hauler) - 3 * designCost(hauler)) < 1e-6 && tw.designs[r1.yard.design].merchant && tw.designs[r1.yard.design].cargo === 1, `a merchant shipyard costs ${E.MERCHANT_YARD_MULT}× its ship (${E.merchantYardPrice(hauler)} cr)`);
   A.credits += 100000;
-  ok(T.buildMerchantYard(tw, 0, ah, vatter).ok && tw.planets[ah].myards.length === 2, 'more merchant shipyards on one world');
+  ok(T.buildMerchantYard(tw, 0, ah, vatter).ok && T.fleetOf(tw, tw.planets[ah]).ships === 2, 'more merchant shipyards on one world');
 
   // Routes.
   const TL = T.worldLanes(tw), n1 = [...TL.get(ah)][0], n2 = [...TL.get(n1)].find((v) => v !== ah);
@@ -3083,29 +3083,30 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     pl.credits = 1e7;
     const c0 = pl.credits, one = shipyardPrice(laserShip);
     const yb = buildShipyard(yw, 0, home, laserShip, 7);
-    ok(yb.ok && yb.count === 7 && yb.yards.length === 7 && yw.planets[home].yards.length === 7 && Math.abs(c0 - pl.credits - 7 * one) < 1e-6, `7 shipyards in one go: ${yb.price} cr = 7 × ${one}`);
-    ok(new Set(yw.planets[home].yards.map((y) => y.next)).size === 1 && new Set(yw.planets[home].yards.map((y) => y.id)).size === 7, 'they build together, each its own yard');
+    ok(yb.ok && yb.count === 7 && yw.planets[home].yards.length === 1 && yw.planets[home].yards[0].n === 7 && Math.abs(c0 - pl.credits - 7 * one) < 1e-6, `7 shipyards in one go: ${yb.price} cr = 7 × ${one}`);
+    ok(yw.planets[home].yards[0].paid === yb.price && yw.planets[home].yards[0].list === one, 'they are one stack: each its list price, the total paid');
     ok(yw.log.filter((e) => /built 7 shipyards/.test(e.text)).length === 1, 'one log line');
     ok(!buildShipyard(yw, 0, home, laserShip, 0).ok && !buildShipyard(yw, 0, home, laserShip, 1000001).ok && !buildShipyard(yw, 0, home, laserShip, 2.5).ok, 'counts outside 1–1,000,000 or not whole refused');
     pl.credits = one * 2.5;
-    ok(!buildShipyard(yw, 0, home, laserShip, 3).ok && yw.planets[home].yards.length === 7 && pl.credits === one * 2.5, 'all or nothing: 3 yards with money for 2.5 builds none');
+    ok(!buildShipyard(yw, 0, home, laserShip, 3).ok && yw.planets[home].yards[0].n === 7 && pl.credits === one * 2.5, 'all or nothing: 3 yards with money for 2.5 builds none');
     pl.credits = 1e7;
     const mer2 = { ...mer, name: 'Hauler 2' }, big = { ...mer, name: 'Big hauler', cells: mer.cells.map((t) => (t === BT.FRAME ? BT.ARMOR : t)) };
     const mb = T.buildMerchantYard(yw, 0, home, mer2, 4);
-    ok(mb.ok && yw.planets[home].myards.length === 4 && mb.price === 4 * merchantYardPrice(mer2), `4 merchant shipyards: ${mb.price} cr`);
+    ok(mb.ok && yw.planets[home].myards[0].n === 4 && mb.price === 4 * merchantYardPrice(mer2), `4 merchant shipyards: ${mb.price} cr`);
     const y0 = yw.planets[home].myards[0], c1 = pl.credits;
     const q = T.quoteMerchantEdit(yw, y0, big);
+    const named = (nm) => yw.planets[home].myards.find((y) => yw.designs[y.design].name === nm);
     const me1 = T.editMerchantYard(yw, 0, home, y0.id, big);
-    ok(me1.ok && me1.price === Math.max(0, merchantYardPrice(big) - merchantYardPrice(mer2)) && Math.abs(c1 - pl.credits - me1.price) < 1e-6 && yw.designs[y0.design].name === 'Big hauler' && yw.designs[y0.design].merchant, `a merchant shipyard changed to a dearer ship pays the difference (${q.price} cr)`);
+    ok(me1.ok && me1.price === Math.max(0, merchantYardPrice(big) - merchantYardPrice(mer2)) && Math.abs(c1 - pl.credits - me1.price) < 1e-6 && y0.n === 3 && named('Big hauler')?.paid > 0 && yw.designs[named('Big hauler').design].merchant, `one of the stack of 4: a merchant shipyard changed to a dearer ship pays the difference (${q.price} cr)`);
     const c2 = pl.credits;
-    ok(T.editMerchantYard(yw, 0, home, y0.id, mer2).ok && pl.credits === c2 && yw.designs[y0.design].name === 'Hauler 2', 'and back to the cheaper one for nothing');
+    ok(T.editMerchantYard(yw, 0, home, named('Big hauler').id, mer2).ok && pl.credits === c2 && yw.planets[home].myards.length === 1 && named('Hauler 2').n === 4 && Math.abs(named('Hauler 2').paid - mb.price - me1.price) < 1e-6, 'and back to the cheaper one for nothing');
     ok(!T.editMerchantYard(yw, 0, home, y0.id, mer2).ok, 'not to the ship it already makes');
     { const wid = registerDesign(yw, 0, laserShip), mid = registerDesign(yw, 0, laserShip, false, true); ok(!T.merchantProblem(laserShip) && wid !== mid && !yw.designs[wid].merchant && registerDesign(yw, 0, laserShip) === wid, 'a warship design can be a merchant (18 Dec 2026), as its own design entry'); }
     ok(!T.editMerchantYard(yw, 1, home, y0.id, big).ok && !T.editMerchantYard(yw, 0, home, 'm999999', big).ok, 'not someone else\'s or a missing one');
-    ok(T.editMerchantYard(yw, 0, home, yw.planets[home].myards[1].id, big).ok && T.fleetOf(yw, yw.planets[home]).holds === 4 * (yw.designs[y0.design].cargo || 0), 'the next departure sails the ships the yards make now');
+    ok(T.editMerchantYard(yw, 0, home, y0.id, big).ok && T.fleetOf(yw, yw.planets[home]).ships === 4 && T.fleetOf(yw, yw.planets[home]).holds === 3 * yw.designs[named('Hauler 2').design].cargo + yw.designs[named('Big hauler').design].cargo, 'the next departure sails the ships the yards make now');
     // Edit all (owner, 20 Dec 2026: merchant shipyards grouped and edited together like shipyards): 3 Hauler 2 and 1 Big hauler now.
-    const MY = yw.planets[home].myards, hId = MY[2].design, bigId = MY[1].design, c3 = pl.credits, lines = yw.log.length;
-    ok(T.merchantYardsOf(yw.planets[home], hId).length === 3 && T.quoteMerchantEditAll(yw, yw.planets[home], hId, big).n === 3, 'a group of 3 merchant shipyards of one ship');
+    const MY = yw.planets[home].myards, hId = named('Hauler 2').design, bigId = named('Big hauler').design, c3 = pl.credits, lines = yw.log.length;
+    ok(T.merchantYardsOf(yw.planets[home], hId)[0].n === 3 && T.quoteMerchantEditAll(yw, yw.planets[home], hId, big).n === 3, 'a group of 3 merchant shipyards of one ship');
     const ea = T.editMerchantYards(yw, 0, home, hId, big);
     ok(ea.ok && ea.n === 3 && Math.abs(ea.price - 3 * me1.price) < 1e-6 && Math.abs(c3 - pl.credits - ea.price) < 1e-6 && MY.every((y) => y.design === bigId) && yw.log.length === lines + 1, `Edit all changes all 3 at once, pays the difference for each (${ea.price} cr), one log line`);
     const c4 = pl.credits, eb = T.editMerchantYards(yw, 0, home, bigId, mer2);
@@ -4314,19 +4315,20 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(w.log.filter((e) => /auto build/.test(e.text)).length === 1 && /Ann's auto build: a .* shipyard at .*, a Fort defence at /.test(w.log.at(-1).text), `one line in the log for the check: ${w.log.at(-1).text}`);
   { // 25 Dec 2026: no more 100 a check: the credits are the limit (and orders this big don't overflow the stack)
     const big = JSON.parse(JSON.stringify(w)), B = big.players[0], H2 = big.planets[H.id]; big.autob[0].rules = []; B.credits = yardCr * 150000;
-    AB.addAutoRule(big, 0, H.id, 'yard', ship, null); big.autob[0].keep = 0; const had = H2.yards.length;
+    AB.addAutoRule(big, 0, H.id, 'yard', ship, null); big.autob[0].keep = 0; const had = H2.yards.reduce((a, y) => a + (y.n || 1), 0);
     AB.runAutoBuild(big);
-    ok(H2.yards.length - had === 150000 && B.credits < yardCr, `150,000 shipyards in one auto build check (${H2.yards.length - had})`);
+    const got = H2.yards.reduce((a, y) => a + (y.n || 1), 0) - had;
+    ok(got === 150000 && B.credits < yardCr && H2.yards.length === 1, `150,000 shipyards in one auto build check (${got}), kept as one stack`);
   }
   pl.credits = 500 + yardCr - 10; check();
   ok(H.yards.length === 1 && forts() === 1, 'ten credits short of the shipyard above the amount kept back: nothing is bought, not even the cheap defence');
   pl.credits = 500 + yardCr + fortCr * 4; check();
-  ok(H.yards.length === 2 && forts() === 5, 'the shipyard reaches its target of 2 and is passed over: the defences take every turn');
+  ok(H.yards[0].n === 2 && forts() === 5, 'the shipyard reaches its target of 2 and is passed over: the defences take every turn');
   // A target is kept: defences destroyed are built again.
   const R = AB.autoOf(w, 0).rules;
   ok(AB.setAutoRule(w, 0, R[1].id, { max: 5 }).ok, 'the defence target set to 5');
   pl.credits = 1e6; check();
-  ok(forts() === 5 && H.yards.length === 2 && AB.autoPlan(w, 0).info[R[1].id].done, 'at their targets nothing more is bought, however rich');
+  ok(forts() === 5 && H.yards[0].n === 2 && AB.autoPlan(w, 0).info[R[1].id].done, 'at their targets nothing more is bought, however rich');
   H.garrison.find((g) => w.designs[g.design].fixed).n -= 3; check();
   ok(forts() === 5, 'three defences lost are built again');
   ok(AB.removeAutoRule(w, 0, R[1].id).ok && AB.removeAutoRule(w, 0, R[0].id).ok && AB.autoBuildDue(w) === Infinity, 'stopping the last auto-build stops the checks');

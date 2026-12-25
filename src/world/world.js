@@ -38,6 +38,8 @@ import { makeBattleScenario } from './battleSetup.js';
 import { cleanLayout, shapeOf } from './defenceLayout.js';
 import { botsDue, runBots } from './bots.js';
 import { autoBuildDue, runAutoBuild } from './autoBuild.js';
+import { yardN, countYards, stackYards, splitYard } from './yards.js';
+export * from './yards.js'; // stacks of shipyards (25 Dec 2026)
 export * from './autoBuild.js'; // auto build (22 Dec 2026)
 import { setupTrade, tradeDue, merchantsLeave, tripReturns, tradeCapture } from './trade.js';
 import { PIRATE, piratesOn, planAmbush, ambushEnds, addSiegePirates, siegePiratesEnd, tidyPirates } from './pirates.js';
@@ -254,7 +256,7 @@ export const isDefense = (world, id) => !!world.designs[id]?.fixed;
 // ---------------------------------------------------------------- shipyards
 
 /** List value of every shipyard already on a world (what crowding is measured on). */
-export const yardListValue = (planet) => planet.yards.reduce((s, y) => s + y.list, 0);
+export const yardListValue = (planet) => planet.yards.reduce((s, y) => s + y.list * yardN(y), 0);
 
 /** What a shipyard for this design would cost on this world right now: { list, surcharge, mult, price, existing }. */
 export function quoteShipyard(world, planetId, design) {
@@ -280,23 +282,23 @@ export function buildShipyard(world, pid, planetId, design, count = 1) {
   if (rp) return { ok: false, error: rp };
   let id;
   try { id = registerDesign(world, pid, design); } catch (e) { return { ok: false, error: e.message }; }
-  const quotes = [];
   const list = shipyardPrice(design); // (once: it counts every block)
   let existing = yardListValue(p), price = 0;
   if (pl.credits + 1e-6 < list * n) return { ok: false, error: `${n > 1 ? `${n.toLocaleString()} shipyards need` : 'Needs'} ${Math.round(list * n).toLocaleString()} credits; you have ${Math.floor(pl.credits).toLocaleString()}.` };
   for (let k = 0; k < n; k++) {
-    const q = { list, price: list + crowdingSurcharge(list, existing) };
-    quotes.push(q); price += q.price; existing += list;
+    price += list + crowdingSurcharge(list, existing); existing += list;
   }
   if (pl.credits + 1e-6 < price) return { ok: false, error: `${n > 1 ? `${n} shipyards need` : 'Needs'} ${Math.round(price).toLocaleString()} credits; you have ${Math.floor(pl.credits).toLocaleString()}.` };
   pl.credits -= price;
   noteSpend(world, pid, 'yards', price);
-  const next = nextBuildAt(world, p), yards = quotes.map((q) => ({ id: `y${newId(world)}`, design: id, list: q.list, paid: q.price, built: 0, since: world.clock, next }));
-  for (const y of yards) p.yards.push(y); // (never spread: an order can be 100,000s)
+  const next = nextBuildAt(world, p);
+  p.yards.push({ id: `y${newId(world)}`, design: id, list, paid: price, built: 0, since: world.clock, next, ...(n > 1 ? { n } : {}) });
+  stackYards(p.yards); // joins the ones of this design already here (yards.js)
+  const yard = p.yards.find((y) => y.design === id && y.next === next && y.list === list && !yardIdle(y));
   settleHome(world, pid); // 3.0: building anything settles a player on their starting world
   log(world, 'yard', `${pl.name} built ${n > 1 ? `${n} shipyards` : 'a shipyard'} for ${world.designs[id].name} at ${p.name} (${price.toLocaleString()} cr).`, { planet: p.id, players: [pid] });
   if (world.admirals) ensureAdmiral(world, p, pid); // 3.0: the first shipyard brings the world its admiral
-  return { ok: true, yard: yards[0], yards, count: n, price };
+  return { ok: true, yard, count: n, price };
 }
 
 // Jobs (owner, Nov 2026): selling a shipyard and building defences take SELL_HOURS /
@@ -341,7 +343,7 @@ export function quoteEdit(world, yard, design) {
 export function editShipyard(world, pid, planetId, yardId, design) {
   const p = world.planets[planetId], pl = world.players[pid];
   if (!p || !pl || p.owner !== pid) return { ok: false, error: 'You don\'t hold that world.' };
-  const y = p.yards.find((x) => x.id === yardId);
+  let y = p.yards.find((x) => x.id === yardId);
   if (!y) return { ok: false, error: 'No such shipyard.' };
   if (y.editAt != null) return { ok: false, error: 'That shipyard is already being changed.' };
   if (y.sellAt != null) return { ok: false, error: 'That shipyard is being sold.' };
@@ -355,6 +357,7 @@ export function editShipyard(world, pid, planetId, yardId, design) {
   if (pl.credits + 1e-6 < q.price) return { ok: false, error: `Needs ${Math.round(q.price).toLocaleString()} credits; you have ${Math.floor(pl.credits).toLocaleString()}.` };
   pl.credits -= q.price;
   noteSpend(world, pid, 'yardEdits', q.price);
+  if (yardN(y) > 1) y = splitYard(p.yards, y, `y${newId(world)}`); // one of a stack: only that one changes
   y.editAt = world.clock + EDIT_MS;
   world.jobs.push({ id: newId(world), kind: 'edit', planet: p.id, owner: pid, yard: y.id, design: id, list: q.to, price: q.price, done: y.editAt });
   log(world, 'yard', `${pl.name} is changing the ${world.designs[y.design].name} shipyard at ${p.name} to ${world.designs[id].name}${q.price ? ` (${q.price.toLocaleString()} cr)` : ''}: ready in ${fmtHours(EDIT_HOURS)}.`, { planet: p.id, players: [pid] });
@@ -369,7 +372,8 @@ export function quoteEditAll(world, P, fromId, design) {
   const Y = editableYards(P, fromId);
   if (!Y.length) return { price: 0, from: 0, to: shipyardPrice(design), n: 0 };
   const q = quoteEdit(world, Y[0], design); // every yard of one design quotes the same
-  return { ...q, price: q.price * Y.length, n: Y.length };
+  const n = countYards(Y);
+  return { ...q, price: q.price * n, n };
 }
 
 /**
@@ -388,7 +392,7 @@ export function editShipyards(world, pid, planetId, fromId, design) {
   let id;
   try { id = registerDesign(world, pid, design); } catch (e) { return { ok: false, error: e.message }; }
   if (id === fromId) return { ok: false, error: 'Those shipyards already build this design.' };
-  const q = quoteEdit(world, Y[0], design), price = q.price * Y.length;
+  const n = countYards(Y), q = quoteEdit(world, Y[0], design), price = q.price * n;
   if (pl.credits + 1e-6 < price) return { ok: false, error: `Needs ${Math.round(price).toLocaleString()} credits; you have ${Math.floor(pl.credits).toLocaleString()}.` };
   pl.credits -= price;
   noteSpend(world, pid, 'yardEdits', price);
@@ -396,9 +400,9 @@ export function editShipyards(world, pid, planetId, fromId, design) {
   Y.forEach((y, k) => {
     y.editAt = done;
     // The first job logs for the whole group when they finish (n), the rest stay quiet.
-    world.jobs.push({ id: newId(world), kind: 'edit', planet: p.id, owner: pid, yard: y.id, design: id, list: q.to, price: q.price, done, ...(k ? { quiet: 1 } : { n: Y.length }) });
+    world.jobs.push({ id: newId(world), kind: 'edit', planet: p.id, owner: pid, yard: y.id, design: id, list: q.to, price: q.price * yardN(y), done, ...(k ? { quiet: 1 } : { n }) });
   });
-  const n = Y.length, many = n > 1 ? `${n} ${world.designs[fromId].name} shipyards` : `the ${world.designs[fromId].name} shipyard`;
+  const many = n > 1 ? `${n.toLocaleString()} ${world.designs[fromId].name} shipyards` : `the ${world.designs[fromId].name} shipyard`;
   log(world, 'yard', `${pl.name} is changing ${many} at ${p.name} to ${world.designs[id].name}${price ? ` (${price.toLocaleString()} cr)` : ''}: ready in ${fmtHours(EDIT_HOURS)}.`, { planet: p.id, players: [pid] });
   return { ok: true, price, n, done };
 }
@@ -413,6 +417,7 @@ export function cancelSale(world, pid, planetId, yardId) {
   world.jobs = world.jobs.filter((j) => !(j.kind === 'sell' && j.yard === yardId));
   delete y.sellAt;
   y.next = nextBuildAt(world, p, y); // joins the world's build clock again (alone: a full interval)
+  stackYards(p.yards);
   log(world, 'yard', `${pl.name} kept the ${world.designs[y.design].name} shipyard at ${p.name} (sale called off).`, { planet: p.id, players: [pid] });
   return { ok: true };
 }
@@ -429,7 +434,9 @@ function finishJob(world, job) {
     y.design = job.design; y.list = job.list; y.paid += job.price;
     delete y.editAt;
     y.next = nextBuildAt(world, p, y); // joins the world's build clock (alone: a full interval)
-    if (!job.quiet) log(world, 'yard', `${pl.name}'s ${job.n > 1 ? `${job.n} shipyards` : 'shipyard'} at ${p.name} now ${job.n > 1 ? 'build' : 'builds'} ${world.designs[y.design].name} (was ${old}).`, { planet: p.id, players: [job.owner] });
+    const now = y.design;
+    stackYards(p.yards); // and the ones of its new design already here
+    if (!job.quiet) log(world, 'yard', `${pl.name}'s ${job.n > 1 ? `${job.n} shipyards` : 'shipyard'} at ${p.name} now ${job.n > 1 ? 'build' : 'builds'} ${world.designs[now].name} (was ${old}).`, { planet: p.id, players: [job.owner] });
   } else if (job.kind === 'sell') { // 2.0 saves: a sale started before 3.0
     const k = p.yards.findIndex((y) => y.id === job.yard);
     if (k < 0) return null;
@@ -641,9 +648,9 @@ export function advanceTo(world, t, { rally = true } = {}) {
     for (const y of p.yards) {
       if (y.next > t || yardIdle(y)) continue; // a shipyard being sold or changed has stopped building
       if (!admKnown) { admKnown = true; adm = world.admirals ? admiralOf(world, p)?.id : undefined; }
-      const k = (Math.floor((t - y.next) / YARD_MS) + 1) * SHIPS_PER_BUILD;
+      const rounds = Math.floor((t - y.next) / YARD_MS) + 1, k = rounds * SHIPS_PER_BUILD * yardN(y);
       addShips(p, p.owner, y.design, k, undefined, adm);
-      y.next += (k / SHIPS_PER_BUILD) * YARD_MS; y.built += k;
+      y.next += rounds * YARD_MS; y.built += k;
       noteBuilt(world, p.owner, k);
       if (rally && p.rally && !world.auto) {
         fresh ??= new Map();
@@ -952,6 +959,7 @@ function launch(world, owner, from, to, ships, plan, retreat) {
 
 /** Bring a saved world up to date with the current rules (older saves had no per-leg stops). */
 export function upgradeWorld(world) {
+  for (const P of world.planets) { stackYards(P.yards); stackYards(P.myards); } // 25 Dec 2026: one record for all of a design (yards.js)
   // 17 Dec 2026: tolls no longer come out of a trip's pay (trade.js); trips already out when this went live pay in full too.
   for (const T of world.trips || []) if (T.profit > T.net) T.net = T.profit;
   // Colour swap (26 Nov 2026, owner): games already moved to the new colours by the first version of the remap
@@ -1914,7 +1922,7 @@ function council(world) {
   for (const f of world.fleets) if (!f.adm && !f.retreat && f.wait == null && countShips(f.ships)) { const L = f.legs[f.leg]; if (L) goingTo(L.to, f.owner, rated(world, f.ships, f.owner), f.next ?? world.clock); }
   // How much of its holder's shipyards each world has.
   const yardV = new Float64Array(planets.length), total = new Map(), tier = new Uint8Array(planets.length);
-  for (const P of planets) if (P.owner !== null && P.yards.length) { for (const y of P.yards) yardV[P.id] += worthOf(world, y.design); total.set(P.owner, (total.get(P.owner) || 0) + yardV[P.id]); }
+  for (const P of planets) if (P.owner !== null && P.yards.length) { for (const y of P.yards) yardV[P.id] += worthOf(world, y.design) * yardN(y); total.set(P.owner, (total.get(P.owner) || 0) + yardV[P.id]); }
   for (const P of planets) if (yardV[P.id] > 0) { const sh = yardV[P.id] / total.get(P.owner); tier[P.id] = sh >= PLAN_CORE[1] ? 2 : sh >= PLAN_CORE[0] ? 1 : 0; }
   const hours = (u, dist) => { const out = new Float64Array(dist.length), wait = Math.max(0, u.t0 - world.clock) / HOUR_MS; for (let i = 0; i < dist.length; i++) out[i] = wait + dist[i] / u.sp; return out; };
   const memo = (kind, u, make) => { const k = `${kind}|${u.A.id}|${u.node}|${u.t0}|${u.sp}`; let m = maps.get(k); if (!m) maps.set(k, (m = make())); return m; };
@@ -2212,7 +2220,7 @@ export function warPlan(world, A, P, all, foe = undefined, guard = undefined) {
     let E = E0, mine = mine0, later = 0;
     // Look ahead: what the world's own shipyards will have built by the time the battle starts.
     let built = 0;
-    for (const y of T.yards) if (!yardIdle(y) && y.next <= battleAt) built += (Math.floor((battleAt - y.next) / YARD_MS) + 1) * SHIPS_PER_BUILD * worthOf(world, y.design) * rate(world, y.design, T.owner) * (c.attack ? pv(T.owner) : 1);
+    for (const y of T.yards) if (!yardIdle(y) && y.next <= battleAt) built += (Math.floor((battleAt - y.next) / YARD_MS) + 1) * SHIPS_PER_BUILD * yardN(y) * worthOf(world, y.design) * rate(world, y.design, T.owner) * (c.attack ? pv(T.owner) : 1);
     if (c.attack) E += built; else mine += built;
     // Look ahead: the enemy admirals who can get there in time for the battle come to meet him (they use this same council):
     // the nearest first, as many as it takes, unless even all of them together would be thrown away (then none: an outer world
@@ -3797,7 +3805,7 @@ export function payKillBounties(world, per, kills, razed = new Map(), unclaimed 
 
 /** Take a world: every shipyard on it is destroyed, the income moves, the ships garrison it. */
 function capture(world, P, owner, ships, battleInfo) {
-  const old = P.owner, yards = P.yards.length;
+  const old = P.owner, yards = countYards(P.yards);
   P.yards = [];
   delete P.rally; // the old owner's rally point goes with the world
   delete P.dest; // and so does its 2.0 destination
