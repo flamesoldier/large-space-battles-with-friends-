@@ -15,8 +15,8 @@ the end still applies.
 ## Version 3.0 (started 5 Dec 2026)
 
 **Designer: Select tool and a second mirror (owner, 26 Dec 2026, passing on a player: "Can ship builder have like a select area tool and copy
-paste and rotate duplicate etc large designs are so tedious to make", and "another player wanted a mirror tool for the other axis")**, **on
-v3-dev, not live yet**.
+paste and rotate duplicate etc large designs are so tedious to make", and "another player wanted a mirror tool for the other axis")**, **live
+26 Dec 2026** (his: "Great work, make that live!").
 - **Editor** (`src/designer/editor.js`): a selection is a *piece* (`{ x, y, w, h, data, src, home }`): `selectBox` (units whole), `copyPiece`
   (never the hub), `movePiece`, `rotatePiece`, `flipPiece`, `placePiece`, `deletePiece`. The grid changes only in the last two, one undo step
   each. A unit the piece lands on goes whole; blocks that would cover the hub or leave the grid are left out and counted. `mirrorX` is the
