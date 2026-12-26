@@ -15,7 +15,7 @@ the end still applies.
 ## Version 3.0 (started 5 Dec 2026)
 
 **Saved designs kept on the server (owner, 26 Dec 2026, shown the IndexedDB fix below: "Can't we just have all of a players designs saved on
-our server?")**, **not live yet** (on `v3-dev`, shown to him; the entry below goes live with it).
+our server?")**, **live 26 Dec 2026** (his: "Awesome, make it live!"; the entry below went live with it).
 - **Server** (new `server/library.mjs`, routes in `server.mjs`): each player's saved designs in `data/designs/p<player>/` (one gzipped
   file a design, named by a hash of its name, and `index.json`), like chat never in the world. `GET /api/library` (list), `GET
   /api/library/<id>` (one design, sent gzipped as stored), `POST /api/library/put {design}` (checked with `decodeDesign`), `POST
@@ -49,7 +49,7 @@ our server?")**, **not live yet** (on `v3-dev`, shown to him; the entry below go
   (as before). The offline hot-seat page and a designer opened on its own keep to the browser.
 
 **Saved designs no longer run out of room (owner, 26 Dec 2026: "My players said they couldnt save some designs when their local storage filled
-up")**, **not live yet** (on `v3-dev`, shown to him).
+up")**, **live 26 Dec 2026** (with the entry above).
 - **Why**: the saved designs ("Library" in the designers, "Saved" in the Build windows) were one JSON text in the browser's localStorage
   (`lsb.designs.v1`), which a browser caps at about 5 million characters for the whole game. A design is 1.33 characters a cell
   (`encodeDesign`: base64), so a hull the size of an Aegis citadel (999 × 626) is 834,000 characters. Reproduced with the new
