@@ -193,7 +193,7 @@ export function analyzeDesign(d) {
   const hasPod = groups.some((g) => g.type === BT.HORROR && g.ok); // a horror pod counts as a weapon (owner, 13 Dec 2026)
   const hasSummon = groups.some((g) => (g.type === BT.ANGEL || g.type === BT.DRAGON || g.type === BT.WITCH) && g.ok); // so does a summoning unit (owner, 26 Dec 2026)
   if (!weapons.some((x) => x.type !== BT.PD) && hasSummon) warnings.push(`Only horrors for weapons: the ship hangs back about ${Math.round(0.6 * WEAPON[BT.RIFT].stand)} blocks from the enemy while they fight (on Front line, Artillery or Skirmisher; Charge, Flanker and Raider still fly in).`);
-  else if (!weapons.length && !hasPod) warnings.push('No weapons: the ship counts as a disarmed hulk in battle.');
+  else if (!weapons.length && !hasPod) warnings.push('No weapons: the ship can only draw fire in battle. It flies in close and stays until it is destroyed.');
   else if (!weapons.length) warnings.push('Only horror pods: the ship stays in the battle until it is destroyed, but it never shoots.');
   else if (!weapons.some((x) => x.type !== BT.PD)) warnings.push(`Only point defence: it can only hit ships within ${WEAPON[BT.PD].range}.`);
   else if (!weapons.some((x) => x.type !== BT.PD && x.type !== BT.BAY)) warnings.push('Only fighter bays (and point defence): the ship fights through its fighters alone.');

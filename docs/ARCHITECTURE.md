@@ -45,8 +45,8 @@ Each tick:
    its main gun range), `standoff` (90% of main gun range, backs off if pressed) or `escort`
    (holds a slot on an arc in front of a big friendly ship, and breaks off to attack anything
    within 250 of it; each big ship takes a limited number of escorts so they spread out).
-   Ships ignore fleeing disarmed wrecks unless they are within 150.
-   Ships that lose every weapon flee; ships that lose every engine crawl on hub thrusters.
+   Ships that can still shoot are shot at first; ships of a side that has broken and run are ignored unless within 150.
+   Ships that lose every weapon fight on until destroyed (`FIGHT_ON`, 26 Dec 2026; merchant ships still run); ships that lose every engine crawl on hub thrusters.
    Since 14 Dec 2026 the close-in stances (Charge, Flanker, Raider) steer by `steerMelee()` (see the `MELEE` comment in
    `battle.js`): wide arcs, columns on the way in, flankers round the wing, raiders right through and back, Charge
    dogfighting; `tools/melee.mjs` measures how far the two sides get in among each other.
@@ -171,7 +171,7 @@ These keep every battle inside the budget above:
   every battle comes to a resolution.
 
 A battle ends early when any of these happens (a 4 s tail lets the last shots land):
-- one side has no ships left that can still fire (disarmed hulks don't count);
+- one side has no ships left (one without guns still counts, merchant ships aside);
 - rout: a side is down to under 20% of its starting ships still armed and is outgunned 2:1;
 - disengagement: 20 s pass with no damage dealt anywhere (after the first 30 s).
 

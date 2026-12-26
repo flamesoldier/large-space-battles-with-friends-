@@ -271,7 +271,7 @@ const DANCE_LOOK = 24; // enemies looked at when choosing a new partner
 const DANCE_PERIOD = 30; // seconds at most for a couple to go once round: far-apart stances waltz closer than they'd stand, slow ships closer still
 
 /**
- * A ship still in the fight: it has a working gun, or a horror pod that hasn't burst (owner, 13 Dec 2026: "Having a pod is
+ * A ship that counts as armed: it has a working gun, or a horror pod that hasn't burst (owner, 13 Dec 2026: "Having a pod is
  * still considered a weapon even if it doesn't attack"), so a ship stripped of its guns but holding a pod isn't a disarmed
  * hulk: it stays in the battle until it is destroyed and its pods burst. The same for an Aurora, Inferno or Umbra summoning unit
  * while it's whole enough to hold its creature here (owner, 26 Dec 2026), also once the creature itself has been destroyed.
@@ -294,7 +294,17 @@ export function leadTime(dx, dy, vx, vy, speed) {
   }
   return Math.sqrt(c) / speed;
 }
-export function armedShip(e) { return e.weapons.length > 0 || (e.pods !== null && e.pods.up > 0) || (e.mv !== null && e.mv[MV_SUM] > 0); }
+/**
+ * FIGHT_ON (owner, 26 Dec 2026: "The disarm rule in general is disliked ships should just fight till they are dead"). A ship whose
+ * guns are gone stays in the fight until it is destroyed: it goes in close, draws fire, holds the field and is kept afterwards. Enemies
+ * shoot at ships that can still shoot first. A side beaten by value still breaks and runs (his choice). Merchant ships keep the old rule
+ * (an unarmed one runs), and pirates with no gun left between them break off: they can't rob anyone. on: false is the old rule (tests, tools).
+ */
+export const FIGHT_ON = { on: true };
+/** Still in the fight. */
+export function armedShip(e) { return canShoot(e) || (FIGHT_ON.on && !e.cargo && !e.dead && !e.hubDead); }
+/** Has a working gun, a whole pod or a whole summoning unit. */
+export function canShoot(e) { return e.weapons.length > 0 || (e.pods !== null && e.pods.up > 0) || (e.mv !== null && e.mv[MV_SUM] > 0); }
 
 export class Battle {
   // maxTime: 4 minutes while testing; the plan for launch is 30 minutes so every battle resolves.
@@ -872,6 +882,7 @@ export class Battle {
       const nT = this.nT, armed = this.armed, worth = this.armedWorth, R = this.routedTeams;
       for (let t = 0; t < nT; t++) {
         if (!armed[t].length || R[t] || this.cargoTeam[t] || t === this.hT) continue; // horrors never run
+        if (FIGHT_ON.on && this.hasCargo && this.guns[t] === 0) { R[t] = 1; continue; } // pirates with no gun left between them break off
         if (worth[t] >= this.teamStartWorth[t] * 0.2) continue;
         // Outgunned 2:1: its enemies against it and its allies together (a small allied
         // contingent doesn't run while its friends are winning).
@@ -1014,7 +1025,7 @@ export class Battle {
       // shoot, an unarmed merchant is like a disarmed hulk: shot when it's close, never chased.
       const threat = (armedShip(o) || (o.cargo && this.guns[o.team] === 0)) && !this.routedTeams[o.team];
       if (!threat && d0 > 150 * 150) return;
-      const d = d0 * (threat ? 1 : 9);
+      const d = d0 * (threat && (!FIGHT_ON.on || canShoot(o)) ? 1 : 9);
       let k = best.length;
       while (k > 0 && bd[k - 1] > d) k--;
       if (k >= maxT) return;
@@ -1102,7 +1113,7 @@ export class Battle {
         }
         const depth = (o.x - fx) * ux + (o.y - fy) * uy;
         const off = m0 && e.stance !== 'flank' && e.stance !== 'line' ? Math.abs((o.x - m0[0]) * rx + (o.y - m0[1]) * ry - laneC) / LANE_PULL : 0;
-        const sc = Math.log(o.mass) - d / near + Math.max(-2, Math.min(3, depth / GOAL_DEPTH)) - HUNT_SPREAD * o.hunters / Math.max(1, o.radius / 10) + (o.closeIn && !o.fixed ? dog : 0) - (o.fixed ? 1 : 0) - (off < 3 ? off : 3);
+        const sc = Math.log(o.mass) - d / near + Math.max(-2, Math.min(3, depth / GOAL_DEPTH)) - HUNT_SPREAD * o.hunters / Math.max(1, o.radius / 10) + (o.closeIn && !o.fixed ? dog : 0) - (o.fixed ? 1 : 0) - (off < 3 ? off : 3) - (FIGHT_ON.on && !canShoot(o) ? 2 : 0);
         if (sc > bs) { bs = sc; best = o; }
         return;
       }

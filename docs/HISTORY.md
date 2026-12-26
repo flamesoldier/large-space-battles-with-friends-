@@ -14,6 +14,20 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Ships fight until they're destroyed (owner, 26 Dec 2026: "The disarm rule in general is disliked ships should just fight till they are
+dead")**, on `v3-dev`, **not live yet**. Asked whether a badly beaten side should still break and run (nobody ever runs / keep fleets running):
+**"Keep fleets running"**.
+- **Before**: a ship with no gun, pod or summoning unit left fled, didn't hold the field and counted as lost even if it survived; an admiral's
+  ship left at once.
+- **Now** (`battle.js`, `FIGHT_ON`): `armedShip` = still in the fight (any ship but a merchant until its hub goes), `canShoot` = the old test. A
+  ship without guns has a point-blank stance distance, so it goes in. Targets: ships that can shoot first (distance × 3 for the others, −2 as a
+  goal). Rout counts hulls without guns in a side's value. Merchants keep the old rule; pirates with no gun left between them break off (else
+  they'd win the cargo). `readBattle`, `summarise`, balance data and the admiral's teleport follow `armedShip`.
+- **Measured** (`tools/fight-on.mjs`, old → new): 200 v 200, 3 seeds: 174 → 168, 398 → 179, 247 → 546 s; close battles can go the other way
+  (seeds 2 and 3 did or nearly did). 200 v 156, 3 seeds: 72 → 82, 112 → 100, 111 → 108 s, same winner, value kept within 5 points.
+  1,000 v 1,000: 161 → 162 s, kept 26% / 13% → 25% / 11%, compute 12.2 → 11.5 s, replay 13.6 → 13.9 MB. Ships without guns are 0–2 points of
+  what is kept: most lose their hub soon after. Not taken, nobody ever runs: 40–80 s longer mostly, the loser keeps 0% instead of 8–19%.
+
 **Summoning units count as weapons (owner, 26 Dec 2026: "My player complained about his ships running away all the horror weapons(inferno,Umbra
 etc) should count as weapons so a ship with only horror weapons doesn't count as disarmed and runs it should still hang back as if it has a
 huge range")**, **live 26 Dec 2026** (his: "Ok go live with both").

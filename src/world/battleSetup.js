@@ -6,7 +6,7 @@
 // Ships are spawned in group order, so ship k of the scenario is Battle entity k, and each
 // group's survivors are counted over its index range.
 //
-// A ship survives if it still has its hub and at least one working weapon (the same rule the
+// A ship survives if it still has its hub, guns or not (26 Dec 2026, FIGHT_ON in battle.js; the same rule the
 // designer's test battle uses for "lost"). Survivors come back at full strength: there is no
 // damage carried between battles yet.
 

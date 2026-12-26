@@ -106,7 +106,7 @@ export function summarise(battle, scen) {
   for (let k = 0; k < scen.ships.length; k++) {
     const s = scen.ships[k], e = battle.byId[k], c = designCost(scen.designs[s.design]);
     start[s.team] += c;
-    // A ship that lost its hub or every weapon is out of the fight: count it as lost.
+    // A ship that lost its hub is out of the fight (not one that only lost its guns: 26 Dec 2026, FIGHT_ON).
     if (e.dead || e.hubDead || !armedShip(e)) lost[s.team] += c;
   }
   const alive = battle.teamAlive;

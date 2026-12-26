@@ -8,6 +8,16 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-26-fight-on', date: '26 Dec 2026', title: 'Ships fight until they are destroyed',
+    items: [
+      "A ship that loses all its guns no longer runs away. It stays in the battle, flies in close and draws fire until it's destroyed.",
+      "A ship without guns that is still flying when the battle ends is no longer counted as lost. It also still counts for holding the world.",
+      "Ships aim at enemies that can still shoot first, and finish off the ones without guns after that.",
+      "An admiral's ship stays too when its guns are gone, and teleports out just before it would be destroyed.",
+      "A fleet that is badly beaten (under a fifth of its value left, and outgunned two to one) still breaks and runs, as before. Merchant ships without guns still run from pirates, and pirates break off once none of them has a gun left.",
+    ],
+  },
+  {
     id: '2026-12-26-horror-ships', date: '26 Dec 2026', title: 'Ships with only horrors no longer run away',
     items: [
       "Dimension Aurora, Inferno and Umbra Horror units now count as weapons. A ship with no guns but one of these units used to count as disarmed: it ran from the enemy, and was written off after the battle even without a scratch.",

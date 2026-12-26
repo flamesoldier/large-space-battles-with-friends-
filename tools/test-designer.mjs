@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { makeDesign, CLASSES, backUnits } from '../src/shared/designs.js';
-import { NAV, DANCE, MELEE, Battle, armedShip } from '../src/sim/battle.js';
+import { NAV, DANCE, MELEE, Battle, armedShip, canShoot, FIGHT_ON } from '../src/sim/battle.js';
 import { meleeScenario, measure } from './melee.mjs';
 import { battleOptions } from '../src/world/battleSetup.js';
 import { BT, BLOCKS, MULTIBLOCK, SHIELD, WEAPON, RIFT_POP, HORROR, HORROR_POD, HORROR_MOUTH_R, horrorMouthAngle, ANGEL, DRAGON, WITCH, SUPPORT, SUMMON_BREAK, isWeapon, shieldRegen, shieldCap, thrustInfo } from '../src/shared/blocks.js';
@@ -829,7 +829,7 @@ for (let k = 0; k < FORTRESSES.length; k++) {
     const sw = 40, sc = new Uint8Array(sw * sw).fill(BT.HEAVY); sc[20 * sw + 20] = BT.HUB;
     const wall = { name: 'Wall', cls: 'cruiser', w: sw, h: sw, cells: sc, hub: 20 * sw + 20, stance: 'line' };
     const fb = new Battle({ designs: [{ ...boat([1, 5]), stance: 'line' }, wall], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0 }, { design: 1, team: 1, x: 120, y: 0, a: 0, fixed: true }], seed: 3, maxTime: 8 });
-    fb.run();
+    FIGHT_ON.on = false; fb.run(); FIGHT_ON.on = true; // (the wall has no guns: with the old rule the boat holds in front of it, so every hit is on the side facing it)
     const rep = fb.toReplay(); // the replay's meta takes the bullet speed, so restore it after
     WEAPON[BT.AUTO].speed = keep;
     const S = new ReplayModel(unpackReplay(packReplay(rep.meta, rep.cols))).auto;
@@ -1572,7 +1572,23 @@ for (const unit of [BT.ANGEL, BT.DRAGON, BT.WITCH]) for (const stance of ['line'
   let n = 0;
   for (let i = 0; i < cells.length && n < 40; i++) if (cells[i] === unit) { e.hp[i] = 0; n++; }
   b.refit(e);
-  assert.ok(!armedShip(e), 'once the unit is broken it is a disarmed hulk');
+  assert.ok(!canShoot(e) && armedShip(e) && e.prefRange < 540, 'once the unit is broken it no longer hangs back, but fights on');
+}
+{ // Ships fight until they're destroyed (owner, 26 Dec 2026): guns gone, a ship stays in and goes for the enemy; the old rule made it run.
+  const d = makeDesign('cruiser', 3), run = (on, cargo) => {
+    FIGHT_ON.on = on;
+    const b = new Battle({ designs: [d], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0, cargo }, { design: 0, team: 0, x: 0, y: 300, a: 0, cargo }, { design: 0, team: 1, x: 900, y: 0, a: Math.PI }], seed: 1, maxTime: 60 });
+    const e = b.byId[0];
+    for (let i = 0; i < e.types.length; i++) if (isWeapon(e.types[i])) e.hp[i] = 0;
+    b.refit(e);
+    for (let k = 0; k < 150; k++) b.step();
+    FIGHT_ON.on = true;
+    return { b, e };
+  };
+  const now = run(true), old = run(false), trade = run(true, true);
+  assert.ok(!canShoot(now.e) && armedShip(now.e) && now.b.armed[0].includes(now.e) && now.e.x > 20, `without guns it still goes in (${now.e.x.toFixed(0)})`);
+  assert.ok(old.e.vx < 0 && now.e.vx > 0, `the old rule: it ran (${old.e.x.toFixed(0)}, ${old.e.vx.toFixed(1)}; now ${now.e.x.toFixed(0)}, ${now.e.vx.toFixed(1)})`);
+  assert.ok(!armedShip(trade.e), 'a merchant ship without guns still counts as unarmed');
 }
 
 // ---- Interdimensional horror pods and horrors (owner, 8 Dec 2026: "another 1500 cost weapon that has no attack but when it's
@@ -1612,7 +1628,7 @@ for (const unit of [BT.ANGEL, BT.DRAGON, BT.WITCH]) for (const stance of ['line'
     bw.resolveDamage(); bw.step();
     assert.ok(!e.weapons.length && armedShip(e) && bw.armed[0].includes(e), 'guns all gone, the pod ship is still in the fight');
     bw.releasePod(e, e.pods[0]);
-    assert.ok(!armedShip(e), 'once its pod has burst it is a disarmed hulk');
+    assert.ok(!canShoot(e) && armedShip(e), 'once its pod has burst it has nothing left to shoot with, but fights on');
     assert.ok(analyzeDesign({ ...pod, cells: pod.cells.map((t) => (isWeapon(t) && t !== BT.HORROR ? BT.ARMOR : t)) }).warnings.some((x) => x.startsWith('Only horror pods')), 'a pod-only design is not called weaponless');
   }
   // The pod ship's hub is destroyed: the pod bursts (HORROR_POD.count projectiles, drawn as rift shots), one horror comes through on
