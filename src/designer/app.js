@@ -19,6 +19,7 @@ import { TUT_W, TUT_H, TUT_HUB, TUT_LASERS, TUT_THRUSTERS, tutorialHull, tutoria
 import { makeTestScenario, makeVersusScenario, summarise, DEFAULT_COPIES } from './testBattle.js';
 import { BATTLE_MAX_TIME } from '../world/rules.js';
 import { installHoldTip } from '../shared/holdTip.js';
+import { library, saveLibrary, libraryReady } from '../shared/designLibrary.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Math.round(n).toLocaleString();
@@ -59,7 +60,6 @@ const store = {
   get(k, fallback) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fallback; } catch { return fallback; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
 };
-const LIB_KEY = 'lsb.designs.v1';
 // The design you were last working on. The defence designer keeps its own, so taking the
 // thrusters off a defence never changes the ship you come back to in the ship designer.
 const SHIP_CUR_KEY = 'lsb.designer.current.v1', DEF_CUR_KEY = 'lsb.designer.defence.current.v1';
@@ -1374,21 +1374,23 @@ function thumbnail(d) {
   for (let i = 0; i < d.cells.length; i++) if (d.cells[i]) { x.fillStyle = COLOR[d.cells[i]]; x.fillRect((i % d.w) * s, ((i / d.w) | 0) * s, s, s); }
   return c.toDataURL();
 }
-const library = () => store.get(LIB_KEY, []);
-
-function saveToLibrary() {
+// Saved designs live in the browser's IndexedDB (shared/designLibrary.js; 26 Dec 2026: localStorage filled up after a few giant hulls).
+async function saveToLibrary() {
   refresh();
   const name = (ed.name || '').trim() || 'Unnamed';
   ed.name = name; syncFields();
-  const lib = library(), entry = { ...encodeDesign({ ...design, name }), savedAt: Date.now() };
+  const entry = { ...encodeDesign({ ...design, name }), savedAt: Date.now() }, ok = info.ok;
+  await libraryReady;
+  const lib = library().slice();
   const k = lib.findIndex((o) => o.name === name);
   if (k >= 0) lib[k] = entry; else lib.unshift(entry);
-  if (!store.set(LIB_KEY, lib)) return toast('Couldn\'t save: browser storage is unavailable. Use Export instead.');
-  toast(info.ok ? `Saved “${name}”.` : `Saved “${name}” as a draft. Fix the red issues before building it.`);
+  if (!(await saveLibrary(lib))) return toast('Couldn\'t save: this browser has no room left or won\'t store it (private window?). Use Export to keep it as a file.');
+  return toast(ok ? `Saved “${name}”.` : `Saved “${name}” as a draft. Fix the red issues before building it.`);
 }
 $('save').addEventListener('click', saveToLibrary);
 
-function openLibrary() {
+async function openLibrary() {
+  await libraryReady;
   const lib = library(), list = $('lib-list');
   list.innerHTML = lib.length ? '' : '<p class="empty">No saved designs yet. Use Save to keep one here.</p>';
   lib.forEach((o, k) => {
@@ -1403,7 +1405,8 @@ function openLibrary() {
     item.querySelector('[data-act=load]').addEventListener('click', () => { ed.load(d); syncFields(); fit(); $('library').close(); toast(`Loaded “${d.name}”.`); dropThrusters(); });
     item.querySelector('[data-act=del]').addEventListener('click', () => {
       if (!confirm(`Delete “${d.name}”?`)) return;
-      const l = library(); l.splice(k, 1); store.set(LIB_KEY, l); openLibrary();
+      const l = library().filter((x) => !(x === o || (x.name === o.name && x.savedAt === o.savedAt)));
+      saveLibrary(l).then((ok) => { if (!ok) toast('Couldn\'t delete it: the browser wouldn\'t store the change.'); openLibrary(); });
     });
     list.append(item);
   });

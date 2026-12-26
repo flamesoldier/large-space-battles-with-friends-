@@ -45,6 +45,7 @@ import { PlanetSprites, planetLook } from './planetArt.js';
 import { openArrange, arrangeOpen, arrangeInfo, arrangeFocus } from './arrange.js';
 import { ReplayStore } from './replayStore.js';
 import { Net } from './net.js';
+import { library, refreshLibrary } from '../shared/designLibrary.js';
 import { PATCH_NOTES } from '../shared/patchNotes.js';
 import { tutorialPages } from './tutorial.js';
 import { makeGuide, rectOf } from './guide.js';
@@ -80,7 +81,7 @@ const store = {
   get(k, fallback) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fallback; } catch { return fallback; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
 };
-const WORLD_KEY = 'lsb.world.v1', UI_KEY = 'lsb.galaxy.ui.v1', LIB_KEY = 'lsb.designs.v1';
+const WORLD_KEY = 'lsb.world.v1', UI_KEY = 'lsb.galaxy.ui.v1';
 
 let world = null;
 let ui = { me: 0, speed: 60, saved: Date.now(), mine: false, evOpen: innerWidth > 640, seen: {} };
@@ -2360,7 +2361,6 @@ $('tp-go').addEventListener('click', async () => {
 });
 $('traitpick').addEventListener('cancel', (e) => e.preventDefault());
 
-const library = () => store.get(LIB_KEY, []);
 let yardPlanet = null, yardMode = 'yard', yardEdit = null;
 let yardAutoNext = false; // the next Build window opens with Auto build ticked (from the Auto build window)
 /** What `n` shipyards for `design` cost here now, bought one after another (2.0 saves add the crowding surcharge to each). */
@@ -2777,6 +2777,7 @@ function closeDesigner() {
   designerFor = null; clearInterval(designerTimer);
   document.body.classList.remove('designing');
   $('designer-overlay').hidden = true; $('designer-frame').srcdoc = '';
+  refreshLibrary(); // designs saved in the designer just now
   if (back) openLevels();
 }
 $('designer-close').addEventListener('click', closeDesigner);

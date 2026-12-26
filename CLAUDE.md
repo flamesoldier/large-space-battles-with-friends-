@@ -165,6 +165,7 @@ Galaxy
 - **A new block or weapon needs its own picture in the designer too** (15 Dec, his: no plain squares): a unit a line in `UNIT_ART`, a single
   block a branch in `glyph()` (`src/designer/app.js`), matching its battle look. `test-designer` fails without; look at a screenshot as well.
 - Viewer: a ship's blocks are its design's, shared (26 Dec, `e.tpl`): never write to a ship's `lx/ly/type/unit/gun/nb/thr*`; only `death` becomes its own (first lost block). Anything kept per ship that grows with its blocks goes on the template while `e.death === e.tpl.death`.
+- Saved designs live in the browser's IndexedDB (26 Dec, `src/shared/designLibrary.js`; check with `tools/library-fill.mjs`): localStorage holds ~5 MB for everything, so nothing that grows with design size goes there.
 - The viewer is stateless: everything drawn is a pure function of replay time (scrubbing must work). Old replays must
   still open.
 - Never spread a big list into a call (`push(...b)`, `Math.max(...b)`): stack overflow past ~100k items.

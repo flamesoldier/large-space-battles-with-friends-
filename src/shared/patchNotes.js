@@ -8,6 +8,13 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-26-saved-designs', date: '26 Dec 2026', title: 'Saved designs no longer run out of room',
+    items: [
+      "Saving a design could fail once you had a few giant hulls saved: the browser's small storage was full. Saved designs are now kept somewhere with far more room, so you can keep saving.",
+      "Your existing saved designs move over by themselves the next time you open the game. They are still kept in this browser, so use Export to carry one to another device.",
+    ],
+  },
+  {
     id: '2026-12-26-huge-replays', date: '26 Dec 2026', title: 'Replays of enormous battles open again',
     items: [
       "The replay of a battle with tens of thousands of ships (28,597 at Hesennar) wouldn't open: the page ran out of memory and closed. It now opens in a few seconds.",

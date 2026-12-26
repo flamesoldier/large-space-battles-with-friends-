@@ -14,6 +14,26 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Saved designs no longer run out of room (owner, 26 Dec 2026: "My players said they couldnt save some designs when their local storage filled
+up")**, **not live yet** (on `v3-dev`, shown to him).
+- **Why**: the saved designs ("Library" in the designers, "Saved" in the Build windows) were one JSON text in the browser's localStorage
+  (`lsb.designs.v1`), which a browser caps at about 5 million characters for the whole game. A design is 1.33 characters a cell
+  (`encodeDesign`: base64), so a hull the size of an Aegis citadel (999 × 626) is 834,000 characters. Reproduced with the new
+  `tools/library-fill.mjs <designer page> [n]` (headless Chrome: two old saves in localStorage, a 999 × 626 hull on the bench, Save
+  pressed under 12 names): **the old page saved 5 and refused the 6th** ("Couldn't save: browser storage is unavailable").
+- **Fix** (new `src/shared/designLibrary.js`, used by `src/designer/app.js` and `src/galaxy/app.js`): the list lives in the browser's
+  IndexedDB (database `lsb-designs`; limited by disk space, not a fixed cap). What localStorage holds is brought over the first time a
+  page opens (by name, the newer save winning) and removed from localStorage only once it is safely written, which also frees the room
+  the designers' own autosave of the design on the bench needs. `library()` still answers at once (from memory); `saveLibrary()` writes
+  and tells the game's other open pages and frames (BroadcastChannel) to read it again, and the galaxy page reads it again when the
+  designer closes. Where IndexedDB can't be used (some private windows) it falls back to localStorage as before. The refusal message
+  now says what happened and to use Export.
+- **Measured** (same test, new page): 12 of 12 saved, the Library lists 14 (the two old ones came over), nothing left in localStorage,
+  still 14 after reloading the page. The galaxy page loads with no errors. `npm test` all pass; `npm run build` done.
+- Not changed: saved designs are still kept per browser (a phone and a computer each have their own). Keeping them on the server
+  instead was offered to him as a later step. Designs a player failed to save before this are not recovered.
+- Only tried in Chrome here, not Safari or Firefox.
+
 **A replay of 28,597 ships wouldn't open (owner, 26 Dec 2026, after the Hesennar merchant battle was fought: "The merchant battle didn't take to long
 I assume the merchants teleported away, but still my player couldn't load it do you have a fix for that? A simple fix would be to combine ships
 but let's not do that yet it would be better to get it working as it is")**, **live 26 Dec 2026** (his: "Great work! make it live").
