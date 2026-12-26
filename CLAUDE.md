@@ -165,6 +165,8 @@ Galaxy
 
 - **Shipyards are stacks** (25 Dec, `src/world/yards.js`): one record a design with a count `n`; never count records, use `countYards` / `yardN`.
 - A hull's blocks only ever go through `damageCell` or `makeChunk` (27 Dec): `resolveDamage` looks only at the blocks lost (`this.deaths`), so anything else that kills or removes a block must list it too.
+- A ship's `hp` / `types` are its design's, shared, until `ownHull` (27 Dec): call it before writing either, and never keep `e.hp` / `e.types` in a variable across a `damageCell`. Guns' `cells` and `blk` are shared too (`_recipe`): never write to them in place.
+- Memory is counted by grid squares (`server/game.mjs` `battleBytes`), and a replay stops at `REPLAY_MAX` (`cutReplay`; the battle goes on unrecorded). Check a giant battle's memory on a small copy (`next-battles.mjs --every 20`).
 - Declare every entity field in `makeEntity()`; the entity literal is at **127 properties**: 128+ gives every ship its
   own V8 hidden class (bench compute doubled). Put new per-ship data in an existing typed array (`mv`, `ang`) instead.
 - **A new block or weapon needs its own picture in the designer too** (15 Dec, his: no plain squares): a unit a line in `UNIT_ART`, a single

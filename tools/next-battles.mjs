@@ -11,6 +11,7 @@
 //   --until s  stop each battle after s battle seconds (a quick comparison of the same stretch, old code against new: the same
 //              "mark" printed means every ship is in the same place with the same damage)
 //   --prof a:b:file[,a:b:file]  profile only battle seconds a to b (the late, slow part of a long battle) into file (.cpuprofile, for prof-top)
+//   --replay-max n  stop recording the replay at n MB (battle.js REPLAY_MAX is 1,500), to try that on a small battle
 //   --phases   with each progress line, the ms a tick spent in each part of the step (damage, fighters, firing, rifts, shots, the rest)
 //   --every k  fight with every k-th ship of each design on each side only (a small copy of a huge battle with the same designs, to
 //              compare old code and new in seconds; its result means nothing)
@@ -54,7 +55,7 @@ for (let guard = 0; guard < 200000; guard++) {
     if (!LIST && k >= SKIP && fought < N) {
       fought++;
       const t0 = performance.now();
-      const b = new Battle({ designs: B.designs, ships: B.ships, seed: B.seed, maxTime: B.maxTime, ...battleOptions(B) });
+      const b = new Battle({ designs: B.designs, ships: B.ships, seed: B.seed, maxTime: B.maxTime, ...battleOptions(B), replayMax: Number(flag('--replay-max', 0)) * 1e6 });
       let last = t0, lastTick = 0, session = null, pi = 0;
       const ph = {}, PH = { resolveDamage: 'damage', updateFighters: 'fighters', fire: 'fire', stepRifts: 'rifts', updateProjectiles: 'shots', think: 'think', move: 'move', teamStats: 'stats', recordShoves: 'shoves', buildTeamGrids: 'side grids', buildClear: 'clear map', recordTracks: 'tracks', resolveCookoffs: 'cook-offs' };
       if (PHASES) { const gb = b.grid.build; ph.grid = 0; b.grid.build = function (x, y) { const t = performance.now(), r = gb.call(this, x, y); ph.grid += performance.now() - t; return r; }; }
@@ -83,10 +84,10 @@ for (let guard = 0; guard < 200000; guard++) {
       if (EVERY > 1) b.teamAlive.forEach((n, t) => { surv[t] = n; }); else
       for (const g of res.groups) surv[g.team ?? g.side] = (surv[g.team ?? g.side] || 0) + g.survived;
       let dead = 0;
-      for (const e of b.byId) if (e) for (let i = 0; i < e.hp.length; i++) if (e.types[i] && e.hp[i] <= 0) dead++;
+      dead = b.R.bdT.n; // (every block destroyed or gone with a wreck is recorded; unless the replay was cut short)
       // Every ship's place and every block's health, as one short mark: the same mark from old code and new means the same battle shot for shot.
       const h = createHash('sha1');
-      for (const e of b.byId) if (e) { h.update(Float64Array.of(e.x, e.y, e.a, e.dead ? 1 : 0)); h.update(new Uint8Array(e.hp.buffer, e.hp.byteOffset, e.hp.byteLength)); }
+      for (const e of b.byId) if (e) { h.update(Float64Array.of(e.x, e.y, e.a, e.dead ? 1 : 0)); if (!e.dead) h.update(new Uint8Array(e.hp.buffer, e.hp.byteOffset, e.hp.byteLength)); } // (a destroyed hull's blocks are let go: battle.js release)
       console.log(`   mark ${h.digest('hex').slice(0, 16)}`);
       console.log(`   fought ${(b.tick * DT).toFixed(0)} s in ${(ms / 1000).toFixed(1)} s (${(ms / b.tick).toFixed(0)} ms a tick), survivors ${JSON.stringify(surv)}, blocks destroyed ${dead}, ${(process.memoryUsage().rss / 1e9).toFixed(1)} GB`);
       if (OUT) {

@@ -77,11 +77,12 @@ export function lineOfFire(types, hp, w, h, cell, out, group = null) {
  * Cost is 64 checks per weapon plus one ray per slice that actually opened up.
  */
 export function updateLineOfFire(types, hp, w, h, out) {
-  const blk = out.blk;
+  let blk = out.blk;
   let changed = false;
   for (let k = 0; k < ARC_BINS; k++) {
     const c = blk[k];
     if (c < 0 || hp[c] > 0) continue;
+    if (out.shr) { blk = out.blk = blk.slice(); out.shr = false; } // shared with every ship of its design until now (battle.js _recipe, 27 Dec 2026)
     blk[k] = castRay(types, hp, w, h, out.ox, out.oy, out.bx0, out.by0, out.bx1, out.by1, k);
     changed = true;
   }

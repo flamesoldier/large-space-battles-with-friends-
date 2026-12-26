@@ -25,6 +25,16 @@ export const TRACK_EVERY = 4; // ship transform sample every 0.4 s (viewer uses 
 // record over this window, so pushed debris is drawn where the sim had it.
 export const SHOVE_EVERY = 3;
 export const MISSILE_EVERY = 3; // missile position sample every 0.3 s
+// A replay may grow to this many bytes of recorded events (27 Dec 2026; owner: "a battle finally crashed the server"): past it the
+// recording stops there (cutReplay) and the battle is fought on to its end unrecorded. The 1,710 giants and 350,000 fighters over
+// World Forge would have recorded about 2 GB every 150 s, ~12 GB in all: more than the server has. His biggest so far was 1.13 GB.
+export const REPLAY_MAX = 1.5e9;
+// What stops being recorded then: fighters' and missiles' paths, block deaths, explosions, beams, wrecks, rift hits. (Shots and pushed
+// debris go on: the battle reads those back. They are cut off when the replay is put together.)
+const CUT_COLS = ['gmRec', 'gmT', 'gmX', 'gmY', 'bdT', 'bdEnt', 'bdCell', 'bdCause', 'expT', 'expX', 'expY', 'expS',
+  'lasT', 'lasX', 'lasY', 'lasAng', 'lasLen', 'lasKind', 'lasTeam', 'lasHit', 'lasSrc', 'lasDst', 'lasSX', 'lasSY', 'lasDX', 'lasDY',
+  'chParent', 'chT0', 'chX', 'chY', 'chA', 'chVx', 'chVy', 'chVa', 'chMinI', 'chMinJ', 'chW', 'chH', 'chC0', 'chN', 'chCells', 'rkRift', 'rkK', 'rkT'];
+const NOPUSH = () => -1;
 export const POS_Q = 4; // position quantisation: 1/4 block
 const TWO_PI = Math.PI * 2;
 const ANG_Q = 2048 / Math.PI; // 4096 steps per turn
@@ -180,7 +190,7 @@ const LANCE_SPEED = WEAPON[BT.LANCE].speed;
 // Shrapnel against plating (owner, 15 Nov 2026): frame, armour and heavy armour take only this share of its damage.
 const FRAG_VS = WEAPON[BT.FLAK].vs;
 // e.mv slots (3.0 thruster placement, 9 Dec 2026): reverse / sideways speeds, turn rate each way, per-tick blend factors each way.
-const MV_BACK = 0, MV_UP = 1, MV_DOWN = 2, MV_TP = 3, MV_TN = 4, MV_KF = 5, MV_KB = 6, MV_KU = 7, MV_KD = 8, MV_KSTOP = 9, MV_HD = 10, MV_HDT = 11, MV_AP = 12, MV_AN = 13, MV_HX = 14, MV_HY = 15, MV_HT = 16, MV_SUM = 17, MV_HANG = 18, MV_GUN = 19, MV_PLT = 20, MV_OK = 21, MV_N = 22; // MV_HD / MV_HDT: a close-in ship's course and the tick it was set (see MELEE)
+const MV_BACK = 0, MV_UP = 1, MV_DOWN = 2, MV_TP = 3, MV_TN = 4, MV_KF = 5, MV_KB = 6, MV_KU = 7, MV_KD = 8, MV_KSTOP = 9, MV_HD = 10, MV_HDT = 11, MV_AP = 12, MV_AN = 13, MV_HX = 14, MV_HY = 15, MV_HT = 16, MV_SUM = 17, MV_HANG = 18, MV_GUN = 19, MV_PLT = 20, MV_OK = 21, MV_COW = 22, MV_N = 23; // MV_HD / MV_HDT: a close-in ship's course and the tick it was set (see MELEE)
 const LANCE_COOK_SCALE = BLOCKS[BT.LANCE].hp / COOKOFF.refHp;
 const LANCE_PAD = 20; // lanceCount: how far past a beam line's box ships are looked for
 const LANCE_ALLY_MARGIN = 0; // 0: ~1 in 3 shots hits an ally first, 4 enemies killed per ally (owner wants friendly fire); 5: almost never, but it holds fire far more
@@ -246,7 +256,7 @@ const LINE_PASS = 0.5, LINE_OUT = 150, LINE_RUN = 600;
 const FACE_KEEP = 0.7; // strafing: the hull turns off its course only if its thrusters still give this share of its speed that way
 
 // Every weapon object gets its line-of-fire fields up front (one object shape, see makeEntity).
-const arcFields = () => ({ popped: false, sq: 0, wv: 0, ft: -1, route: -1, rtT: 0, omni: false, buried: false, m0: 0, m1: 0, ox: 0, oy: 0, bx0: 1, by0: 1, bx1: 0, by1: 0, blk: null });
+const arcFields = () => ({ popped: false, sq: 0, wv: 0, ft: -1, route: -1, rtT: 0, omni: false, buried: false, m0: 0, m1: 0, ox: 0, oy: 0, bx0: 1, by0: 1, bx1: 0, by1: 0, blk: null, shr: false });
 
 // A guided missile that can't make the turn onto its target flies past and comes round again, at most
 // this many times, then gives up and flies straight (owner, 25 Nov 2026).
@@ -318,7 +328,9 @@ export class Battle {
   // teams: how many sides (each player in a free-for-all is its own side, up to MAX_TEAMS).
   // hostile(a, b): whether sides a and b fight; by default every side fights every other side.
   // Sides that don't fight each other are allies: their shots don't hurt each other.
-  constructor({ designs, ships, seed = 1, maxTime = 240, friendlyFire = false, teams = 2, hostile = null, horrors = 0 }) {
+  constructor({ designs, ships, seed = 1, maxTime = 240, friendlyFire = false, teams = 2, hostile = null, horrors = 0, replayMax = REPLAY_MAX }) {
+    this.replayMax = replayMax > 0 ? replayMax : REPLAY_MAX; // (tools and tests cut a small battle's replay)
+    this.repCut = -1; this.cutN = null; this.cutTrack = null; this.cutChunks = 0; // cutReplay
     // friendlyFire off: allied hulls still block shots (rounds stop on them), they just take no damage.
     this.friendlyFire = friendlyFire;
     this.designs = designs;
@@ -457,6 +469,10 @@ export class Battle {
     this.flakPops = []; // ship, cell pairs of flak cannon blocks destroyed this tick
     this.rifts = []; // open rifts (rift engine): { e, w, x, y, n, seed, rec, t0, alive, px, py } (see fireRift, stepRifts)
     this._rp = { x: 0, y: 0, vx: 0, vy: 0, r: 0, rr: 0, grow: 0 };
+    // 27 Dec 2026 (owner: "a battle finally crashed the server": 1,710 giants defending World Forge, 379.5M blocks, 13 GB before the
+    // first shot). A ship shares its design's blocks and their health (_hull0) until it is first damaged (ownHull; mv MV_COW), and its
+    // guns' block lists and lines of fire with every ship of its design (_recipe; a gun's blk is copied when it first changes, w.shr).
+    this._hull0 = new Map(); this._recipe = new Map();
     this.deaths = new Map(); // entity → the cells it has lost since resolveDamage last looked at it (27 Dec 2026: see stillWhole)
     this._touched = new Uint8Array(256);
     this.track = new Map(); // big hull that has lost blocks → its thrust and mass sums, kept up to date (blocks.js thrustTrack)
@@ -508,11 +524,19 @@ export class Battle {
 
   spawnShip(spec) {
     const d = this.designs[spec.design];
-    const e = this.makeEntity(SHIP, spec.team, d.w, d.h, d.cells.slice());
     // 3.0 admiral bonuses (owner, 9 Dec 2026): his own fleet's ships get hpK × block health (and shield) and dmgK × damage.
     // Both 1 for everyone else, so battles without admirals are exactly as before.
-    e.hpK = spec.hpK > 0 ? spec.hpK : 1; e.dmgK = spec.dmgK > 0 ? spec.dmgK : 1;
-    for (let i = 0; i < e.types.length; i++) if (e.types[i]) { e.hp[i] = BLOCKS[e.types[i]].hp * e.hpK; e.alive++; }
+    const hpK = spec.hpK > 0 ? spec.hpK : 1, hkey = spec.design + '|' + hpK;
+    let H0 = this._hull0.get(hkey); // the design's blocks at full health: every ship of it shares these until first damaged (ownHull)
+    if (!H0) {
+      const hp = new Float32Array(d.w * d.h);
+      let alive = 0;
+      for (let i = 0; i < d.cells.length; i++) if (d.cells[i]) { hp[i] = BLOCKS[d.cells[i]].hp * hpK; alive++; }
+      this._hull0.set(hkey, H0 = { hp, alive });
+    }
+    const e = this.makeEntity(SHIP, spec.team, d.w, d.h, d.cells, H0.hp);
+    e.hpK = hpK; e.dmgK = spec.dmgK > 0 ? spec.dmgK : 1;
+    e.alive = H0.alive;
     e.x = spec.x; e.y = spec.y; e.a = spec.a; e.c = Math.cos(e.a); e.s = Math.sin(e.a);
     e.design = spec.design;
     e.fixed = !!spec.fixed;
@@ -531,49 +555,75 @@ export class Battle {
     e.weapons = [];
     const volley = 3 + this.rng() * 10; // all missile launchers on a ship share one volley timer
     let launcher = 0;
-    for (let i = 0; i < e.types.length; i++) {
-      const t = e.types[i];
-      if (!isWeapon(t) || MULTIBLOCK[t]) continue;
-      const cd = t === BT.MISSILE || t === BT.GUIDED ? volley + 0.15 * launcher++ : this.rng() * 2;
-      e.weapons.push({ cell: i, cells: null, type: t, lx: (i % d.w) + 0.5 - d.w / 2, ly: ((i / d.w) | 0) + 0.5 - d.h / 2, cd, ...arcFields() });
+    let RC = this._recipe.get(spec.design);
+    if (RC) {
+      // Not the first ship of its design: the same guns and units in the same order with the same dice, their block lists and lines of
+      // fire shared with the first (27 Dec 2026; 3.4 million guns in the World Forge battle each had their own, 64 rays cast apiece).
+      for (const tw of RC.W) {
+        const t = tw.type;
+        let cd;
+        if (!tw.cells) cd = t === BT.MISSILE || t === BT.GUIDED ? volley + 0.15 * launcher++ : this.rng() * 2;
+        else if (t === BT.RIFT) cd = RIFT_W.charge + this.rng() * 3;
+        else { const cd0 = this.rng(); cd = t === BT.BAY ? 1 + cd0 * 2 : t === BT.AUTO ? cd0 * 0.6 : 4 + cd0 * 6; }
+        e.weapons.push({ ...tw, cd });
+      }
+      for (const [cells, lx, ly] of RC.pods) { (e.pods ||= Object.assign([], { up: 0 })).push({ cells, lx, ly, popped: false }); e.pods.up++; }
+      for (const [lx, ly, t, group] of RC.sums) { this._angelSpawn.push([e, lx, ly, t, group]); const U = this.sumUnits.get(e.id); if (U) U.push(group); else this.sumUnits.set(e.id, [group]); }
+      for (const [cells, lx, ly] of RC.gens) (e.gens ||= []).push({ cells, lx, ly, popped: false });
+    } else {
+      RC = { W: [], pods: [], sums: [], gens: [] };
+      for (let i = 0; i < e.types.length; i++) {
+        const t = e.types[i];
+        if (!isWeapon(t) || MULTIBLOCK[t]) continue;
+        const cd = t === BT.MISSILE || t === BT.GUIDED ? volley + 0.15 * launcher++ : this.rng() * 2;
+        e.weapons.push({ cell: i, cells: null, type: t, lx: (i % d.w) + 0.5 - d.w / 2, ly: ((i / d.w) | 0) + 0.5 - d.h / 2, cd, ...arcFields() });
+      }
+      // Multi-block weapons: each connected group of their blocks is one gun, aimed from its centre.
+      const seen = new Uint8Array(e.types.length);
+      for (let i = 0; i < e.types.length; i++) {
+        if (!MULTIBLOCK[e.types[i]] || seen[i]) continue;
+        const group = [i], t = e.types[i];
+        seen[i] = 1;
+        for (let k = 0; k < group.length; k++) {
+          const c = group[k], x = c % d.w;
+          for (const n of [x > 0 ? c - 1 : -1, x < d.w - 1 ? c + 1 : -1, c - d.w, c + d.w])
+            if (n >= 0 && n < e.types.length && !seen[n] && e.types[n] === t) { seen[n] = 1; group.push(n); }
+        }
+        if (t === BT.CARGO || t === BT.CLONE || isThruster(t)) continue; // unit thrusters (15 Dec 2026) push block by block (thrustInfo); merchant holds (piracy, 7 Dec 2026): cargo, not guns
+        if (t === BT.HORROR) { // horror pod (8 Dec 2026): no attack; it bursts when destroyed (releasePod)
+          let px = 0, py = 0;
+          for (const c of group) { px += (c % d.w) + 0.5 - d.w / 2; py += ((c / d.w) | 0) + 0.5 - d.h / 2; }
+          (e.pods ||= Object.assign([], { up: 0 })).push({ cells: group, lx: px / group.length, ly: py / group.length, popped: false });
+          RC.pods.push([group, px / group.length, py / group.length]);
+          e.pods.up++;
+          continue;
+        }
+        let sx = 0, sy = 0;
+        for (const c of group) { sx += (c % d.w) + 0.5 - d.w / 2; sy += ((c / d.w) | 0) + 0.5 - d.h / 2; }
+        if (t === BT.ANGEL || t === BT.DRAGON || t === BT.WITCH) { RC.sums.push([sx / group.length, sy / group.length, t, group]); this._angelSpawn.push([e, sx / group.length, sy / group.length, t, group]); const U = this.sumUnits.get(e.id); if (U) U.push(group); else this.sumUnits.set(e.id, [group]); continue; } // summons its creature at the start (constructor); it lives while the unit does (checkSummons)
+        if (t === BT.SHIELD) { // not a gun: it feeds the ship's shield pool
+          (e.gens ||= []).push({ cells: group, lx: sx / group.length, ly: sy / group.length, popped: false });
+          RC.gens.push([group, sx / group.length, sy / group.length]);
+          continue;
+        }
+        if (t === BT.RIFT) { // the rift engine needs no line of sight: it charges, then opens a rift (fireRift)
+          e.weapons.push({ cell: group[0], cells: group, type: t, lx: sx / group.length, ly: sy / group.length, cd: RIFT_W.charge + this.rng() * 3, ...arcFields(), omni: true });
+          continue;
+        }
+        // Fighter bays launch their opening wave early; plasma cannons charge for 4-10 s.
+        const cd0 = this.rng();
+        const wpn = { cell: group[0], cells: group, type: t, lx: sx / group.length, ly: sy / group.length, cd: t === BT.BAY ? 1 + cd0 * 2 : t === BT.AUTO ? cd0 * 0.6 : 4 + cd0 * 6, ...arcFields() };
+        if (t === BT.BAY) wpn.sq = WEAPON[BT.BAY].waves[0]; // fighters still to launch in this wave (wave index w.wv)
+        e.weapons.push(wpn);
+      }
+      for (const w of e.weapons) {
+        if (w.type !== BT.RIFT) lineOfFire(e.types, e.hp, e.w, e.h, w.cell, w, w.cells);
+        w.shr = w.blk !== null; // its line of fire is the design's from here on (arcs.js copies it when it first changes)
+        RC.W.push({ ...w });
+      }
+      this._recipe.set(spec.design, RC);
     }
-    // Multi-block weapons: each connected group of their blocks is one gun, aimed from its centre.
-    const seen = new Uint8Array(e.types.length);
-    for (let i = 0; i < e.types.length; i++) {
-      if (!MULTIBLOCK[e.types[i]] || seen[i]) continue;
-      const group = [i], t = e.types[i];
-      seen[i] = 1;
-      for (let k = 0; k < group.length; k++) {
-        const c = group[k], x = c % d.w;
-        for (const n of [x > 0 ? c - 1 : -1, x < d.w - 1 ? c + 1 : -1, c - d.w, c + d.w])
-          if (n >= 0 && n < e.types.length && !seen[n] && e.types[n] === t) { seen[n] = 1; group.push(n); }
-      }
-      if (t === BT.CARGO || t === BT.CLONE || isThruster(t)) continue; // unit thrusters (15 Dec 2026) push block by block (thrustInfo); merchant holds (piracy, 7 Dec 2026): cargo, not guns
-      if (t === BT.HORROR) { // horror pod (8 Dec 2026): no attack; it bursts when destroyed (releasePod)
-        let px = 0, py = 0;
-        for (const c of group) { px += (c % d.w) + 0.5 - d.w / 2; py += ((c / d.w) | 0) + 0.5 - d.h / 2; }
-        (e.pods ||= Object.assign([], { up: 0 })).push({ cells: group, lx: px / group.length, ly: py / group.length, popped: false });
-        e.pods.up++;
-        continue;
-      }
-      let sx = 0, sy = 0;
-      for (const c of group) { sx += (c % d.w) + 0.5 - d.w / 2; sy += ((c / d.w) | 0) + 0.5 - d.h / 2; }
-      if (t === BT.ANGEL || t === BT.DRAGON || t === BT.WITCH) { this._angelSpawn.push([e, sx / group.length, sy / group.length, t, group]); const U = this.sumUnits.get(e.id); if (U) U.push(group); else this.sumUnits.set(e.id, [group]); continue; } // summons its creature at the start (constructor); it lives while the unit does (checkSummons)
-      if (t === BT.SHIELD) { // not a gun: it feeds the ship's shield pool
-        (e.gens ||= []).push({ cells: group, lx: sx / group.length, ly: sy / group.length, popped: false });
-        continue;
-      }
-      if (t === BT.RIFT) { // the rift engine needs no line of sight: it charges, then opens a rift (fireRift)
-        e.weapons.push({ cell: group[0], cells: group, type: t, lx: sx / group.length, ly: sy / group.length, cd: RIFT_W.charge + this.rng() * 3, ...arcFields(), omni: true });
-        continue;
-      }
-      // Fighter bays launch their opening wave early; plasma cannons charge for 4-10 s.
-      const cd0 = this.rng();
-      const wpn = { cell: group[0], cells: group, type: t, lx: sx / group.length, ly: sy / group.length, cd: t === BT.BAY ? 1 + cd0 * 2 : t === BT.AUTO ? cd0 * 0.6 : 4 + cd0 * 6, ...arcFields() };
-      if (t === BT.BAY) wpn.sq = WEAPON[BT.BAY].waves[0]; // fighters still to launch in this wave (wave index w.wv)
-      e.weapons.push(wpn);
-    }
-    for (const w of e.weapons) if (w.type !== BT.RIFT) this.facing(e, w);
+    for (const w of e.weapons) if (w.type === BT.BAY) this.bayExit(e, w, true);
     if (e.gens) {
       e.shieldMax = shieldCap(e.gens.length) * e.hpK; e.shield = e.shieldMax; e.shieldRegen = shieldRegen(e.gens.length) * e.hpK;
       this.recShield(e);
@@ -581,6 +631,7 @@ export class Battle {
     e.track = [];
     e.t1 = 65535;
     this.refit(e);
+    e.mv[MV_COW] = 1; // its blocks are still the design's own (ownHull)
     this.teamAlive[e.team]++;
     this.teamStart[e.team]++;
     let worth = this._worth.get(spec.design);
@@ -589,9 +640,9 @@ export class Battle {
     this.teamStartWorth[e.team] += worth;
   }
 
-  makeEntity(kind, team, w, h, types) {
+  makeEntity(kind, team, w, h, types, hp = null) {
     const e = {
-      id: this.byId.length, kind, team, w, h, types, hp: new Float32Array(w * h), alive: 0,
+      id: this.byId.length, kind, team, w, h, types, hp: hp || new Float32Array(w * h), alive: 0,
       x: 0, y: 0, a: 0, vx: 0, vy: 0, va: 0, c: 1, s: 0,
       radius: Math.hypot(w, h) / 2, dead: false, retired: false, dirty: false, hubDead: false, _q: 0, t0: this.now,
       // Every field declared up front so ships and chunks share one object shape:
@@ -907,6 +958,7 @@ export class Battle {
       }
     }
     this.recordShoves();
+    for (let k = 0; k < this.ents.length; k++) if (this.ents[k].dead) this.release(this.ents[k]);
     this.ents = this.ents.filter((e) => !e.dead && !e.retired);
     this.grid.build(this.ents);
     this.buildTeamGrids();
@@ -923,6 +975,12 @@ export class Battle {
     if (this.hasCargo && this.tick % MERCHANT_ESCAPE_EVERY === 0) this.escapeMerchants();
     if (this.rifts.length) this.updateRifts();
     if (this.now % TRACK_EVERY === 0) this.recordTracks();
+    if (this.repCut < 0 && (this.tick & 15) === 15) { // has the replay outgrown what can be kept? (REPLAY_MAX)
+      const R = this.R;
+      let n = 0;
+      for (const k in R) n += R[k].n * R[k].a.BYTES_PER_ELEMENT;
+      if (n > this.replayMax) this.cutReplay();
+    }
 
     this.tick++;
     this.perf.ticks++;
@@ -5543,6 +5601,25 @@ export class Battle {
     return left;
   }
 
+  /**
+   * A destroyed ship or wreck leaving the battle (27 Dec 2026): byId keeps it for ever (ids, the replay's ship list), but a dead giant's
+   * 2-3 MB of blocks need not stay with it: 2 GB by the end of the World Forge battle. Its blocks read as nothing there and no health,
+   * which is what a destroyed hull's are (its live blocks all went into wrecks), from one shared run of zeros: never written to
+   * (damageCell stops at health 0).
+   */
+  release(e) {
+    const n = e.w * e.h;
+    if (!this._zeroHp || this._zeroHp.length < n) { this._zeroHp = new Float32Array(n); this._zeroTy = new Uint8Array(n); }
+    e.hp = this._zeroHp.subarray(0, n); e.types = this._zeroTy.subarray(0, n); // (its tile maps stay: a sixteenth the size, and a fighter may still be steering by them)
+    if (e.mv !== null) e.mv[MV_COW] = 0;
+    this.track.delete(e);
+  }
+
+  /** A ship about to lose health or blocks for the first time: from here its blocks and their health are its own (see _hull0). */
+  ownHull(e) {
+    e.hp = e.hp.slice(); e.types = e.types.slice(); e.mv[MV_COW] = 0;
+  }
+
   damageCell(e, i, dmg, m = 1) {
     const before = e.hp[i];
     if (before <= 0) return;
@@ -5554,6 +5631,7 @@ export class Battle {
       if (dmg <= 0) return;
     }
     if (tally) this.tally(e, by, dmg < before ? dmg : before);
+    if (e.mv !== null && e.mv[MV_COW] === 1) this.ownHull(e);
     e.hp[i] = before - dmg;
     this.lastDamage = this.now;
     if (e.hp[i] > 0) return;
@@ -6282,6 +6360,7 @@ export class Battle {
     if (e.ward) e.ward.escortCount--;
     e.t1 = this.now;
     this.teamAlive[e.team]--;
+    if (e.mv !== null && e.mv[MV_COW] === 1) this.ownHull(e);
     for (let i = 0; i < e.types.length; i++) if (e.types[i] && e.hp[i] > 0) { e.hp[i] = 0; e.types[i] = 0; }
     e.alive = 0;
     this.teleports.push([e.id, this.now]);
@@ -6297,6 +6376,7 @@ export class Battle {
     }
     const cw = maxI - minI + 1, ch = maxJ - minJ + 1;
     const lcx = (minI + maxI + 1) / 2 - pw / 2, lcy = (minJ + maxJ + 1) / 2 - p.h / 2;
+    if (p.mv !== null && p.mv[MV_COW] === 1) this.ownHull(p);
     const e = this.makeEntity(CHUNK, p.team, cw, ch, new Uint8Array(cw * ch));
     e.parent = p.id;
     // Replays describe every wreck in the grid of the ship it first broke off (the viewer looks its
@@ -6395,7 +6475,25 @@ export class Battle {
     R.bdT.push(this.now); R.bdEnt.push(ent); R.bdCell.push(cell); R.bdCause.push(cause);
   }
 
+  /**
+   * The replay has reached REPLAY_MAX: it ends here. Called at the end of a tick; the battle goes on exactly as it would have (what
+   * it reads back from the recording, shots and pushed debris, is still written) and toReplay hands over only what was recorded up to
+   * now, as a replay of this.repCut ticks marked meta.cut (the viewer says the recording stops there and how long the battle went on).
+   */
+  cutReplay() {
+    const R = this.R, S = this.shipCount, Fi = this.Fi;
+    for (let i = 0; i < Fi.n; i++) this.fighterPoint(i, this.now); // where each fighter is as it ends
+    this.repCut = this.tick + 1; // (this tick is done: step() counts it next)
+    this.cutN = {};
+    for (const k in R) this.cutN[k] = R[k].n;
+    this.cutTrack = new Int32Array(S);
+    for (let k = 0; k < S; k++) this.cutTrack[k] = this.byId[k].track.length;
+    this.cutChunks = this.byId.length - S;
+    for (const k of CUT_COLS) R[k].push = NOPUSH;
+  }
+
   recordTracks() {
+    if (this.repCut >= 0) return;
     for (const e of this.ents)
       if (e.kind === SHIP && !e.dead)
         e.track.push(Math.round(e.x * POS_Q), Math.round(e.y * POS_Q), Math.round(e.a * ANG_Q));
@@ -6420,14 +6518,15 @@ export class Battle {
     const tStart = new Uint32Array(S), tCount = new Uint32Array(S);
     const x0 = new Int32Array(S), y0 = new Int32Array(S), a0 = new Int16Array(S);
     let total = 0;
-    for (let k = 0; k < S; k++) total += this.byId[k].track.length / 3 - 1;
+    const CT = this.cutTrack; // (a replay cut short, cutReplay: each ship's track as far as it was then)
+    for (let k = 0; k < S; k++) total += (CT ? CT[k] : this.byId[k].track.length) / 3 - 1;
     // Stored as three separate streams (x, y, angle): similar values together compress better.
     const deltas = new Int16Array(total * 3);
     const dX = deltas.subarray(0, total), dY = deltas.subarray(total, 2 * total), dA = deltas.subarray(2 * total);
     let o = 0;
     const clamp16 = (v) => (v > 32767 ? 32767 : v < -32768 ? -32768 : v);
     for (let k = 0; k < S; k++) {
-      const e = this.byId[k], tr = e.track, n = tr.length / 3;
+      const e = this.byId[k], tr = e.track, n = (CT ? CT[k] : tr.length) / 3;
       team[k] = e.team; design[k] = e.design; t1[k] = e.t1;
       tStart[k] = o; tCount[k] = n;
       x0[k] = tr[0]; y0[k] = tr[1]; a0[k] = tr[2] & 4095;
@@ -6446,14 +6545,15 @@ export class Battle {
       shipX0: x0, shipY0: y0, shipA0: a0, trackDelta: deltas,
     };
     for (const [k, c] of Object.entries(this.R)) {
-      cols[k] = c.done();
+      cols[k] = this.cutN ? c.a.slice(0, this.cutN[k]) : c.done();
     }
     // Beam entity ids fit in 16 bits in almost every battle: store them that way (0xffff = none).
     if (this.byId.length < 0xffff)
       for (const k of ['lasSrc', 'lasDst']) cols[k] = Uint16Array.from(cols[k], (v) => (v === NONE ? 0xffff : v));
     const meta = {
       version: 1, friendlyFire: this.friendlyFire, trackTotal: total, evQ: this.evQ, dt: DT, trackEvery: TRACK_EVERY, shoveEvery: SHOVE_EVERY, velQ: VEL_Q, missileEvery: MISSILE_EVERY, posQ: POS_Q, angQ: ANG_Q,
-      ticks: this.tick, shipCount: S, chunkCount: this.byId.length - S,
+      ticks: this.repCut >= 0 ? this.repCut : this.tick, shipCount: S, chunkCount: this.repCut >= 0 ? this.cutChunks : this.byId.length - S,
+      ...(this.repCut >= 0 ? { cut: { ticks: this.tick } } : {}), // recorded as far as `ticks`; the battle went on to cut.ticks
       autoFlightMs: 1, earlyShots: 1, shotSpeed: [WEAPON[BT.CANNON].speed, WEAPON[BT.MISSILE].speed, WEAPON[BT.LANCE].speed, WEAPON[BT.GUIDED].speed, FIGHTER.speed, WEAPON[BT.FLAK].speed, WEAPON[BT.FLAK].fragSpeed, WEAPON[BT.AUTO].speed, RIFT_W.speed, HORROR.speed, ANGEL.speed, DRAGON.speed, DRAGON.fire, WITCH.speed, WITCH.hex], fighterSpeed: FIGHTER.speed, rift: { radius: RIFT_W.radius, orbit: RIFT_W.orbit, swirl: RIFT_W.swirl },
       designs: this.designs.map((d) => ({ name: d.name, cls: d.cls, stance: d.stance, w: d.w, h: d.h, hub: d.hub, cells: Array.from(d.cells) })),
       survivors: [...this.teamAlive], teams: this.nT,

@@ -89,7 +89,23 @@ const AHEAD_WORKERS = Number.isInteger(Number(process.env.LSB_BATTLE_WORKERS)) &
 // WORKER_BYTES 200 → 600 MB (26 Dec 2026): a battle among its own side's defences may now keep up to 384 MB of route maps
 // (battle.js NAV_KEEP_BYTES) instead of working them out again and again.
 const SHIP_BYTES = 170e3, WORKER_BYTES = 600e6, MAIN_BYTES = 800e6, MEM_SHARE = 0.85;
-const battleBytes = (ships) => ships * SHIP_BYTES + WORKER_BYTES;
+// + for every square of every ship's design grid (27 Dec 2026; owner: "a battle finally crashed the server"): 1,710 giant ships
+// defending World Forge were counted as 2,907 ships = 1.1 GB and needed 13 GB before the first shot (measured on a 1-in-20 copy), so
+// the battle ran beside others on a worker's usual 4 GB of heap, then alone into the server's 24 GB. Ships now share their design's
+// blocks until damaged (battle.js _hull0) and a replay stops growing at REPLAY_MAX, so that battle should need 10-17 GB at its worst:
+// CELL_BYTES a square for the battle (a damaged ship's own blocks 5, its tile maps and thrust sums, the wreck it leaves, its guns) and
+// REPLAY_CELL more, up to REPLAY_ROOM, for the recording and the copies made of it when it is put together. Counting high only means
+// fewer battles are fought ahead beside a giant one.
+const CELL_BYTES = 16, REPLAY_CELL = 20, REPLAY_ROOM = 4.5e9, BIG_BATTLE = 2e9;
+export function battleBytes(B) {
+  if (B._bytes === undefined) {
+    const per = new Map();
+    let cells = 0;
+    for (const s of B.ships) { let c = per.get(s.design); if (c === undefined) { const d = B.designs[s.design]; per.set(s.design, c = d ? d.w * d.h : 0); } cells += c; }
+    Object.defineProperty(B, '_bytes', { value: B.ships.length * SHIP_BYTES + cells * CELL_BYTES + Math.min(REPLAY_ROOM, cells * REPLAY_CELL) + WORKER_BYTES, enumerable: false }); // (not sent to the worker with it)
+  }
+  return B._bytes;
+}
 const AHEAD_MS = 3 * 60e3, AHEAD_EVENTS = 400, AHEAD_EVERY = 15e3;
 // Catching up on many events at once (after a long battle, a jump ahead, a fast game; owner, 14 Dec 2026): players are
 // told and the game saved at most every TELL_MS instead of after every event (a battle's result at once), and every
@@ -414,8 +430,9 @@ export class Game {
   /** Start a battle in a worker thread (the real one, or one fought ahead). Returns its job. */
   startJob(B, key, ahead, alone = false) {
     // alone: a battle's second go gets most of the server's memory (a worker may use ~4 GB by itself otherwise)
-    const limits = alone ? { resourceLimits: { maxOldGenerationSizeMb: Math.max(2048, Math.floor((this.memory * MEM_SHARE - MAIN_BYTES) / 1048576)) } } : {};
-    const job = { key, B, ships: B.ships.length, ahead, out: undefined, onProgress: null, heard: Date.now(), fail: null, worker: new Worker(this.worker, limits) };
+    // (27 Dec 2026: a battle counted at over BIG_BATTLE gets that heap from its first go; the count is what decides how many are fought at once)
+    const limits = alone || battleBytes(B) > BIG_BATTLE ? { resourceLimits: { maxOldGenerationSizeMb: Math.max(2048, Math.floor((this.memory * MEM_SHARE - MAIN_BYTES) / 1048576)) } } : {};
+    const job = { key, B, ships: B.ships.length, bytes: battleBytes(B), ahead, out: undefined, onProgress: null, heard: Date.now(), fail: null, worker: new Worker(this.worker, limits) };
     const w = job.worker;
     job.promise = new Promise((resolve) => {
       let settled = false;
@@ -505,7 +522,7 @@ export class Game {
         if (this.jobs.has(key) || this.guard.suspects.has(key)) continue;
         const busy = [...this.jobs.values()].filter((j) => j.worker);
         if (busy.filter((j) => j.ahead).length >= this.ahead.workers) break;
-        if (busy.reduce((x, j) => x + battleBytes(j.ships), 0) + battleBytes(B.ships.length) > room) continue;
+        if (busy.reduce((x, j) => x + j.bytes, 0) + battleBytes(B) > room) continue;
         this.startJob(B, key, true);
         this.ahead.most = Math.max(this.ahead.most, busy.length + 1);
       }

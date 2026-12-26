@@ -140,6 +140,10 @@ async function show(bytes) {
   await paint();
   const d0 = performance.now();
   model = m;
+  if (m.meta.cut) { // a battle too big to record whole (battle.js REPLAY_MAX, 27 Dec 2026): the replay stops part way and says so
+    const mmss = (ticks) => { const s = Math.round(ticks * m.dt); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+    document.querySelector('.brand span').textContent = `Too big to record whole: the replay stops at ${mmss(m.meta.ticks)}. The battle went on to ${mmss(m.meta.cut.ticks)}.`;
+  }
   buildSides(model.teams, pendingNames);
   if (model.meta.horror && model.meta.horror.team < model.teams) { // 8 Dec 2026: the interdimensional horrors' own side
     const box = document.querySelectorAll('.sides .side')[model.meta.horror.team];

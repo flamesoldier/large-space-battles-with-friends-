@@ -14,6 +14,55 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**A battle too big for the server's memory (owner, 27 Dec 2026 08:34: "this is a great change! a battle finally crashed the server can you
+optimize some more so it would not crash", with a balance download of 08:32 Sydney)**, on `v3-dev`, **not live yet** (nor is the entry
+below: `main` was still b8b0d05, so the crash was on the old code).
+- **The battle** (`tools/next-battles.mjs --list`, #0): Ciggith's 1,197 small ships attack Leigh's World Forge, held by 1,710 giants (300
+  Mobile Aurora Rift Cube, 600 Mobile Aegis Star Citadel Aurora Rift, 270 Flak Cube Max, 540 Mobile Aegis Horror Ball): 2,907 ships,
+  **379.5M blocks** (838M grid squares), 3.4 million guns, 5,400 rift engines, ~350,000 fighters. "please?" was 47.6M blocks.
+- **Why it crashed** (measured on a 1-in-20 copy, `--every 20`, × 20): 13 GB before the first shot (block health 3.35 GB, block types 0.84,
+  each gun's own 64-entry line of fire 0.87 + 0.7 of headers, each multi-block gun's own list of its blocks 0.89, 3.4M gun objects), while
+  `server/game.mjs` counted it by ships: 2,907 × 170 KB + 600 MB = **1.1 GB**. So its first go ran beside other battles on a worker's
+  usual 4 GB heap, its second alone into the 24 GB. Had it got going, its replay would have been ~16 GB (the copy fought to the end:
+  904 s, 813 MB of replay, 2.6 GB of memory; two thirds of a replay is fighters' paths, 12 bytes a fighter every 0.3 s).
+- **Changed, same battle shot for shot** (the small copy of "please?" still marks ddef6543b4cb4d62 with `LSB_NO_TRACK=1`, the World Forge
+  copy 794c4977065e5665 before and after, bench 300 v 300 the same output, `npm test` passes):
+  - Ships share their design's blocks and full health until first damaged (`battle.js` `_hull0`, `ownHull`, `mv` `MV_COW`; `makeEntity`
+    takes the shared health). The only writers of a ship's `hp` / `types` are `damageCell`, `makeChunk` and `teleport`: each calls
+    `ownHull` first. Nothing keeps a reference to `e.hp` / `e.types` across a `damageCell`.
+  - The first ship of a design builds its guns as before; the rest take them from that recipe (`_recipe`): the same guns and units in the
+    same order with the same dice, sharing the block lists (`w.cells`, pods, generators, summoning units) and each gun's line of fire
+    (`w.blk`, copied when it first changes: `w.shr`, `arcs.js` `updateLineOfFire`). No 64 rays cast per gun per ship: setting up the copy
+    took 9.6 → 4.3 s. Bay exits are still worked out per ship (`bayExit`).
+  - Setup memory of the copy: heap 187 → 83 MB, arrays 463 → 219 MB (about 180 of that is grids that don't grow with the ships): the
+    whole battle about 13 → 2.5 GB before the first shot.
+  - A destroyed ship or wreck gives its blocks back when it leaves the battle (`release`: `byId` keeps every entity for ever, and a dead
+    giant held 2-3 MB; its `hp` / `types` become views of one shared run of zeros, which is what a destroyed hull reads as). The copy
+    ended with 103 MB of dead giants = 2 GB at full size. `next-battles.mjs`'s mark no longer counts destroyed hulls' blocks (old code
+    and new are both marked with the new tool: "please?" copy 7f1a4efb655ce950 from both).
+- **Changed, the server** (`server/game.mjs` `battleBytes(B)`): a battle is counted by its ships' grid squares too (16 bytes a square + 20
+  more, up to 4.5 GB, for the replay), not by ships alone: World Forge 1.1 → 18.9 GB, so nothing is fought ahead beside it, and any battle
+  counted over 2 GB (`BIG_BATTLE`) gets the big heap from its first go.
+- **Changed, what players see (his to approve)**: a replay stops growing at `REPLAY_MAX` 1.5 GB of recorded events (his biggest so far:
+  1.13 GB). `cutReplay` ends the recording there; the battle is fought on to its end exactly as it would have been (same mark with the
+  replay cut at 15 MB) and counts as usual; the replay plays up to the cut and its heading says "Too big to record whole: the replay stops at
+  1:31. The battle went on to 3:20." (`meta.cut`, `src/viewer/app.js`). Shots and pushed debris are still written after the cut (the battle
+  reads them back: `shotT0`, `sv*`) and dropped when the replay is put together. World Forge would be cut about two minutes in. Tried
+  first and taken out again: thinning fighters' paths past 50,000 fighters (halved the copy's replay, not enough alone, and changes the
+  look of what is recorded).
+- **Measured after** (the copy with the cut at 75 MB = 1.5 GB ÷ 20, fought to its end, memory counted after a garbage collection every
+  20 s): 0.30 GB at the start (was 0.65), 1.25 GB at the end (2.6 GB before, with the whole 813 MB replay; its replay now 80 MB, same mark
+  a1d01ac179eacd24 = the battle itself untouched). Of that about 0.42 GB is grids and maps that don't grow with the ships. At the end:
+  151,732 hulls and pieces ever made (their objects, ~1.1 KB each, are the heap: 378 MB), damaged giants' own blocks 78 MB, dead giants'
+  103 MB (now given back), tile maps 51 MB, shots still recorded for the battle to read back 41 MB, thrust sums 27 MB. Whole battle,
+  × 20 on what grows: **about 15–18 GB at its worst** on a 24 GB server, plus ~3 GB for a moment when the replay is put together. Not
+  run at full size here (8 GB machine). Railway Pro stops at 24 GB a replica (48 GB is Enterprise): no more to be had there.
+- **Not fixed: the time.** The copy takes 1,530 s for its 904 s (169 ms a tick, new code): the whole battle about 8.5 hours on this machine
+  if it scales evenly, the game waiting all the while. The attackers are gone inside 5 minutes; the other 10 are the garrison against
+  the ~27,000 horrors its own rift engines let out (the copy's garrison goes 86 → 49 ships). Shortening that is a rule of his (asked
+  26 Dec, 1 horror a rift instead of 5: not answered).
+- **Tools**: `next-battles.mjs --replay-max n` (MB). The Railway logs of the crash were not seen.
+
 **The biggest battles worked out about twice as fast (owner, 27 Dec 2026: "the server is 3 hours behind working out these battles I've
 paused the server… we have to get a big win here to catch up and be able to keep playing i don't want to sacrifice anything to do with
 battle experience such as reducing numbers happy to use more resources", with his balance download of 26 Dec 23:32 Sydney)**, on `v3-dev`,

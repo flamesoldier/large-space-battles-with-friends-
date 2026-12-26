@@ -12,6 +12,8 @@ export const PATCH_NOTES = [
     items: [
       "The server now works out battles full of giant ships, Doomsday Rift Engines, horrors and swarms of fighters about twice as fast, so the game falls behind far less after one. Nothing was cut to do it: the same ships, the same numbers of everything, the same rules.",
       "Battles look and play exactly as before. Ordinary battles are worked out as fast as they were.",
+      "A battle with thousands of giant ships no longer runs the server out of memory: ships share what they have in common until they are damaged. The battle itself is the same.",
+      "A battle too big to record whole (far bigger than any so far) is still fought to the end and counts as usual, but its replay stops part way and says so at the top: \"the replay stops at 2:10. The battle went on to 15:00.\"",
     ],
   },
   {
