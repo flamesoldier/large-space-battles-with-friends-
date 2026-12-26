@@ -8,6 +8,13 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-27-faster-giants', date: '27 Dec 2026', title: 'The biggest battles are worked out about twice as fast',
+    items: [
+      "The server now works out battles full of giant ships, Doomsday Rift Engines, horrors and swarms of fighters about twice as fast, so the game falls behind far less after one. Nothing was cut to do it: the same ships, the same numbers of everything, the same rules.",
+      "Battles look and play exactly as before. Ordinary battles are worked out as fast as they were.",
+    ],
+  },
+  {
     id: '2026-12-26-rifts-stop', date: '26 Dec 2026', title: 'Rift engines stop once the enemy has run',
     items: [
       "Fixed: Doomsday Rift Engines kept opening rifts on the last fleeing ships of a beaten fleet, and every rift let more horrors through. One battle got over 12,000 horrors this way and held the game up for a long time. Rifts now only open on enemies that are still fighting.",

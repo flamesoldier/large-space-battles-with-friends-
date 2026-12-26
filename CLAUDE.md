@@ -164,6 +164,7 @@ Galaxy
 ## Engineering rules learned the hard way
 
 - **Shipyards are stacks** (25 Dec, `src/world/yards.js`): one record a design with a count `n`; never count records, use `countYards` / `yardN`.
+- A hull's blocks only ever go through `damageCell` or `makeChunk` (27 Dec): `resolveDamage` looks only at the blocks lost (`this.deaths`), so anything else that kills or removes a block must list it too.
 - Declare every entity field in `makeEntity()`; the entity literal is at **127 properties**: 128+ gives every ship its
   own V8 hidden class (bench compute doubled). Put new per-ship data in an existing typed array (`mv`, `ang`) instead.
 - **A new block or weapon needs its own picture in the designer too** (15 Dec, his: no plain squares): a unit a line in `UNIT_ART`, a single
@@ -181,7 +182,7 @@ Galaxy
 - The server's own thread answers the players: nothing heavy on it (battles, the look-ahead and replay compression run
   in workers; `catchUp` breathes). Faster than 1× the clock waits for the world (`HOLD_MS`); at 1× it never does.
 - Compare battle compute side by side (old and new at the same time): one run after another varies ±5% here.
-- Slow battles: measure the owner's real ones (26 Dec, `tools/next-battles.mjs` on his balance download; the bench's fleets hid a 5× cost). A speed-only change must print the same "mark" as the old code.
+- Slow battles: measure the owner's real ones (26 Dec, `tools/next-battles.mjs` on his balance download; the bench's fleets hid a 5× cost). A speed-only change must print the same "mark" as the old code (`--every 12` = a small copy in a minute; `LSB_NO_TRACK=1` turns off the one exception, big damaged hulls' tracked mass sums, 27 Dec; `LSB_REFIT_CHECK=1` checks every quick refit).
 - Battles depend only on their scenario (`battleKey`): that's what lets battles be fought ahead in parallel and orders
   go through during a battle. Don't add hidden state (e.g. ids from `world.nextId`) to a battle's seed.
 

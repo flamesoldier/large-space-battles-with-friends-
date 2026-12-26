@@ -50,6 +50,38 @@ export function riftParticle(k, n, seed, a, out, W = RIFT_W) {
   return true;
 }
 
+/**
+ * riftParticle's x and y alone, the very same sums (27 Dec 2026): the battle asks this for every projectile of every open rift each
+ * tick (1,200 rifts of 2,000 in the owner's "please?"), and needs nothing else until the release.
+ */
+export function riftXY(k, n, seed, a, out, W = RIFT_W) {
+  const s = riftSpawnAt(k, n, W);
+  if (a < s) return false;
+  const T = W.swirl, h1 = riftHash(seed, k, 1), h2 = riftHash(seed, k, 2), h3 = riftHash(seed, k, 3), h5 = riftHash(seed, k, 5);
+  const rho = W.radius * (0.28 + 0.22 * h1), dir = h3 < 0.5 ? 1 : -1;
+  const tau = a - s, phi = h2 * 6.283 + dir * PREC * a, cd = rho * (1 + 0.5 * (h5 - 0.5));
+  const L = W.orbit * (tau + (ACCEL * (a * a - s * s)) / (2 * T));
+  const th = phi + Math.PI + (dir * L) / rho;
+  out.x = Math.cos(phi) * cd + Math.cos(th) * rho; out.y = Math.sin(phi) * cd + Math.sin(th) * rho;
+  return true;
+}
+
+/**
+ * Each projectile's loop (27 Dec 2026): the circle it flies has radius rho[k] and its centre goes slowly round the eye, at
+ * (bx·cos − d·by·sin, by·cos + d·bx·sin) with the angle RIFT_PREC × seconds open and d = dr[k] (which way round). The battle uses
+ * it to tell, without working out where the projectile is, that nothing is near enough for it to hit. Float32: a bound, not a place.
+ */
+export const RIFT_PREC = PREC;
+export function riftLoops(n, seed, W = RIFT_W) {
+  const bx = new Float32Array(n), by = new Float32Array(n), rho = new Float32Array(n), dr = new Int8Array(n);
+  for (let k = 0; k < n; k++) {
+    const h1 = riftHash(seed, k, 1), h2 = riftHash(seed, k, 2), h3 = riftHash(seed, k, 3), h5 = riftHash(seed, k, 5);
+    const r = W.radius * (0.28 + 0.22 * h1), cd = r * (1 + 0.5 * (h5 - 0.5)), phi = h2 * 6.283;
+    bx[k] = Math.cos(phi) * cd; by[k] = Math.sin(phi) * cd; rho[k] = r; dr[k] = h3 < 0.5 ? 1 : -1;
+  }
+  return { bx, by, rho, dr };
+}
+
 /** Release speed of projectile k, as a share of W.speed (85–115%, in 0.5% steps so the replay holds it exactly). */
 export function riftSpeedStep(seed, k) {
   return 170 + Math.floor(riftHash(seed, k, 4) * 61); // × W.speed / 200

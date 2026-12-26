@@ -138,33 +138,29 @@ let OUT = new Uint8Array(0);
  * scratch array (valid until the next call).
  */
 export const EX_BACK = 1, EX_FRONT = 2, EX_TOP = 4, EX_BOTTOM = 8;
-function exposure(cells, w, h, hp) {
+function exposure(cells, w, h, hp, out = null) {
   const n = w * h;
-  if (OUT.length < n) OUT = new Uint8Array(n);
-  const out = OUT;
+  if (!out) { if (OUT.length < n) OUT = new Uint8Array(n); out = OUT; }
   out.fill(0, 0, n);
-  // Walking in from the edge: ok = nothing in the way yet; u = only one run of unit-thruster blocks of kind k in the way (its own
-  // unit, for the next blocks of that run).
+  for (let y = 0; y < h; y++) { exWalk(out, cells, hp, y * w, 1, w, EX_BACK); exWalk(out, cells, hp, y * w + w - 1, -1, w, EX_FRONT); }
+  for (let x = 0; x < w; x++) { exWalk(out, cells, hp, x, w, h, EX_TOP); exWalk(out, cells, hp, (h - 1) * w + x, -w, h, EX_BOTTOM); }
+  return out;
+}
+/**
+ * One line of exposure(): in from the edge at cell i, `count` cells `stride` apart. ok = nothing in the way yet; u = only one run of
+ * unit-thruster blocks of kind k in the way (its own unit, for the next blocks of that run). Once something is in the way and it
+ * isn't a unit thruster's own run, nothing further in can see out: it stops there (26 Dec 2026).
+ */
+function exWalk(out, cells, hp, i, stride, count, bit) {
   let ok = 1, u = 0, k = 0;
-  const step = (i, bit) => {
+  for (let m = 0; m < count && (ok || u); m++, i += stride) {
     const t = cells[i], live = t && !(hp && hp[i] <= 0);
     if (ok || (u && t === k)) out[i] |= bit;
-    if (!live) { if (!ok && t !== k) u = 0; return; } // a destroyed block of its own unit is a gap, not a wall (15 Dec 2026 fix)
+    if (!live) { if (!ok && t !== k) u = 0; continue; } // a destroyed block of its own unit is a gap, not a wall (15 Dec 2026 fix)
     if (t === BT.MEGA || t === BT.GIGA || t === BT.TERA) { if (ok) { u = 1; k = t; } else if (t !== k) u = 0; }
     else u = 0;
     ok = 0;
-  };
-  for (let y = 0; y < h; y++) {
-    const r = y * w;
-    // (once something is in the way and it isn't a unit thruster's own run, nothing further in can see out: stop there, 26 Dec 2026)
-    ok = 1; u = 0; for (let x = 0; x < w && (ok || u); x++) step(r + x, EX_BACK);
-    ok = 1; u = 0; for (let x = w - 1; x >= 0 && (ok || u); x--) step(r + x, EX_FRONT);
   }
-  for (let x = 0; x < w; x++) {
-    ok = 1; u = 0; for (let y = 0; y < h && (ok || u); y++) step(y * w + x, EX_TOP);
-    ok = 1; u = 0; for (let y = h - 1; y >= 0 && (ok || u); y--) step(y * w + x, EX_BOTTOM);
-  }
-  return out;
 }
 /** Total thrust of the working thrusters. `alive(i)` absent = every block counts; `mark` (optional Uint8Array) gets 1 per working thruster. */
 export function outerThrust(cells, w, h, hp = null, mark = null) {
@@ -240,9 +236,13 @@ export function thrustInfo(cells, w, h, hp = null, mark = null) {
   const I = Math.max(1, mr - M * (cx * cx + cy * cy) + M / 6); // + each block's own (a unit square: m/6)
   const info = { all: 0, fwd: 0, back: 0, up: 0, down: 0, tp: 0, tn: 0, mass, I, cx, cy };
   if (!thr) return info;
-  const out = exposure(cells, w, h, hp);
-  for (let i = 0; i < n; i++) {
-    const t = cells[i];
+  return thrusterPush(info, cells, w, hp, exposure(cells, w, h, hp), mark, null, n);
+}
+/** thrustInfo's second half: what each working thruster adds (out: exposure's bits; list: the cells to look at, in order, or null for all n). */
+function thrusterPush(info, cells, w, hp, out, mark, list, n) {
+  const cx = info.cx, cy = info.cy, m = list ? list.length : n;
+  for (let k = 0; k < m; k++) {
+    const i = list ? list[k] : k, t = cells[i];
     if (!isThruster(t) || (hp && hp[i] <= 0)) continue;
     const e = out[i];
     if (mark) mark[i] = e;
@@ -262,6 +262,98 @@ export function thrustInfo(cells, w, h, hp = null, mark = null) {
     info.tp += p; info.tn += q;
   }
   return info;
+}
+
+// A big hull losing blocks all battle (27 Dec 2026; owner: "the server is 3 hours behind working out these battles"). thrustInfo goes
+// over every block of the hull, twice, each time one is lost: 6 ms for a 400,000-block ship, and "please?" had 200 of them hit every
+// tick. Here the hull is gone over once (thrustTrack) and after that only the blocks it lost are looked at (thrustLost), which needs
+// sums that come out the same whatever order blocks are taken off in. Sums of the masses as they are don't (4/9 isn't a whole number
+// of anything a computer adds exactly), so every mass is counted in whole MASS_Q-ths (36ths: every mass is some of those) and blocks
+// stand at half-block places counted in halves: whole numbers all through, exact up to 2^53. What comes out (thrustNow) differs from
+// thrustInfo's in about the 15th digit; a tracked hull uses only this, so however it was reached the answer is the same.
+const MASSQ = new Float64Array(256);
+let MASS_Q = 0, massSig = NaN;
+function massTable() {
+  let sig = 0;
+  for (const t in BLOCKS) sig += BLOCKS[t].mass * (Number(t) + 1);
+  if (sig === massSig) return MASS_Q;
+  massSig = sig; MASS_Q = 0;
+  for (let q = 1; q <= 3600 && !MASS_Q; q++) {
+    let ok = true;
+    for (const t in BLOCKS) { const v = BLOCKS[t].mass * q; if (!(v >= 0) || Math.abs(v - Math.round(v)) > 1e-9 * q) { ok = false; break; } }
+    if (ok) MASS_Q = q;
+  }
+  MASSQ.fill(0);
+  if (MASS_Q) for (const t in BLOCKS) MASSQ[t] = Math.round(BLOCKS[t].mass * MASS_Q);
+  return MASS_Q;
+}
+let LINE = new Int32Array(0), LMARK = new Uint8Array(0);
+/**
+ * Start tracking a hull: { w, h, s0..s3 (the sums), thr (live thruster blocks), ex (exposure's bits, kept), ok }. ok false = it can't be
+ * tracked exactly (a mass that isn't a whole number of small parts, or sums past 2^53): use thrustInfo for it.
+ */
+export function thrustTrack(cells, w, h, hp) {
+  const Q = massTable(), st = { w, h, s0: 0, s1: 0, s2: 0, s3: 0, thr: 0, ex: null, ok: Q > 0 };
+  if (!st.ok) return st;
+  let s0 = 0, s1 = 0, s2 = 0, s3 = 0, thr = 0;
+  for (let j = 0, i = 0; j < h; j++) {
+    const Y = 2 * j + 1, YY = Y * Y;
+    for (let c = 0; c < w; c++, i++) {
+      const t = cells[i];
+      if (!t || hp[i] <= 0) continue;
+      const q = MASSQ[t], X = 2 * c + 1;
+      s0 += q; s1 += q * X; s2 += q * Y; s3 += q * (X * X + YY);
+      if (isThruster(t)) thr++;
+    }
+  }
+  if (!(s3 < 9007199254740992)) { st.ok = false; return st; } // (every part is 0 or more, so a sum that ever passed 2^53 is still past it)
+  st.s0 = s0; st.s1 = s1; st.s2 = s2; st.s3 = s3; st.thr = thr;
+  if (thr) st.ex = exposure(cells, w, h, hp, new Uint8Array(w * h));
+  return st;
+}
+/** The tracked hull lost the blocks at `lost` (types: what each was, or null = still in cells): sums and exposure brought up to date. */
+export function thrustLost(st, cells, hp, lost, types = null) {
+  const w = st.w, h = st.h, n = lost.length;
+  let s0 = st.s0, s1 = st.s1, s2 = st.s2, s3 = st.s3, thr = st.thr;
+  for (let k = 0; k < n; k++) {
+    const i = lost[k], t = types ? types[k] : cells[i], q = MASSQ[t], X = 2 * (i % w) + 1, Y = 2 * ((i / w) | 0) + 1;
+    s0 -= q; s1 -= q * X; s2 -= q * Y; s3 -= q * (X * X + Y * Y);
+    if (isThruster(t)) thr--;
+  }
+  st.s0 = s0; st.s1 = s1; st.s2 = s2; st.s3 = s3; st.thr = thr;
+  if (thr <= 0 || !st.ex) return;
+  // Exposure: a block gone changes only its own row and its own column.
+  const out = st.ex;
+  if (2 * n >= w + h) { exposure(cells, w, h, hp, out); return; }
+  if (LMARK.length < w + h) { LMARK = new Uint8Array(w + h); LINE = new Int32Array(w + h); }
+  let m = 0;
+  for (let k = 0; k < n; k++) {
+    const i = lost[k], x = i % w, y = (i / w) | 0;
+    if (!LMARK[y]) { LMARK[y] = 1; LINE[m++] = y; }
+    if (!LMARK[h + x]) { LMARK[h + x] = 1; LINE[m++] = h + x; }
+  }
+  for (let k = 0; k < m; k++) {
+    const l = LINE[k];
+    LMARK[l] = 0;
+    if (l < h) {
+      const r = l * w;
+      for (let x = 0; x < w; x++) out[r + x] &= ~(EX_BACK | EX_FRONT);
+      exWalk(out, cells, hp, r, 1, w, EX_BACK); exWalk(out, cells, hp, r + w - 1, -1, w, EX_FRONT);
+    } else {
+      const x = l - h;
+      for (let y = 0, i = x; y < h; y++, i += w) out[i] &= ~(EX_TOP | EX_BOTTOM);
+      exWalk(out, cells, hp, x, w, h, EX_TOP); exWalk(out, cells, hp, (h - 1) * w + x, -w, h, EX_BOTTOM);
+    }
+  }
+}
+/** thrustInfo for a tracked hull as it stands. list: its thruster cells in order (every cell that was ever a thruster), or null. */
+export function thrustNow(st, cells, hp, list = null) {
+  const Q = MASS_Q, w = st.w, h = st.h, M = st.s0 / Q, mass = Math.max(1, M);
+  const cx = st.s0 > 0 ? st.s1 / (2 * st.s0) : w / 2, cy = st.s0 > 0 ? st.s2 / (2 * st.s0) : h / 2;
+  const I = Math.max(1, st.s3 / (4 * Q) - M * (cx * cx + cy * cy) + M / 6); // + each block's own (a unit square: m/6)
+  const info = { all: 0, fwd: 0, back: 0, up: 0, down: 0, tp: 0, tn: 0, mass, I, cx, cy };
+  if (st.thr <= 0) return info;
+  return thrusterPush(info, cells, w, hp, st.ex, null, list, w * h);
 }
 /**
  * Speeds, accelerations and turn rates from thrustInfo (battle units; `travel` is the galaxy map's speed, from the thrust pushing

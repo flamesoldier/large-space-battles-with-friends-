@@ -11,8 +11,8 @@
 //    their position at any time with a formula and nothing has to be recorded.
 //  * Everything is recorded as events + low-rate transform samples (see toReplay()).
 
-import { BT, BLOCKS, WEAPON, MULTIBLOCK, COOKOFF, FLAK_POP, RIFT_POP, HORROR, HORROR_POD, HORROR_DEATH, HORROR_MOUTHS, HORROR_MOUTH_R, horrorMouthAngle, ANGEL, DRAGON, WITCH, SUPPORT, SUMMON_BREAK, SHIELD, shieldRegen, shieldCap, isWeapon, isThruster, thrustInfo, moveStats, MOVE, swingOf, flakBurstValue } from '../shared/blocks.js';
-import { riftParticle, riftSpeedStep } from '../shared/rift.js';
+import { BT, BLOCKS, WEAPON, MULTIBLOCK, COOKOFF, FLAK_POP, RIFT_POP, HORROR, HORROR_POD, HORROR_DEATH, HORROR_MOUTHS, HORROR_MOUTH_R, horrorMouthAngle, ANGEL, DRAGON, WITCH, SUPPORT, SUMMON_BREAK, SHIELD, shieldRegen, shieldCap, isWeapon, isThruster, thrustInfo, thrustTrack, thrustLost, thrustNow, moveStats, MOVE, swingOf, flakBurstValue } from '../shared/blocks.js';
+import { riftParticle, riftXY, riftSpawnAt, riftSpeedStep, riftLoops, RIFT_PREC } from '../shared/rift.js';
 import { lineOfFire, updateLineOfFire, binOf, binOpen, binAngle, ARC_BINS } from '../shared/arcs.js';
 import { bayRoute } from '../shared/bayRoute.js';
 import { mulberry32 } from '../shared/rng.js';
@@ -162,6 +162,13 @@ const OWN_CLEAR_SPEED = 6;
 // line through their own blocks before a gun fires, since a 5.6° arc slice is tens of blocks wide
 // across a 1,000-block hull and shots were leaving through a gap and flying through the far arm.
 const BIG_HULL_CELLS = 6400, TILE = 4;
+const LOOSE_CAP = 4000, LOOSE_WORK = 40000; // looseParts: squares looked at for one piece, and in all, before it gives up and floods the hull
+const CLEAR_CAP = 64; // buildClear: how far out the distance to the nearest hull is measured (a rift projectile's loop is up to 60 across)
+// resolveDamage looks only at the blocks a hull lost when it can (27 Dec 2026). The count of gun credits it keeps (refit's gunCost) is
+// taken down as blocks go, which is exact only while every such price is a whole number of 64ths (they all are: 6.25, 28.75…).
+const NO_TRACK = typeof process !== 'undefined' && process.env && process.env.LSB_NO_TRACK === '1'; // tests: big hulls' thrust and mass the old way (the same battle as before 27 Dec 2026, shot for shot)
+const REFIT_CHECK = typeof process !== 'undefined' && process.env && process.env.LSB_REFIT_CHECK === '1'; // tests: every quick refit is checked against a whole one
+const FAST_REFIT = Object.keys(BLOCKS).every((t) => !(BLOCKS[t].cost > 0) || Number.isInteger(BLOCKS[t].cost * 64) || isThruster(Number(t)));
 const CREATURE_SHUT = 3; // seconds a creature stays shut in a big hull before it tears back through outside (creatureFree)
 /** Seconds a creature is carried along by a flying wreck, faster than it can fly itself, before it tears back through behind the wreck
  *  (creatureDrop; 25 Dec 2026, World Forge: the last horrors rode off in the hollows of broken Aegis pieces at 40-60, ships top out at 33). */
@@ -173,7 +180,7 @@ const LANCE_SPEED = WEAPON[BT.LANCE].speed;
 // Shrapnel against plating (owner, 15 Nov 2026): frame, armour and heavy armour take only this share of its damage.
 const FRAG_VS = WEAPON[BT.FLAK].vs;
 // e.mv slots (3.0 thruster placement, 9 Dec 2026): reverse / sideways speeds, turn rate each way, per-tick blend factors each way.
-const MV_BACK = 0, MV_UP = 1, MV_DOWN = 2, MV_TP = 3, MV_TN = 4, MV_KF = 5, MV_KB = 6, MV_KU = 7, MV_KD = 8, MV_KSTOP = 9, MV_HD = 10, MV_HDT = 11, MV_AP = 12, MV_AN = 13, MV_HX = 14, MV_HY = 15, MV_HT = 16, MV_SUM = 17, MV_HANG = 18, MV_N = 19; // MV_HD / MV_HDT: a close-in ship's course and the tick it was set (see MELEE)
+const MV_BACK = 0, MV_UP = 1, MV_DOWN = 2, MV_TP = 3, MV_TN = 4, MV_KF = 5, MV_KB = 6, MV_KU = 7, MV_KD = 8, MV_KSTOP = 9, MV_HD = 10, MV_HDT = 11, MV_AP = 12, MV_AN = 13, MV_HX = 14, MV_HY = 15, MV_HT = 16, MV_SUM = 17, MV_HANG = 18, MV_GUN = 19, MV_PLT = 20, MV_OK = 21, MV_N = 22; // MV_HD / MV_HDT: a close-in ship's course and the tick it was set (see MELEE)
 const LANCE_COOK_SCALE = BLOCKS[BT.LANCE].hp / COOKOFF.refHp;
 const LANCE_PAD = 20; // lanceCount: how far past a beam line's box ships are looked for
 const LANCE_ALLY_MARGIN = 0; // 0: ~1 in 3 shots hits an ally first, 4 enemies killed per ally (owner wants friendly fire); 5: almost never, but it holds fire far more
@@ -418,8 +425,19 @@ export class Battle {
     // Each side's ships in their own coarse grid, rebuilt each tick: target picking (think) searches only its
     // enemies' grids, instead of every ship and wreck round it (owner, 22 Nov 2026: cheaper movement and AI).
     this.tgrid = []; this.tlist = []; this.foeGrids = [];
+    this.bgrid = new SpatialGrid(32, this.gridHalf); this.blist = []; // the big hulls (tile maps) alone, filed as in the main grid: fighterDetour (27 Dec 2026)
     for (let t = 0; t < nT; t++) { this.tgrid.push(null); this.tlist.push([]); }
     this.fobjs = []; this._fpool = [];
+    // 27 Dec 2026: the fighter grid again, once for each side with only the fighters and creatures that side fights (fgF[side]), and
+    // once with only the creatures (fgB: bodies). Thousands of a side's own fighters round the horrors they chase were looked through
+    // by every search for an enemy. Built with fgrid, from the same list in the same order, so every search finds what it did.
+    this.fgF = []; this.fgOwn = []; this.fgL = []; this.fgB = this.fgrid; this.fgBown = null; this.fgBL = [];
+    for (let t = 0; t < MAX_TEAMS; t++) { this.fgF.push(this.fgrid); this.fgOwn.push(null); this.fgL.push([]); }
+    this._ft0 = new Uint8Array(1024); // each fighter slot's side when the grids were built
+    // Where any fighter or creature's body is, in 8-block squares (27 Dec 2026): a shot whose step crosses none of them has no fighter to
+    // hit and doesn't look (fighterOnSegment; 2 million rift projectiles a tick each walked the fighter grid). Built with fgrid.
+    this.focc = null; this.foccN = 0; this.foccOK = false; this.foccBox = [0, 0, -1, -1];
+    this._moved = []; // slots another fighter was moved into since (removeFighter): huntFighter
     this.fragQ = []; // flak shrapnel made during updateProjectiles, added once the loop is done (see flakBurst)
     this.fFoe = new Int32Array(nT); this.fFoeLast = new Int32Array(nT); // enemy fighters alive, per side: 0 means nobody needs to look for any
     this._fCount = new Int32Array(nT);
@@ -439,6 +457,12 @@ export class Battle {
     this.flakPops = []; // ship, cell pairs of flak cannon blocks destroyed this tick
     this.rifts = []; // open rifts (rift engine): { e, w, x, y, n, seed, rec, t0, alive, px, py } (see fireRift, stepRifts)
     this._rp = { x: 0, y: 0, vx: 0, vy: 0, r: 0, rr: 0, grow: 0 };
+    this.deaths = new Map(); // entity → the cells it has lost since resolveDamage last looked at it (27 Dec 2026: see stillWhole)
+    this._touched = new Uint8Array(256);
+    this.track = new Map(); // big hull that has lost blocks → its thrust and mass sums, kept up to date (blocks.js thrustTrack)
+    this._thrList = new Map(); // design → its thruster cells
+    this.clr = null; this.clrT = -1; this.clrV = 0; this.clrX0 = 0; this.clrX1 = -1; this.clrY0 = 0; this.clrY1 = -1; // how far each grid cell is from any hull (buildClear)
+    this._gone = null; this._goneFor = null; // resolveDamage: the blocks makeChunk takes off the ship being looked at
     this.stamp = new Int32Array(8192);
     this.stampGen = 1;
     this.queue = new Int32Array(8192);
@@ -649,12 +673,29 @@ export class Battle {
   }
 
   /** Recompute mobility and weapon list after blocks are lost. */
-  refit(e) {
+  refit(e, D = null, DW = null) {
+    // D (27 Dec 2026, from resolveDamage): the blocks lost since the last refit, when nothing else has changed (no piece broke off).
+    // Then only they are looked at, and what the count of every block below would find is kept from last time (mv MV_GUN, MV_PLT,
+    // the box, the tiles; the units no lost block belongs to). The mass is thrustInfo's (the very same sum).
     let mass = 0, thrust = 0, range = 0, gunCost = 0, plating = 0, hasThr = false, live = 0;
     let x0 = e.w, x1 = -1, y0 = e.h, y1 = -1;
-    const T = this.prepTiles(e), tw = e.tw; // big hulls: the tile map is filled in the same pass
+    const TC = D ? this._touched : null; // TC[type] = 1: a block of that type was among those lost
+    if (D) {
+      TC.fill(0);
+      gunCost = e.mv[MV_GUN]; plating = e.mv[MV_PLT]; live = e.alive;
+      for (let k = 0; k < D.length; k++) {
+        const t = DW ? DW[k] : e.types[D[k]]; // DW: what each was (those gone with a piece that broke off are no longer in types)
+        TC[t] = 1;
+        if (isThruster(t)) hasThr = true;
+        else if (t >= BT.LASER && t !== BT.SHIELD && t !== BT.RIFT && t !== BT.CARGO && t !== BT.CLONE) gunCost -= BLOCKS[t].cost;
+        else if (t === BT.ARMOR || t === BT.HEAVY || t === BT.FRAME) plating--;
+      }
+      this.dropTiles(e, D);
+      this.shrinkBox(e, D);
+    }
+    const T = D ? null : this.prepTiles(e), tw = e.tw; // big hulls: the tile map is filled in the same pass
     if (T) e.tdirty = true;
-    for (let i = 0, x = 0, y = 0; i < e.types.length; i++, x === e.w - 1 ? (x = 0, y++) : x++) {
+    for (let i = 0, x = 0, y = 0; !D && i < e.types.length; i++, x === e.w - 1 ? (x = 0, y++) : x++) {
       const t = e.types[i];
       if (!t || e.hp[i] <= 0) continue;
       live++;
@@ -671,20 +712,38 @@ export class Battle {
     let ti = null;
     const whole = e.design >= 0 && e.kind === SHIP ? this.designBlocks(e.design) === live && this.designs[e.design].cells.length === e.types.length : false;
     if (whole) ti = this._ti0.get(e.design);
-    if (!ti) { ti = thrustInfo(e.types, e.w, e.h, e.hp); if (whole) this._ti0.set(e.design, ti); }
+    let tracked = false;
+    if (!ti) {
+      if (!whole && FAST_REFIT && !NO_TRACK && e.kind === SHIP && e.w * e.h >= BIG_HULL_CELLS) { // a big hull that has lost blocks: its sums are kept (blocks.js thrustTrack)
+        let st = this.track.get(e);
+        if (st && D) { if (st.ok) thrustLost(st, e.types, e.hp, D, DW); }
+        else { st = thrustTrack(e.types, e.w, e.h, e.hp); this.track.set(e, st); }
+        if (st.ok) {
+          let L = this._thrList.get(e.design);
+          if (!L) { const c = this.designs[e.design].cells, a = []; for (let i = 0; i < c.length; i++) if (isThruster(c[i])) a.push(i); this._thrList.set(e.design, L = Int32Array.from(a)); }
+          ti = thrustNow(st, e.types, e.hp, L); tracked = true;
+        }
+      }
+      if (!ti) { ti = thrustInfo(e.types, e.w, e.h, e.hp); if (whole) this._ti0.set(e.design, ti); }
+    }
     thrust = ti.all;
-    this.setBox(e, x0, x1, y0, y1);
+    if (D || tracked) mass = ti.mass; // (the same sum as the count above; a tracked hull's is its own, however this refit was reached)
+    if (!D) this.setBox(e, x0, x1, y0, y1);
+    if (REFIT_CHECK && D) this.checkRefit(e, gunCost, plating, ti, tracked);
     // Flak goes for lightly armoured ships first (owner, 14 Nov 2026: "a high weapon to armour and
     // frame ratio"): credits of guns per block of armour and frame.
     e.light = gunCost / (plating + 10);
-    e.weapons = e.weapons.filter((w) => {
+    let wLost = !D;
+    if (D) for (let k = 0; k < e.weapons.length && !wLost; k++) wLost = TC[e.weapons[k].type] === 1;
+    if (wLost) e.weapons = e.weapons.filter((w) => {
+      if (D && !TC[w.type]) return true; // it lost nothing
       if (!w.cells) return e.hp[w.cell] > 0;
       let alive = 0;
       for (const c of w.cells) if (e.hp[c] > 0) alive++;
       return alive >= w.cells.length * MULTIBLOCK[w.type].minIntact;
     });
     // A shield generator that has lost blocks without exploding (cut off from the ship) is gone too.
-    if (e.gens) for (const g of e.gens) {
+    if (e.gens && (!D || TC[BT.SHIELD])) for (const g of e.gens) {
       if (g.popped) continue;
       for (const c of g.cells) if (e.hp[c] <= 0) {
         g.popped = true;
@@ -762,12 +821,14 @@ export class Battle {
     if (this.hasSummon) {
       const U = this.sumUnits.get(e.id);
       let up = 0;
-      if (U) for (const cells of U) { let lost = 0; for (const c of cells) if (!e.types[c] || e.hp[c] <= 0) lost++; if (lost < SUMMON_BREAK) up++; }
+      if (D && !TC[BT.ANGEL] && !TC[BT.DRAGON] && !TC[BT.WITCH]) up = mv[MV_SUM];
+      else if (U) for (const cells of U) { let lost = 0; for (const c of cells) if (!e.types[c] || e.hp[c] <= 0) lost++; if (lost < SUMMON_BREAK) up++; }
       mv[MV_SUM] = up;
       mv[MV_HANG] = up > 0 && !e.closeIn && !e.weapons.some((w) => w.type !== BT.PD) ? 1 : 0;
       if (mv[MV_HANG]) e.prefRange = SUMMON_HOLD;
     }
     e.knife = knifeStance(e.stance) || lineMoves(e); // (its distance decides whether Artillery fights on the move)
+    mv[MV_GUN] = gunCost; mv[MV_PLT] = plating;
   }
 
   /**
@@ -849,6 +910,7 @@ export class Battle {
     this.ents = this.ents.filter((e) => !e.dead && !e.retired);
     this.grid.build(this.ents);
     this.buildTeamGrids();
+    if (this.rifts.length || this.P.n > 3000 + 6 * this.ents.length || this.Fi.n > 400 + this.ents.length / 2) this.buildClear(); // many shots or fighters about: most are nowhere near a hull (sweep, solidAt, horrorBody)
 
     this.earlyShots = true; this.updateFighters(); this.earlyShots = false; // shots fired here move this same tick (see shotEnd)
     this.updateProjectiles();
@@ -916,7 +978,10 @@ export class Battle {
   buildTeamGrids() {
     const L = this.tlist, nT = this.nT;
     for (let t = 0; t < nT; t++) L[t].length = 0;
-    for (const e of this.ents) if (e.kind === SHIP && !e.dead) L[e.team].push(e);
+    const BL = this.blist;
+    BL.length = 0;
+    for (const e of this.ents) if (e.kind === SHIP && !e.dead) { L[e.team].push(e); if (e.tiles) BL.push(e); }
+    if (BL.length) this.bgrid.build(BL);
     for (let t = 0; t < nT; t++) {
       if (!L[t].length) { if (this.tgrid[t]) this.tgrid[t].ents = null; continue; }
       (this.tgrid[t] ||= new SpatialGrid(TEAM_CELL, this.gridHalf)).build(L[t]);
@@ -2782,7 +2847,7 @@ export class Battle {
       const rec = R.rfT0.push(this.now);
       R.rfT1.push(0); R.rfX.push(q16(x, q)); R.rfY.push(q16(y, q)); R.rfN.push(n); R.rfSeed.push(seed); R.rfTeam.push(e.team);
       R.rfEnd.push(2); R.rfSrc.push(e.id); R.rfLX.push(q16(w.lx, q)); R.rfLY.push(q16(w.ly, q));
-      this.rifts.push({ e, w, x, y, n, seed, rec, t0: this.now, alive: new Uint8Array(n).fill(1), px: new Float32Array(n).fill(NaN), py: new Float32Array(n) });
+      this.rifts.push({ e, w, x, y, n, seed, rec, t0: this.now, lp: null, pt: null, alive: new Uint8Array(n).fill(1), px: new Float32Array(n).fill(NaN), py: new Float32Array(n) });
       w.sq = 1; w.cd = W.swirl;
       return;
     }
@@ -2890,15 +2955,46 @@ export class Battle {
    * viewer stops drawing it there. Only survivors are released.
    */
   stepRifts() {
-    const p = this._rp, R = this.R;
+    // 27 Dec 2026, same battle shot for shot. Was a fifth of "please?"'s first 110 s (1,200 rifts × 2,000 projectiles, each placed
+    // and looked up in the grid every tick). A projectile flies a loop of radius rho round a centre that creeps round the eye
+    // (rift.js riftLoops), so with no hull or wreck within rho of that centre (buildClear) it can't hit anything this tick and isn't
+    // even placed; where it was a tick ago is worked out again when it is next needed (r.pt). The rest go through sweep as before.
+    const p = this._rp, R = this.R, W = RIFT_W, now = this.now, C = this._rc || (this._rc = []);
+    const REACH = W.radius * 0.5 * 2.25 + 2; // no projectile ever swirls further from the eye (rift.js: cd + rho)
+    if (this.clrT !== now) this.buildClear();
     for (const r of this.rifts) {
-      const a = (this.now - r.t0) * DT, team = r.e.team;
+      const a = (now - r.t0) * DT, a0 = (now - 1 - r.t0) * DT, team = r.e.team, n = r.n, rx = r.x, ry = r.y;
       this.dmgW = BT.RIFT; this.dmgSrc = r.e.id;
-      for (let k = 0; k < r.n; k++) {
-        if (!riftParticle(k, r.n, r.seed, a, p)) break; // they appear in order
-        if (!r.alive[k]) continue;
-        const x = r.x + p.x, y = r.y + p.y, x0 = r.px[k], y0 = r.py[k];
-        r.px[k] = x; r.py[k] = y;
+      if (!r.lp) { r.lp = riftLoops(n, r.seed, W); r.pt = new Int32Array(n).fill(-2); }
+      const bx = r.lp.bx, by = r.lp.by, rho = r.lp.rho, dr = r.lp.dr, pt = r.pt, ca = Math.cos(RIFT_PREC * a), sa = Math.sin(RIFT_PREC * a);
+      let nc = -1; // the hulls and wrecks whose boxes reach into the swirl (C), listed when the first projectile needs them
+      // How many have appeared (they appear in order): the first guess from the same sum turned round, then the very comparison as before.
+      let m = Math.min(n, Math.max(0, Math.floor((a * Math.max(1, n)) / (W.swirl * 0.92)) - 1));
+      while (m < n && !(a < riftSpawnAt(m, n, W))) m++;
+      while (m > 0 && a < riftSpawnAt(m - 1, n, W)) m--;
+      const alive = r.alive, F = this.clr, gn = this.grid.n, half = this.grid.half, cs = this.grid.cs, X0 = this.clrX0, X1 = this.clrX1, Y0 = this.clrY0, Y1 = this.clrY1;
+      for (let k = 0; k < m; k++) {
+        if (!alive[k]) continue;
+        // (+ 1.5: the centre moved up to 0.7 since last tick, where this tick's step starts from, and the loop's numbers are rounded)
+        const lx = rx + bx[k] * ca - dr[k] * by[k] * sa, ly = ry + by[k] * ca + dr[k] * bx[k] * sa, reach = rho[k] + 1.5;
+        if (lx > -half && lx < half && ly > -half && ly < half) { // clearAt, written out
+          const gx = Math.floor((lx + half) / cs), gy = Math.floor((ly + half) / cs);
+          if (gx < X0 || gx > X1 || gy < Y0 || gy > Y1 ? CLEAR_CAP > reach : F[gy * gn + gx] > reach) continue;
+        }
+        if (nc < 0) { C.length = 0; this.grid.queryBox(rx - REACH, ry - REACH, rx + REACH, ry + REACH, (s) => { if (!s.dead && !s.retired && this.boxGap(s, rx, ry) <= REACH) C.push(s); }); nc = C.length; }
+        let near = false;
+        for (let j = 0; j < nc; j++) { // boxGap(C[j], lx, ly) <= reach, without the square root (a hair generous: it only decides whether to look)
+          const o = C[j], dx = lx - o.x, dy = ly - o.y, ox = Math.abs(dx * o.c + dy * o.s - o.bcx) - o.bhw, oy = Math.abs(-dx * o.s + dy * o.c - o.bcy) - o.bhh;
+          if (ox <= reach && oy <= reach && (ox <= 0 || oy <= 0 || ox * ox + oy * oy <= reach * reach * 1.0001)) { near = true; break; }
+        }
+        if (!near) continue; // the map is coarse; by the boxes themselves nothing is within its loop either
+        let x0, y0;
+        if (pt[k] === now - 1) { x0 = r.px[k]; y0 = r.py[k]; }
+        else if (riftXY(k, n, r.seed, a0, p)) { x0 = Math.fround(rx + p.x); y0 = Math.fround(ry + p.y); }
+        else x0 = NaN;
+        riftXY(k, n, r.seed, a, p);
+        const x = rx + p.x, y = ry + p.y;
+        r.px[k] = x; r.py[k] = y; pt[k] = now;
         if (x0 !== x0 || !this.sweep(x0, y0, x, y, -1)) continue; // x0 NaN: it has only just appeared. Hits any ship or wreck
         const t = this.hitT, hx = x0 + (x - x0) * t, hy = y0 + (y - y0) * t;
         // Hurts every side, its own included, like a horror pod's burst (owner, 12 Dec 2026: "the doomsday engine should damage
@@ -2906,7 +3002,7 @@ export class Battle {
         this.voidDmg = true; this.blast(hx, hy, RIFT_W.splash, RIFT_W.damage * r.e.dmgK, team, true, false, team); this.voidDmg = false;
         this.recExplosion(hx, hy, 11);
         r.alive[k] = 0;
-        R.rkRift.push(r.rec); R.rkK.push(k); R.rkT.push(this.now);
+        R.rkRift.push(r.rec); R.rkK.push(k); R.rkT.push(now);
       }
     }
   }
@@ -2942,8 +3038,9 @@ export class Battle {
    * "when it's destroyed or the ship hub is destroyed"); a pod cut off from the hub bursts too (it's as good as destroyed).
    * An admiral's ship jumping out (teleport) takes its pods with it.
    */
-  checkPods(e) {
+  checkPods(e, whole = false) {
     if (e.hubDead || e.alive <= 0) { if (!e.flag) for (const p of e.pods) this.releasePod(e, p); return; }
+    if (whole) return; // nothing has come loose (stillWhole), so no pod is cut off
     let seen = -1;
     for (const p of e.pods) {
       if (p.popped) continue;
@@ -3009,16 +3106,18 @@ export class Battle {
     got = tryShip(this.byId[Fi.target[i]]); // the ship it circles first
     if (!got) { // else the nearest other ship in this mouth's third
       let bd = Infinity, best = null;
-      this.grid.queryBox(x - r, y - r, x + r, y + r, (o) => {
+      // (27 Dec 2026: from its enemies' own ship grids, not the grid with every wreck in it: thousands of wrecks round a late horror)
+      const look = (o) => {
         if (o.dead || o.kind !== SHIP || o.id === Fi.target[i] || this.fr[(team << 4) | o.team]) return;
         const d = Math.hypot(o.x - x, o.y - y) - o.radius;
         if (d < bd && d <= r && inSec(o.x, o.y)) { bd = d; best = o; }
-      });
+      };
+      for (const g of this.foeGrids[team]) g.queryBox(x - r, y - r, x + r, y + r, look);
       if (best) got = tryShip(best);
     }
     if (!got && this.fFoe[team]) { // else an enemy fighter in reach on that side
       let bd = r2, j = -1;
-      this.fgrid.queryBox(x - r, y - r, x + r, y + r, (o) => {
+      this.fgF[team].queryBox(x - r, y - r, x + r, y + r, (o) => {
         const q = o.i;
         if (Fi.hp[q] <= 0 || !this.fighterFoe(q, team)) return;
         const d = (Fi.x[q] - x) ** 2 + (Fi.y[q] - y) ** 2;
@@ -4276,6 +4375,7 @@ export class Battle {
   removeFighter(i) {
     const Fi = this.Fi, j = --Fi.n;
     if (i === j) return;
+    this._moved.push(i);
     for (const k in Fi) { const a = Fi[k]; if (ArrayBuffer.isView(a)) a[i] = a[j]; }
   }
 
@@ -4331,12 +4431,13 @@ export class Battle {
   /** Steer, fly, then shoot. Runs before other shots move, so they see where fighters are now. */
   updateFighters() {
     const Fi = this.Fi, objs = this.fobjs, pool = this._fpool;
+    this.foccOK = false; // (the squares are last tick's until the grids are built again below)
     const HB = this.hBursts; // dead horrors bursting this tick (0.5 s after they died, when the viewer shows the body split open)
     if (HB.length) { let w = 0; for (let k = 0; k < HB.length; k += 3) { if (HB[k] <= this.now) this.horrorBurst(HB[k + 1], HB[k + 2]); else { HB[w++] = HB[k]; HB[w++] = HB[k + 1]; HB[w++] = HB[k + 2]; } } HB.length = w; }
     if (this.summons.length) this.checkSummons();
     this.fFoeLast.set(this.fFoe); // steering (below) reads last tick's count: fFoe is rebuilt after it
     this.fFoe.fill(0);
-    if (!Fi.n) { objs.length = 0; return; }
+    if (!Fi.n) { objs.length = 0; for (let t = 0; t < this.nT; t++) this.fgF[t] = this.fgrid; this.fgB = this.fgrid; this._moved.length = 0; return; }
     for (let i = 0; i < Fi.n; i++) {
       if (Fi.hp[i] <= 0) { // shot down
         this.fighterPoint(i, this.now);
@@ -4369,6 +4470,45 @@ export class Battle {
     for (let t = 0; t < this.nT; t++) for (const o of this.foes[t]) this.fFoe[t] += cnt[o];
     if (this.friendlyFire) for (let t = 0; t < this.nT; t++) this.fFoe[t] = Fi.n;
     this.fgrid.build(objs, 0);
+    { // each side's enemies, and the bodies, in grids of their own (see fgF in the constructor)
+      const n = Fi.n, fr = this.fr, team = Fi.team;
+      for (let t = 0; t < this.nT; t++) {
+        if (this.friendlyFire || this.fFoe[t] === n || this.fFoe[t] === 0) { this.fgF[t] = this.fgrid; continue; }
+        const L = this.fgL[t], T = t << 4;
+        L.length = 0;
+        for (let i = 0; i < n; i++) if (!fr[T | team[i]]) L.push(objs[i]);
+        (this.fgOwn[t] ||= new SpatialGrid(64, this.gridHalf)).build(L, 0);
+        this.fgF[t] = this.fgOwn[t];
+      }
+      const nb = this.hN + this.aN + this.dN + this.wN;
+      if (nb === n || nb <= 1) this.fgB = this.fgrid;
+      else {
+        const L = this.fgBL;
+        L.length = 0;
+        for (let i = 0; i < n; i++) if (objs[i].radius >= HORROR.r) L.push(objs[i]);
+        (this.fgBown ||= new SpatialGrid(64, this.gridHalf)).build(L, 0);
+        this.fgB = this.fgBown;
+      }
+      if (this._ft0.length < n) this._ft0 = new Uint8Array(n * 2);
+      this._ft0.set(team.subarray(0, n));
+      this._moved.length = 0;
+      // the 8-block squares any body covers (its box, a hair wider)
+      const half = this.gridHalf, N = Math.ceil(half / 4), B = this.foccBox;
+      if (!this.focc || this.foccN !== N) { this.focc = new Uint8Array(N * N); this.foccN = N; B[0] = 0; B[1] = 0; B[2] = -1; B[3] = -1; }
+      const O = this.focc;
+      for (let y = B[1]; y <= B[3]; y++) O.fill(0, y * N + B[0], y * N + B[2] + 1);
+      let bx0 = N, by0 = N, bx1 = -1, by1 = -1, ok = true;
+      for (let i = 0; i < n; i++) {
+        const o = objs[i], r = o.radius + 0.01;
+        const x0 = Math.floor((o.x - r + half) / 8), x1 = Math.floor((o.x + r + half) / 8), y0 = Math.floor((o.y - r + half) / 8), y1 = Math.floor((o.y + r + half) / 8);
+        if (!(x0 >= 0 && y0 >= 0 && x1 < N && y1 < N)) { ok = false; break; } // one is off the map: no shortcut this tick
+        if (x0 < bx0) bx0 = x0; if (x1 > bx1) bx1 = x1; if (y0 < by0) by0 = y0; if (y1 > by1) by1 = y1;
+        for (let y = y0; y <= y1; y++) for (let x = x0, c = y * N + x0; x <= x1; x++, c++) O[c] = 1;
+      }
+      if (!ok) { bx0 = 0; by0 = 0; bx1 = N - 1; by1 = N - 1; } // (wipe it all next time)
+      B[0] = bx0; B[1] = by0; B[2] = bx1; B[3] = by1;
+      this.foccOK = ok;
+    }
     for (let i = 0; i < Fi.n; i++) {
       if ((Fi.hor[i] === 3 || Fi.hor[i] === 4) && (Fi.ab[i] -= DT) <= 0) Fi.ab[i] = this.creatureBoon(i) ? (Fi.hor[i] === 3 ? SUPPORT.dragon : SUPPORT.witch).grace : 1; // a dragon's fury / a witch's curse, when ready and someone fits
       if (Fi.hor[i] === 4) { // a witch horror: up close she stops and strikes WITCH.burst times, WITCH.gap s apart, then crawls on for WITCH.rest s
@@ -4462,7 +4602,7 @@ export class Battle {
       let moved = false;
       if (this.hN + this.aN + this.dN + this.wN > 1) { // other horrors and angels, where last tick's fighter grid has them (its own entry is exactly at x, y)
         const far = H.r + Math.max(HORROR.r, DRAGON.r);
-        this.fgrid.queryBox(px - far, py - far, px + far, py + far, (o) => {
+        this.fgB.queryBox(px - far, py - far, px + far, py + far, (o) => {
           if (o.radius < HORROR.r || (o.x === x && o.y === y)) return; // fighters aren't bodies
           const dx = px - o.x, dy = py - o.y, d = Math.hypot(dx, dy), need = H.r + o.radius;
           if (d >= need) return;
@@ -4470,7 +4610,8 @@ export class Battle {
           px += (d ? dx : 1) * k; py += (d ? dy : 0) * k; moved = true;
         });
       }
-      this.grid.queryBox(px - R, py - R, px + R, py + R, (o) => {
+      // (No hull's box within reach, even after its step this tick: nothing to ask the grid. buildClear, 27 Dec 2026.)
+      if (!(this.clrT === this.now && this.clearAt(px, py) > R * 1.4143 + this.clrV + 0.01)) this.grid.queryBox(px - R, py - R, px + R, py + R, (o) => {
         if (o.dead || !o.types) return;
         // Against where the ship or wreck will be after its own step this tick (ships move after fighters).
         const qx = px - (o.vx || 0) * DT, qy = py - (o.vy || 0) * DT;
@@ -4500,7 +4641,10 @@ export class Battle {
   fighterDetour(x, y, ax, ay, tg, team) {
     let best = NaN;
     this._dtr = null;
-    this.grid.queryBox(x - 1, y - 1, x + 1, y + 1, (o) => {
+    if (!this.blist.length) return best; // no big hull anywhere
+    // (27 Dec 2026: the big hulls' own grid, filed cell for cell as the main one: the same hulls in the same order, without every wreck
+    // and small ship round a late fighter being looked through to find them.)
+    this.bgrid.queryBox(x - 1, y - 1, x + 1, y + 1, (o) => {
       if (best === best || o.dead || !o.tiles || o === tg || o.kind !== SHIP || (o.team !== team && !this.fr[(team << 4) | o.team])) return; // its own side's and allies' only (owner, 14 Dec 2026: enemy fighters already fly along an Aegis well)
       const hw = o.w / 2, hh = o.h / 2, M = DETOUR_M;
       const dx = x - o.x, dy = y - o.y, lx = dx * o.c + dy * o.s, ly = -dx * o.s + dy * o.c;
@@ -4642,8 +4786,9 @@ export class Battle {
   /** Does the line from (x0, y0) to (x1, y1), in o's frame (blocks from its middle), cross a square of o's that holds blocks? */
   tilesOnLine(o, x0, y0, x1, y1) {
     const hw = o.w / 2, hh = o.h / 2, dx = x1 - x0, dy = y1 - y0;
-    let t0 = 0, t1 = 1; // the part of the line inside the grid (Liang-Barsky)
-    for (const [p, q] of [[-dx, x0 + hw], [dx, hw - x0], [-dy, y0 + hh], [dy, hh - y0]]) {
+    let t0 = 0, t1 = 1; // the part of the line inside the grid (Liang-Barsky; the four edges written out, 27 Dec 2026: it made five arrays a call)
+    for (let k = 0; k < 4; k++) {
+      const p = k === 0 ? -dx : k === 1 ? dx : k === 2 ? -dy : dy, q = k === 0 ? x0 + hw : k === 1 ? hw - x0 : k === 2 ? y0 + hh : hh - y0;
       if (p === 0) { if (q < 0) return false; continue; }
       const r = q / p;
       if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
@@ -4824,10 +4969,35 @@ export class Battle {
     let best = -1, bd = Infinity;
     const ok = (k) => k < Fi.n && Fi.hp[k] > 0 && Fi.rt[k] < 0 && this.fighterFoe(k, team);
     const r = FIGHTER_NEAR;
-    this.fgrid.queryBox(x - r, y - r, x + r, y + r, (o) => {
-      const k = o.i;
-      if (ok(k)) { const d = (Fi.x[k] - x) ** 2 + (Fi.y[k] - y) ** 2; if (d < bd && d <= r * r) { bd = d; best = k; } }
-    });
+    {
+      // Its side's enemies only (fgF), the walk written out. The grids are last tick's: a slot a fighter was moved into since
+      // (another was shot down) may now hold an enemy where the grid filed a friend; the old search met it there, so those are
+      // looked at too (_moved, by the cells the old one was filed in).
+      const g = this.fgF[team], n = g.n, start = g.start, count = g.count, items = g.items, ents = g.ents, q = ++g.qid, r2 = r * r;
+      const x0 = g.cx(x - r), x1 = g.cx(x + r), y0 = g.cx(y - r), y1 = g.cx(y + r);
+      for (let cy = y0; cy <= y1; cy++) {
+        for (let c = cy * n + x0, cEnd = cy * n + x1; c <= cEnd; c++) {
+          const m = count[c];
+          if (!m) continue;
+          for (let p = start[c], pEnd = p + m; p < pEnd; p++) {
+            const o = ents[items[p]];
+            if (o._q === q) continue;
+            o._q = q;
+            const k = o.i;
+            if (ok(k)) { const d = (Fi.x[k] - x) ** 2 + (Fi.y[k] - y) ** 2; if (d < bd && d <= r2) { bd = d; best = k; } }
+          }
+        }
+      }
+      const M = this._moved;
+      if (g !== this.fgrid && M.length) {
+        const F = this.fgrid, ft0 = this._ft0, T = team << 4, fr = this.fr;
+        for (let p = 0; p < M.length; p++) {
+          const k = M[p];
+          if (!fr[T | ft0[k]] || F.ex1[k] < x0 || F.ex0[k] > x1 || F.ey1[k] < y0 || F.ey0[k] > y1) continue; // filed as an enemy: met above; or outside the search
+          if (ok(k)) { const d = (Fi.x[k] - x) ** 2 + (Fi.y[k] - y) ** 2; if (d < bd && d <= r2) { bd = d; best = k; } }
+        }
+      }
+    }
     if (best < 0) {
       bd = FIGHTER_HUNT * FIGHTER_HUNT;
       for (let s = 0; s < FIGHTER_SAMPLE; s++) {
@@ -4889,6 +5059,7 @@ export class Battle {
 
   /** A ship or wreck whose box (grown by `pad`) holds the point (x, y), or null. */
   solidAt(x, y, pad) {
+    if (this.clrT === this.now && this.clearAt(x, y) > pad * 1.4143 + 0.01) return null; // no hull's box within reach (buildClear; 27 Dec 2026)
     let hit = null;
     this.grid.queryBox(x - 1, y - 1, x + 1, y + 1, (o) => {
       if (hit || o.dead) return;
@@ -5005,7 +5176,7 @@ export class Battle {
     const Fi = this.Fi, hp = Fi.hp, fx = Fi.x, fy = Fi.y, ft = Fi.team, fr = this.fr, ff = this.friendlyFire, tk = team << 4;
     let best = -1, bd = r * r;
     // SpatialGrid.queryBox's walk, written out: no function made and called per search.
-    const g = this.fgrid, n = g.n, start = g.start, count = g.count, items = g.items, ents = g.ents, q = ++g.qid;
+    const g = this.fgF[team], n = g.n, start = g.start, count = g.count, items = g.items, ents = g.ents, q = ++g.qid;
     const x0 = g.cx(x - r), x1 = g.cx(x + r), y0 = g.cx(y - r), y1 = g.cx(y + r);
     for (let cy = y0; cy <= y1; cy++) {
       for (let c = cy * n + x0, cEnd = cy * n + x1; c <= cEnd; c++) {
@@ -5029,7 +5200,7 @@ export class Battle {
   /** How far from e's middle the nearest live enemy fighter (or horror) is, looking as far as a gun of `reach` anywhere on e could shoot; Infinity: none. */
   fighterNear(e, reach) {
     const Fi = this.Fi, hp = Fi.hp, fx = Fi.x, fy = Fi.y, ft = Fi.team, fr = this.fr, ff = this.friendlyFire, tk = e.team << 4;
-    const g = this.fgrid, n = g.n, start = g.start, count = g.count, items = g.items, ents = g.ents, q = ++g.qid;
+    const g = this.fgF[e.team], n = g.n, start = g.start, count = g.count, items = g.items, ents = g.ents, q = ++g.qid;
     const x = e.x, y = e.y, r = e.radius + reach;
     const x0 = g.cx(x - r), x1 = g.cx(x + r), y0 = g.cx(y - r), y1 = g.cx(y + r);
     let bd = Infinity;
@@ -5101,15 +5272,37 @@ export class Battle {
   fighterOnSegment(x0, y0, x1, y1, team, tMax, anyone = false) { // anyone: any side's fighter or creature, never a horror (interdimensional shots, 19 Dec 2026)
     const Fi = this.Fi, R = this.hN || this.aN || this.dN || this.wN ? Math.max(HORROR.r, ANGEL.r, DRAGON.r, WITCH.r) : FIGHTER_R, sdx = x1 - x0, sdy = y1 - y0, len2 = sdx * sdx + sdy * sdy || 1e-9;
     let best = -1, bt = tMax;
-    this.fgrid.queryBox(Math.min(x0, x1) - R, Math.min(y0, y1) - R, Math.max(x0, x1) + R, Math.max(y0, y1) + R, (o) => {
-      const j = o.i;
-      if (Fi.hp[j] <= 0 || (anyone ? Fi.hor[j] === 1 : !this.fighterFoe(j, team))) return;
-      let t = ((Fi.x[j] - x0) * sdx + (Fi.y[j] - y0) * sdy) / len2;
-      t = t < 0 ? 0 : t > 1 ? 1 : t;
-      const r = o.radius; // a horror is bigger than a fighter
-      if (t >= bt || (x0 + sdx * t - Fi.x[j]) ** 2 + (y0 + sdy * t - Fi.y[j]) ** 2 > r * r) return;
-      bt = t; best = j;
-    });
+    if (this.foccOK) { // no body in any 8-block square the step crosses: nothing here to hit
+      const half = this.gridHalf, N = this.foccN, O = this.focc;
+      const ax0 = Math.floor(((x0 < x1 ? x0 : x1) + half) / 8), ax1 = Math.floor(((x0 > x1 ? x0 : x1) + half) / 8), ay0 = Math.floor(((y0 < y1 ? y0 : y1) + half) / 8), ay1 = Math.floor(((y0 > y1 ? y0 : y1) + half) / 8);
+      if (ax0 >= 0 && ay0 >= 0 && ax1 < N && ay1 < N && (ax1 - ax0 + 1) * (ay1 - ay0 + 1) <= 64) {
+        let any = false;
+        for (let y = ay0; y <= ay1 && !any; y++) for (let x = ax0, c = y * N + ax0; x <= ax1; x++, c++) if (O[c]) { any = true; break; }
+        if (!any) { this._ft = bt; return -1; }
+      }
+    }
+    // SpatialGrid.queryBox's walk, written out (27 Dec 2026): two million rift projectiles in flight each made a function for it every tick.
+    const g = anyone ? this.fgrid : this.fgF[team], n = g.n, start = g.start, count = g.count, items = g.items, ents = g.ents, q = ++g.qid;
+    const hp = Fi.hp, fx = Fi.x, fy = Fi.y, hor = Fi.hor, ft = Fi.team, fr = this.fr, ff = this.friendlyFire, tk = team << 4;
+    const cx0 = g.cx((x0 < x1 ? x0 : x1) - R), cx1 = g.cx((x0 > x1 ? x0 : x1) + R), cy0 = g.cx((y0 < y1 ? y0 : y1) - R), cy1 = g.cx((y0 > y1 ? y0 : y1) + R);
+    for (let cy = cy0; cy <= cy1; cy++) {
+      for (let c = cy * n + cx0, cEnd = cy * n + cx1; c <= cEnd; c++) {
+        const m = count[c];
+        if (!m) continue;
+        for (let k = start[c], kEnd = k + m; k < kEnd; k++) {
+          const o = ents[items[k]];
+          if (o._q === q) continue;
+          o._q = q;
+          const j = o.i;
+          if (hp[j] <= 0 || (anyone ? hor[j] === 1 : !(ff || !fr[tk | ft[j]]))) continue;
+          let t = ((fx[j] - x0) * sdx + (fy[j] - y0) * sdy) / len2;
+          t = t < 0 ? 0 : t > 1 ? 1 : t;
+          const r = o.radius; // a horror is bigger than a fighter
+          if (t >= bt || (x0 + sdx * t - fx[j]) ** 2 + (y0 + sdy * t - fy[j]) ** 2 > r * r) continue;
+          bt = t; best = j;
+        }
+      }
+    }
     this._ft = bt;
     return best;
   }
@@ -5187,8 +5380,10 @@ export class Battle {
     // every cell of the segment's bounding box, ~120 for a diagonal laser instead of ~22, and never stopped early).
     // Exact: every entity is stored in each cell its circle (+ the grid's margin) overlaps, so a block a segment
     // hits lies in a cell the segment crosses, at or after that cell's entry point.
-    const g = this.grid, q = ++g.qid, ents = g.ents, n = g.n, cs = g.cs, last = n - 1;
     const sdx = x1 - x0, sdy = y1 - y0, len2 = sdx * sdx + sdy * sdy || 1e-9;
+    // No hull or wreck within the step's length of where it starts (buildClear, when this tick has one): nothing to hit. 27 Dec 2026.
+    if (this.clrT === this.now && len2 < CLEAR_CAP * CLEAR_CAP * 0.9 && this.clearAt(x0, y0) > Math.sqrt(len2) + 0.05) return false;
+    const g = this.grid, q = ++g.qid, ents = g.ents, n = g.n, cs = g.cs, last = n - 1;
     const fx = (x0 + g.half) / cs, fy = (y0 + g.half) / cs, fdx = sdx / cs, fdy = sdy / cs;
     let ix = Math.floor(fx), iy = Math.floor(fy);
     const stx = fdx > 0 ? 1 : -1, sty = fdy > 0 ? 1 : -1;
@@ -5223,6 +5418,53 @@ export class Battle {
     if (!bestE) return false;
     this.hitE = bestE; this.hitCell = bestCell; this.hitT = bestT;
     return true;
+  }
+
+  /**
+   * For every cell of the main grid: no live block of any ship or wreck is nearer than this to any point in the cell (a lower
+   * bound, 0 = can't say, at most CLEAR_CAP), from each hull's box round its live blocks. Good for the rest of the tick: hulls don't
+   * move again before the next grid is built, blocks only go, and a piece that breaks off starts inside its hull's box. One pass
+   * over the hulls (27 Dec 2026); it lets a shot or a swirling rift projectile out in the open skip its search for something to hit
+   * (1,200 rifts of 2,000 projectiles in "please?", then 2 million of them in flight).
+   */
+  buildClear() {
+    const g = this.grid, n = g.n, cs = g.cs, half = g.half, HD = cs * Math.SQRT1_2 + 0.01, far = CLEAR_CAP + HD, m = Math.ceil(far / cs);
+    if (!this.clr) this.clr = new Float32Array(n * n);
+    const F = this.clr, X0 = Math.max(0, g.bx0 - m), X1 = Math.min(n - 1, g.bx1 + m), Y0 = Math.max(0, g.by0 - m), Y1 = Math.min(n - 1, g.by1 + m);
+    this.clrX0 = X0; this.clrX1 = X1; this.clrY0 = Y0; this.clrY1 = Y1; this.clrT = this.now;
+    for (let y = Y0; y <= Y1; y++) F.fill(CLEAR_CAP, y * n + X0, y * n + X1 + 1);
+    const ents = this.ents;
+    let vmax = 0;
+    for (let k = 0; k < ents.length; k++) {
+      const e = ents[k];
+      if (e.dead || e.retired) continue;
+      const v2 = e.vx * e.vx + e.vy * e.vy;
+      if (v2 > vmax) vmax = v2;
+      const c = e.c, s = e.s, bcx = e.bcx, bcy = e.bcy, bhw = e.bhw, bhh = e.bhh, ex = e.x, ey = e.y;
+      const mx = ex + bcx * c - bcy * s, my = ey + bcx * s + bcy * c; // the box's middle, and how far it reaches each way along x and y
+      const ax = Math.abs(c) * bhw + Math.abs(s) * bhh + far, ay = Math.abs(s) * bhw + Math.abs(c) * bhh + far;
+      const x0 = Math.max(X0, Math.floor((mx - ax + half) / cs)), x1 = Math.min(X1, Math.floor((mx + ax + half) / cs));
+      const y0 = Math.max(Y0, Math.floor((my - ay + half) / cs)), y1 = Math.min(Y1, Math.floor((my + ay + half) / cs));
+      for (let cy = y0; cy <= y1; cy++) {
+        const dy = (cy + 0.5) * cs - half - ey;
+        for (let cx = x0, i = cy * n + x0; cx <= x1; cx++, i++) {
+          const dx = (cx + 0.5) * cs - half - ex;
+          const ox = Math.abs(dx * c + dy * s - bcx) - bhw, oy = Math.abs(-dx * s + dy * c - bcy) - bhh; // boxGap
+          const d = (ox > 0 ? (oy > 0 ? Math.sqrt(ox * ox + oy * oy) : ox) : oy > 0 ? oy : 0) - HD;
+          if (d < F[i]) F[i] = d > 0 ? d : 0;
+        }
+      }
+    }
+    this.clrV = Math.sqrt(vmax) * DT; // the furthest any of them goes in a tick (horrorBody)
+  }
+
+  /** buildClear's bound at (x, y): nothing live is nearer than this. Only when this.clrT === this.now. */
+  clearAt(x, y) {
+    const g = this.grid, half = g.half;
+    if (!(x > -half && x < half && y > -half && y < half)) return 0; // off the grid (its edge cells hold whatever is out there): can't say
+    const cx = Math.floor((x + half) / g.cs), cy = Math.floor((y + half) / g.cs);
+    if (cx < this.clrX0 || cx > this.clrX1 || cy < this.clrY0 || cy > this.clrY1) return CLEAR_CAP;
+    return this.clr[cy * g.n + cx];
   }
 
   /** Grid DDA (Amanatides & Woo) in the ship's local block grid. Returns segment param or -1. */
@@ -5318,6 +5560,7 @@ export class Battle {
     e.hp[i] = 0;
     e.alive--;
     e.dirty = true;
+    { const L = this.deaths.get(e); if (L) L.push(i); else this.deaths.set(e, [i]); }
     this.recBlockDeath(e.id, i, 0);
     if (e.kind === SHIP && i === e.hub) e.hubDead = true;
     if (e.types[i] === BT.LANCE) {
@@ -5759,21 +6002,194 @@ export class Battle {
 
   // ---------------------------------------------------------------- break-up
   resolveDamage() {
-    const n = this.ents.length;
+    // 27 Dec 2026 (owner: "the server is 3 hours behind working out these battles"; "please?" spent 39% of a late tick here): a hull
+    // that lost blocks used to be gone over whole, several times (a flood from the hub, a look for loose pieces, refit's count),
+    // every tick it was hit: 200 giants of 170,000-400,000 blocks each. Now the blocks lost are listed as they go (damageCell,
+    // this.deaths) and, while none of them can have cut anything off (stillWhole), only they are looked at. Same battle shot for shot.
+    const n = this.ents.length, DM = this.deaths;
     for (let k = 0; k < n; k++) {
       const e = this.ents[k];
       if (!e.dirty || e.dead) continue;
       e.dirty = false;
-      if (e.kind === CHUNK) { if (e.alive <= 0) e.dead = true; else { this.splitChunk(e); this.fitChunkBox(e); } continue; }
-      if (e.pods) this.checkPods(e);
-      if (e.hubDead || e.alive <= 0) { if (e.flag) this.teleport(e); else this.destroyShip(e); continue; }
-      // Anything no longer connected to the hub breaks off as a debris chunk.
-      const seen = this.flood(e, e.hub);
-      for (let i = 0; i < e.types.length; i++)
-        if (e.types[i] && e.hp[i] > 0 && this.stamp[i] !== seen) this.makeChunk(e, this.flood(e, i, true));
-      this.refit(e);
+      const D = DM.get(e);
+      if (e.kind === CHUNK) {
+        DM.delete(e);
+        if (e.alive <= 0) e.dead = true;
+        else if (FAST_REFIT && D !== undefined && this.stillWhole(e, D)) { this.shrinkBox(e, D); this.dropTiles(e, D); }
+        else { this.splitChunk(e); this.fitChunkBox(e); }
+        continue;
+      }
+      const whole = FAST_REFIT && D !== undefined && !e.hubDead && e.alive > 0 && e.mv !== null && e.mv[MV_OK] === 1 && this.stillWhole(e, D);
+      if (e.pods) this.checkPods(e, whole);
+      if (e.hubDead || e.alive <= 0) { DM.delete(e); if (e.flag) this.teleport(e); else this.destroyShip(e); continue; }
+      if (whole) { DM.delete(e); this.refit(e, D); }
+      else {
+        // Anything no longer connected to the hub breaks off as a debris chunk.
+        // (A piece that did break off: the blocks makeChunk takes with it are listed too, so refit still looks only at what went.)
+        const quick = FAST_REFIT && D !== undefined && e.mv !== null && e.mv[MV_OK] === 1;
+        const LT = quick ? new Array(D.length) : null;
+        if (quick) { for (let i = 0; i < D.length; i++) LT[i] = e.types[D[i]]; this._goneFor = e; this._gone = { c: D, t: LT }; }
+        const parts = quick ? this.looseParts(e, D) : null; // the pieces that came loose, found from the blocks lost (null: couldn't, flood)
+        if (parts) for (let i = 0; i < parts.length; i++) this.makeChunk(e, this.flood(e, parts[i], true));
+        else {
+          const seen = this.flood(e, e.hub);
+          for (let i = 0; i < e.types.length; i++)
+            if (e.types[i] && e.hp[i] > 0 && this.stamp[i] !== seen) this.makeChunk(e, this.flood(e, i, true));
+        }
+        this._goneFor = null; this._gone = null;
+        DM.delete(e); // (a pod bursting just now lost it more: D has those too, it is the same list)
+        if (quick) this.refit(e, D, LT); else this.refit(e);
+        e.mv[MV_OK] = 1; // every live block hangs on the hub: what stillWhole starts from
+      }
       if (e.flag && !armedShip(e)) this.teleport(e); // disarmed counts as lost too: he leaves
     }
+    if (DM.size) for (const e of DM.keys()) if (e.dead) DM.delete(e);
+  }
+
+  /** Tests only (LSB_REFIT_CHECK=1): what a quick refit kept from last time, against a count of every block. Throws on any difference. */
+  checkRefit(e, gunCost, plating, ti, tracked) {
+    let g = 0, p = 0, live = 0, x0 = e.w, x1 = -1, y0 = e.h, y1 = -1;
+    const T = e.tiles ? new Uint8Array(e.tiles.length) : null;
+    for (let i = 0, x = 0, y = 0; i < e.types.length; i++, x === e.w - 1 ? (x = 0, y++) : x++) {
+      const t = e.types[i];
+      if (!t || e.hp[i] <= 0) continue;
+      live++;
+      if (T) T[((y / TILE) | 0) * e.tw + ((x / TILE) | 0)] = 1;
+      if (isThruster(t)) { /* neither */ }
+      else if (t >= BT.LASER && t !== BT.SHIELD && t !== BT.RIFT && t !== BT.CARGO && t !== BT.CLONE) g += BLOCKS[t].cost;
+      else if (t === BT.ARMOR || t === BT.HEAVY || t === BT.FRAME) p++;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    const bad = (what) => { throw new Error(`quick refit differs (${what}) on ship ${e.id} at tick ${this.now}`); };
+    if (g !== gunCost) bad(`gun credits ${gunCost} for ${g}`);
+    if (p !== plating) bad(`plating ${plating} for ${p}`);
+    if (live !== e.alive) bad(`live blocks ${e.alive} for ${live}`);
+    if (x1 >= 0 && (e.bhw !== (x1 - x0 + 1) / 2 || e.bhh !== (y1 - y0 + 1) / 2 || e.bcx !== (x0 + x1 + 1) / 2 - e.w / 2 || e.bcy !== (y0 + y1 + 1) / 2 - e.h / 2)) bad('box');
+    if (T) for (let i = 0; i < T.length; i++) if (T[i] !== e.tiles[i]) bad('tiles');
+    if (tracked) {
+      const f = thrustNow(thrustTrack(e.types, e.w, e.h, e.hp), e.types, e.hp);
+      for (const k in f) if (!Object.is(f[k], ti[k])) bad(`thrust ${k}: ${ti[k]} for ${f[k]}`);
+    }
+    if (this.flood(e, e.hub) && e.alive !== (() => { let n = 0; const st = this.stamp, g2 = this.stampGen; for (let i = 0; i < e.types.length; i++) if (st[i] === g2) n++; return n; })()) bad('a piece hangs loose');
+  }
+
+  /**
+   * Can the blocks e has just lost (D, in the order they went) have cut anything off? Each is taken out in turn: nothing comes loose
+   * if the live blocks next to it (up, right, down, left) still hold together through the ring of eight round it. True = every live
+   * block is still joined to the rest (what a flood would find, without flooding 400,000 blocks); false = can't tell here, flood.
+   * Only for a hull that was in one piece before (a ship after its first flood, MV_OK; a wreck always is).
+   */
+  stillWhole(e, D) {
+    const st = this.stamp, w = e.w, h = e.h, types = e.types, hp = e.hp, gen = ++this.stampGen, nD = D.length;
+    for (let k = 0; k < nD; k++) st[D[k]] = gen; // still there until its turn below
+    for (let k = 0; k < nD; k++) {
+      const i = D[k], x = i % w, y = (i / w) | 0;
+      st[i] = 0;
+      const up = y > 0, dn = y < h - 1, lf = x > 0, rt = x < w - 1;
+      let j;
+      const N = up && types[j = i - w] !== 0 && (hp[j] > 0 || st[j] === gen), S = dn && types[j = i + w] !== 0 && (hp[j] > 0 || st[j] === gen);
+      const W = lf && types[j = i - 1] !== 0 && (hp[j] > 0 || st[j] === gen), E = rt && types[j = i + 1] !== 0 && (hp[j] > 0 || st[j] === gen);
+      const c4 = (N ? 1 : 0) + (E ? 1 : 0) + (S ? 1 : 0) + (W ? 1 : 0);
+      if (c4 <= 1) continue;
+      let links = 0;
+      if (N && E && types[j = i - w + 1] !== 0 && (hp[j] > 0 || st[j] === gen)) links++;
+      if (E && S && types[j = i + w + 1] !== 0 && (hp[j] > 0 || st[j] === gen)) links++;
+      if (S && W && types[j = i + w - 1] !== 0 && (hp[j] > 0 || st[j] === gen)) links++;
+      if (W && N && types[j = i - w - 1] !== 0 && (hp[j] > 0 || st[j] === gen)) links++;
+      if (links < c4 - 1) return false;
+    }
+    return true;
+  }
+
+  /**
+   * The pieces of e that the blocks lost (D) cut off from its hub, without flooding the whole hull (27 Dec 2026): a piece that came
+   * loose has a live block next to one of the lost ones, so from each of those a search heads for the hub (nearest-first). Reaching
+   * the hub, or a block already known to hang on it, clears everything the search touched; running out of blocks means it found a
+   * whole loose piece. Returns each piece's first block (lowest index, in order: what the flood-and-look-through-every-block made
+   * its pieces from, so the wrecks are the same ones in the same order), or null when a search grows past LOOSE_CAP / LOOSE_WORK.
+   * Only for a hull in one piece before these losses (MV_OK).
+   */
+  looseParts(e, D) {
+    const st = this.stamp, w = e.w, h = e.h, types = e.types, hp = e.hp, hub = e.hub, hx = hub % w, hy = (hub / w) | 0;
+    const H = this._heap || (this._heap = new Int32Array(LOOSE_CAP * 4 + 16)), V = this._vis || (this._vis = new Int32Array(LOOSE_CAP + 8));
+    const gHub = ++this.stampGen, gLoose = ++this.stampGen, out = [];
+    st[hub] = gHub;
+    let work = 0;
+    for (let k = 0; k < D.length; k++) {
+      const d = D[k], dx = d % w, dy = (d / w) | 0;
+      for (let side = 0; side < 4; side++) {
+        const nb = side === 0 ? (dy > 0 ? d - w : -1) : side === 1 ? (dx < w - 1 ? d + 1 : -1) : side === 2 ? (dy < h - 1 ? d + w : -1) : dx > 0 ? d - 1 : -1;
+        if (nb < 0 || !types[nb] || hp[nb] <= 0 || st[nb] === gHub || st[nb] === gLoose) continue;
+        const g = ++this.stampGen;
+        let hn = 0, vn = 0, found = false, min = nb;
+        st[nb] = g;
+        H[hn++] = ((Math.abs((nb % w) - hx) + Math.abs(((nb / w) | 0) - hy)) << 20) | nb;
+        while (hn > 0 && !found) {
+          // pop the block nearest the hub (a binary heap of distance << 20 | block)
+          const top = H[0], last = H[--hn];
+          if (hn > 0) {
+            let i = 0;
+            for (;;) {
+              let c = 2 * i + 1;
+              if (c >= hn) break;
+              if (c + 1 < hn && H[c + 1] < H[c]) c++;
+              if (H[c] >= last) break;
+              H[i] = H[c]; i = c;
+            }
+            H[i] = last;
+          }
+          const c = top & 0xfffff, cx = c % w, cy = (c / w) | 0;
+          V[vn++] = c;
+          if (c < min) min = c;
+          if (vn > LOOSE_CAP || ++work > LOOSE_WORK) return null;
+          for (let q = 0; q < 4; q++) {
+            const j = q === 0 ? (cy > 0 ? c - w : -1) : q === 1 ? (cx < w - 1 ? c + 1 : -1) : q === 2 ? (cy < h - 1 ? c + w : -1) : cx > 0 ? c - 1 : -1;
+            if (j < 0 || !types[j] || hp[j] <= 0 || st[j] === g) continue;
+            if (st[j] === gHub) { found = true; break; }
+            st[j] = g;
+            let i = hn++;
+            const key = ((Math.abs((j % w) - hx) + Math.abs(((j / w) | 0) - hy)) << 20) | j;
+            while (i > 0) { const pa = (i - 1) >> 1; if (H[pa] <= key) break; H[i] = H[pa]; i = pa; }
+            H[i] = key;
+          }
+        }
+        if (found) { for (let i = 0; i < vn; i++) st[V[i]] = gHub; for (let i = 0; i < hn; i++) st[H[i] & 0xfffff] = gHub; }
+        else { for (let i = 0; i < vn; i++) st[V[i]] = gLoose; out.push(min); }
+      }
+    }
+    return out.sort((a, b) => a - b);
+  }
+
+  /** e lost the blocks D and nothing else: its box round the live blocks, as setBox would get it from a count of them all. */
+  shrinkBox(e, D) {
+    const w = e.w, types = e.types, hp = e.hp;
+    let x0 = e.bcx + w / 2 - e.bhw, x1 = x0 + 2 * e.bhw - 1, y0 = e.bcy + e.h / 2 - e.bhh, y1 = y0 + 2 * e.bhh - 1;
+    let edge = false;
+    for (let k = 0; k < D.length && !edge; k++) { const x = D[k] % w, y = (D[k] / w) | 0; edge = x === x0 || x === x1 || y === y0 || y === y1; }
+    if (!edge) return;
+    const row = (y) => { for (let x = x0, i = y * w + x0; x <= x1; x++, i++) if (types[i] && hp[i] > 0) return true; return false; };
+    const col = (x) => { for (let y = y0, i = y0 * w + x; y <= y1; y++, i += w) if (types[i] && hp[i] > 0) return true; return false; };
+    while (y0 <= y1 && !row(y0)) y0++;
+    while (y1 >= y0 && !row(y1)) y1--;
+    while (x0 <= x1 && !col(x0)) x0++;
+    while (x1 >= x0 && !col(x1)) x1--;
+    if (x0 <= x1 && y0 <= y1) this.setBox(e, x0, x1, y0, y1);
+  }
+
+  /** Big hulls: e lost the blocks D and nothing else; the tile map as buildTiles would leave it. */
+  dropTiles(e, D) {
+    const T = e.tiles;
+    if (!T) return;
+    const w = e.w, h = e.h, tw = e.tw, types = e.types, hp = e.hp;
+    for (let k = 0; k < D.length; k++) {
+      const tx = ((D[k] % w) / TILE) | 0, ty = (((D[k] / w) | 0) / TILE) | 0, ti = ty * tw + tx;
+      if (!T[ti]) continue;
+      let any = false;
+      for (let y = ty * TILE, y1 = Math.min(h, y + TILE); y < y1 && !any; y++)
+        for (let x = tx * TILE, x1 = Math.min(w, x + TILE), i = y * w + x; x < x1; x++, i++) if (types[i] && hp[i] > 0) { any = true; break; }
+      if (!any) T[ti] = 0;
+    }
+    e.tdirty = true;
   }
 
   /** BFS over live 4-connected blocks. Returns the stamp, or the cell list if wantList. */
@@ -5888,8 +6304,10 @@ export class Battle {
     const sub = p.kind === CHUNK, org = sub ? p.org : p.id, oi = sub ? p.oi : 0, oj = sub ? p.oj : 0, ow = sub ? p.ow : pw;
     e.org = org; e.oi = oi + minI; e.oj = oj + minJ; e.ow = ow;
     let mass = 0;
+    const G = this._goneFor === p ? this._gone : null;
     for (const idx of cells) {
       const ci = (((idx / pw) | 0) - minJ) * cw + ((idx % pw) - minI);
+      if (G) { G.c.push(idx); G.t.push(p.types[idx]); }
       mass += BLOCKS[p.types[idx]].mass;
       e.types[ci] = p.types[idx];
       e.hp[ci] = p.hp[idx];

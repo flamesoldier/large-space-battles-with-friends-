@@ -10,6 +10,10 @@
 //   Where the time goes: node --cpu-prof --cpu-prof-dir=/tmp/prof tools/next-battles.mjs … then node tools/prof-top.mjs /tmp/prof/*.cpuprofile
 //   --until s  stop each battle after s battle seconds (a quick comparison of the same stretch, old code against new: the same
 //              "mark" printed means every ship is in the same place with the same damage)
+//   --prof a:b:file[,a:b:file]  profile only battle seconds a to b (the late, slow part of a long battle) into file (.cpuprofile, for prof-top)
+//   --phases   with each progress line, the ms a tick spent in each part of the step (damage, fighters, firing, rifts, shots, the rest)
+//   --every k  fight with every k-th ship of each design on each side only (a small copy of a huge battle with the same designs, to
+//              compare old code and new in seconds; its result means nothing)
 //   --out f    save the (last) battle's replay: then node tools/replay-page.mjs --file f page.html "Title"
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -22,6 +26,7 @@ import { guessBattle } from '../server/lookAhead.mjs';
 const args = process.argv.slice(2);
 const flag = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const N = Number(flag('--n', 1)), SKIP = Number(flag('--skip', 0)), HOURS = Number(flag('--hours', 6));
+const PHASES = args.includes('--phases'), PROF = flag('--prof', null), EVERY = Number(flag('--every', 1));
 const LIST = args.includes('--list'), UNTIL = Number(flag('--until', 0)), OUT = flag('--out', null);
 
 const raw = JSON.parse(readFileSync(args[0], 'utf8'));
@@ -39,6 +44,7 @@ for (let guard = 0; guard < 200000; guard++) {
   let res = null;
   if (plan.kind === 'battle') {
     const B = plan.battle, k = seen++;
+    if (EVERY > 1 && !LIST) { const c = new Map(); B.ships = B.ships.filter((s) => { const key = `${s.team}:${s.design}`, n = c.get(key) || 0; c.set(key, n + 1); return n % EVERY === 0; }); }
     const per = B.designs.map(blocksOf), count = new Array(B.designs.length).fill(0);
     for (const s of B.ships) count[s.design]++;
     const blocks = per.reduce((x, b, i) => x + b * count[i], 0);
@@ -49,19 +55,32 @@ for (let guard = 0; guard < 200000; guard++) {
       fought++;
       const t0 = performance.now();
       const b = new Battle({ designs: B.designs, ships: B.ships, seed: B.seed, maxTime: B.maxTime, ...battleOptions(B) });
-      let last = t0, lastTick = 0;
+      let last = t0, lastTick = 0, session = null, pi = 0;
+      const ph = {}, PH = { resolveDamage: 'damage', updateFighters: 'fighters', fire: 'fire', stepRifts: 'rifts', updateProjectiles: 'shots', think: 'think', move: 'move', teamStats: 'stats', recordShoves: 'shoves', buildTeamGrids: 'side grids', buildClear: 'clear map', recordTracks: 'tracks', resolveCookoffs: 'cook-offs' };
+      if (PHASES) { const gb = b.grid.build; ph.grid = 0; b.grid.build = function (x, y) { const t = performance.now(), r = gb.call(this, x, y); ph.grid += performance.now() - t; return r; }; }
+      if (PHASES) for (const f in PH) { const orig = b[f]; ph[PH[f]] = 0; b[f] = function (x) { const t = performance.now(), r = orig.call(this, x); ph[PH[f]] += performance.now() - t; return r; }; }
+      const wins = PROF ? PROF.split(',').map((x) => x.split(':')) : []; // a:b:file, several with commas
+      const stopProf = () => { const f = wins[pi++][2]; session.post('Profiler.stop', (err, r) => { if (!err) writeFileSync(f, JSON.stringify(r.profile)); }); session.disconnect(); session = null; };
       while (!b.done) {
+        if (session && b.tick * DT >= Number(wins[pi][1])) stopProf();
+        if (!session && pi < wins.length && b.tick * DT >= Number(wins[pi][0])) {
+          session = new (await import('node:inspector')).Session(); session.connect();
+          session.post('Profiler.enable'); session.post('Profiler.start');
+        }
         b.step();
         if (b.tick % 300 === 0) {
           const now = performance.now();
           console.log(`   ${(b.tick * DT).toFixed(0)} s: ${((now - last) / (b.tick - lastTick)).toFixed(0)} ms a tick, alive ${Array.from(b.teamAlive).join(' : ')}, ${(process.memoryUsage().rss / 1e9).toFixed(1)} GB`);
+          if (PHASES) { const n = b.tick - lastTick; console.log('      ' + Object.keys(ph).map((k) => `${k} ${(ph[k] / n).toFixed(1)}`).join(', ') + `; ships and wrecks ${b.ents.length}, fighters and horrors ${b.Fi.n}, shots ${b.P.n}`); for (const k in ph) ph[k] = 0; }
           last = now; lastTick = b.tick;
         }
         if (UNTIL && b.tick * DT >= UNTIL) break;
       }
+      if (session) stopProf();
       const ms = performance.now() - t0;
-      res = readBattle(b, B);
+      res = EVERY > 1 ? guessBattle(world, B) : readBattle(b, B); // (a small copy's groups no longer match its ships: its result means nothing)
       const surv = {};
+      if (EVERY > 1) b.teamAlive.forEach((n, t) => { surv[t] = n; }); else
       for (const g of res.groups) surv[g.team ?? g.side] = (surv[g.team ?? g.side] || 0) + g.survived;
       let dead = 0;
       for (const e of b.byId) if (e) for (let i = 0; i < e.hp.length; i++) if (e.types[i] && e.hp[i] <= 0) dead++;

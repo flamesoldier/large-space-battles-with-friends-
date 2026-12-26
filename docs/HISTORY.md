@@ -14,6 +14,59 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**The biggest battles worked out about twice as fast (owner, 27 Dec 2026: "the server is 3 hours behind working out these battles I've
+paused the server… we have to get a big win here to catch up and be able to keep playing i don't want to sacrifice anything to do with
+battle experience such as reducing numbers happy to use more resources", with his balance download of 26 Dec 23:32 Sydney)**, on `v3-dev`,
+**not live yet**.
+- **His queue** (`tools/next-battles.mjs --list`): 21 battles in 6 h, the heavy ones all Leigh's rift fleets: #0 "please?" (1,601 ships, 47.6M
+  blocks), #4 (1,352, 17.2M), #8 (425, 18.0M), #14 (260, 16.0M), #9 (2,911), #11 (9,708 small ships). The server's own log: b42553 (1,033
+  ships, 835 s) took 94.5 min, one earlier 203 min; 780 min of compute in the last 30 game hours.
+- **Where the time went, "please?"** (profiles at 0–110, 100–125 and 200–225 s; old code, 2 cores here): by 200 s a tick was 1.02 s:
+  `resolveDamage` 39% (every hull hit that tick gone over whole: `thrustInfo` 20%, refit's count 9%, the flood 4%, its look for loose
+  pieces 3%; 6 ms a giant, 200 giants a tick), `updateFighters` 40% (25,000–41,000 fighters and horrors: `huntFighter` 9%,
+  `nearestFighter` 9%, `fighterDetour` 6%, `horrorBody` 4%, `horrorBolt` 4%), and while rifts swirl `stepRifts` 20% (`riftParticle` 13%:
+  1,200 rifts × 2,000 projectiles, placed every tick, dead ones too).
+- **Changed, the same battle shot for shot** (`LSB_NO_TRACK=1` turns off the one thing below that isn't: "please?" to 110 s mark
+  009ac93aeadc7754 and to 226 s bc088331980383ec, battle #7 whole 71c425744dabc6fc, bench 300 v 300 the same output, all = old code):
+  - `resolveDamage` (`battle.js`): blocks lost are listed as they go (`this.deaths`, `damageCell`). `stillWhole` takes them out one by one:
+    nothing can have come loose while each one's live neighbours hold together through the ring of eight round it (no flood). If one fails,
+    `looseParts` finds the loose pieces from the lost blocks' neighbours (a nearest-first search for the hub, `LOOSE_CAP` 4,000 squares a
+    piece, else the old flood); pieces are still flooded from their lowest block in order, so the wrecks are the same. `refit(e, D, DW)`
+    then looks only at the blocks gone (gun credits and plating in `mv` `MV_GUN` / `MV_PLT`, `shrinkBox`, `dropTiles`, units recounted
+    only if one of their blocks went); `MV_OK` = the hull was whole after its first flood. Wrecks the same way (`splitChunk` only when
+    `stillWhole` fails). `FAST_REFIT` is false if a gun price ever stops being a whole number of 64ths (the kept sum would drift).
+  - Fighters: the fighter grid again per side with only that side's enemies (`fgF[side]`), one of bodies (`fgB`), built with `fgrid` from
+    the same list in the same order; `huntFighter` also looks at slots another fighter was moved into since (`_moved`, `_ft0`: the old
+    search met those through the grid). `horrorBolt` picks ships from its enemies' side grids. `fighterDetour` asks a grid of the big hulls
+    alone (`bgrid`). `tilesOnLine` and `fighterOnSegment` make no arrays or functions per call.
+  - `buildClear` / `clearAt`: once a tick (rifts open, many shots, or many fighters) every main-grid cell gets a lower bound on the distance to
+    any hull's box (`CLEAR_CAP` 64); `sweep`, `solidAt` and `horrorBody` return at once where nothing is in reach. `focc`: 8-block squares
+    any fighter's body covers; `fighterOnSegment` returns at once where a shot's step crosses none.
+  - `stepRifts`: a projectile flies a loop round a centre that creeps round the eye (`rift.js` `riftLoops`, `RIFT_PREC`); with no hull's box
+    within the loop's radius of that centre it is not placed at all (`riftXY` = `riftParticle`'s x and y alone, same sums); where it was a
+    tick ago is worked out again when next needed (`r.pt`). Dead ones are skipped.
+- **Changed, not shot for shot (the one exception to the mark rule; told him)**: a big hull (6,400+ cells) that has lost blocks keeps its
+  mass and thrust sums up to date instead of adding up 400,000 blocks twice (`blocks.js` `thrustTrack` / `thrustLost` / `thrustNow`, `this.track`
+  in `battle.js`; exposure redone only for the rows and columns of the blocks gone). Sums of masses like 4/9 depend on the order they are
+  added in, so these are counted in whole 36ths (`MASS_Q`, found from the masses; positions in half blocks): exact whole numbers up to 2^53
+  (worst possible hull 7.9e15; past it, or with a mass that isn't a whole number of small parts, the hull is not tracked). The result differs
+  from `thrustInfo`'s in about the 12th digit (largest seen 2.1e-12), which is enough to make a battle with damaged giants a different roll of
+  the dice: battle #7 old 158 s, pirates keep 6; new 203 s, pirates keep 7; same winner. Ships whole, small ships, the designer and the galaxy
+  map still use `thrustInfo` unchanged. `LSB_REFIT_CHECK=1` checks every quick refit against a count of every block and a fresh
+  `thrustTrack` (run on the small copy and on #7: no difference).
+- **Measured, "please?" on 2 cores here, ms a tick old → new** (30 s windows ending at): 60 s 596 → 306, 90 s 642 → 464, 120 s 415 → 253, 150 s
+  616 → 332, 180 s 844 → 367, 210 s 1,022 → 420, 240 s 1,055 → 436, 270 s 1,178 → 459; the first 300 s in 2,372 → 1,121 s. Late, where a
+  long battle spends its time, 2.4–2.6×. Without the tracked sums about 1.6×. Battle #7: 96.9 → 58.0 s for the same battle. A one-twelfth
+  copy (`--every 12`, 141 ships): 200 s in 123–133 → 60 s. Bench 300 v 300: 6.02 → 6.01 s (ordinary battles: no change either way).
+- **What is left** (late tick, new code): fighters 58% (`fighterDetour` 13%, `horrorBody` 9%, `solidAt` 7%), damage 11%, ships colliding 9%,
+  fire 8%, GC 6%. Rift projectiles in flight after a release still cost ~200 ms a tick for a few seconds (2 million of them). One battle
+  still runs on one core: more cores don't help a single battle, only the ones fought ahead. A bigger young heap for the workers
+  (`--max-semi-space-size=64`) measured 5%, within noise: not done.
+- **Tools**: `next-battles.mjs` got `--every k` (a small copy of a huge battle, to compare old and new in a minute), `--phases` (ms a tick by
+  part of the step), `--prof a:b:file[,…]` (profile only some battle seconds). Old against new: a second checkout of `origin/v3-dev` beside
+  this one, both run at once.
+- **Replay sent**: `pirates-at-turducken-xv-new-code.html` (battle #7 of the save fought with the new code, 14 MB).
+
 **Rifts on a fleet that has run, and giant hulls among wreckage (owner, 26 Dec 2026: "there is a currently a battle taking forever to finish
 one side has zero ships, I'm guessing leigh is fighting the horrors he's made why is it taking so long the last one he fought took ages as
 well", with his balance download)**, **live 26 Dec 2026** (his: "Great work go live!").
