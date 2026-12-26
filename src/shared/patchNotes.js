@@ -8,6 +8,19 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-26-select-tool', date: '26 Dec 2026', title: 'Designers: select, copy, paste, rotate, flip, and a second mirror',
+    items: [
+      "New Select tool in the ship, defence and merchant ship designers: drag a box around blocks to pick them up, then drag them where you want them. Guns and other units bigger than one block are always picked up whole.",
+      "Duplicate makes a copy beside the original. Move it and press Duplicate again, and the next copy lands the same distance further on: a quick way to make a row of guns or a long hull.",
+      "Rotate turns the blocks a quarter turn; the two Flip buttons turn them over front to back or top to bottom. There are also Cut, Delete and Select all.",
+      "Copy keeps the blocks when you open another design, so you can Paste an engine block or a gun battery from one ship into the next.",
+      "Nothing on your ship changes until you press Place (or click outside the blocks). Cancel puts everything back, and one Undo takes back a whole move.",
+      "Mirror now has a second button, Mirror ↔, which copies what you build from front to back. Mirror ↕ is the one you know. Turn on both and everything is built four times.",
+      "On a computer: Ctrl+C, X, V and D, Shift+R to rotate, Shift+H and Shift+V to flip, arrow keys to nudge, Enter to place, Esc to cancel. On a phone the buttons appear under the grid.",
+      "Fixed: choosing the Hand tool while a big unit such as a plasma cannon was picked jumped straight back to the Pencil.",
+    ],
+  },
+  {
     id: '2026-12-26-saved-designs', date: '26 Dec 2026', title: 'Your saved designs are kept on the server',
     items: [
       "Saving a design could fail once you had a few giant hulls saved: the browser's small storage was full. That limit is gone.",

@@ -105,6 +105,51 @@ f.rect(fx + 2, fy - 2, fx + 8, fy + 2, BT.ARMOR); f.rect(fx + 3, fy - 1, fx + 7,
 assert.ok(!f.fill(0, 0, BT.FRAME), 'fill refuses open space');
 assert.ok(f.fill(fx + 5, fy, BT.FRAME)); assert.equal(f.get(fx + 4, fy), BT.FRAME);
 assert.equal(f.toDesign().w, 9, 'crop keeps hub to nose');
+// Select tool and the second mirror (26 Dec 2026).
+{
+  const E = new ShipEditor(80, 60), h = E.hub(), X = h % 80, Y = (h / 80) | 0, snap = () => E.cells.join('');
+  const count = (t) => E.cells.filter((c) => c === t).length;
+  assert.equal(E.mirrorX, false, 'the front-to-back mirror starts off too');
+  E.mirrorX = true; E.paint(X + 4, Y - 3, BT.ARMOR);
+  assert.equal(E.get(X - 4, Y - 3), BT.ARMOR, 'mirrored across the hub column'); assert.equal(count(BT.ARMOR), 2);
+  E.mirror = true; E.paint(X + 6, Y - 5, BT.CANNON); assert.equal(count(BT.CANNON), 4, 'both mirrors: four');
+  E.paint(X, Y - 5, BT.PD); assert.equal(count(BT.PD), 2, 'on an axis: two');
+  E.stamp(X + 20, Y - 15); assert.equal(count(BT.LANCE), 400, 'units four times');
+  E.clear(); E.stamp(X + 20, Y); assert.equal(count(BT.LANCE), 200, 'a unit across one axis is only copied over the other');
+  E.mirror = E.mirrorX = false; E.clear();
+  // A box takes whole units; moving is one undo step and leaves nothing behind.
+  E.rect(X + 2, Y - 1, X + 5, Y - 1, BT.ARMOR); E.setCell(X + 5, Y - 2, BT.CANNON); E.stamp(X + 12, Y - 12);
+  let p = E.selectBox(X + 12, Y - 12, X + 12, Y - 12); assert.equal(p.src.length, 100, 'one cell of a unit picks up the unit');
+  assert.equal(E.selectBox(0, 0, 3, 3), null, 'empty space selects nothing');
+  const before = snap();
+  p = E.selectBox(X + 2, Y - 2, X + 5, Y - 1); assert.deepEqual([p.w, p.h, p.src.length], [4, 2, 5]);
+  assert.ok(!ShipEditor.floating(p)); E.movePiece(p, X + 2, Y + 5); assert.ok(ShipEditor.floating(p)); assert.equal(snap(), before, 'nothing changes until it is put down');
+  let r = E.placePiece(p); assert.equal(E.get(X + 5, Y + 5), BT.CANNON); assert.equal(E.get(X + 5, Y - 2), 0); assert.equal(count(BT.ARMOR), 4); assert.equal(r.skipped, 0);
+  E.undo(); assert.equal(snap(), before, 'a move undoes as one step');
+  // Four turns, or two flips, come back to the start.
+  p = E.selectBox(X + 2, Y - 2, X + 5, Y - 1); const d0 = p.data.join(), at0 = [p.x, p.y];
+  E.rotatePiece(p); assert.deepEqual([p.w, p.h], [2, 4]); assert.equal(p.data[3 * 2 + 1], BT.CANNON, 'clockwise: the front end points down');
+  for (let k = 0; k < 3; k++) E.rotatePiece(p); assert.equal(p.data.join(), d0); assert.deepEqual([p.x, p.y], at0);
+  E.flipPiece(p, 'x'); assert.equal(p.data[0], BT.CANNON); E.flipPiece(p, 'x'); E.flipPiece(p, 'y'); E.flipPiece(p, 'y'); assert.equal(p.data.join(), d0);
+  // A copy keeps the original, never brings a second hub, and never covers the hub or half a unit.
+  p = ShipEditor.copyPiece(E.selectBox(0, 0, 79, 59)); assert.ok(!p.data.includes(BT.HUB));
+  assert.equal(ShipEditor.copyPiece(E.selectBox(X, Y, X, Y)), null, 'the hub alone cannot be copied');
+  p = ShipEditor.copyPiece(E.selectBox(X + 12, Y - 12, X + 12, Y - 12)); E.movePiece(p, X - 5, Y - 5); r = E.placePiece(p);
+  assert.equal(r.skipped, 100); assert.equal(r.piece, null); assert.equal(count(BT.LANCE), 100); assert.equal(count(BT.HUB), 1);
+  p = ShipEditor.copyPiece(E.selectBox(X + 12, Y - 12, X + 12, Y - 12)); E.movePiece(p, p.x + 3, p.y + 3); E.placePiece(p);
+  assert.equal(count(BT.LANCE), 100, 'a unit put down over another replaces it whole'); E.undo(); assert.equal(snap(), before);
+  // The hub moves with the ship; it is never deleted.
+  p = E.selectBox(0, 0, 79, 59); E.movePiece(p, p.x - 7, p.y + 2); E.placePiece(p); assert.equal(E.hub(), (Y + 2) * 80 + X - 7); assert.equal(count(BT.HUB), 1);
+  E.undo(); assert.equal(snap(), before); assert.equal(E.hub(), h);
+  E.deletePiece(E.selectBox(0, 0, 79, 59)); assert.equal(E.cells.filter((c) => c).length, 1); assert.equal(E.hub(), h); E.undo();
+  // With a mirror on, the twin moves and goes too; blocks that only happen to be opposite don't.
+  E.clear(); E.mirror = true; E.rect(X + 2, Y - 6, X + 4, Y - 5, BT.ARMOR); E.setCell(X + 2, Y + 6, BT.LASER);
+  p = E.selectBox(X + 2, Y - 6, X + 4, Y - 5); E.movePiece(p, p.x + 5, p.y); r = E.placePiece(p);
+  assert.equal(E.get(X + 9, Y + 6), BT.ARMOR); assert.equal(E.get(X + 3, Y + 6), 0); assert.equal(E.get(X + 2, Y + 6), BT.LASER, 'not a twin: stays'); assert.equal(count(BT.ARMOR), 12);
+  E.deletePiece(r.piece); assert.equal(count(BT.ARMOR), 0);
+  E.stamp(X + 20, Y - 15); p = E.selectBox(X + 20, Y - 15, X + 20, Y - 15); E.movePiece(p, p.x - 30, p.y); E.placePiece(p); assert.equal(count(BT.LANCE), 200, 'a mirrored unit moves with its twin');
+}
+
 // Line tool: a staircase whose blocks all share an edge, mirrored, one undo step.
 // Finding unconnected blocks (owner, 25 Dec 2026): where they are, taken off in one undo step, never the ship itself.
 {

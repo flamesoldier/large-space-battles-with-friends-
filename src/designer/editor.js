@@ -22,6 +22,7 @@ export class ShipEditor {
     this.stance = 'line';
     this.place = 'auto'; // start position in battle (PLACE_INFO)
     this.mirror = false; // owner, 11 Dec 2026: "mirror should be off by default in the ship planner"
+    this.mirrorX = false; // the other axis: front to back, across the hub's column (26 Dec 2026)
     this.undoStack = []; this.redoStack = [];
     this.rec = null; // the action being recorded: { i: [], o: [], n: [] }
     this.quiet = false; // true while undoing/redoing or setting up (writes aren't recorded)
@@ -35,7 +36,23 @@ export class ShipEditor {
   hub() { return this.hubIdx; }
   /** Mirror axis: the hub's row (so the hub sits on the centreline), else the grid's middle. */
   axis() { return this.hubIdx >= 0 ? (this.hubIdx / this.w) | 0 : (this.h / 2) | 0; }
-  mirrorY(y) { return 2 * this.axis() - y; }
+  /** The front-to-back mirror's axis: the hub's column, else the grid's middle. */
+  axisX() { return this.hubIdx >= 0 ? this.hubIdx % this.w : (this.w / 2) | 0; }
+  /**
+   * Where a w x h box at (x, y) goes with the mirrors that are on: itself first, then its copies as { x, y, fx, fy }
+   * (fx / fy: flipped left-right / top-bottom). `apart` leaves out a copy that would overlap one already listed.
+   */
+  images(x, y, w = 1, h = 1, apart = true) {
+    const out = [{ x, y, fx: false, fy: false }], ax = 2 * this.axisX() - (x + w - 1), ay = 2 * this.axis() - (y + h - 1);
+    const add = (nx, ny, fx, fy) => {
+      if (apart && out.some((o) => nx < o.x + w && o.x < nx + w && ny < o.y + h && o.y < ny + h)) return;
+      out.push({ x: nx, y: ny, fx, fy });
+    };
+    if (this.mirror) add(x, ay, false, true);
+    if (this.mirrorX) add(ax, y, true, false);
+    if (this.mirror && this.mirrorX) add(ax, ay, true, true);
+    return out;
+  }
   changed() { this.version++; }
 
   /** Every cell write goes through here: it keeps the hub index and the undo record. */
@@ -111,16 +128,17 @@ export class ShipEditor {
   }
 
   // ------------------------------------------------------------ editing
-  /** Remove the whole heavy-laser unit that cell i belongs to (local flood fill). */
-  clearGroupAt(i) {
+  /** The cells of the whole unit (or units, if they touch) that cell i belongs to: a local flood fill. */
+  groupAt(i) {
     const t = this.cells[i], q = [i], seen = new Set(q);
     for (let k = 0; k < q.length; k++) {
       const c = q[k], x = c % this.w;
       for (const n of [x > 0 ? c - 1 : -1, x < this.w - 1 ? c + 1 : -1, c - this.w, c + this.w])
         if (n >= 0 && n < this.cells.length && !seen.has(n) && this.cells[n] === t) { seen.add(n); q.push(n); }
     }
-    for (const c of q) this.write(c, 0);
+    return q;
   }
+  clearGroupAt(i) { for (const c of this.groupAt(i)) this.write(c, 0); }
 
   /** Set one cell (no mirroring). Keeps the one-hub rule and whole heavy-laser units. */
   setCell(x, y, type) {
@@ -137,11 +155,8 @@ export class ShipEditor {
   /** Paint with mirror symmetry (the hub is never mirrored: a ship has one). */
   paint(x, y, type) {
     if (MULTIBLOCK[type]) return this.stamp(x, y, type);
-    this.setCell(x, y, type);
-    if (this.mirror && type !== BT.HUB) {
-      const my = this.mirrorY(y);
-      if (my !== y) this.setCell(x, my, type);
-    }
+    if (type === BT.HUB || !(this.mirror || this.mirrorX)) return this.setCell(x, y, type);
+    for (const m of this.images(x, y)) this.setCell(m.x, m.y, type);
   }
 
   erase(x, y) { this.paint(x, y, 0); }
@@ -153,10 +168,7 @@ export class ShipEditor {
   stamp(x, y, type = BT.LANCE) {
     const n = unitSize(type), [x0, y0] = ShipEditor.stampOrigin(x, y, type);
     if (!this.placeUnit(x0, y0, type)) return false;
-    if (this.mirror) {
-      const my0 = this.mirrorY(y0 + n - 1);
-      if (my0 >= y0 + n || my0 + n <= y0) this.placeUnit(x0, my0, type);
-    }
+    for (const m of this.images(x0, y0, n, n).slice(1)) this.placeUnit(m.x, m.y, type);
     return true;
   }
 
@@ -233,6 +245,126 @@ export class ShipEditor {
     for (const c of q) this.paint(c % this.w, (c / this.w) | 0, type);
     return true;
   }
+
+  // ------------------------------------------------------------ selected pieces (26 Dec 2026)
+  // A piece is { x, y, w, h, data, src, home }: blocks lifted off the grid (0 = nothing there, so what's under it stays).
+  // src: the cells it came from, taken off the ship when it is put down; empty for a copy. The grid itself only changes
+  // in placePiece / deletePiece, each one undo step, so giving up half way through a move costs nothing.
+
+  /** The blocks in a box as a piece, or null if there are none. A unit partly in the box comes whole. */
+  selectBox(ax, ay, bx, by) {
+    const x0 = Math.max(0, Math.min(ax, bx)), x1 = Math.min(this.w - 1, Math.max(ax, bx));
+    const y0 = Math.max(0, Math.min(ay, by)), y1 = Math.min(this.h - 1, Math.max(ay, by));
+    const seen = new Uint8Array(this.cells.length), list = [];
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const i = y * this.w + x, t = this.cells[i];
+      if (!t || seen[i]) continue;
+      for (const c of MULTIBLOCK[t] ? this.groupAt(i) : [i]) { seen[c] = 1; list.push(c); }
+    }
+    return this.pieceOf(list);
+  }
+
+  pieceOf(list) {
+    if (!list.length) return null;
+    let x0 = this.w, y0 = this.h, x1 = 0, y1 = 0;
+    for (const i of list) { const x = i % this.w, y = (i / this.w) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const w = x1 - x0 + 1, h = y1 - y0 + 1, data = new Uint8Array(w * h);
+    for (const i of list) data[(((i / this.w) | 0) - y0) * w + (i % this.w) - x0] = this.cells[i];
+    return { x: x0, y: y0, w, h, data, src: Int32Array.from(list), home: { x: x0, y: y0 } };
+  }
+
+  /** Is the piece anywhere but where it was picked up? */
+  static floating(p) { return !p.home || p.x !== p.home.x || p.y !== p.home.y; }
+
+  /** A loose copy of a piece (never the hub: a ship has one), or null if the hub was all there was. */
+  static copyPiece(p) {
+    const data = p.data.map((t) => (t === BT.HUB ? 0 : t));
+    return data.some((t) => t) ? { x: p.x, y: p.y, w: p.w, h: p.h, data, src: new Int32Array(0), home: null } : null;
+  }
+
+  /** Keep a piece inside the grid. */
+  movePiece(p, x, y) {
+    p.x = Math.max(0, Math.min(this.w - p.w, Math.round(x))); p.y = Math.max(0, Math.min(this.h - p.h, Math.round(y)));
+  }
+
+  /** Turn a piece a quarter turn clockwise about its middle. False if it's too long to fit the grid that way. */
+  rotatePiece(p) {
+    const { w, h, data } = p;
+    if (h > this.w || w > this.h) return false;
+    const out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[x * h + h - 1 - y] = data[y * w + x];
+    const x = p.x + Math.trunc((w - h) / 2), y = p.y + Math.trunc((h - w) / 2);
+    p.w = h; p.h = w; p.data = out; p.home = null;
+    this.movePiece(p, x, y);
+    return true;
+  }
+
+  /** Flip a piece over: 'x' swaps front and back, 'y' top and bottom. */
+  flipPiece(p, axis) {
+    const { w, h, data } = p, out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[axis === 'x' ? y * w + w - 1 - x : (h - 1 - y) * w + x] = data[y * w + x];
+    p.data = out; p.home = null;
+  }
+
+  /** Where a piece goes down: once, and once more per mirror that is on (not a piece with the hub, nor a copy that would overlap). */
+  pieceImages(p) { return p.data.includes(BT.HUB) ? [{ x: p.x, y: p.y, fx: false, fy: false }] : this.images(p.x, p.y, p.w, p.h); }
+
+  /** The cells a piece came from, with their mirror twins (only true twins: the same blocks in the mirrored place). */
+  sourceCells(p) {
+    const own = p.src, all = new Set(own);
+    if (!own.length || !(this.mirror || this.mirrorX) || all.has(this.hubIdx)) return all;
+    const ax = 2 * this.axisX(), ay = 2 * this.axis();
+    for (const [fx, fy] of [[false, this.mirror], [this.mirrorX, false], [this.mirrorX, this.mirror]]) {
+      if (!fx && !fy) continue;
+      const twins = new Map();
+      for (const i of own) {
+        const x = i % this.w, y = (i / this.w) | 0, j = this.idx(fx ? ax - x : x, fy ? ay - y : y);
+        if (j >= 0 && this.cells[j] === this.cells[i]) twins.set(j, true);
+      }
+      for (const j of twins.keys()) {
+        if (all.has(j)) continue;
+        if (!MULTIBLOCK[this.cells[j]]) { all.add(j); continue; }
+        const g = this.groupAt(j);
+        if (g.every((c) => twins.has(c))) for (const c of g) all.add(c);
+      }
+    }
+    return all;
+  }
+
+  /**
+   * Put a piece down, as one undo step: its old cells are emptied, then its blocks are written (and its mirror copies).
+   * A block is left out where it would cover the hub or fall outside the grid; a unit is left out whole.
+   * Returns { piece, skipped }: the piece where it now lies (null if nothing went down) and how many blocks were left out.
+   */
+  placePiece(p) {
+    const { w, h, data } = p, from = this.sourceCells(p), at = [], type = [], mine = [];
+    let skipped = 0;
+    this.pieceImages(p).forEach((m, k) => {
+      const seen = new Uint8Array(w * h);
+      const cell = (c) => { const x = c % w, y = (c / w) | 0; return this.idx(m.x + (m.fx ? w - 1 - x : x), m.y + (m.fy ? h - 1 - y : y)); };
+      for (let c = 0; c < data.length; c++) {
+        const t = data[c];
+        if (!t || seen[c]) continue;
+        const q = [c]; seen[c] = 1;
+        if (MULTIBLOCK[t]) for (let j = 0; j < q.length; j++) {
+          const x = q[j] % w;
+          for (const n of [x > 0 ? q[j] - 1 : -1, x < w - 1 ? q[j] + 1 : -1, q[j] - w, q[j] + w]) if (n >= 0 && n < data.length && !seen[n] && data[n] === t) { seen[n] = 1; q.push(n); }
+        }
+        const to = q.map(cell);
+        if (to.some((i) => i < 0 || (this.cells[i] === BT.HUB && !from.has(i)))) { skipped += q.length; continue; }
+        for (const i of to) { at.push(i); type.push(t); if (!k) mine.push(i); }
+      }
+    });
+    this.checkpoint();
+    for (const i of from) this.write(i, 0);
+    for (const i of at) if (MULTIBLOCK[this.cells[i]]) this.clearGroupAt(i); // a unit it lands on goes whole
+    for (let k = 0; k < at.length; k++) this.write(at[k], type[k]);
+    this.changed();
+    return { piece: this.pieceOf(mine), skipped };
+  }
+
+  /** Take a piece's blocks (and their mirror twins) off the ship, never the hub. One undo step; returns how many. */
+  deletePiece(p) { return this.removeCells(this.sourceCells(p)); }
 
   // ------------------------------------------------------------ designs in and out
   /** The design as the battle sim and server will see it (cropped). */

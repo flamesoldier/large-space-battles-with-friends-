@@ -14,6 +14,25 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Designer: Select tool and a second mirror (owner, 26 Dec 2026, passing on a player: "Can ship builder have like a select area tool and copy
+paste and rotate duplicate etc large designs are so tedious to make", and "another player wanted a mirror tool for the other axis")**, **on
+v3-dev, not live yet**.
+- **Editor** (`src/designer/editor.js`): a selection is a *piece* (`{ x, y, w, h, data, src, home }`): `selectBox` (units whole), `copyPiece`
+  (never the hub), `movePiece`, `rotatePiece`, `flipPiece`, `placePiece`, `deletePiece`. The grid changes only in the last two, one undo step
+  each. A unit the piece lands on goes whole; blocks that would cover the hub or leave the grid are left out and counted. `mirrorX` is the
+  second mirror (the hub's column); `images()` lists where a box goes with the mirrors on and serves paint, stamp, previews and pieces.
+  With a mirror on, a piece's true twin (same blocks opposite) moves, copies and goes with it; not a piece with the hub or across the axis.
+- **Page** (`src/designer/app.js`, "the Select tool"; `#selbar` in `index.html`): a moved piece floats and the design is untouched until Place,
+  a click outside, another tool, or anything in the top row (Save, Test, Build). Esc / Undo gives it up. Any other change to the design
+  (`ed.version`) ends the selection. The copied piece sits on the page around the designer (`lsbCopiedPiece`), so it outlives closing the
+  designer, not a page reload; nothing goes in localStorage. Pasting leaves out thrusters on defences and cargo on warships. Keys: comma =
+  Select, Shift+M = the second mirror. Phones: the buttons take the block list's place while Select is on; both mirrors moved to the row under
+  the tools, which stays seven.
+- **Fixed on the way**: `setTool` swapped a picked unit for Armour for the Hand tool too, and that jumped back to the Pencil.
+- **Checked**: `test-designer` (new block), new `tools/select-check.mjs` (real mouse and finger, 1360 x 800 and 390 x 780), a 980 x 600 hull:
+  select 35 ms, place 128 ms, a redraw 32 ms before and 35 with a selection. No battle, server or saved-game change.
+- **Chosen without asking, told him**: both mirrors start off (as his 11 Dec rule); the mirror line runs through the hub.
+
 **Saved designs kept on the server (owner, 26 Dec 2026, shown the IndexedDB fix below: "Can't we just have all of a players designs saved on
 our server?")**, **live 26 Dec 2026** (his: "Awesome, make it live!"; the entry below went live with it).
 - **Server** (new `server/library.mjs`, routes in `server.mjs`): each player's saved designs in `data/designs/p<player>/` (one gzipped

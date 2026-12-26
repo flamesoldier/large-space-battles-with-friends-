@@ -100,6 +100,12 @@ main { grid-area: grid; position: relative; min-width: 0; min-height: 0; }
 #fixbar button { padding: 5px 10px; white-space: nowrap; }
 #app.has-fix #toast { top: 62px; }
 
+/* The Select tool's buttons (26 Dec 2026): over the foot of the grid, clear of the overview. */
+#selbar { position: absolute; left: 12px; bottom: 50px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; max-width: calc(100% - 236px); padding: 7px 8px; background: #0b111b; border: 1px solid var(--line); }
+#selbar[hidden] { display: none; }
+#selbar button { padding: 6px 9px; }
+#sel-text { font-family: var(--mono); font-size: 12px; color: var(--azure); min-width: 128px; }
+
 /* stats */
 .price { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .price div { border: 1px solid var(--line); padding: 8px 10px; }
@@ -309,6 +315,16 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
   .tools .touch-opts button[aria-pressed="false"]::after { content: ": off"; }
   .tools .row button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 2px; font-size: 13px; letter-spacing: 0; text-transform: none; }
   #undo, #redo, #fitbtn { display: none; }
+  /* 26 Dec 2026: two mirrors and Select. The first row stays seven; the mirrors sit with the touch options under it. */
+  .tools .touch-opts { display: contents; }
+  .tools::after { content: ""; flex: 0 0 100%; height: 0; order: 1; }
+  .tools .touch-opts button, .tools #mirror, .tools #mirror-x { order: 2; margin-top: -6px; flex: 1 1 0; min-width: 0; min-height: 40px; padding: 0 3px; font-size: 12px; line-height: 1.15; letter-spacing: 0; text-transform: none; }
+  .tools #emptypan-opt { flex-grow: 1.5; }
+  #selbar { position: static; grid-column: 1 / -1; grid-row: 1; max-width: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; padding: 0; border: 0; background: none; }
+  #selbar button { min-height: 42px; padding: 0 2px; font-size: 12px; letter-spacing: 0; text-transform: none; }
+  #sel-text { display: none; }
+  #sel-place { grid-column: span 2; }
+  #app.selecting .blocks, #app.selecting #pal-more { display: none; }
   main { position: relative; }
   #stats-btn { display: block; position: absolute; right: 8px; top: 8px; z-index: 7; background: #0b111b; padding: 0 12px; }
   .quick { display: flex; gap: 6px; position: absolute; left: 8px; bottom: 8px; z-index: 2; }
@@ -337,6 +353,8 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
   .blocks { grid-column: 1; grid-row: auto; }
   .tools { flex-wrap: wrap; }
   .tools .row button { flex: 1 1 28%; }
+  .tools .touch-opts button, .tools #mirror, .tools #mirror-x { flex: 1 1 40%; margin-top: 0; }
+  #selbar { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-row: auto; }
   #app.pal-open #palette { grid-row: 2; grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
@@ -375,11 +393,13 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
       <button data-tool="line" title="Line (L): drag from one point to another. Hold Shift to keep it straight or at 45°.">Line</button>
       <button data-tool="rect" title="Rectangle (R)">Rect</button>
       <button data-tool="fill" title="Fill (F)">Fill</button>
+      <button data-tool="select" title="Select (comma key): drag a box around blocks, then move, copy, turn or flip them">Select</button>
       <button data-tool="pan" title="Hand: drag to move around (H)">Hand</button>
     </div>
     <h2>Options</h2>
     <div class="row">
-      <button id="mirror" title="Mirror across the hub's row (M)">Mirror</button>
+      <button id="mirror" title="Mirror top and bottom, across the hub's row (M)">Mirror ↕</button>
+      <button id="mirror-x" title="Mirror front and back, across the hub's column (Shift+M). With both mirrors on, everything you build is made four times.">Mirror ↔</button>
       <button id="arcs" title="Show every weapon's firing arc (Q)">Arcs</button>
     </div>
     <div class="row" style="margin-top:4px">
@@ -393,7 +413,7 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
     </div>
     </div>
     <h2>Controls</h2>
-    <p class="hint"><b>Left drag</b> places blocks, <b>right drag</b> on blocks erases, <b>right-click an empty cell</b> for the <b>Hand</b> tool (drag to move around; right-click the ship or pick a block to build again), and Esc deselects the block. <b>Mouse wheel</b> or pinch zooms. <b>W A S D</b> or the <b>arrow keys</b> move around (hold Shift to go faster); so do the <b>Hand</b> tool (H), <b>Space + drag</b>, middle drag and the <b>minimap</b>. Keys <b>1–0</b> pick blocks, <b>Q</b> shows all firing arcs. <b>Line</b> (L): drag from one point to another for a straight line of blocks (hold Shift for straight or 45°). The nose points <b>right</b>.</p>
+    <p class="hint"><b>Left drag</b> places blocks, <b>right drag</b> on blocks erases, <b>right-click an empty cell</b> for the <b>Hand</b> tool (drag to move around; right-click the ship or pick a block to build again), and Esc deselects the block. <b>Mouse wheel</b> or pinch zooms. <b>W A S D</b> or the <b>arrow keys</b> move around (hold Shift to go faster); so do the <b>Hand</b> tool (H), <b>Space + drag</b>, middle drag and the <b>minimap</b>. Keys <b>1–0</b> pick blocks, <b>Q</b> shows all firing arcs. <b>Line</b> (L): drag from one point to another for a straight line of blocks (hold Shift for straight or 45°). <b>Select</b> (comma): drag a box around blocks, then drag them to move them; <b>Ctrl+C / X / V</b> copy, cut and paste, <b>Ctrl+D</b> duplicates, <b>Shift+R</b> rotates, <b>Shift+H / V</b> flip, the <b>arrow keys</b> nudge, <b>Delete</b> deletes, <b>Enter</b> places and <b>Esc</b> cancels. The nose points <b>right</b>.</p>
     <p class="hint">Every weapon can only fire where its shot won't pass through your own ship: hover a gun (or turn on Arcs) to see where. Guns that stick out cover more. The heavy laser looks out from the middle of its 10×10 unit, and its blocks <b>explode</b> when destroyed, wrecking your own ship around it.</p>
   </aside>
 
@@ -403,6 +423,20 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
     <div id="fixbar" role="status" hidden><span id="fix-text"></span><button id="fix-show" title="Move the view to the problem; press again for the next one">Show me</button><button id="fix-remove" title="Take every block that isn't joined to the ship off the design (Undo brings them back)"></button></div>
     <button id="stats-btn" class="phone-only" aria-pressed="false" title="Cost, stats and checks">Stats<span id="stats-cost"><span id="stats-cost-n" class="num-slot"></span> cr</span></button>
     <div class="quick phone-only" role="group" aria-label="Undo and redo"><button id="undo2">Undo</button><button id="redo2">Redo</button></div>
+    <div id="selbar" role="group" aria-label="Selected blocks" hidden>
+      <span id="sel-text"></span>
+      <button data-sel="place" id="sel-place" title="Put the blocks down here (Enter, or click outside them)">Place</button>
+      <button data-sel="dup" title="Duplicate (Ctrl+D). Move the copy, then press again for another the same distance on">Duplicate</button>
+      <button data-sel="rot" title="Turn a quarter turn clockwise (Shift+R)">Rotate</button>
+      <button data-sel="flipx" title="Flip front to back (Shift+H)">Flip ↔</button>
+      <button data-sel="flipy" title="Flip top to bottom (Shift+V)">Flip ↕</button>
+      <button data-sel="copy" title="Copy (Ctrl+C): paste it here or in another design">Copy</button>
+      <button data-sel="cut" title="Cut (Ctrl+X)">Cut</button>
+      <button data-sel="paste" title="Paste (Ctrl+V)">Paste</button>
+      <button data-sel="del" title="Delete these blocks (Delete)">Delete</button>
+      <button data-sel="all" title="Select the whole ship (Ctrl+A)">Select all</button>
+      <button data-sel="none" id="sel-none" title="Esc">Deselect</button>
+    </div>
     <div class="nav">
       <div class="zoom" role="group" aria-label="Zoom">
         <button id="zoom-out" title="Zoom out (−)" aria-label="Zoom out">−</button>

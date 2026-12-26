@@ -128,16 +128,19 @@ function setBlock(t) {
   if (researchLocked.has(t)) { toast(lockText(t)); return; }
   if (isMerchantBlock(t) && !merchantMode()) { toast('Cargo holds and cloning vats are for merchant ships: build them from Merchant shipyards on your world.'); return; }
   block = t;
-  if ((MULTIBLOCK[t] || t === BT.HUB || tool === 'pan') && tool !== 'pencil') setTool('pencil'); // picking a block leaves the Hand tool
+  if ((MULTIBLOCK[t] || t === BT.HUB || tool === 'pan' || tool === 'select') && tool !== 'pencil') setTool('pencil'); // picking a block leaves the Hand and Select tools
   if ($('app').classList.contains('pal-open')) setPalOpen(false);
   document.querySelectorAll('.blk').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.block) === t)));
   dirty = true;
 }
 function setTool(t) {
+  if (tool === 'select' && t !== 'select') deselect();
   tool = t;
   canvas.style.cursor = t === 'pan' ? 'grab' : '';
   document.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === t)));
-  if (t !== 'pencil' && (MULTIBLOCK[block] || block === BT.HUB)) setBlock(BT.ARMOR);
+  syncSel();
+  if (t === 'select') $('palette').scrollTop = PHONE.matches ? 0 : $('palette').scrollTop; // a phone on its side: its buttons are at the top
+  if ((t === 'line' || t === 'rect' || t === 'fill') && (MULTIBLOCK[block] || block === BT.HUB)) setBlock(BT.ARMOR);
 }
 document.querySelectorAll('[data-tool]').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
 
@@ -217,9 +220,10 @@ const toggle = (id, get, set) => {
   return sync;
 };
 const syncMirror = toggle('mirror', () => ed.mirror, (v) => { ed.mirror = v; });
+const syncMirrorX = toggle('mirror-x', () => ed.mirrorX, (v) => { ed.mirrorX = v; });
 const syncArcs = toggle('arcs', () => showArcs, (v) => { showArcs = v; });
-$('undo').addEventListener('click', () => { ed.undo() && syncFields(); });
-$('redo').addEventListener('click', () => { ed.redo() && syncFields(); });
+$('undo').addEventListener('click', () => { if (!giveUpMove()) ed.undo() && syncFields(); });
+$('redo').addEventListener('click', () => { if (!giveUpMove()) ed.redo() && syncFields(); });
 $('fitbtn').addEventListener('click', fit);
 // Phones (14 Dec 2026): Undo / Redo sit on the grid, and All blocks opens the whole list with what each block does.
 const PHONE = matchMedia('(max-width: 640px), (pointer: coarse) and (max-height: 500px)');
@@ -465,6 +469,13 @@ function draw() {
     g.beginPath(); g.moveTo(sx(0), y); g.lineTo(sx(ed.w), y); g.stroke();
     g.setLineDash([]);
   }
+  if (ed.mirrorX) {
+    const x = sx(ed.axisX() + 0.5);
+    g.setLineDash([6 * dpr(), 6 * dpr()]);
+    g.strokeStyle = 'rgba(134,232,255,0.35)';
+    g.beginPath(); g.moveTo(x, sy(0)); g.lineTo(x, sy(ed.h)); g.stroke();
+    g.setLineDash([]);
+  }
 
   // Blocks: far out, the whole grid is one scaled bitmap; closer in, one path per block type.
   const cells = ed.cells;
@@ -529,30 +540,27 @@ function draw() {
   }
 
   // Cursor preview (none when no block is selected, unless erasing a rectangle with a right drag).
-  if (hover && !panning && !touchInspect && (block !== null || drag)) {
+  if (hover && !panning && !touchInspect && tool !== 'select' && (block !== null || drag)) {
     const [hx, hy] = hover;
     if (drag && tool === 'line') {
       const [ex, ey] = lineEnd(hx, hy);
       for (const [px, py] of ShipEditor.linePoints(drag.x, drag.y, ex, ey)) {
         if (ed.idx(px, py) < 0) continue;
-        previewRect(px, py, 1, 1, drag.type);
-        if (ed.mirror && ed.mirrorY(py) !== py) previewRect(px, ed.mirrorY(py), 1, 1, drag.type, true);
+        previewImages(px, py, 1, 1, drag.type);
       }
     } else if (drag && tool === 'rect') {
       const x0 = Math.min(drag.x, hx), y0 = Math.min(drag.y, hy), x1 = Math.max(drag.x, hx), y1 = Math.max(drag.y, hy);
-      previewRect(x0, y0, x1 - x0 + 1, y1 - y0 + 1, drag.type);
-      if (ed.mirror) { const my0 = ed.mirrorY(y1), my1 = ed.mirrorY(y0); previewRect(x0, my0, x1 - x0 + 1, my1 - my0 + 1, drag.type, true); }
+      previewImages(x0, y0, x1 - x0 + 1, y1 - y0 + 1, drag.type, false);
     } else if (block === null) {
       // right drag with nothing selected: nothing to preview until the rectangle starts
     } else if (MULTIBLOCK[block]) {
       const n = MULTIBLOCK[block].size, [x0, y0] = ShipEditor.stampOrigin(hx, hy, block);
-      previewRect(x0, y0, n, n, block);
-      if (ed.mirror) { const my0 = ed.mirrorY(y0 + n - 1); if (my0 >= y0 + n || my0 + n <= y0) previewRect(x0, my0, n, n, block, true); }
+      previewImages(x0, y0, n, n, block);
     } else {
-      previewRect(hx, hy, 1, 1, block);
-      if (ed.mirror && block !== BT.HUB && ed.mirrorY(hy) !== hy) previewRect(hx, ed.mirrorY(hy), 1, 1, block, true);
+      if (block === BT.HUB) previewRect(hx, hy, 1, 1, block); else previewImages(hx, hy, 1, 1, block);
     }
   }
+  drawSelection(z);
   if (info) drawProblems(z);
   drawGuideCells();
   if (loupe) drawLoupe();
@@ -613,6 +621,8 @@ mm.addEventListener('pointermove', (e) => { if (e.buttons) minimapJump(e); });
 /** Where a line being dragged ends: the cell under the pointer, snapped straight or to 45° while Shift is held. */
 function lineEnd(hx, hy) { return drag && drag.snap ? ShipEditor.snapLine(drag.x, drag.y, hx, hy) : [hx, hy]; }
 
+/** The preview of a block, unit or box, and faintly where the mirrors that are on will put it too. */
+function previewImages(x, y, w, h, t, apart = true) { ed.images(x, y, w, h, apart).forEach((m, k) => previewRect(m.x, m.y, w, h, t, k > 0)); }
 function previewRect(x, y, w, h, t, faint) {
   const z = cam.zoom * dpr();
   g.globalAlpha = faint ? 0.18 : 0.35;
@@ -1178,14 +1188,14 @@ function touchesShip(x, y, type) {
   if (!info || info.blocks < 1) return true;
   const n = MULTIBLOCK[type] ? MULTIBLOCK[type].size : 1;
   const [x0, y0] = n > 1 ? ShipEditor.stampOrigin(x, y, type) : [x, y];
-  const near = (ay) => {
-    for (let cy = ay - 1; cy <= ay + n; cy++) for (let cx = x0 - 1; cx <= x0 + n; cx++) {
-      const corner = (cx < x0 || cx >= x0 + n) && (cy < ay || cy >= ay + n);
+  const near = (ax, ay) => {
+    for (let cy = ay - 1; cy <= ay + n; cy++) for (let cx = ax - 1; cx <= ax + n; cx++) {
+      const corner = (cx < ax || cx >= ax + n) && (cy < ay || cy >= ay + n);
       if (!corner && cx >= 0 && cy >= 0 && cx < ed.w && cy < ed.h && ed.get(cx, cy)) return true;
     }
     return false;
   };
-  return near(y0) || (ed.mirror && near(ed.mirrorY(y0 + n - 1) - (n - 1)));
+  return ed.images(x0, y0, n, n, false).some((m) => near(m.x, m.y));
 }
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('pointerdown', (e) => {
@@ -1194,11 +1204,18 @@ canvas.addEventListener('pointerdown', (e) => {
   if (pointers.size === 2) {
     // Second finger: this is a pan/zoom gesture, so undo any stroke the first finger started.
     if (drag && drag.started) ed.cancelStep();
+    if (drag && drag.move) ed.movePiece(sel, drag.px, drag.py);
     drag = null; panning = true; loupe = null;
     return;
   }
   if (e.button === 1 || spaceDown || (tool === 'pan' && e.button === 0)) { panning = true; canvas.style.cursor = 'grabbing'; return; }
   const [x, y] = toCell(e.clientX, e.clientY);
+  if (tool === 'select') {
+    if (e.button === 2) { panning = true; canvas.style.cursor = 'grabbing'; return; } // right drag moves the view
+    selectDown(x, y);
+    if (e.pointerType === 'touch' && loupeOn && !drag.move) loupe = { x: e.clientX, y: e.clientY };
+    return;
+  }
   if (e.pointerType === 'touch' && emptyPan && tool === 'pencil' && !touchesShip(x, y, block)) {
     panning = true; loupe = null;
     if (!store.get('lsb.designer.emptypanhint', false)) { store.set('lsb.designer.emptypanhint', true); toast('Empty space moves the view: start on or next to the ship to build. Turn it off under the tools.', 6000); }
@@ -1262,12 +1279,14 @@ canvas.addEventListener('pointermove', (e) => {
     el.hidden = x < 0 || y < 0 || x >= ed.w || y >= ed.h;
     if (!el.hidden) el.textContent = describe(x, y);
     if (drag && drag.started && !drag.once && tool === 'pencil') strokeTo(x, y, drag.type);
+    if (tool === 'select') { if (drag && drag.move && sel) ed.movePiece(sel, drag.px + x - drag.x, drag.py + y - drag.y); syncSel(); }
   }
 });
 const endPointer = (e) => {
   pointers.delete(e.pointerId);
   if (loupe) { loupe = null; dirty = true; }
   if (panning) { if (!pointers.size) { panning = false; canvas.style.cursor = tool === 'pan' || spaceDown ? 'grab' : ''; } return; }
+  if (drag && tool === 'select') { if (e.type === 'pointercancel') drag = null; else selectUp(); }
   if (drag && tool === 'line' && !drag.started && hover) {
     drag.snap = e.shiftKey;
     const [ex, ey] = lineEnd(hover[0], hover[1]);
@@ -1342,9 +1361,10 @@ $('zoom-fit').addEventListener('click', fit);
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || document.querySelector('dialog[open]') || !$('sim').hidden) return;
   const k = e.key.toLowerCase();
-  if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); (e.shiftKey ? ed.redo() : ed.undo()) && syncFields(); return; }
-  if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); ed.redo() && syncFields(); return; }
-  if ((e.ctrlKey || e.metaKey) && k === 's') { e.preventDefault(); saveToLibrary(); return; }
+  if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); (e.shiftKey ? $('redo') : $('undo')).click(); return; }
+  if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); $('redo').click(); return; }
+  if ((e.ctrlKey || e.metaKey) && k === 's') { e.preventDefault(); putDown(); saveToLibrary(); return; }
+  if (selectKey(e, k)) { e.preventDefault(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === 'Space') { spaceDown = true; canvas.style.cursor = 'grab'; e.preventDefault(); return; }
   if (PAN_KEYS[k]) { e.preventDefault(); held.add(k); fast = e.shiftKey; return; }
@@ -1357,7 +1377,9 @@ addEventListener('keydown', (e) => {
   if (k === 'r') setTool('rect');
   if (k === 'l') setTool('line');
   if (k === 'f') setTool('fill');
-  if (k === 'm') { ed.mirror = !ed.mirror; syncMirror(); dirty = true; }
+  if (k === ',' || k === '<') setTool('select');
+  if (k === 'm' && e.shiftKey) { ed.mirrorX = !ed.mirrorX; syncMirrorX(); dirty = true; }
+  else if (k === 'm') { ed.mirror = !ed.mirror; syncMirror(); dirty = true; }
   if (k === 'q') { showArcs = !showArcs; syncArcs(); dirty = true; }
   if (e.key === 'Escape' && block !== null) setBlock(null);
 });
@@ -1365,6 +1387,196 @@ addEventListener('keyup', (e) => {
   held.delete(e.key.toLowerCase()); fast = e.shiftKey;
   if (e.code === 'Space') { spaceDown = false; canvas.style.cursor = tool === 'pan' ? 'grab' : ''; }
 });
+
+// ------------------------------------------------------------ the Select tool (26 Dec 2026)
+// A box picks blocks up as a piece (editor.js): drag it, turn it, flip it, copy it. While it is somewhere new it floats
+// over the ship and the design is untouched; Place, a click outside it, another tool, Save, Test or Build puts it down
+// (one undo step), Esc or Undo gives the move up. The copied piece is kept on the page around the designer, so it is
+// still there when the next design is opened.
+let sel = null, selVersion = -1, selArt = null, dupStep = null; // dupStep: how far Duplicate moved the last copy
+const keeper = (() => { try { return window.parent !== window && window.parent.document ? window.parent : window; } catch { return window; } })();
+const clip = () => keeper.lsbCopiedPiece || null;
+/** Any change to the design that isn't the selection's own (Undo, a template, a load) ends the selection. */
+function liveSel() { if (sel && selVersion !== ed.version) { sel = null; dupStep = null; } return sel; }
+const floating = () => !!liveSel() && ShipEditor.floating(sel);
+function setSel(p) { sel = p; selVersion = ed.version; selArt = null; syncSel(); dirty = true; }
+
+function putDown() {
+  if (!floating()) return;
+  const { piece, skipped } = ed.placePiece(sel);
+  setSel(piece);
+  if (skipped) toast(`${fmt(skipped)} block${skipped > 1 ? 's' : ''} left out: they would have covered the hub or gone off the grid. Undo to go back.`, 5000);
+}
+/** Put down whatever floats and select nothing. */
+function deselect() { putDown(); dupStep = null; if (sel) setSel(null); }
+/** Back to where the piece was picked up (a copy just goes). True if there was a move to give up. */
+function giveUpMove() {
+  if (!floating()) return false;
+  dupStep = null;
+  setSel(ed.pieceOf([...sel.src]));
+  return true;
+}
+function selectDown(x, y) {
+  liveSel();
+  const inside = sel && x >= sel.x && y >= sel.y && x < sel.x + sel.w && y < sel.y + sel.h;
+  if (!inside) deselect();
+  drag = inside ? { x, y, move: true, px: sel.x, py: sel.y } : { x, y, box: true };
+  hover = [x, y]; dirty = true;
+}
+function selectUp() {
+  if (drag.box && hover) { dupStep = null; setSel(ed.selectBox(drag.x, drag.y, hover[0], hover[1])); }
+  drag = null; syncSel();
+}
+function copySel(quiet) {
+  if (!liveSel()) return false;
+  const p = ShipEditor.copyPiece(sel);
+  if (!p) { toast("The hub can't be copied: a ship has one."); return false; }
+  keeper.lsbCopiedPiece = p;
+  if (!quiet) toast(`Copied ${fmt(p.data.reduce((n, t) => n + (t ? 1 : 0), 0))} blocks. Paste puts them in this design or the next one you open.`, 3500);
+  syncSel();
+  return true;
+}
+function paste() {
+  const from = clip();
+  if (!from) return toast('Nothing copied yet: select some blocks and press Copy.');
+  const p = { ...from, data: Uint8Array.from(from.data), src: new Int32Array(0), home: null };
+  // What this designer doesn't build is left out: thrusters on a defence, cargo on a warship.
+  let gone = 0, left = 0;
+  p.data.forEach((t, i) => { if (!t) return; if ((isThruster(t) && defenseMode()) || (isMerchantBlock(t) && !merchantMode())) { p.data[i] = 0; gone++; } else left++; });
+  if (!left) return toast(defenseMode() ? "Defences can't have thrusters: nothing to paste." : 'Cargo holds and cloning vats are for merchant ships only: nothing to paste.');
+  setTool('select'); putDown(); dupStep = null;
+  const at = hover && !PHONE.matches && hover[0] >= 0 && hover[1] >= 0 && hover[0] < ed.w && hover[1] < ed.h ? hover : [cam.x, cam.y];
+  ed.movePiece(p, at[0] - p.w / 2, at[1] - p.h / 2);
+  setSel(p);
+  toast(gone ? `${fmt(gone)} block${gone > 1 ? 's' : ''} this design can't have were left out. Drag it into place, then Place.` : 'Drag it into place, then press Place.');
+}
+/** A copy next to the selection. Pressed again after moving the copy, the next one is as far on again: a row of anything. */
+function duplicate() {
+  if (!liveSel()) return;
+  const p = ShipEditor.copyPiece(sel);
+  if (!p) return toast("The hub can't be copied: a ship has one.");
+  const step = dupStep ? [sel.x - dupStep.x, sel.y - dupStep.y] : null;
+  putDown();
+  const from = { x: p.x, y: p.y };
+  if (step && (step[0] || step[1])) ed.movePiece(p, p.x + step[0], p.y + step[1]);
+  else ed.movePiece(p, p.x + 2 * p.w <= ed.w ? p.x + p.w : p.x - p.w, p.y);
+  setSel(p); dupStep = from;
+  if (step && p.x === from.x && p.y === from.y) toast("That's the edge of the grid.");
+}
+function turnSel(how) {
+  if (!liveSel()) return;
+  dupStep = null;
+  if (how !== 'r') ed.flipPiece(sel, how);
+  else if (!ed.rotatePiece(sel)) return toast(`Too long to turn: the grid is ${ed.w} × ${ed.h}.`);
+  setSel(sel);
+}
+function deleteSel() {
+  if (!liveSel()) return;
+  if (!sel.src.length) return setSel(null); // a copy that was never put down
+  const n = ed.deletePiece(sel);
+  setSel(null);
+  toast(n ? `Deleted ${fmt(n)} block${n > 1 ? 's' : ''}. Undo brings them back.` : "The hub can't be deleted, only moved.");
+}
+function selectAll() { setTool('select'); deselect(); setSel(ed.selectBox(0, 0, ed.w - 1, ed.h - 1)); }
+const SEL_DO = {
+  place: putDown, copy: () => copySel(), cut: () => { if (copySel(true)) deleteSel(); }, paste, dup: duplicate, rot: () => turnSel('r'),
+  flipx: () => turnSel('x'), flipy: () => turnSel('y'), del: deleteSel, all: selectAll, none: () => { if (!giveUpMove()) deselect(); },
+};
+document.querySelectorAll('[data-sel]').forEach((b) => b.addEventListener('click', () => { SEL_DO[b.dataset.sel](); syncSel(); }));
+/** The Select tool's keys. True if this key was one. */
+function selectKey(e, k) {
+  if (e.altKey) return false;
+  liveSel();
+  if (e.ctrlKey || e.metaKey) {
+    if (k === 'a') { selectAll(); return true; }
+    if (k === 'v' && clip()) { paste(); return true; }
+    const act = sel && { c: 'copy', x: 'cut', d: 'dup' }[k];
+    if (act) SEL_DO[act]();
+    return !!act;
+  }
+  if (!sel) return false;
+  if (k === 'escape') { if (!giveUpMove()) deselect(); return true; }
+  if (k === 'enter' && e.target.tagName !== 'BUTTON') { putDown(); return true; }
+  if (k === 'delete' || k === 'backspace') { deleteSel(); return true; }
+  if (k.startsWith('arrow') && !drag) { // nudge (Shift: 10 at a time); W A S D still move the view
+    const d = PAN_KEYS[k], n = e.shiftKey ? 10 : 1;
+    ed.movePiece(sel, sel.x + d[0] * n, sel.y + d[1] * n); syncSel(); dirty = true;
+    return true;
+  }
+  if (e.shiftKey && (k === 'r' || k === 'h' || k === 'v')) { turnSel({ r: 'r', h: 'x', v: 'y' }[k]); return true; }
+  return false;
+}
+let selBar = '';
+function syncSel() {
+  const on = tool === 'select', p = on && liveSel(), up = !!p && ShipEditor.floating(p);
+  if (on && !panning) canvas.style.cursor = hover && p && hover[0] >= p.x && hover[1] >= p.y && hover[0] < p.x + p.w && hover[1] < p.y + p.h ? 'move' : '';
+  const sig = `${on}|${!!p}|${up}|${!!clip()}|${p ? `${p.w} × ${p.h}` : ''}`;
+  if (sig === selBar) return;
+  selBar = sig;
+  $('app').classList.toggle('selecting', on);
+  $('selbar').hidden = !on;
+  $('sel-text').textContent = !p ? 'Drag a box around blocks' : `${p.w} × ${p.h}${up ? (p.src.length ? ': moving' : ': a copy') : ' selected'}`;
+  for (const b of document.querySelectorAll('[data-sel]')) {
+    const a = b.dataset.sel;
+    b.disabled = a === 'all' ? false : a === 'paste' ? !clip() : a === 'place' ? !up : !p;
+  }
+  $('sel-place').classList.toggle('go', up);
+  $('sel-none').textContent = up ? 'Cancel' : 'Deselect';
+}
+// On a phone the buttons take the block list's place under the grid; on a computer they sit over the grid's foot.
+const seatSelBar = () => { if (PHONE.matches) $('palette').prepend($('selbar')); else document.querySelector('main').append($('selbar')); };
+PHONE.addEventListener('change', seatSelBar); seatSelBar();
+// Save, Test battle, Build and the rest of the top row work on the design as it looks: whatever floats goes down first.
+document.querySelector('.top').addEventListener('pointerdown', () => { putDown(); refresh(true); }, true);
+document.querySelector('.top').addEventListener('click', () => { if (floating()) { putDown(); refresh(true); } }, true);
+
+/** The piece as a small picture, a pixel a cell, and the cells it left (to dim them). */
+function pieceArt() {
+  if (selArt) return selArt;
+  const paint = (w, h, put) => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d'), im = x.createImageData(w, h);
+    put(new Uint32Array(im.data.buffer)); x.putImageData(im, 0, 0);
+    return c;
+  };
+  const art = paint(sel.w, sel.h, (px) => sel.data.forEach((t, i) => { if (t) px[i] = RGBA[t]; }));
+  const tint = paint(sel.w, sel.h, (px) => sel.data.forEach((t, i) => { if (t) px[i] = 0x66ffe886; })); // #86e8ff, 40%
+  let left = null;
+  if (sel.src.length) {
+    const o = ed.pieceOf([...sel.src]);
+    left = { x: o.x, y: o.y, w: o.w, h: o.h, c: paint(o.w, o.h, (px) => o.data.forEach((t, i) => { if (t) px[i] = 0xc80c0705; })) };
+  }
+  selArt = { art, tint, left };
+  return selArt;
+}
+function drawSelection(z) {
+  if (tool !== 'select') return;
+  liveSel();
+  const k = dpr();
+  const box = (x, y, w, h, faint) => {
+    g.setLineDash([]); g.lineWidth = 3 * k; g.strokeStyle = `rgba(5,8,13,${faint ? 0.3 : 0.7})`; g.strokeRect(sx(x), sy(y), w * z, h * z);
+    g.setLineDash([5 * k, 4 * k]); g.lineWidth = 1.5 * k; g.strokeStyle = `rgba(134,232,255,${faint ? 0.4 : 1})`; g.strokeRect(sx(x), sy(y), w * z, h * z);
+    g.setLineDash([]);
+  };
+  if (drag && drag.box && hover) {
+    const x0 = Math.min(drag.x, hover[0]), y0 = Math.min(drag.y, hover[1]), w = Math.abs(drag.x - hover[0]) + 1, h = Math.abs(drag.y - hover[1]) + 1;
+    g.fillStyle = 'rgba(134,232,255,0.1)'; g.fillRect(sx(x0), sy(y0), w * z, h * z);
+    box(x0, y0, w, h);
+  }
+  if (!sel) return;
+  const { art, tint, left } = pieceArt(), up = ShipEditor.floating(sel);
+  g.imageSmoothingEnabled = false;
+  if (up && left) g.drawImage(left.c, sx(left.x), sy(left.y), left.w * z, left.h * z);
+  ed.pieceImages(sel).forEach((m, i) => {
+    if (i && !up) return;
+    g.save();
+    g.translate(sx(m.x + (m.fx ? sel.w : 0)), sy(m.y + (m.fy ? sel.h : 0))); g.scale(m.fx ? -1 : 1, m.fy ? -1 : 1);
+    if (up) { g.globalAlpha = i ? 0.45 : 0.9; g.drawImage(art, 0, 0, sel.w * z, sel.h * z); }
+    g.globalAlpha = i ? 0.3 : up ? 0.6 : 1; g.drawImage(tint, 0, 0, sel.w * z, sel.h * z);
+    g.restore();
+    box(m.x, m.y, sel.w, sel.h, i > 0);
+  });
+}
 
 // ------------------------------------------------------------ library, export, import
 function thumbnail(d) {
