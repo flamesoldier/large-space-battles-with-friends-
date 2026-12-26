@@ -16,7 +16,7 @@ the end still applies.
 
 **Summoning units count as weapons (owner, 26 Dec 2026: "My player complained about his ships running away all the horror weapons(inferno,Umbra
 etc) should count as weapons so a ship with only horror weapons doesn't count as disarmed and runs it should still hang back as if it has a
-huge range")**, on `v3-dev`, **not live yet**.
+huge range")**, **live 26 Dec 2026** (his: "Ok go live with both").
 - **Before**: only guns and pods made a ship armed (`armedShip`). A horror-only ship fled, was never a survivor (`readBattle`), and a fleet of
   only those lost in 4 s with every ship whole and written off.
 - **Now** (`battle.js`): `sumUnits` (ship → its units' cells), `refit` counts the whole ones (fewer than `SUMMON_BREAK` 40 blocks lost) in
@@ -30,7 +30,7 @@ huge range")**, on `v3-dev`, **not live yet**.
 **A battle that crashes the server pauses the game (owner, 26 Dec 2026: "what happens when a battle crashes the server"; offered: fight it
 smaller / the side worth more wins / a draw. His: "the server should pause before fighting the battle let all the players and me know with a
 message and I can work on making the replay easier to watch then update the game", and players see "that the game is paused, why it's paused
-and that I am working on fixing it")**, on `v3-dev`, **not live yet**.
+and that I am working on fixing it")**, **live 26 Dec 2026** (his: "Ok go live with both").
 - **Before**: a worker that failed was started again every second for ever, the world standing still; the whole process running out of memory
   was restarted by Railway into the same battle (at most 10 times, `railway.json`), then the game stayed down; a stuck battle waited for ever.
 - **`server/battleGuard.mjs`** (`data/battle-guard.json`): the battle being fought and which go it is, battles being fought ahead (after a
