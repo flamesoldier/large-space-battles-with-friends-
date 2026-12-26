@@ -156,12 +156,13 @@ function exposure(cells, w, h, hp) {
   };
   for (let y = 0; y < h; y++) {
     const r = y * w;
-    ok = 1; u = 0; for (let x = 0; x < w; x++) step(r + x, EX_BACK);
-    ok = 1; u = 0; for (let x = w - 1; x >= 0; x--) step(r + x, EX_FRONT);
+    // (once something is in the way and it isn't a unit thruster's own run, nothing further in can see out: stop there, 26 Dec 2026)
+    ok = 1; u = 0; for (let x = 0; x < w && (ok || u); x++) step(r + x, EX_BACK);
+    ok = 1; u = 0; for (let x = w - 1; x >= 0 && (ok || u); x--) step(r + x, EX_FRONT);
   }
   for (let x = 0; x < w; x++) {
-    ok = 1; u = 0; for (let y = 0; y < h; y++) step(y * w + x, EX_TOP);
-    ok = 1; u = 0; for (let y = h - 1; y >= 0; y--) step(y * w + x, EX_BOTTOM);
+    ok = 1; u = 0; for (let y = 0; y < h && (ok || u); y++) step(y * w + x, EX_TOP);
+    ok = 1; u = 0; for (let y = h - 1; y >= 0 && (ok || u); y--) step(y * w + x, EX_BOTTOM);
   }
   return out;
 }
@@ -220,15 +221,20 @@ export function turnTime(rate, angle) {
  * tp, tn (torque available to turn toward +y / −y), mass, I (moment of inertia about the centre of mass, in blocks), cx, cy }.
  * `mark` (optional Uint8Array): the OUT bits of each working thruster (0 for one with no way out).
  */
+const MASS = new Float64Array(256);
 export function thrustInfo(cells, w, h, hp = null, mark = null) {
   const n = w * h;
   let M = 0, mx = 0, my = 0, mr = 0, thr = false;
-  for (let i = 0; i < n; i++) {
-    const t = cells[i];
-    if (!t || (hp && hp[i] <= 0)) continue;
-    const m = BLOCKS[t].mass, x = (i % w) + 0.5, y = ((i / w) | 0) + 0.5;
-    M += m; mx += m * x; my += m * y; mr += m * (x * x + y * y);
-    if (isThruster(t)) thr = true;
+  for (const t in BLOCKS) MASS[t] = BLOCKS[t].mass; // (a flat table: this runs over every block of a giant each time it loses some)
+  for (let j = 0, i = 0; j < h; j++) {
+    const y = j + 0.5, yy = y * y;
+    for (let c = 0; c < w; c++, i++) {
+      const t = cells[i];
+      if (!t || (hp && hp[i] <= 0)) continue;
+      const m = MASS[t], x = c + 0.5;
+      M += m; mx += m * x; my += m * y; mr += m * (x * x + yy);
+      if (!thr && isThruster(t)) thr = true;
+    }
   }
   const mass = Math.max(1, M), cx = M > 0 ? mx / M : w / 2, cy = M > 0 ? my / M : h / 2;
   const I = Math.max(1, mr - M * (cx * cx + cy * cy) + M / 6); // + each block's own (a unit square: m/6)

@@ -1188,6 +1188,13 @@ DANCE.on = false;
     b.run();
     assert.ok(opened >= 8 && worst >= 14, `rifts open clear of every hull (${opened} opened, closest ${worst.toFixed(1)} blocks; was 0 = inside)`);
   }
+  { // Not on a side that has broken and run (owner's game, 26 Dec 2026: one ship on the run drew 1,200 rifts and 6,000 horrors every minute).
+    const b = new Battle({ designs: [d, makeDesign('frigate', 21)], ships: [{ design: 0, team: 0, x: -300, y: 0, a: 0 }, { design: 1, team: 1, x: 900, y: 0, a: Math.PI }], seed: 4, maxTime: 75 });
+    b.step();
+    assert.ok(b.riftSpot(b.byId[0]), 'a rift engine finds an enemy that is still fighting');
+    b.routedTeams[1] = 1;
+    assert.ok(!b.riftSpot(b.byId[0]), 'and opens no rift on a side that has run');
+  }
   // In battle: charges ~30 s, opens a rift among the enemy, swirls 30 s, releases every projectile from where
   // the swirl has it (the viewer draws the swirl from the same function), and point defence never touches them.
   const fr = makeDesign('frigate', 21), ships = [{ design: 0, team: 0, x: -300, y: 0, a: 0 }];

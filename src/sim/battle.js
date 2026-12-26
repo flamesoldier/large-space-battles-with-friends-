@@ -2524,18 +2524,24 @@ export class Battle {
     let deepest = 0, sx = 0, sy = 0;
     this._tin = false;
     const hT = TILE / 2;
+    // The four axes and how far S and a tile reach along each are the same for every tile: worked out once (26 Dec 2026, compute: a
+    // giant among thousands of wrecks spent 40% of a battle here).
+    const AX = this._oax || (this._oax = new Float64Array(12));
+    for (let k = 0; k < 4; k++) {
+      const ux = k === 0 ? sc : k === 1 ? -ss : k === 2 ? bc : -bs, uy = k === 0 ? ss : k === 1 ? sc : k === 2 ? bs : bc;
+      const rs = shw * Math.abs(sc * ux + ss * uy) + shh * Math.abs(-ss * ux + sc * uy);
+      const rt = hT * Math.abs(bc * ux + bs * uy) + hT * Math.abs(-bs * ux + bc * uy);
+      AX[3 * k] = ux; AX[3 * k + 1] = uy; AX[3 * k + 2] = rs + rt;
+    }
+    const tiles = B.tiles;
     for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
-      if (!B.tiles[ty * B.tw + tx]) continue;
+      if (!tiles[ty * B.tw + tx]) continue;
       const lx = tx * TILE + hT - B.w / 2, ly = ty * TILE + hT - B.h / 2;
       const tcx = B.x + lx * bc - ly * bs, tcy = B.y + lx * bs + ly * bc;
       const dx = tcx - scx, dy = tcy - scy; // from S to the tile
       let best = Infinity, ux0 = 0, uy0 = 0;
-      for (let k = 0; k < 4; k++) {
-        const ux = k === 0 ? sc : k === 1 ? -ss : k === 2 ? bc : -bs;
-        const uy = k === 0 ? ss : k === 1 ? sc : k === 2 ? bs : bc;
-        const rs = shw * Math.abs(sc * ux + ss * uy) + shh * Math.abs(-ss * ux + sc * uy);
-        const rt = hT * Math.abs(bc * ux + bs * uy) + hT * Math.abs(-bs * ux + bc * uy);
-        const dist = dx * ux + dy * uy, pen = rs + rt - Math.abs(dist);
+      for (let k = 0; k < 12; k += 3) {
+        const ux = AX[k], uy = AX[k + 1], dist = dx * ux + dy * uy, pen = AX[k + 2] - Math.abs(dist);
         if (pen <= 0) { best = 0; break; }
         if (pen < best) { best = pen; ux0 = dist > 0 ? -ux : ux; uy0 = dist > 0 ? -uy : uy; } // pushes S away from the tile
       }

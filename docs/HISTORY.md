@@ -14,6 +14,17 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Rifts on a fleet that has run, and giant hulls among wreckage (owner, 26 Dec 2026: "there is a currently a battle taking forever to finish
+one side has zero ships, I'm guessing leigh is fighting the horrors he's made why is it taking so long the last one he fought took ages as
+well", with his balance download)**, on `v3-dev`, **not live yet**.
+- The battle ("please?", Leigh attacks Lil Juana): 1,601 ships, 47.6M blocks; Leigh 96 Mobile Aegis Star Citadel Aurora Rift + 69 Mobile Aurora Rift
+  Cube = 1,200 rift engines. First rifts at 63 s: 6,000 horrors. Lil Juana ran at 70 s. The runners still counted in `foeArmed`, so `riftSpot` opened
+  1,200 more on one of them: 12,000 horrors at 126 s. Live code at 209 s: 10,792 horrors, 18,197 pieces, 6.3 s a tick (53 min on 2 cores here).
+- **Fix**: `riftSpot` leaves out sides that have run (as `move` / `pickGoal` since 21 Dec). Same battle: stays at 6,000.
+- **Compute, same marks shot for shot** (battles #1 and #7 of the save; #0 same counts to 175 s): `tileOverlap` works its axes out once a call (39% of a
+  late tick → 2%), `exposure` stops at the first wall, `thrustInfo` reads masses from a flat table. 140 s: 1.01 → 0.69 s a tick.
+- Still slow: about 5,000 horrors against 210 ships at 175 s, over a second a tick here. A rule to shorten that is his to pick.
+
 **Ships fight until they're destroyed (owner, 26 Dec 2026: "The disarm rule in general is disliked ships should just fight till they are
 dead")**, on `v3-dev`, **not live yet**. Asked whether a badly beaten side should still break and run (nobody ever runs / keep fleets running):
 **"Keep fleets running"**.

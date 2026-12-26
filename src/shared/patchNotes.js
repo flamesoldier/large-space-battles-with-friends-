@@ -8,6 +8,13 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-26-rifts-stop', date: '26 Dec 2026', title: 'Rift engines stop once the enemy has run',
+    items: [
+      "Fixed: Doomsday Rift Engines kept opening rifts on the last fleeing ships of a beaten fleet, and every rift let more horrors through. One battle got over 12,000 horrors this way and held the game up for a long time. Rifts now only open on enemies that are still fighting.",
+      "The server works out battles with giant ships and lots of wreckage much faster. Results are the same.",
+    ],
+  },
+  {
     id: '2026-12-26-fight-on', date: '26 Dec 2026', title: 'Ships fight until they are destroyed',
     items: [
       "A ship that loses all its guns no longer runs away. It stays in the battle, flies in close and draws fire until it's destroyed.",
