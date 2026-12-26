@@ -2797,7 +2797,11 @@ export class Battle {
     // Now: every candidate (an enemy ship) scores the enemy ships within the swirl's reach (1 each, half out to
     // RIFT_OUTER); the best is moved to the middle of the ships in its reach (mean shift, 3 steps), then to the
     // nearest clear spot within RIFT_SHIFT of that, else it opens right there.
-    const pool = this.foeArmed[e.team], n = pool.length;
+    // Ships of a side that has broken and run are no reason to open one (26 Dec 2026, "please?": one ship on the run drew 1,200 rifts, and
+    // 6,000 more horrors, every minute). The same rule as move() and pickGoal have for them since 21 Dec.
+    let pool = this.foeArmed[e.team];
+    for (const o of this.foes[e.team]) if (this.routedTeams[o]) { pool = pool.filter((q) => !this.routedTeams[q.team]); break; }
+    const n = pool.length;
     if (!n) return false;
     let best = null, bs = -1;
     const m = Math.min(RIFT_PICKS, n);
