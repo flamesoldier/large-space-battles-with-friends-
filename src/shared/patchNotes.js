@@ -8,6 +8,16 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-26-horror-ships', date: '26 Dec 2026', title: 'Ships with only horrors no longer run away',
+    items: [
+      "Dimension Aurora, Inferno and Umbra Horror units now count as weapons. A ship with no guns but one of these units used to count as disarmed: it ran from the enemy, and was written off after the battle even without a scratch.",
+      "These ships now hang back about 540 blocks from the enemy while their horrors fight, as if they had a very long-ranged gun. That goes for Front line, Artillery and Skirmisher. On Charge, Flanker or Raider they still fly in.",
+      "A ship stays in the fight as long as one of its units is whole, even if the horror itself has been destroyed. Break the unit and the ship is disarmed, so keep it well armoured.",
+      "The enemy now treats these ships as real targets too, so keep some warships in front of them.",
+      "Ships with only horror units can now be picked in the Battle simulator.",
+    ],
+  },
+  {
     id: '2026-12-26-battle-pause', date: '26 Dec 2026', title: 'If a battle crashes the server, the game pauses',
     items: [
       "If a battle ever crashes the server twice, the game now pauses just before that battle instead of getting stuck. A message on the map says which battle it is and that a fix is being worked on.",

@@ -1556,6 +1556,25 @@ console.log(`${FORTRESSES.length} Aegis fortresses are valid defences`);
   console.log(`  dance (switched off in play, code kept): all 12 passed their partners; couples went round ${turns.map((t) => (t / Math.PI / 2).toFixed(1)).join(', ')} times`);
 }
 
+// ---- Aurora, Inferno and Umbra summoning units count as weapons (owner, 26 Dec 2026: a ship with only those "runs away")
+for (const unit of [BT.ANGEL, BT.DRAGON, BT.WITCH]) for (const stance of ['line', 'standoff', 'skirmish', 'charge']) {
+  const w = 32, h = 30, cells = new Uint8Array(w * h).fill(BT.ARMOR), hub = 15 * w + 27;
+  for (let y = 0; y < h; y++) cells[y * w] = BT.THRUSTER;
+  for (let y = 5; y < 25; y++) for (let x = 4; x < 24; x++) cells[y * w + x] = unit;
+  cells[hub] = BT.HUB;
+  const d = { name: 'horror only', cls: 'cruiser', w, h, cells, hub, stance }, a = analyzeDesign(d);
+  assert.ok(a.ok && a.armed && a.warnings.some((x) => x.startsWith('Only horrors for weapons')) && !a.warnings.some((x) => x.startsWith('No weapons')), `a horror-only design counts as armed (${a.errors})`);
+  const b = new Battle({ designs: [d], ships: [{ design: 0, team: 0, x: 0, y: 0, a: 0 }, { design: 0, team: 1, x: 1500, y: 0, a: Math.PI }], seed: 1, maxTime: 60 });
+  const e = b.byId[0];
+  for (let k = 0; k < 100; k++) b.step();
+  assert.ok(!b.done && armedShip(e) && b.armed[0].includes(e) && e.vx > 0, 'it stays in the fight and flies toward the enemy, not away');
+  assert.equal(Math.round(e.prefRange) === 540, stance !== 'charge', 'it hangs back as if it had a 900 range, unless it is told to charge');
+  let n = 0;
+  for (let i = 0; i < cells.length && n < 40; i++) if (cells[i] === unit) { e.hp[i] = 0; n++; }
+  b.refit(e);
+  assert.ok(!armedShip(e), 'once the unit is broken it is a disarmed hulk');
+}
+
 // ---- Interdimensional horror pods and horrors (owner, 8 Dec 2026: "another 1500 cost weapon that has no attack but when it's
 // destroyed or the ship hub is destroyed it releases an interdimensional horror creature in an explosion of interdimensional
 // projectiles the projectiles damage both friendly and non friendly ships and the creature is hostile to all fleets, naturally

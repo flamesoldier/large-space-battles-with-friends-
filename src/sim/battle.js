@@ -173,7 +173,7 @@ const LANCE_SPEED = WEAPON[BT.LANCE].speed;
 // Shrapnel against plating (owner, 15 Nov 2026): frame, armour and heavy armour take only this share of its damage.
 const FRAG_VS = WEAPON[BT.FLAK].vs;
 // e.mv slots (3.0 thruster placement, 9 Dec 2026): reverse / sideways speeds, turn rate each way, per-tick blend factors each way.
-const MV_BACK = 0, MV_UP = 1, MV_DOWN = 2, MV_TP = 3, MV_TN = 4, MV_KF = 5, MV_KB = 6, MV_KU = 7, MV_KD = 8, MV_KSTOP = 9, MV_HD = 10, MV_HDT = 11, MV_AP = 12, MV_AN = 13, MV_HX = 14, MV_HY = 15, MV_HT = 16, MV_N = 17; // MV_HD / MV_HDT: a close-in ship's course and the tick it was set (see MELEE)
+const MV_BACK = 0, MV_UP = 1, MV_DOWN = 2, MV_TP = 3, MV_TN = 4, MV_KF = 5, MV_KB = 6, MV_KU = 7, MV_KD = 8, MV_KSTOP = 9, MV_HD = 10, MV_HDT = 11, MV_AP = 12, MV_AN = 13, MV_HX = 14, MV_HY = 15, MV_HT = 16, MV_SUM = 17, MV_HANG = 18, MV_N = 19; // MV_HD / MV_HDT: a close-in ship's course and the tick it was set (see MELEE)
 const LANCE_COOK_SCALE = BLOCKS[BT.LANCE].hp / COOKOFF.refHp;
 const LANCE_PAD = 20; // lanceCount: how far past a beam line's box ships are looked for
 const LANCE_ALLY_MARGIN = 0; // 0: ~1 in 3 shots hits an ally first, 4 enemies killed per ally (owner wants friendly fire); 5: almost never, but it holds fire far more
@@ -215,7 +215,11 @@ export const MELEE = { on: true, team: -1, line: true, lineTeam: -1 };
 // Which ships fight on the move like that: Front line, and Artillery whose stance distance is inside the melee anyway (a
 // short-ranged ship on Artillery, like the 664 point-blank "Tanky Paladins" of the Selenar Prime battle, which stood as a wall).
 const MELEE_ZONE = 250;
-const lineMoves = (e) => MELEE.line && MELEE.on && (e.stance === 'line' || (e.stance === 'standoff' && e.prefRange < MELEE_ZONE)) && !e.fixed && !e.still && (MELEE.team < 0 || MELEE.team === e.team) && (MELEE.lineTeam < 0 || MELEE.lineTeam === e.team);
+// A ship whose only weapons are summoning units (Aurora, Inferno, Umbra; point defence and pods don't change that) hangs back as if they
+// had the Doomsday rift engine's 900 range, on Front line, Artillery and Skirmisher (owner, 26 Dec 2026). MV_SUM: its whole summoning units.
+const SUMMON_HOLD = 0.6 * WEAPON[BT.RIFT].stand;
+const hangsBack = (e) => e.mv !== null && e.mv[MV_HANG] === 1;
+const lineMoves = (e) => MELEE.line && MELEE.on && !hangsBack(e) && (e.stance === 'line' || (e.stance === 'standoff' && e.prefRange < MELEE_ZONE)) && !e.fixed && !e.still && (MELEE.team < 0 || MELEE.team === e.team) && (MELEE.lineTeam < 0 || MELEE.lineTeam === e.team);
 const MELEE_ARC = 20, MELEE_ARC_R = 1.5;
 const FLANK_WING = 1.8, FLANK_WIDE = 220, FLANK_ROUND = 0.75; // the wing is this many spreads off the enemy's middle, the sweep passes this far outside it; flankers further out than FLANK_ROUND spreads go round
 const RAID_FAR = 1.3, RAID_CLEAR = 150; // a raider is through when it's this many spreads (+ blocks) past the enemy's middle
@@ -269,7 +273,8 @@ const DANCE_PERIOD = 30; // seconds at most for a couple to go once round: far-a
 /**
  * A ship still in the fight: it has a working gun, or a horror pod that hasn't burst (owner, 13 Dec 2026: "Having a pod is
  * still considered a weapon even if it doesn't attack"), so a ship stripped of its guns but holding a pod isn't a disarmed
- * hulk: it stays in the battle until it is destroyed and its pods burst.
+ * hulk: it stays in the battle until it is destroyed and its pods burst. The same for an Aurora, Inferno or Umbra summoning unit
+ * while it's whole enough to hold its creature here (owner, 26 Dec 2026), also once the creature itself has been destroyed.
  */
 /** Ticks (0.1 s) with no damage and nobody closing before a battle ends as stalled (owner, 18 Dec 2026: 60 s, was 20 s). */
 export const STALL_TICKS = 600;
@@ -289,7 +294,7 @@ export function leadTime(dx, dy, vx, vy, speed) {
   }
   return Math.sqrt(c) / speed;
 }
-export function armedShip(e) { return e.weapons.length > 0 || (e.pods !== null && e.pods.up > 0); }
+export function armedShip(e) { return e.weapons.length > 0 || (e.pods !== null && e.pods.up > 0) || (e.mv !== null && e.mv[MV_SUM] > 0); }
 
 export class Battle {
   // maxTime: 4 minutes while testing; the plan for launch is 30 minutes so every battle resolves.
@@ -348,6 +353,7 @@ export class Battle {
     // their ship's side. aN = angels alive now. Battles with no circle never look at any of this.
     this.aN = 0; this.aSpawned = 0; this._angelSpawn = [];
     this.fitMaps = new Map(); // big hull -> where a creature can fly out from (fitMap)
+    this.sumUnits = new Map(); // ship id -> [its summoning units' cells, ...] (refit counts the whole ones: they are weapons)
     this.summons = []; // { uid, e, cells, t, alive }: each creature and the summoning unit that holds it here (owner, 11 Dec 2026: "killing the weapon blocks should also kill the creature")
     this.wN = 0; this.wSpawned = 0; // interdimensional witches (11 Dec 2026, the Purist Regime's unit)
     this.dN = 0; this.dSpawned = 0; // red dragons (11 Dec 2026, the Liberation Front's unit), summoned the same way
@@ -518,7 +524,7 @@ export class Battle {
       }
       let sx = 0, sy = 0;
       for (const c of group) { sx += (c % d.w) + 0.5 - d.w / 2; sy += ((c / d.w) | 0) + 0.5 - d.h / 2; }
-      if (t === BT.ANGEL || t === BT.DRAGON || t === BT.WITCH) { this._angelSpawn.push([e, sx / group.length, sy / group.length, t, group]); continue; } // summons its creature at the start (constructor); it lives while the unit does (checkSummons)
+      if (t === BT.ANGEL || t === BT.DRAGON || t === BT.WITCH) { this._angelSpawn.push([e, sx / group.length, sy / group.length, t, group]); const U = this.sumUnits.get(e.id); if (U) U.push(group); else this.sumUnits.set(e.id, [group]); continue; } // summons its creature at the start (constructor); it lives while the unit does (checkSummons)
       if (t === BT.SHIELD) { // not a gun: it feeds the ship's shield pool
         (e.gens ||= []).push({ cells: group, lx: sx / group.length, ly: sy / group.length, popped: false });
         continue;
@@ -743,6 +749,14 @@ export class Battle {
     mv[MV_KF] = kOf(mob.agility); mv[MV_KB] = kOf(mob.backAg); mv[MV_KU] = kOf(mob.upAg); mv[MV_KD] = kOf(mob.downAg); mv[MV_KSTOP] = kOf(MOVE.damp * mob.agility);
     e.reach = range || 60;
     e.prefRange = STANCES[e.stance].range(e, range || 60, shortest === Infinity ? 60 : shortest, longest || 60, far || 60, near === Infinity ? 60 : near);
+    if (this.hasSummon) {
+      const U = this.sumUnits.get(e.id);
+      let up = 0;
+      if (U) for (const cells of U) { let lost = 0; for (const c of cells) if (!e.types[c] || e.hp[c] <= 0) lost++; if (lost < SUMMON_BREAK) up++; }
+      mv[MV_SUM] = up;
+      mv[MV_HANG] = up > 0 && !e.closeIn && !e.weapons.some((w) => w.type !== BT.PD) ? 1 : 0;
+      if (mv[MV_HANG]) e.prefRange = SUMMON_HOLD;
+    }
     e.knife = knifeStance(e.stance) || lineMoves(e); // (its distance decides whether Artillery fights on the move)
   }
 
@@ -964,7 +978,7 @@ export class Battle {
           for (const e of this.armed[t]) {
             if (e.fixed || e.still) continue;
             mob++;
-            if (e.closeIn) continue;
+            if (e.closeIn || hangsBack(e)) continue; // (ships hanging back behind their horrors are no main body to go in with)
             const p = e.x * ux + e.y * uy; n++; sp += p; sp2 += p * p; sv += e.vx * ux + e.vy * uy;
           }
           if (n < 3 || n < mob * 0.15) this.meleeGo[t] = 1; // no main body to wait for

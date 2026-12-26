@@ -14,6 +14,19 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Summoning units count as weapons (owner, 26 Dec 2026: "My player complained about his ships running away all the horror weapons(inferno,Umbra
+etc) should count as weapons so a ship with only horror weapons doesn't count as disarmed and runs it should still hang back as if it has a
+huge range")**, on `v3-dev`, **not live yet**.
+- **Before**: only guns and pods made a ship armed (`armedShip`). A horror-only ship fled, was never a survivor (`readBattle`), and a fleet of
+  only those lost in 4 s with every ship whole and written off.
+- **Now** (`battle.js`): `sumUnits` (ship → its units' cells), `refit` counts the whole ones (fewer than `SUMMON_BREAK` 40 blocks lost) in
+  `mv[MV_SUM]`, which `armedShip` reads. No gun but point defence and not a close-in stance: `mv[MV_HANG]`, `prefRange` = `SUMMON_HOLD` 540 (60% of
+  the rift engine's 900), no Front line passes (`lineMoves`), not in the main body close-in ships wait for. Counts on after the creature dies (as
+  pods do). Pod-only ships unchanged (22 Dec decision). Designer: `analyzeDesign().armed`, a warning, tooltips, simulator lists.
+- **Measured** (`tools/horror-only.mjs`): 8 carriers alone against 17–25 cruisers: 4 s → 94–192 s, still lost (support units are weak alone).
+  With 60 cruisers beside them, Front line, mean x (start −420, own side left): before −220 at 45 s then fleeing to −472; now −364 to −387 from 15 s on.
+  Generated carriers are slow (7.5) and the enemy hunts them now, so with a beaten fleet they are overrun. Bench 300 v 300 identical (no such ships).
+
 **A battle that crashes the server pauses the game (owner, 26 Dec 2026: "what happens when a battle crashes the server"; offered: fight it
 smaller / the side worth more wins / a draw. His: "the server should pause before fighting the battle let all the players and me know with a
 message and I can work on making the replay easier to watch then update the game", and players see "that the game is paused, why it's paused

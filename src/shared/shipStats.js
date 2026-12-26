@@ -191,7 +191,9 @@ export function analyzeDesign(d) {
   if (badGroups.some((g) => g.type === BT.BAY)) errors.push(`Fighter bays must be whole ${MULTIBLOCK[BT.BAY].size}×${MULTIBLOCK[BT.BAY].size} units, not touching each other.`);
 
   const hasPod = groups.some((g) => g.type === BT.HORROR && g.ok); // a horror pod counts as a weapon (owner, 13 Dec 2026)
-  if (!weapons.length && !hasPod) warnings.push('No weapons: the ship counts as a disarmed hulk in battle.');
+  const hasSummon = groups.some((g) => (g.type === BT.ANGEL || g.type === BT.DRAGON || g.type === BT.WITCH) && g.ok); // so does a summoning unit (owner, 26 Dec 2026)
+  if (!weapons.some((x) => x.type !== BT.PD) && hasSummon) warnings.push(`Only horrors for weapons: the ship hangs back about ${Math.round(0.6 * WEAPON[BT.RIFT].stand)} blocks from the enemy while they fight (on Front line, Artillery or Skirmisher; Charge, Flanker and Raider still fly in).`);
+  else if (!weapons.length && !hasPod) warnings.push('No weapons: the ship counts as a disarmed hulk in battle.');
   else if (!weapons.length) warnings.push('Only horror pods: the ship stays in the battle until it is destroyed, but it never shoots.');
   else if (!weapons.some((x) => x.type !== BT.PD)) warnings.push(`Only point defence: it can only hit ships within ${WEAPON[BT.PD].range}.`);
   else if (!weapons.some((x) => x.type !== BT.PD && x.type !== BT.BAY)) warnings.push('Only fighter bays (and point defence): the ship fights through its fighters alone.');
@@ -236,6 +238,7 @@ export function analyzeDesign(d) {
     blocks, cost: Math.round(cost), mass, hp, thrust, thrOut, thrIn, maxSpeed, travelSpeed, turn, turnDeg: (turn * 180) / Math.PI, quarterTurn: turnTime(turn, Math.PI / 2), move: mob, thrustBy: ti,
     hullClass: cls, byType, weapons, fire, dps, alpha,
     minRange: ranges.length ? ranges.reduce((a, b) => Math.min(a, b)) : 0, maxRange: ranges.length ? ranges.reduce((a, b) => Math.max(a, b)) : 0, // not Math.min(...): a giant ship can have more guns than a call takes arguments
+    armed: weapons.length > 0 || hasPod || hasSummon, // counts as armed in battle (armedShip)
     loose, badGroups, errors, warnings, ok: errors.length === 0,
   };
 }
