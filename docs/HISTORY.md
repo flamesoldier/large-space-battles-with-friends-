@@ -16,7 +16,7 @@ the end still applies.
 
 **A replay of 28,597 ships wouldn't open (owner, 26 Dec 2026, after the Hesennar merchant battle was fought: "The merchant battle didn't take to long
 I assume the merchants teleported away, but still my player couldn't load it do you have a fix for that? A simple fix would be to combine ships
-but let's not do that yet it would be better to get it working as it is")**, **not live yet** (on `v3-dev`, shown to him).
+but let's not do that yet it would be better to get it working as it is")**, **live 26 Dec 2026** (his: "Great work! make it live").
 - **Reproduced**: the first 60 s of that battle fought here from his balance download (`tools/next-battles.mjs … --skip 3 --until 60 --out`):
   the replay itself is small (49 MB raw, 8.5 MB gzipped), so it was never the download. Opened in headless Chrome with the new
   `tools/replay-load.mjs <page> <picture prefix>` (says how long it took to open, the tab's memory, whether the tab crashed, and saves a
