@@ -45,7 +45,7 @@ import { PlanetSprites, planetLook } from './planetArt.js';
 import { openArrange, arrangeOpen, arrangeInfo, arrangeFocus } from './arrange.js';
 import { ReplayStore } from './replayStore.js';
 import { Net } from './net.js';
-import { library, refreshLibrary } from '../shared/designLibrary.js';
+import { library, refreshLibrary, syncWithServer } from '../shared/designLibrary.js';
 import { PATCH_NOTES } from '../shared/patchNotes.js';
 import { tutorialPages } from './tutorial.js';
 import { makeGuide, rectOf } from './guide.js';
@@ -4544,12 +4544,28 @@ function showLogin(msg = '') {
   $('login-go').disabled = false;
   setTimeout(() => $('login-pw').focus(), 0);
 }
+// Saved designs are kept on the server too (26 Dec 2026), so a player's Library is the same on every device: started
+// once the page is logged in, it then keeps itself in step (shared/designLibrary.js; server/library.mjs).
+let librarySync = null;
+function startLibrarySync() {
+  if (librarySync) return librarySync();
+  const call = async (path, body) => {
+    const res = await fetch(path, body === undefined ? { credentials: 'same-origin' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
+    try { return await res.json(); } catch { return { ok: false }; }
+  };
+  librarySync = syncWithServer({
+    index: () => call('/api/library'),
+    get: (id) => call(`/api/library/${id}`),
+    put: (design) => call('/api/library/put', { design }),
+    del: (name) => call('/api/library/delete', { name }),
+  }, (text) => toast(`Couldn't keep a saved design on the server (it is still saved in this browser). ${text}`, true));
+}
 async function onlineStart() {
   net.onState = applyServerState;
   net.onLoggedOut = () => { location.reload(); };
   net.onOutdated = () => { $('update').hidden = false; };
   try {
-    if (await net.fetchState()) { $('login').hidden = true; net.poll(); return; }
+    if (await net.fetchState()) { $('login').hidden = true; net.poll(); startLibrarySync(); return; }
   } catch { return showLogin('Can\'t reach the game server. Try again in a moment.'); }
   showLogin(net.noGame ? 'The game hasn\'t been set up yet. Ask the organiser.' : '');
 }
@@ -4566,6 +4582,7 @@ if (ONLINE) {
     try { await net.fetchState(); } catch { return showLogin('Logged in, but couldn\'t load the game. Reload the page.'); }
     $('login').hidden = true;
     net.poll();
+    startLibrarySync();
   });
   $('logout-btn').addEventListener('click', async () => { await net.logout(); location.reload(); });
 }

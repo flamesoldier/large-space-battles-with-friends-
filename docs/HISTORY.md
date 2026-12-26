@@ -14,6 +14,29 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Saved designs kept on the server (owner, 26 Dec 2026, shown the IndexedDB fix below: "Can't we just have all of a players designs saved on
+our server?")**, **not live yet** (on `v3-dev`, shown to him; the entry below goes live with it).
+- **Server** (new `server/library.mjs`, routes in `server.mjs`): each player's saved designs in `data/designs/p<player>/` (one gzipped
+  file a design, named by a hash of its name, and `index.json`), like chat never in the world. `GET /api/library` (list), `GET
+  /api/library/<id>` (one design, sent gzipped as stored), `POST /api/library/put {design}` (checked with `decodeDesign`), `POST
+  /api/library/delete {name}`; whose they are comes from the session. Safety caps, not game rules: 2,000 designs and 200 MB (stored) a
+  player. **Size measured on his game**: all 536 designs in the 25 Dec download are 23.9 million characters as saved and **0.92 MB**
+  gzipped; the biggest (850,588 characters) is 24.8 KB. A new game clears them and makes a new `epoch` (seats change hands, as for chat).
+- **Browser** (`src/shared/designLibrary.js` `syncWithServer`, started by the online galaxy page once logged in: `startLibrarySync`): the
+  browser's own list (the IndexedDB one below) stays what the pages read and write; the galaxy page keeps it in step with the server: at
+  login, whenever a design is saved or deleted in any frame, when the page is looked at again, and every 5 minutes. Each design remembers
+  the server Library it was handed to (`up`: epoch:player); a design deleted here is noted (`gone`) until the server has deleted it; the
+  server remembers deletions too, and **a browser only drops its copy when the server says the design was deleted** (one merely missing
+  there, a lost index or a new game, is handed in again). The newer save of a name wins. Lists are changed in one IndexedDB
+  transaction (`idbChange`) so the designer frame and the galaxy page can't undo each other.
+- **Tested**: new `tools/library-sync.mjs` (the real server, two Chrome profiles): three designs saved the old way on a "computer"
+  (one 999 × 626) are on the server after logging in; a "phone" logging in as the same player gets all three whole; one deleted on the
+  phone goes from the server and then from the computer; another player sees none; after a new game the browser still has them and
+  hands them in again. 7 checks pass. `tools/library-fill.mjs` now also deletes one in the designer (noted as deleted). `test-server`
+  has 10 new checks (283 pass); `npm test` all pass (the server test's "its replay is listed" failed once on timing, passed on rerun).
+- **Chosen without asking, told him**: a new game clears the server's copies; the caps; two people sharing one browser share its list
+  (as before). The offline hot-seat page and a designer opened on its own keep to the browser.
+
 **Saved designs no longer run out of room (owner, 26 Dec 2026: "My players said they couldnt save some designs when their local storage filled
 up")**, **not live yet** (on `v3-dev`, shown to him).
 - **Why**: the saved designs ("Library" in the designers, "Saved" in the Build windows) were one JSON text in the browser's localStorage

@@ -25,6 +25,7 @@ import { randomBytes, timingSafeEqual, createHash, createHmac } from 'node:crypt
 import { gzipSync } from 'node:zlib';
 import { Accounts, sha256, writeJsonAtomic } from './accounts.mjs';
 import { Game, gameExists } from './game.mjs';
+import { Library, clearLibrary } from './library.mjs';
 import { Chat, clearChat } from './chat.mjs';
 import { makeNewGame } from './setup.mjs';
 import { makeBot, addLane, addLatePlayer, incomeOf, setSpeciesPortrait, MAX_SEATS, LATE_REACH, LATE_CLEARANCE, LATE_LANE_GAP } from '../src/world/world.js';
@@ -58,6 +59,7 @@ if (ADMIN_PW && !ADMIN_ON) console.warn('LSB_ADMIN_PASSWORD is too short (10 cha
 // The game can be missing (a fresh install): the site still runs, and /admin makes one.
 let game = gameExists(DATA) ? new Game({ dir: DATA, speed: SPEED }) : null;
 const accounts = new Accounts(join(DATA, 'accounts.json'));
+let library = new Library(DATA); // players' saved designs: theirs alone, never in the world (library.mjs)
 let chat = new Chat(DATA); // players' messages: never in the world, which every browser gets whole (chat.mjs)
 if (!game) console.warn(`No game yet in ${DATA}. ${ADMIN_ON ? 'Open /admin to make one.' : 'Set LSB_ADMIN_PASSWORD and open /admin, or run: npm run admin -- new-game --players "Ann,Ben"'}`);
 
@@ -357,6 +359,7 @@ async function replaceGame(opts) {
   chat.retire();
   clearChat(DATA); // anything the old game's chat wrote meanwhile
   chat = new Chat(DATA);
+  clearLibrary(DATA); library = new Library(DATA); // seats change hands; each browser hands its own copy in again
   game = new Game({ dir: DATA, speed: SPEED });
   // Everyone's player sessions belonged to the old game; admin sessions stay.
   for (const [k, s] of Object.entries(sessions)) if (!s.admin) delete sessions[k];
@@ -524,6 +527,13 @@ async function handle(req, res) {
       if (pid === null) return fail(req, res, 401, 'Please log in again.');
       return uploadPortrait(req, res, pid, body);
     }
+    // Saved designs (owner, 26 Dec 2026): { design } to keep, { name } to delete. Whose they are is the session's player.
+    if (path === '/api/library/put' || path === '/api/library/delete') {
+      const pid = sessionPlayer(req);
+      if (pid === null) return fail(req, res, 401, 'Please log in again.');
+      const r = path === '/api/library/put' ? await library.put(pid, body.design) : library.remove(pid, body.name);
+      return r.ok ? send(req, res, 200, r) : fail(req, res, 400, r.error);
+    }
     // Chat (owner, 17 Dec 2026): { to: 'all' or a player id, text }. Who it's from is the session's player. Only the people in the conversation are woken.
     if (path === '/api/chat' || path === '/api/chat/read') {
       const pid = sessionPlayer(req);
@@ -579,6 +589,15 @@ async function handle(req, res) {
   const pid = sessionPlayer(req);
   if (pid === null) return fail(req, res, 401, 'Not logged in.');
   const g = game;
+
+  // Saved designs: the list of what the server holds for this player, and one of them (stored gzipped, sent as it is).
+  if (path === '/api/library') return send(req, res, 200, library.list(pid), { 'Cache-Control': 'no-store' });
+  const lm = path.match(/^\/api\/library\/([0-9a-f]{16})$/);
+  if (lm) {
+    const buf = library.get(pid, lm[1]);
+    if (!buf) return fail(req, res, 404, 'No such design.');
+    return send(req, res, 200, buf, { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip', 'Cache-Control': 'no-store' });
+  }
 
   if (path === '/api/state') {
     // Long poll: answer as soon as something changed since the client's version `v`, or after POLL_MS.

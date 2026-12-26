@@ -46,4 +46,11 @@ const where = () => pg.evaluate(async () => {
 console.log(`saved ${saved} of ${n} giant designs${firstNo ? `; first refused: ${firstNo}` : ''}; the Library lists ${listed}`, await where());
 await pg.reload(); await pg.waitForTimeout(2500);
 console.log(`after reloading the page the Library lists ${await count()}`, errs.slice(0, 3));
+// Deleting one: it leaves the list, and a note that it is gone is kept for the server (shared/designLibrary.js).
+pg.on('dialog', (d) => d.accept());
+await pg.click('#library-btn'); await pg.waitForTimeout(8000);
+await pg.click('#lib-list .item [data-act=del]'); await pg.waitForTimeout(8000);
+await pg.keyboard.press('Escape');
+const gone = await pg.evaluate(() => new Promise((res) => { const r = indexedDB.open('lsb-designs'); r.onsuccess = () => { try { const q = r.result.transaction('kv').objectStore('kv').get('sync'); q.onsuccess = () => res((q.result?.gone || []).map((g) => g.name)); } catch { res(null); } }; r.onerror = () => res(null); }));
+console.log(`after deleting the first one the Library lists ${await count()}; noted as deleted:`, gone);
 await br.close();

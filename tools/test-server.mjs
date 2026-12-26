@@ -669,6 +669,23 @@ try {
     ok((await chatOf(ann)).messages.some((m) => m.gift === 123 && m.to === 1), 'so does Ann');
     ok(!(await ann.json('POST', '/api/chat', { to: 1, text: 'fake', gift: 99999 })).body.message.gift, 'a typed message can\'t pretend to be a gift');
   }
+  { // Saved designs kept on the server (owner, 26 Dec 2026): each player's own, by their session.
+    const d = { ...encodeDesign({ ...makeDesign('destroyer', 3), name: 'Keeper' }), savedAt: 1000 };
+    ok((await client().json('GET', '/api/library')).status === 401, 'no saved designs without logging in');
+    const put = await ann.json('POST', '/api/library/put', { design: d });
+    ok(put.body.ok && /^[0-9a-f]{16}$/.test(put.body.id), `Ann saves a design on the server ${put.body.error ?? ''}`);
+    const ix = (await ann.json('GET', '/api/library')).body;
+    ok(ix.ok && ix.player === 0 && /^[0-9a-f]{16}$/.test(ix.epoch) && ix.designs.length === 1 && ix.designs[0].name === 'Keeper' && ix.designs[0].savedAt === 1000, 'and it is in her list');
+    const got = (await ann.json('GET', `/api/library/${put.body.id}`)).body;
+    ok(got.name === 'Keeper' && got.cells === d.cells && got.w === d.w, 'she gets it back whole');
+    ok(existsSync(join(DATA, 'designs', 'p0', `${put.body.id}.json.gz`)), 'it is a file in the data folder');
+    ok((await ben.json('GET', '/api/library')).body.designs.length === 0 && (await ben.json('GET', `/api/library/${put.body.id}`)).status === 404, 'Ben neither sees nor gets it');
+    ok(!(await ann.json('POST', '/api/library/put', { design: { ...d, name: 'Broken', cells: 'AAAA' } })).body.ok, 'a design whose cells don\'t fit its size is refused');
+    ok((await ann.json('POST', '/api/library/put', { design: { ...d, savedAt: 2000 } })).body.ok && (await ann.json('GET', '/api/library')).body.designs.length === 1, 'saving the same name again replaces it');
+    ok((await ann.json('POST', '/api/library/delete', { name: 'Keeper' })).body.ok, 'she deletes it');
+    const ix2 = (await ann.json('GET', '/api/library')).body;
+    ok(ix2.designs.length === 0 && ix2.gone.length === 1 && ix2.gone[0].name === 'Keeper', 'and the server remembers that it was deleted');
+  }
   ok(/running/.test((() => { try { admin('new-game', '--players', 'X,Y', '--force'); return ''; } catch (e) { return String(e.stderr); } })()), 'new-game refuses while the server runs');
 } finally {
   if (server && server.exitCode === null) await stopServer();

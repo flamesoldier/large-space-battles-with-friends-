@@ -199,6 +199,10 @@ its clock and everyone's sessions carry on across restarts, and time the server 
     checked; the player always comes from the session.
   - `POST /api/chat {to: "all" | player id, text}` and `POST /api/chat/read {to, id}`: player chat (`server/chat.mjs`, saved in
     `data/chat.json`, never in the world). New messages arrive with `/api/state` (`cv`, `cm`), each player getting only their own.
+  - Saved designs (26 Dec 2026, `server/library.mjs`, files under `data/designs/p<player>/`, gzipped, never in the world):
+    `GET /api/library` → `{epoch, player, designs: [{id, name, savedAt}], gone: [{name, t}]}`, `GET /api/library/<id>` → one design,
+    `POST /api/library/put {design}`, `POST /api/library/delete {name}`. The page keeps a copy in the browser's IndexedDB and stays in
+    step by itself (`src/shared/designLibrary.js`). A new game clears them; browsers hand their copies in again.
   - `GET /api/replay/<id>` replay bytes, with title and sides in `X-Replay-Meta`.
   - `/admin` page and `/api/admin/{login,logout,state,new-game,reset-password}` (own cookie,
     `lsb_admin`). A new game replaces the running one in place: the old one finishes what it's

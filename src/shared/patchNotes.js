@@ -8,10 +8,11 @@
 
 export const PATCH_NOTES = [
   {
-    id: '2026-12-26-saved-designs', date: '26 Dec 2026', title: 'Saved designs no longer run out of room',
+    id: '2026-12-26-saved-designs', date: '26 Dec 2026', title: 'Your saved designs are kept on the server',
     items: [
-      "Saving a design could fail once you had a few giant hulls saved: the browser's small storage was full. Saved designs are now kept somewhere with far more room, so you can keep saving.",
-      "Your existing saved designs move over by themselves the next time you open the game. They are still kept in this browser, so use Export to carry one to another device.",
+      "Saving a design could fail once you had a few giant hulls saved: the browser's small storage was full. That limit is gone.",
+      "Your saved designs are now kept on the game server as well as in your browser, so your Library is the same on every device you log in from. The designs already in this browser are handed in by themselves the next time you open the game.",
+      "Deleting a saved design deletes it everywhere. Only you can see your saved designs.",
     ],
   },
   {
