@@ -8,6 +8,14 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-26-battle-pause', date: '26 Dec 2026', title: 'If a battle crashes the server, the game pauses',
+    items: [
+      "If a battle ever crashes the server twice, the game now pauses just before that battle instead of getting stuck. A message on the map says which battle it is and that a fix is being worked on.",
+      "Time stops for everyone while it's paused, so nobody loses anything. The game carries on from the same moment once it's fixed, and the battle is then fought as normal.",
+      "You can still look around and give orders while it's paused, as long as they don't change that battle.",
+    ],
+  },
+  {
     id: '2026-12-26-select-tool', date: '26 Dec 2026', title: 'Designers: select, copy, paste, rotate, flip, and a second mirror',
     items: [
       "New Select tool in the ship, defence and merchant ship designers: drag a box around blocks to pick them up, then drag them where you want them. Guns and other units bigger than one block are always picked up whole.",

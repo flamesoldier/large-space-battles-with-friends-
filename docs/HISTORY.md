@@ -14,6 +14,22 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**A battle that crashes the server pauses the game (owner, 26 Dec 2026: "what happens when a battle crashes the server"; offered: fight it
+smaller / the side worth more wins / a draw. His: "the server should pause before fighting the battle let all the players and me know with a
+message and I can work on making the replay easier to watch then update the game", and players see "that the game is paused, why it's paused
+and that I am working on fixing it")**, on `v3-dev`, **not live yet**.
+- **Before**: a worker that failed was started again every second for ever, the world standing still; the whole process running out of memory
+  was restarted by Railway into the same battle (at most 10 times, `railway.json`), then the game stayed down; a stuck battle waited for ever.
+- **`server/battleGuard.mjs`** (`data/battle-guard.json`): the battle being fought and which go it is, battles being fought ahead (after a
+  crash of the process they are never fought ahead again), the pause, and a hash of the code. `Game.fight` gives 2 goes, the second alone
+  (`dropAhead`, heap limit raised to most of the memory: a worker's own default can be far below the machine's), then `holdBattle`: `gameNow()` = the
+  moment of the battle, `fighting` stays set so `actDuringBattle` still takes orders that don't change it. Silent for `STUCK_MS` 15 min = crashed.
+  New code hash at start, or `retryBattle()` (`/admin`), = one more go, alone. A redeploy in mid-battle doesn't count (`guard.stop()`).
+- **Page**: `#paused` bar (`showPaused`), the clock says paused. The error text goes only to `/admin`.
+- **Measured, for the options not taken**: 4 battles of 680–800 ships fought with 1/2 and 1/4 of each design's ships: uneven ones keep the
+  winner and losses (46% : 7% left → 48% : 8% → 41% : 7%), close ones wobble (7% : 4% → 15% : 10% → 7% : 9%).
+- `tools/test-crash.mjs` (in `npm test`, 21 checks, 6 s): error, stuck, process killed, update, admin retry, same result afterwards.
+
 **Designer: Select tool and a second mirror (owner, 26 Dec 2026, passing on a player: "Can ship builder have like a select area tool and copy
 paste and rotate duplicate etc large designs are so tedious to make", and "another player wanted a mirror tool for the other axis")**, **live
 26 Dec 2026** (his: "Great work, make that live!").
@@ -6990,10 +7006,7 @@ Known issues and loose ends (not yet fixed):
   free worlds for whoever reaches them first. Possible fix: an admin button that turns unclaimed
   seats into militia worlds. The owner was told to size games to the real group for now.
 - Log entries written before a player chose their name keep the old "Player N" text.
-- **A battle that keeps crashing the worker** (e.g. out of memory on a huge battle; Railway's trial
-  has 0.5 GB) is retried every second and holds the whole game up. Needs a give-up rule
-  (resolve as a draw? split into waves?) and a message to players. Related open item: the
-  battle size cap / waves for huge late-game garrisons.
+- Battle size cap / waves for huge late-game garrisons: open. (A battle that keeps crashing: done 26 Dec 2026, the game pauses.)
 - After the admin lowers the speed, a client's local clock can sit a little ahead of the server's
   until the next world update (cosmetic).
 - No fog of war: every browser receives the whole world. The designer library is per browser

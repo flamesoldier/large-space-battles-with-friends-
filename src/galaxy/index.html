@@ -86,6 +86,17 @@ main { grid-area: map; position: relative; min-width: 0; min-height: 0; }
 #update[hidden] { display: none; }
 #update button { white-space: nowrap; }
 #update:not([hidden]) ~ #toast { display: none; } /* every order fails with the same message as the bar */
+/* The game is paused at a battle that crashes the server (26 Dec 2026): stays up until it runs again; messages show below it. */
+#paused {
+  position: absolute; left: 50%; top: 14px; transform: translateX(-50%); background: var(--panel); border: 2px solid var(--warn);
+  padding: 12px 16px; font-size: 13.5px; line-height: 1.5; z-index: 5; width: max-content; max-width: min(560px, calc(100% - 32px)); box-sizing: border-box;
+  box-shadow: 0 6px 30px rgba(0,0,0,0.6);
+}
+#paused[hidden], body.designing #paused { display: none; }
+#paused b { display: block; font-size: 15px; color: var(--warn); }
+#paused .m { display: block; margin-top: 4px; font-size: 12px; color: var(--dim); }
+body:not(.designing) #paused:not([hidden]) ~ #toast { top: auto; bottom: 24px; z-index: 6; }
+#paused:not([hidden]) ~ #banner { display: none; }
 #toast.on { opacity: 1; }
 #toast.bad { border-color: var(--bad); }
 /* The ship designer covers the page (.overlay, z-index 10): messages and the refresh bar go on top of it, below its toolbar (Save stays in reach; 17 Dec 2026). */
@@ -838,6 +849,7 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
       <ul id="events"></ul>
     </section>
     <div id="tip" hidden></div>
+    <div id="paused" role="alert" hidden></div>
     <div id="banner" hidden></div>
     <div id="update" role="alert" hidden><span>The game has been updated. Refresh to keep playing: orders from this page won't go through until you do.<b class="in-designer"> Press Save in the designer first to keep your design.</b></span><button id="update-go">Refresh now</button></div>
     <div id="toast" role="status" aria-live="polite"></div>

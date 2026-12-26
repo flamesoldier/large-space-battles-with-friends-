@@ -339,6 +339,7 @@ function adminState() {
       maxSeats: MAX_SEATS, startCredits: STARTING_CREDITS,
       balance: { ...game.balanceInfo },
       ahead: { ...game.ahead },
+      pause: game.pause && { ...game.pause, name: W.planets[game.pause.planet]?.name },
       players: W.players.map((p) => ({ id: p.id, name: p.name, color: p.color, team: p.team, eliminated: p.eliminated, bot: !!p.bot, joined: p.claimed !== false, password: !!accounts.get(p.id), worlds: W.planets.filter((x) => x.owner === p.id).length, income: Math.round(incomeOf(W, p.id)), credits: Math.floor(p.credits),
         ...(W.species?.[`p${p.id}`] ? { species: W.species[`p${p.id}`].name, portrait: W.species[`p${p.id}`].img || null } : {}) })),
     },
@@ -411,8 +412,16 @@ async function handleAdmin(req, res, path, body) {
     console.log(`${stamp()} Admin set the game speed to ${s}×`);
     return send(req, res, 200, adminState());
   }
+  if (path === '/api/admin/retry-battle') {
+    // Owner, 26 Dec 2026: the game pauses at a battle that crashes the server (battleGuard.mjs); one more go.
+    if (!game) return fail(req, res, 400, 'There is no game yet.');
+    if (!(await game.retryBattle())) return fail(req, res, 400, 'The game isn\'t paused.');
+    console.log(`${stamp()} Admin: trying the battle that paused the game again`);
+    return send(req, res, 200, adminState());
+  }
   if (path === '/api/admin/jump') {
     if (!game) return fail(req, res, 400, 'There is no game yet.');
+    if (game.pause) return fail(req, res, 400, 'The game is paused at a battle that crashed. Try the battle again first.');
     const h = body.hours;
     if (!Number.isFinite(h) || h <= 0 || h > 24 * 14) return fail(req, res, 400, 'Jump between a minute and 14 days.');
     await game.jump(h * 3600e3);
@@ -674,6 +683,7 @@ function shutdown() {
   };
   if (!g) return finish();
   g.stopped = true;
+  g.guard.stop(); // first: a battle cut short by a restart hasn't crashed
   g.dropAhead();
   g.locked(() => g.save()).then(() => g.replaysWritten()).finally(finish); // replays still being compressed are written first
   setTimeout(() => process.exit(0), 5000).unref();

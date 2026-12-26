@@ -4475,6 +4475,7 @@ function applyServerState(s) {
   showServerBattle(s.status?.battle);
   // The world is behind the clock while a long battle is worked out, then catches up in a burst (owner, 14 Dec 2026:
   // "each time a battle ends the galaxy jumps forward it's hard to tell if the galaxy has caught up or not").
+  showPaused(s.paused);
   $('behind').hidden = !s.behind;
   if (s.behind) $('behind').textContent = `Catching up · ${inText(s.behind)} behind`;
   if (world && isOpenSeat(world, ui.me)) openClaim(); else { if ($('claim').open) $('claim').close(); maybeOfferStart(); }
@@ -4529,6 +4530,21 @@ if (ONLINE) {
   });
 }
 /** The server's battle progress card: everyone sees when a battle is being fought out. */
+// The server pauses the game just before a battle that crashes it (owner, 26 Dec 2026: "it should show that the game is
+// paused, why it's paused and that I am working on fixing it"; server/battleGuard.mjs).
+let pausedDrawn = '';
+function showPaused(p) {
+  const key = p && world ? `${p.planet}|${p.at}` : '';
+  if (key === pausedDrawn) return;
+  if (!key && pausedDrawn) toast('The game is running again.');
+  pausedDrawn = key;
+  $('paused').hidden = !key;
+  if (!key) return;
+  const since = new Date(p.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  $('paused').innerHTML = `<b>The game is paused</b>The battle at ${esc(world.planets[p.planet]?.name ?? 'a world')} (${fmt(p.ships)} ships) crashed the server. The game's creator is working on fixing it.
+    <span class="m">Time has stopped for everyone, just before that battle, and carries on from there once it's fixed. You can still give orders that don't change the battle. Paused since ${esc(since)}.</span>`;
+}
+
 function showServerBattle(B) {
   $('fight').hidden = !B || !world;
   if (!B || !world) return;

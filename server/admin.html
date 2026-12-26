@@ -102,6 +102,17 @@ a { color: var(--azure); }
     <div class="row" style="margin-top:16px"><button id="pw-copy" class="go">Copy all</button><button id="pw-done">I've saved them</button></div>
   </section>
 
+  <section id="paused" hidden style="border-color:var(--bad)">
+    <h2>The game is paused: a battle crashed the server</h2>
+    <p id="paused-what"></p>
+    <p>Everyone sees that the game is paused, why, and that you're working on it. Time has stopped just before the battle, so nobody loses anything by waiting.</p>
+    <p><b>To fix it:</b> press Download balance data and send that file to Claude, with the message below. When the fixed game goes live, it tries the battle again by itself.</p>
+    <p id="paused-why" style="font-family:monospace;font-size:12.5px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text"></p>
+    <div class="row"><a class="dl" href="/api/admin/balance" download>Download balance data</a><button id="retry-battle">Try the battle again</button></div>
+    <p style="margin-top:12px">"Try the battle again" is for when something else has changed, such as more memory in Railway. If it crashes once more, the game pauses again.</p>
+    <p id="paused-err" class="err"></p>
+  </section>
+
   <section id="game" hidden>
     <h2>The game</h2>
     <div class="kv" id="game-kv"></div>
@@ -236,12 +247,23 @@ $('jumps').addEventListener('click', async (e) => {
   const r = await api('/api/admin/jump', { hours: Number(b.dataset.jump) });
   if (r.ok) render(r); else { $('time-err').textContent = r.error; for (const x of $('jumps').children) x.disabled = false; }
 });
+$('retry-battle').addEventListener('click', async () => {
+  $('retry-battle').disabled = true;
+  const r = await api('/api/admin/retry-battle', {});
+  $('retry-battle').disabled = false;
+  $('paused-err').textContent = r.ok ? '' : r.error; if (r.ok) render(r);
+});
 let armed = null, armedBot = null;
 function render(st) {
   $('login').hidden = true; $('logout').hidden = false; $('create').hidden = false;
   const G = st.game;
   $('game').hidden = !G; $('time').hidden = !G; $('species').hidden = !G?.players?.some((p) => p.species); $('lanes').hidden = !G?.map; $('late').hidden = !G?.map; if (!G) { $('traffic').hidden = true; $('storage').hidden = true; $('balance').hidden = true; }
   $('replace-row').hidden = !G;
+  $('paused').hidden = !G?.pause;
+  if (G?.pause) {
+    $('paused-what').textContent = `The battle at ${G.pause.name} (${G.pause.ships.toLocaleString('en')} ships), paused since ${new Date(G.pause.at).toLocaleString()}.`;
+    $('paused-why').textContent = G.pause.why || '';
+  }
   $('create-title').textContent = G ? 'Start a new game instead' : 'Create the game';
   $('create-go').textContent = G ? 'Replace with a new game' : 'Create the game';
   $('create-go').classList.toggle('danger', !!G); $('create-go').classList.toggle('go', !G);

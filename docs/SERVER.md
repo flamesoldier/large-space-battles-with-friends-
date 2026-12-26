@@ -224,5 +224,11 @@ its clock and everyone's sessions carry on across restarts, and time the server 
   only what they can see.
 - The ship designer's library is still per browser (localStorage); designs in play are on the
   server.
-- A battle that keeps crashing the worker (out of memory, say) is retried every second and holds
-  the game up; the server log says so.
+
+## A battle that crashes the server (26 Dec 2026)
+
+`server/battleGuard.mjs` writes the battle being fought to `data/battle-guard.json` before it starts, so a crash of the
+whole server counts too. Two goes (the second alone, with most of the server's memory), then the game pauses just before
+the battle: `gameNow()` stands still, `snapshot().paused` tells the players, `/admin` shows the error, the balance data
+download and **Try the battle again**. A change to the code in `server/`, `src/sim`, `src/world` or `src/shared` (patch
+notes aside) tries it again by itself at the next start. No word from a battle for 15 minutes counts as a crash.

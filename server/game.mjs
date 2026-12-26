@@ -29,6 +29,7 @@ import { WorldSync } from './worldSync.mjs';
 import { battleRecord, snapshotRecord } from '../src/world/balance.js';
 import { HOUR_MS } from '../src/world/rules.js';
 import { battleKey } from './lookAhead.mjs';
+import { BattleGuard, TRIES } from './battleGuard.mjs';
 
 const WORKER = new URL('./battleWorker.mjs', import.meta.url);
 const BALANCE_WORKER = new URL('./balanceWorker.mjs', import.meta.url);
@@ -94,6 +95,8 @@ const AHEAD_MS = 3 * 60e3, AHEAD_EVENTS = 400, AHEAD_EVERY = 15e3;
 // told and the game saved at most every TELL_MS instead of after every event (a battle's result at once), and every
 // BREATH_MS the server stops to answer whoever is waiting, so its pages don't hang while the world's rules run.
 const TELL_MS = 250, BREATH_MS = 40;
+// A battle that sends no word of its progress for this long (it does so twice a second) is stuck: it counts as crashed.
+const STUCK_MS = 15 * 60e3;
 // Faster than real time (the admin page's 60× to 3600×) the clock no longer runs away from the world (owner, same
 // day: a bot game at 3600× "gets to a point where there is too many battles and it looks permanently frozen and
 // can't keep up"): it never gets more than HOLD_MS of real time ahead of what has happened, so a fast game runs as
@@ -108,7 +111,7 @@ const index = (v, n) => (Number.isInteger(v) && v >= 0 && v < n ? v : null);
 
 export class Game {
   /** dir: the data folder (game.json, replays/). speed: game seconds per real second. */
-  constructor({ dir, speed = 1, log = console.log, aheadWorkers = AHEAD_WORKERS, memory = MEMORY }) {
+  constructor({ dir, speed = 1, log = console.log, aheadWorkers = AHEAD_WORKERS, memory = MEMORY, worker = WORKER, stuckMs = STUCK_MS, version }) {
     this.dir = dir; this.log = log;
     this.file = join(dir, 'game.json');
     this.replayDir = join(dir, 'replays');
@@ -156,6 +159,45 @@ export class Game {
     this.wasBehind = false; // players were told the world is catching up (behind)
     this.stopped = false; // shutting down: stop processing events
     this.retired = false; // replaced by a new game: never write to disk again
+    this.worker = worker; this.stuckMs = stuckMs; // (tests give their own)
+    this.guard = new BattleGuard(dir, { log, version }); // battles that crash the server (battleGuard.mjs)
+    if (this.guard.resumed) { // the game was paused at a battle and has been updated since: time carries on from there
+      this.anchor = { wall: Date.now(), clock: this.world.clock };
+      this.save();
+      this.log(`[${new Date().toISOString()}] The game was paused at a battle and has been updated: trying the battle again.`);
+    }
+  }
+
+  /** Why the game is paused at a battle that crashes the server, or null. */
+  get pause() { return this.guard.pause; }
+
+  /**
+   * Pause the game just before a battle that keeps crashing: time stands still for everyone until an update or
+   * retryBattle(). `fighting` stays set, so orders that don't change the battle still go through (actDuringBattle).
+   */
+  holdBattle(ev, plan, key) {
+    const B = plan.battle;
+    if (!this.pause) {
+      this.guard.setPause({ planet: B.planet, ships: B.ships.length, at: Date.now(), clock: this.world.clock, why: this.guard.now?.why || null });
+      this.anchor = { wall: Date.now(), clock: this.world.clock };
+      this.log(`[${new Date().toISOString()}] GAME PAUSED at the battle of ${this.world.planets[B.planet].name} (${B.ships.length} ships): it crashed ${TRIES} times or since the last update. Last: ${this.pause.why}`);
+    }
+    this.dropAhead(); this.guard.setAhead([]);
+    this.fighting = { ev, plan, B, key, job: { out: null }, acted: false };
+    this.handWaiting();
+    this.changed(false);
+  }
+
+  /** The admin's "Try the battle again": one more go, alone. Time carries on from where it stopped. */
+  retryBattle() {
+    return this.locked(() => {
+      if (!this.pause) return false;
+      this.guard.release();
+      this.fighting = null;
+      this.anchor = { wall: Date.now(), clock: this.world.clock };
+      this.save(); this.changed(false);
+      return true;
+    });
   }
 
   /** Change how fast game time runs from now on (0 = paused). Doesn't move the clock. */
@@ -169,6 +211,7 @@ export class Game {
   /** Move game time forward by ms at once (testing): everything due on the way happens, in order. */
   jump(ms) {
     return this.locked(async () => {
+      if (this.pause) return;
       this.anchor = { wall: this.anchor.wall, clock: this.anchor.clock + ms };
       this.jumpTo = this.gameNow(); // asked for: holdClock never takes it back
       await this.catchUp();
@@ -180,10 +223,11 @@ export class Game {
   /** Make a new game file (the admin tool does this). */
   static create(dir, world) {
     mkdirSync(join(dir, 'replays'), { recursive: true });
+    BattleGuard.clear(dir);
     writeJsonAtomic(join(dir, 'game.json'), { world, wall: Date.now() });
   }
 
-  gameNow(wall = Date.now()) { return this.anchor.clock + (wall - this.anchor.wall) * this.speed; }
+  gameNow(wall = Date.now()) { return this.pause ? this.pause.clock : this.anchor.clock + (wall - this.anchor.wall) * this.speed; }
 
   /** The game time the clock may not pass while the world stands where it is (fast games only, see HOLD_MS). */
   clockLimit() { return this.speed > 1 ? Math.max(this.world.clock + this.speed * HOLD_MS, this.jumpTo) : Infinity; }
@@ -314,6 +358,7 @@ export class Game {
 
   /** Bring the world up to now: income, shipyards, fleet arrivals, sieges and battles, in order. Call under the lock. */
   async catchUp() {
+    if (this.pause && this.fighting) return 0; // paused at a battle that crashes (holdBattle)
     this.holdClock();
     const target = this.gameNow();
     let n = 0, dirty = false, told = performance.now(), breath = told;
@@ -367,8 +412,10 @@ export class Game {
   }
 
   /** Start a battle in a worker thread (the real one, or one fought ahead). Returns its job. */
-  startJob(B, key, ahead) {
-    const job = { key, B, ships: B.ships.length, ahead, out: undefined, onProgress: null, worker: new Worker(WORKER) };
+  startJob(B, key, ahead, alone = false) {
+    // alone: a battle's second go gets most of the server's memory (a worker may use ~4 GB by itself otherwise)
+    const limits = alone ? { resourceLimits: { maxOldGenerationSizeMb: Math.max(2048, Math.floor((this.memory * MEM_SHARE - MAIN_BYTES) / 1048576)) } } : {};
+    const job = { key, B, ships: B.ships.length, ahead, out: undefined, onProgress: null, heard: Date.now(), fail: null, worker: new Worker(this.worker, limits) };
     const w = job.worker;
     job.promise = new Promise((resolve) => {
       let settled = false;
@@ -378,7 +425,9 @@ export class Game {
         w.terminate().catch(() => {});
         resolve(v);
       };
+      job.fail = (why) => end({ error: why });
       w.on('message', (m) => {
+        job.heard = Date.now();
         if (m.type === 'progress') job.onProgress?.(m);
         else if (m.type === 'done') end({ result: m.result, balance: m.balance, bytes: m.bytes, computeMs: m.computeMs });
         else if (m.type === 'error') end({ error: m.error });
@@ -453,16 +502,22 @@ export class Game {
       // worked out counts, the one the world waits for too).
       const room = this.memory * MEM_SHARE - MAIN_BYTES;
       for (const { key, B } of m.found) {
-        if (this.jobs.has(key)) continue;
+        if (this.jobs.has(key) || this.guard.suspects.has(key)) continue;
         const busy = [...this.jobs.values()].filter((j) => j.worker);
         if (busy.filter((j) => j.ahead).length >= this.ahead.workers) break;
         if (busy.reduce((x, j) => x + battleBytes(j.ships), 0) + battleBytes(B.ships.length) > room) continue;
         this.startJob(B, key, true);
         this.ahead.most = Math.max(this.ahead.most, busy.length + 1);
       }
+      this.guard.setAhead([...this.jobs.values()].filter((j) => j.ahead && j.worker).map((j) => j.key));
     }
     const F2 = this.fighting;
     if (again && F2 && F2.key === again.keep && F2.job.out === undefined) this.lookAhead(again.ev, again.plan, again.keep);
+  }
+
+  /** Orders waiting for their turn go through now, or are refused, if a battle is being waited for. */
+  handWaiting() {
+    for (const p of [...this.waiting]) { p.done = true; this.waiting.delete(p); p.resolve(this.actDuringBattle(p.pid, p.a)); }
   }
 
   /** Resolve a battle: one fought ahead with exactly this scenario, else in a worker now. Returns { result, bytes, computeMs } or null if it failed. */
@@ -470,10 +525,14 @@ export class Game {
     const P = this.world.planets[B.planet];
     const attackers = B.attackers || [B.attacker];
     const key = battleKey(B);
+    if (this.pause || this.guard.used(key) >= TRIES) { this.holdBattle(ev, plan, key); return null; }
+    const alone = this.guard.start(key) > 1; // it crashed before: everything else stops
+    if (alone) this.dropAhead();
+    this.guard.setAhead([...this.jobs.values()].filter((j) => j.ahead && j.worker && j.key !== key).map((j) => j.key));
     let job = this.jobs.get(key);
     const ahead = !!job;
     if (job) { job.used = true; this.ahead.used++; }
-    else job = this.startJob(B, key, false);
+    else job = this.startJob(B, key, false, alone);
     this.status = { battle: {
       planet: B.planet, passing: !!B.passing, attackers, defender: B.defender, ships: B.ships.length,
       seconds: 0, frac: 0, alive: [B.ships.filter((s) => s.team === 0).length, B.ships.filter((s) => s.team === 1).length],
@@ -481,17 +540,19 @@ export class Game {
     // Orders sent meanwhile go through at once if they don't change this battle (actDuringBattle), also the ones
     // already waiting for their turn.
     const F = this.fighting = { ev, plan, B, key, job, acted: false };
-    for (const p of [...this.waiting]) { p.done = true; this.waiting.delete(p); p.resolve(this.actDuringBattle(p.pid, p.a)); }
+    this.handWaiting();
     job.onProgress = (m) => { if (this.status) { Object.assign(this.status.battle, { seconds: m.seconds, frac: m.frac, alive: m.alive }); this.changed(false); } };
     this.changed(false);
-    this.log(`[${new Date().toISOString()}] Resolving a battle at ${P.name}: ${B.ships.length} ships${ahead ? (job.out ? ' (already fought ahead)' : ' (started ahead)') : ''}`);
+    this.log(`[${new Date().toISOString()}] Resolving a battle at ${P.name}: ${B.ships.length} ships${ahead ? (job.out ? ' (already fought ahead)' : ' (started ahead)') : ''}${alone ? ' (alone: it crashed before)' : ''}`);
     let timer = null;
-    if (job.out === undefined && ev) {
+    job.heard = Date.now();
+    const stuck = setInterval(() => { if (Date.now() - job.heard > this.stuckMs) job.fail(`stuck: no progress for ${Math.round(this.stuckMs / 60e3)} minutes`); }, Math.min(15e3, this.stuckMs / 2));
+    if (job.out === undefined && ev && !alone) {
       this.lookAhead(ev, plan, key);
       timer = setInterval(() => this.lookAhead(ev, plan, key), AHEAD_EVERY);
     }
     let out;
-    try { out = await job.promise; } finally { this.fighting = null; }
+    try { out = await job.promise; } finally { this.fighting = null; clearInterval(stuck); }
     if (timer) clearInterval(timer);
     job.onProgress = null; job.used = true;
     this.jobs.delete(key);
@@ -500,9 +561,16 @@ export class Game {
     if (!out || out.error) {
       this.failures++;
       this.log(`Battle at ${P.name} failed: ${out?.error}`);
+      if (this.stopped) return null; // stopped on purpose (shutting down): not the battle's fault
+      this.guard.failed(String(out?.error || 'unknown').slice(0, 1000));
+      if (this.guard.used(key) >= TRIES) { // plan it again: orders may have gone through while it was fought
+        const again = ev ? planEvent(this.world, ev) : plan;
+        if (again.kind === 'battle') this.holdBattle(ev, again, battleKey(again.battle));
+      }
       return null;
     }
     this.failures = 0;
+    this.guard.done();
     return { ...out, acted: F.acted };
   }
 
@@ -604,7 +672,7 @@ export class Game {
       const again = planEvent(c.world, c.ev);
       if (again.kind !== 'battle' || battleKey(again.battle) !== F.key) {
         const P = this.world.planets[F.B.planet];
-        return { ok: false, error: `That would change the battle being fought at ${P.name} right now. Try again when it's over.` };
+        return { ok: false, error: this.pause ? `The game is paused just before the battle at ${P.name}, and that would change the battle. Try again when the game is running.` : `That would change the battle being fought at ${P.name} right now. Try again when it's over.` };
       }
     } catch (e) {
       this.log(`Order during a battle failed: ${e?.stack || e}`);
@@ -885,14 +953,15 @@ export class Game {
     const now = Date.now();
     const s = {
       v: this.version, me: pid,
-      gameNow: this.gameNow(now), speed: this.speed,
+      gameNow: this.gameNow(now), speed: this.pause ? 0 : this.speed,
       status: this.status, rc: this.replayVer,
     };
     // While the world waits for a battle: how far behind the clock it is (the page says it is catching up) and, in
     // a fast game, where the clock stops until it's over (the page's own clock stops there too).
     const lag = this.behind(now);
     if (lag) { s.behind = lag; this.wasBehind = true; }
-    if (this.fighting && this.speed > 1) s.limit = this.clockLimit();
+    if (this.pause) s.paused = { planet: this.pause.planet, ships: this.pause.ships, at: this.pause.at }; // the page says so (why it crashed is for the admin)
+    else if (this.fighting && this.speed > 1) s.limit = this.clockLimit();
     if (haveReplays !== this.replayVer) s.replays = [...this.replays];
     // As before, the world goes only when its version moved on since the client's copy (the page runs
     // the clock forward itself in between); `wv` is then the id of the layout sent.
