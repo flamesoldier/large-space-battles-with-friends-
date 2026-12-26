@@ -8,6 +8,13 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-26-huge-replays', date: '26 Dec 2026', title: 'Replays of enormous battles open again',
+    items: [
+      "The replay of a battle with tens of thousands of ships (28,597 at Hesennar) wouldn't open: the page ran out of memory and closed. It now opens in a few seconds.",
+      "Replays look exactly as before. Every other replay opens a little faster and uses less memory too.",
+    ],
+  },
+  {
     id: '2026-12-26-faster-battles', date: '26 Dec 2026', title: 'Big battles work out much faster',
     items: [
       "Battles fought among a side's own defences were taking far too long to work out, and the galaxy fell more than an hour behind. A real one from this game (5,492 ships among 30 giant defences) now works out about four times faster in its opening, and far more than that once the fighting starts.",

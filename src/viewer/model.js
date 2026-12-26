@@ -64,6 +64,7 @@ export class ReplayModel {
     this.tx = new Float32Array(total); this.ty = new Float32Array(total); this.ta = new Float32Array(total);
     const T = meta.trackTotal, dX = c.trackDelta.subarray(0, T), dY = c.trackDelta.subarray(T, 2 * T), dA = c.trackDelta.subarray(2 * T);
     this.ents = [];
+    const tpls = (this.tpls = new Map()); // design -> what its ships share (shipTemplate)
     let w = 0;
     for (let k = 0; k < S; k++) {
       const n = c.shipTrackCount[k];
@@ -75,18 +76,40 @@ export class ReplayModel {
         this.tx[w] = x / meta.posQ; this.ty[w] = y / meta.posQ; this.ta[w] = a / meta.angQ; w++;
       }
       const d = this.designs[c.shipDesign[k]];
-      const e = this.makeEnt(0, c.shipTeam[k], d.w, d.h);
+      // Every ship of a design shares its design's blocks (26 Dec 2026, owner: a player couldn't open the replay of 28,597
+      // ships, 27,455 of them one 12,804-block merchant design: 360 million blocks at about 32 bytes each of their own
+      // was over 11 GB, more than a browser tab gets). Only `death` becomes the ship's own, when it first loses a block.
+      let T = tpls.get(d);
+      if (!T) tpls.set(d, (T = this.shipTemplate(d)));
+      const e = this.makeEnt(0, c.shipTeam[k], d.w, d.h, T.map);
       e.design = c.shipDesign[k];
       e.s0 = s0; e.n = n; e.t0 = 0;
       e.t1 = c.shipT1[k] === 65535 ? Infinity : c.shipT1[k];
-      const up = unitPos(d), go = d._gunOf;
-      for (let i = 0; i < d.cells.length; i++) if (d.cells[i]) this.addCell(e, i, d.cells[i], up[i], go[i]);
-      this.finishEnt(e);
+      e.tpl = T;
+      e.lx = T.lx; e.ly = T.ly; e.type = T.type; e.unit = T.unit; e.death = T.death;
+      if (T.gun) e.gun = T.gun;
+      e.tmp = null;
     }
   }
 
-  makeEnt(kind, team, w, h) {
-    const e = { kind, team, w, h, parent: null, look: null, radius: Math.hypot(w, h) / 2, map: new Int32Array(w * h).fill(-1), tmp: [], sv0: 0, svN: 0, sh0: 0, shN: 0, ws0: 0, wsN: 0, fxT: -1, fxK: 0, thr: null, thrBehind: null, thrBits: null, nb: null, unit: null, gun: null, aims: null, rfEng: null };
+  /**
+   * What every ship of design d shares: its blocks (where, what, which unit and gun), the grid map while loading, an
+   * all-alive `death` (a ship keeps it until it loses a block: applyBlockDeaths), and, filled in as they are first
+   * needed, its neighbours table, thrusters, rift engines and far-zoom cells. Nothing here is ever written to again.
+   */
+  /** The map shieldMap() last made for e (its own, or its design's while it has every block). */
+  shieldMapOf(e) { return e.tpl && e.death === e.tpl.death ? e.tpl.shMap : e.shMap; }
+
+  shipTemplate(d) {
+    const s = { w: d.w, h: d.h, map: new Int32Array(d.w * d.h).fill(-1), tmp: [], gun: null };
+    const up = unitPos(d), go = d._gunOf;
+    for (let i = 0; i < d.cells.length; i++) if (d.cells[i]) this.addCell(s, i, d.cells[i], up[i], go[i]);
+    this.finishEnt(s);
+    return { map: s.map, lx: s.lx, ly: s.ly, type: s.type, unit: s.unit, gun: s.gun, death: s.death, nb: null, thr: null, thrBehind: null, thrMega: null, thrBits: null, rf: undefined, lodC: null, shMap: null };
+  }
+
+  makeEnt(kind, team, w, h, map = null) {
+    const e = { kind, team, w, h, parent: null, look: null, radius: Math.hypot(w, h) / 2, map: map || new Int32Array(w * h).fill(-1), tmp: [], tpl: null, sv0: 0, svN: 0, sh0: 0, shN: 0, ws0: 0, wsN: 0, fxT: -1, fxK: 0, thr: null, thrBehind: null, thrBits: null, nb: null, unit: null, gun: null, aims: null, rfEng: null };
     this.ents.push(e);
     return e;
   }
@@ -229,8 +252,12 @@ export class ReplayModel {
    * (bubble margin), maxD, ver (bumped on rebuild) } or null if no block is left.
    */
   shieldMap(e, t, px) {
-    const c = e.shMap || (e.shMap = { t: -1e9, n: -1, d: null, gw: 0, gh: 0, s: 1, ox: 0, oy: 0, m: 0, maxD: 1, ver: 0 });
-    if (Math.abs(t - c.t) <= 3 && c.d) return c;
+    // A ship that never loses a block has its design's bubble, worked out once a design (26 Dec 2026: 27,455 shielded
+    // merchant ships of one design each got their own map and texture, a minute's wait the first time they were all in
+    // view, and each had every block counted again every 0.3 s). The renderer finds the map with shieldMapOf().
+    const whole = !!e.tpl && e.death === e.tpl.death, host = whole ? e.tpl : e;
+    const c = host.shMap || (host.shMap = { t: -1e9, n: -1, d: null, gw: 0, gh: 0, s: 1, ox: 0, oy: 0, m: 0, maxD: 1, ver: 0 });
+    if (c.d && (whole || Math.abs(t - c.t) <= 3)) return c;
     c.t = t;
     const lx = e.lx, ly = e.ly, de = e.death;
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, n = 0;
@@ -309,7 +336,10 @@ export class ReplayModel {
     const n = c.bdT.length;
     for (let k = 0; k < n; k++) {
       const e = this.ents[c.bdEnt[k]], li = e.map[c.bdCell[k]];
-      if (li >= 0 && c.bdT[k] < e.death[li]) e.death[li] = c.bdT[k];
+      if (li >= 0 && c.bdT[k] < e.death[li]) {
+        if (e.tpl && e.death === e.tpl.death) e.death = new Float32Array(e.death.length).fill(Infinity); // its own from now on
+        e.death[li] = c.bdT[k];
+      }
     }
     for (const e of this.ents) {
       if (e.kind === 1) { let m = 0; for (const d of e.death) m = Math.max(m, d); e.t1 = m; }
@@ -336,6 +366,8 @@ export class ReplayModel {
     // the ones pushing the way the ship is moving or turning (3.0 thruster placement) and a side opened by a lost block.
     for (const e of this.ents) {
       if (e.kind !== 0) continue;
+      const T = e.tpl;
+      if (T && T.thr) { e.thr = T.thr; e.thrBehind = T.thrBehind; e.thrMega = T.thrMega; e.thrBits = T.thrBits; continue; } // worked out once a design
       const thr = [], behind = [], mega = [], bits = [], cells = new Uint8Array(e.map.length), w = e.w;
       for (let g = 0; g < e.map.length; g++) if (e.map[g] >= 0) cells[g] = e.type[e.map[g]];
       const mark = new Uint8Array(e.map.length);
@@ -348,8 +380,10 @@ export class ReplayModel {
         behind.push(x > 0 ? e.map[g - 1] : -1, x < w - 1 ? e.map[g + 1] : -1, g >= w ? e.map[g - w] : -1, g + w < cells.length ? e.map[g + w] : -1);
       }
       e.thr = Int32Array.from(thr); e.thrBehind = Int32Array.from(behind); e.thrMega = Uint8Array.from(mega); e.thrBits = Uint8Array.from(bits);
+      if (T) { T.thr = e.thr; T.thrBehind = e.thrBehind; T.thrMega = e.thrMega; T.thrBits = e.thrBits; }
     }
-    for (const e of this.ents) { neighbours(e); e.map = null; } // the grid map is only needed until here
+    for (const e of this.ents) { if (e.tpl) e.nb = e.tpl.nb || (e.tpl.nb = neighbours(e)); else neighbours(e); e.map = null; } // the grid map is only needed until here
+    for (const T of this.tpls.values()) T.map = null;
     this.spark = sp;
     this.sparkT = new Float32Array(sp.length / 7);
     for (let i = 0; i < this.sparkT.length; i++) this.sparkT[i] = sp[i * 7];
@@ -467,6 +501,11 @@ export class ReplayModel {
     }
     for (const e of this.ents) {
       if (e.kind !== 0) continue;
+      const T = e.tpl;
+      if (T && T.rf !== undefined) { // found once a design; each ship has its own charge and events
+        if (T.rf) e.rfEng = { lx: T.rf.lx, ly: T.rf.ly, blk: T.rf.blk, ev: T.rf.lx.map(() => []), chg: new Float32Array(T.rf.lx.length), st: new Float32Array(T.rf.lx.length), at: -1 };
+        continue;
+      }
       let blk = null;
       const cx = [], cy = [];
       for (let i = 0; i < e.type.length; i++) {
@@ -479,6 +518,7 @@ export class ReplayModel {
         (blk ||= new Int8Array(e.type.length).fill(-1))[i] = k;
       }
       if (blk) e.rfEng = { lx: cx, ly: cy, blk, ev: cx.map(() => []), chg: new Float32Array(cx.length), st: new Float32Array(cx.length), at: -1 };
+      if (T) T.rf = blk ? { lx: cx, ly: cy, blk } : null;
     }
     for (let i = 0; i < n; i++) {
       const e = this.ents[c.rfSrc[i]], E = e && e.rfEng;

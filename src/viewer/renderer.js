@@ -1142,10 +1142,22 @@ class Batch {
  * Built once per entity and k (k = 1, 2, 4 … as the camera zooms out), so drawing stays a pure
  * function of time.
  */
-function lodCells(e, k) {
-  const cache = e.lodC || (e.lodC = new Map());
+function lodCells(e, k, pal, accent) {
+  // A ship that never loses a block looks like every other ship of its design (26 Dec 2026: a replay of 27,455 merchant
+  // ships of one design made these for each ship, 360 million blocks' worth, the first time it was seen from far off):
+  // those share one set of cells a design (on the model's template, `e.tpl`), coloured once for each side's palette.
+  const T = e.tpl, shared = !!T && e.death === T.death, host = shared ? T : e;
+  const cache = host.lodC || (host.lodC = new Map());
   let L = cache.get(k);
-  if (L) return L;
+  if (!L) cache.set(k, (L = lodBuild(e, k)));
+  if (!shared) { if (L.pal !== pal) lodColours(e, L, pal, accent); return L; }
+  const by = L.by || (L.by = new Map());
+  let V = by.get(pal);
+  if (!V) { V = { n: L.n, x: L.x, y: L.y, death: L.death, cell: L.cell, col: new Uint32Array(L.n), pal: null }; lodColours(e, V, pal, accent); by.set(pal, V); }
+  return V;
+}
+function lodBuild(e, k) {
+  let L;
   const lx = e.lx, ly = e.ly, de = e.death, n = lx.length, ox = e.w / 2, oy = e.h / 2;
   const gw = Math.ceil(e.w / k) + 1, idx = new Map();
   const cell = new Int32Array(n);
@@ -1163,8 +1175,7 @@ function lodCells(e, k) {
     if (de[i] > death[c]) death[c] = de[i];
   }
   for (let c = 0; c < m; c++) { x[c] /= cnt[c]; y[c] /= cnt[c]; }
-  L = { n: m, x, y, death, cell, col: new Uint32Array(m), pal: null };
-  cache.set(k, L);
+  L = { n: m, x, y, death, cell, col: new Uint32Array(m), pal: null, by: null };
   return L;
 }
 
@@ -1422,7 +1433,7 @@ export class Renderer {
     this.su = {};
     for (const n of ['uCam', 'uScale', 'uC', 'uH', 'uA', 'uMap', 'uMaxD', 'uEdge', 'uRim', 'uTime', 'uCol']) this.su[n] = gl.getUniformLocation(sp, n);
     this.shields = []; // shield bubbles to draw this frame: [entity, x, y, angle, alpha, grow, white]
-    this.shTex = new Map(); // entity -> { tex, ver }
+    this.shTex = new Map(); // shield map (model.shieldMapOf) -> { tex, ver }
     this.shModel = null;
     this.solid = new Batch(1 << 17);
     this.glow = new Batch(1 << 16);
@@ -1475,8 +1486,8 @@ export class Renderer {
       // while any of them is alive. A pure function of time like the rest; cells cached per k.
       if (lod) {
         const k = 2 ** Math.max(0, Math.floor(Math.log2(px))); // cells under ~1 px, drawn at least ~1.2 px so they join up
-        const L = lodCells(e, k), pal = e.look ? e.look.pal[dead ? 1 : 0] : PAL[dead ? 1 : 0][e.team];
-        if (L.pal !== pal) lodColours(e, L, pal, dead ? 0 : (e.look ? e.look.lod : C.lod[e.team]));
+        const pal = e.look ? e.look.pal[dead ? 1 : 0] : PAL[dead ? 1 : 0][e.team];
+        const L = lodCells(e, k, pal, dead ? 0 : (e.look ? e.look.lod : C.lod[e.team]));
         const c = Math.cos(tr.a), s = Math.sin(tr.a), hs = Math.max(k * 0.5, px * 0.6);
         for (let i = 0; i < L.n; i++) {
           if (L.death[i] <= t) continue;
@@ -1618,9 +1629,9 @@ export class Renderer {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     // the vertex array's attribute 0 is the unit quad; the instanced attributes are unused here
     for (let k = 0; k < L.length; k += 7) {
-      const e = L[k], M = e.shMap;
-      let T = this.shTex.get(e);
-      if (!T) { T = { tex: gl.createTexture(), ver: -1 }; this.shTex.set(e, T); }
+      const e = L[k], M = this.shModel.shieldMapOf(e); // one texture a map: ships that share a map share it
+      let T = this.shTex.get(M);
+      if (!T) { T = { tex: gl.createTexture(), ver: -1 }; this.shTex.set(M, T); }
       gl.bindTexture(gl.TEXTURE_2D, T.tex);
       if (T.ver !== M.ver) {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, M.gw, M.gh, 0, gl.RED, gl.UNSIGNED_BYTE, M.d);

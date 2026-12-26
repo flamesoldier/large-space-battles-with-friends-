@@ -14,6 +14,32 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**A replay of 28,597 ships wouldn't open (owner, 26 Dec 2026, after the Hesennar merchant battle was fought: "The merchant battle didn't take to long
+I assume the merchants teleported away, but still my player couldn't load it do you have a fix for that? A simple fix would be to combine ships
+but let's not do that yet it would be better to get it working as it is")**, **not live yet** (on `v3-dev`, shown to him).
+- **Reproduced**: the first 60 s of that battle fought here from his balance download (`tools/next-battles.mjs … --skip 3 --until 60 --out`):
+  the replay itself is small (49 MB raw, 8.5 MB gzipped), so it was never the download. Opened in headless Chrome with the new
+  `tools/replay-load.mjs <page> <picture prefix>` (says how long it took to open, the tab's memory, whether the tab crashed, and saves a
+  picture of the whole field and one close up): **the old viewer's tab crashed after 13 s, out of memory.**
+- **Why** (`src/viewer/model.js`): the viewer gave every ship its own copy of its design's blocks: where each is, its type, unit, gun,
+  neighbours and time of death, about 32 bytes a block. 27,455 "Merchant Armored" of 12,804 blocks and the rest are 360 million blocks:
+  over 11 GB. Building it also pushed five numbers a block onto a plain list first.
+- **Fix: ships share their design's blocks** (`shipTemplate`, `e.tpl`, `model.tpls`): `lx`, `ly`, `type`, `unit`, `gun`, the neighbours
+  table, thrusters and rift engines are made once a design and every ship of it points at them. `death` is the one thing a ship can
+  need of its own: it shares the design's all-alive one until `applyBlockDeaths` gives it its first lost block (copied then). In this
+  replay 91 of 28,597 ships lose a block.
+- **Two more things only a fleet this size showed** (`src/viewer/renderer.js`): the far-zoom cells (`lodCells`) were made for each ship
+  the first time it was seen from far off (4 bytes a block a ship, per zoom level); undamaged ships now share one set a design, coloured
+  once for each side's palette (`lodBuild`, `L.by`). And every shielded ship had its own bubble map and its own texture, and had all
+  its blocks counted again every 0.3 s of replay: the first whole-field frame took **60 s** (27,455 shielded merchants). Undamaged ships
+  now share their design's map and texture (`shieldMap`, `shieldMapOf`; `shTex` is keyed by the map).
+- **Measured** (headless Chrome, software drawing, 1280 × 720): opens in **4 s**, the tab holds **292 MB**; whole field 111 ms a frame
+  here, close up 4 ms. An ordinary battle (300 a side, every ship damaged) drawn by the old viewer and the new: the pictures are the same
+  pixel for pixel, whole field and close up (only the fps read-out differs). Five minutes of the same battle (232 MB raw, 8,851 wrecks, 302 damaged ships): opens in 10 s, 674 MB. A full 15 minutes of it was not tried (the battle here needs more memory than this machine has to write that replay); by these numbers about 2 GB, fine on a computer, too much for most phones.
+- Nothing about battles changed (viewer only). Tests: `npm test` all pass, `npm run build` done. Replay page sent: `Hesennar-28597-ships-first-minute.html` (the battle as fought here from the 25 Dec download, not the server's own).
+- Still as it was, and noticeable at this size: each shielded ship in view is its own draw call (27,455 at the whole field), and the
+  minimap draws a square a ship every frame. Fine on a real graphics card as far as can be told from here (not measured on one).
+
 **Battles an hour behind: real battles measured and made faster, same results shot for shot (owner, 26 Dec 2026: "battles are taking a long
 time to compute were currently 58 min behind with more battles backed up, can you do anything to help?"; he sent the balance download of
 25 Dec, 13:18 UTC)**, **live 26 Dec 2026** (his: "Great work, We will go live with that and see how it goes"; `npm test` all passed before the push).
