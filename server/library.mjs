@@ -91,19 +91,19 @@ export class Library {
       ix.gone = ix.gone.filter((g) => g.name !== name);
       writeJsonAtomic(join(this.pdir(pid), 'index.json'), ix);
     } catch (e) { this.log(`Designs: couldn't save for player ${pid}: ${e.message}`); return { ok: false, error: 'The server couldn\'t store it (disk full?).' }; }
-    return { ok: true, id, savedAt };
+    return { ok: true, id, savedAt, mark: `${this.epoch}:${pid}` };
   }
 
   /** Delete by name. Fine if it isn't there. */
   remove(pid, name) {
     name = String(name ?? '').slice(0, 40);
     const id = idOf(name), ix = this.index(pid);
-    if (!ix.d[id]) return { ok: true };
+    if (!ix.d[id]) return { ok: true, mark: `${this.epoch}:${pid}` };
     delete ix.d[id];
     ix.gone = ix.gone.filter((g) => g.name !== name);
     ix.gone.push({ name, t: Date.now() });
     if (ix.gone.length > GONE_KEEP) ix.gone.splice(0, ix.gone.length - GONE_KEEP);
     try { writeJsonAtomic(join(this.pdir(pid), 'index.json'), ix); unlinkSync(join(this.pdir(pid), `${id}.json.gz`)); } catch { /* the index is what counts */ }
-    return { ok: true };
+    return { ok: true, mark: `${this.epoch}:${pid}` };
   }
 }

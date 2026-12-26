@@ -19,7 +19,7 @@ import { TUT_W, TUT_H, TUT_HUB, TUT_LASERS, TUT_THRUSTERS, tutorialHull, tutoria
 import { makeTestScenario, makeVersusScenario, summarise, DEFAULT_COPIES } from './testBattle.js';
 import { BATTLE_MAX_TIME } from '../world/rules.js';
 import { installHoldTip } from '../shared/holdTip.js';
-import { library, saveLibrary, libraryReady } from '../shared/designLibrary.js';
+import { library, saveLibrary, libraryReady, syncOnce, onLibraryChange } from '../shared/designLibrary.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Math.round(n).toLocaleString();
@@ -1374,18 +1374,28 @@ function thumbnail(d) {
   for (let i = 0; i < d.cells.length; i++) if (d.cells[i]) { x.fillStyle = COLOR[d.cells[i]]; x.fillRect((i % d.w) * s, ((i / d.w) | 0) * s, s, s); }
   return c.toDataURL();
 }
-// Saved designs live in the browser's IndexedDB (shared/designLibrary.js; 26 Dec 2026: localStorage filled up after a few giant hulls).
+// Saved designs are kept on the game server and in this browser (shared/designLibrary.js; 26 Dec 2026: localStorage filled up
+// after a few giant hulls). The toast says where it went: the owner wants a player told when it is the server that has it.
 async function saveToLibrary() {
   refresh();
   const name = (ed.name || '').trim() || 'Unnamed';
   ed.name = name; syncFields();
-  const entry = { ...encodeDesign({ ...design, name }), savedAt: Date.now() }, ok = info.ok;
+  const entry = { ...encodeDesign({ ...design, name }), savedAt: Date.now() }, good = info.ok;
   await libraryReady;
   const lib = library().slice();
   const k = lib.findIndex((o) => o.name === name);
   if (k >= 0) lib[k] = entry; else lib.unshift(entry);
-  if (!(await saveLibrary(lib))) return toast('Couldn\'t save: this browser has no room left or won\'t store it (private window?). Use Export to keep it as a file.');
-  return toast(ok ? `Saved “${name}”.` : `Saved “${name}” as a draft. Fix the red issues before building it.`);
+  const r = await saveLibrary(lib);
+  if (!r.ok) {
+    return toast(r.server === null
+      ? 'Couldn\'t save: this browser has no room left or won\'t store it (private window?). Use Export to keep it as a file.'
+      : `Couldn't save: this browser has no room for it (or won't store it) and ${r.error}. Use Export to keep it as a file, or try again.`, 8000);
+  }
+  const what = good ? `Saved “${name}”` : `Saved “${name}” as a draft`, tail = good ? '' : ' Fix the red issues before building it.';
+  if (r.server === true && !r.local) return toast(`${what} on the game server. This browser has no room to keep its own copy (or won't store one), so the server's is the only one: it's there whenever you log in.${tail}`, 8000);
+  if (r.server === true) return toast(`${what} on the game server.${tail}`);
+  if (r.server === false) return toast(`${what} in this browser only for now: ${r.error}. It goes to the game server by itself when it can.${tail}`, 7000);
+  return toast(`${what}.${tail}`);
 }
 $('save').addEventListener('click', saveToLibrary);
 
@@ -1406,13 +1416,20 @@ async function openLibrary() {
     item.querySelector('[data-act=del]').addEventListener('click', () => {
       if (!confirm(`Delete “${d.name}”?`)) return;
       const l = library().filter((x) => !(x === o || (x.name === o.name && x.savedAt === o.savedAt)));
-      saveLibrary(l).then((ok) => { if (!ok) toast('Couldn\'t delete it: the browser wouldn\'t store the change.'); openLibrary(); });
+      saveLibrary(l).then((r) => {
+        if (!r.ok) toast('Couldn\'t delete it: the browser wouldn\'t store the change.');
+        else if (r.server === false) toast(`Deleted here. Not yet on the game server (${r.error}): that follows by itself.`, 6000);
+        openLibrary();
+      });
     });
     list.append(item);
   });
   if (!$('library').open) $('library').showModal();
 }
 $('library-btn').addEventListener('click', openLibrary);
+// Designs saved on another device (or held only by the server) arrive a moment after the designer opens.
+onLibraryChange(() => { if ($('library').open) openLibrary(); });
+libraryReady.then(() => syncOnce());
 $('lib-close').addEventListener('click', () => $('library').close());
 
 $('export').addEventListener('click', () => {

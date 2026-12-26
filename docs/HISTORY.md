@@ -32,8 +32,19 @@ our server?")**, **not live yet** (on `v3-dev`, shown to him; the entry below go
 - **Tested**: new `tools/library-sync.mjs` (the real server, two Chrome profiles): three designs saved the old way on a "computer"
   (one 999 × 626) are on the server after logging in; a "phone" logging in as the same player gets all three whole; one deleted on the
   phone goes from the server and then from the computer; another player sees none; after a new game the browser still has them and
-  hands them in again. 7 checks pass. `tools/library-fill.mjs` now also deletes one in the designer (noted as deleted). `test-server`
+  hands them in again. `tools/library-fill.mjs` now also deletes one in the designer (noted as deleted). `test-server`
   has 10 new checks (283 pass); `npm test` all pass (the server test's "its replay is listed" failed once on timing, passed on rerun).
+- **A browser that can't store it (owner, 26 Dec 2026, told that saving could still fail in a private window or on a full device: "It
+  shouldn't fail in private windows or with no free disk space because it would save on our server and it would tell them that")**:
+  `saveLibrary()` now hands the design to the server itself, at once, from whichever page saved it (the designer frame too), and
+  answers `{ ok, local, server, error }`; when the browser refuses a write (or has no IndexedDB) the page carries on with its list in
+  memory (`full`, `change()`), and a page opened later gets everything from the server (`syncOnce()`, which the designer now also runs
+  when it opens). The designer's message says where it went: "Saved “X” on the game server." / "…on the game server. This browser has no
+  room to keep its own copy (or won't store one), so the server's is the only one: it's there whenever you log in." / "…in this browser
+  only for now: <why>. It goes to the game server by itself when it can." / "Couldn't save: …" only when neither took it. Tested in
+  `tools/library-sync.mjs` with a Chrome profile whose IndexedDB and localStorage refuse everything and one whose database is "full":
+  the design is on the server, the message says so, that browser's Library lists everything the server has when the game is opened
+  again, and the computer gets it. 14 checks pass.
 - **Chosen without asking, told him**: a new game clears the server's copies; the caps; two people sharing one browser share its list
   (as before). The offline hot-seat page and a designer opened on its own keep to the browser.
 

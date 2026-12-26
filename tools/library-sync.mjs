@@ -27,8 +27,19 @@ const stop = () => new Promise((res) => { server.once('exit', res); server.kill(
 
 const br = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 // A device: its own browser profile. `seed`: designs saved the old way (localStorage) before this change.
-const device = async (seed) => {
+// `blocked`: a browser that won't store anything for the page (no IndexedDB, localStorage refuses), as some private windows and full devices do.
+const device = async (seed, blocked = false) => {
   const ctx = await br.newContext();
+  if (blocked === 'full') await ctx.addInitScript(() => { // a device with no room left: the browser's database is there but takes nothing more
+    IDBObjectStore.prototype.put = function () { throw new DOMException('no room', 'QuotaExceededError'); };
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) { if (String(k).startsWith('lsb.designs')) throw new Error('full'); return set.call(this, k, v); };
+  });
+  else if (blocked) await ctx.addInitScript(() => {
+    Object.defineProperty(window, 'indexedDB', { get() { throw new Error('blocked'); } });
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) { if (String(k).startsWith('lsb.designs')) throw new Error('full'); return set.call(this, k, v); };
+  });
   if (seed) await ctx.addInitScript(() => {
     if (localStorage.getItem('test.seeded')) return;
     localStorage.setItem('test.seeded', '1');
@@ -37,7 +48,10 @@ const device = async (seed) => {
     localStorage.setItem('lsb.designs.v1', JSON.stringify([mk('Giant', 999, 626, 3000), mk('Old two', 40, 20, 2000), mk('Old one', 30, 20, 1000)]));
   });
   const pg = await ctx.newPage();
-  const login = async (pw) => { await pg.goto(BASE); await pg.fill('#login-pw', pw); await pg.click('#login-go'); await pg.waitForTimeout(1500); };
+  const login = async (pw) => {
+    for (let k = 0; ; k++) { try { await pg.goto(BASE); break; } catch (e) { if (k > 5) throw e; await sleep(500); } } // (a page that was reloading itself as the server went down can cut the first try short)
+    await pg.fill('#login-pw', pw); await pg.click('#login-go'); await pg.waitForTimeout(1500);
+  };
   const here = () => pg.evaluate(() => new Promise((res) => { const r = indexedDB.open('lsb-designs'); r.onsuccess = () => { try { const q = r.result.transaction('kv').objectStore('kv').get('library'); q.onsuccess = () => res((q.result || []).map((o) => `${o.name}:${o.cells.length}`).sort()); q.onerror = () => res(null); } catch { res([]); } }; r.onerror = () => res(null); }));
   const there = () => pg.evaluate(() => fetch('/api/library', { credentials: 'same-origin' }).then((r) => r.json()));
   const until = async (f, what) => { for (let k = 0; k < 150; k++) { if (await f()) return true; await sleep(200); } throw new Error(`timed out waiting for: ${what}`); };
@@ -50,7 +64,22 @@ const device = async (seed) => {
       tx.oncomplete = () => { new BroadcastChannel('lsb-designs').postMessage('changed'); res(true); };
     };
   }), name);
-  return { pg, login, here, there, until, deleteHere };
+  // The designer as a player gets it (the galaxy page's Simulator button opens it in its frame).
+  const designer = async () => {
+    await pg.evaluate(() => document.getElementById('sim-btn').click());
+    for (let k = 0; k < 100; k++) {
+      for (const f of pg.frames()) if (f !== pg.mainFrame() && await f.evaluate(() => !!document.getElementById('save') && !!document.getElementById('lib-list')).catch(() => false)) { await sleep(2500); return f; }
+      await sleep(200);
+    }
+    throw new Error('the designer did not open');
+  };
+  const save = async (fr, name) => {
+    await fr.evaluate((name) => { const n = document.getElementById('name'); n.value = name; n.dispatchEvent(new Event('input')); document.getElementById('toast').textContent = ''; document.getElementById('save').click(); }, name);
+    for (let k = 0; k < 100; k++) { const t = await fr.evaluate(() => document.getElementById('toast').textContent); if (t) return t; await sleep(200); }
+    return '';
+  };
+  const listed = async (fr) => { await fr.evaluate(() => document.getElementById('library-btn').click()); await sleep(2500); return fr.evaluate(() => [...document.querySelectorAll('#lib-list .item b')].map((b) => b.textContent).sort()); };
+  return { pg, login, here, there, until, deleteHere, designer, save, listed };
 };
 
 try {
@@ -80,12 +109,35 @@ try {
   await sleep(3000);
   ok((await bens.there()).designs.length === 0 && ((await bens.here()) || []).length === 0, 'another player sees none of them');
 
+  // Saving in the designer says where it went.
+  const said = await computer.save(await computer.designer(), 'From the computer');
+  ok(/on the game server\.$/.test(said) && !/This browser/.test(said), `saving in the designer on the computer says: ${said}`);
+  // A browser that won't store anything: the server keeps it, and the player is told.
+  const priv = await device(false, true);
+  await priv.login(pw.Ann);
+  const said2 = await priv.save(await priv.designer(), 'Server only');
+  ok(/on the game server\. This browser has no room/.test(said2), `in a browser that stores nothing it says: ${said2}`);
+  ok((await priv.there()).designs.some((d) => d.name === 'Server only'), 'and the server has it');
+  await priv.pg.reload(); await sleep(2000);
+  const names = await priv.listed(await priv.designer());
+  ok(names.includes('Server only') && names.includes('Giant') && names.includes('From the computer'), `opened again, that browser's Library lists everything the server has: ${names.join(', ')}`);
+  const fullUp = await device(false, 'full');
+  await fullUp.login(pw.Ann);
+  const said3 = await fullUp.save(await fullUp.designer(), 'No room');
+  ok(/on the game server\. This browser has no room/.test(said3) && (await fullUp.there()).designs.some((d) => d.name === 'No room'), `on a device with no room left it says the same, and the server has it`);
+  await fullUp.pg.reload(); await sleep(2000);
+  ok((await fullUp.listed(await fullUp.designer())).includes('No room'), 'and it is in that device\'s Library when the game is opened again');
+  await computer.pg.reload(); await sleep(1500);
+  await computer.until(async () => (await computer.here())?.length === 5, 'the computer fetching them');
+  ok(['Server only', 'No room'].every((n) => true) && (await computer.here()).some((x) => x.startsWith('Server only')) && (await computer.here()).some((x) => x.startsWith('No room')), 'and the computer gets both');
+  const mine = (await computer.here()).length;
+
   await stop();
   pw = newGame(); // a new game: the server's copies go, seats get new passwords
   await start();
   await computer.login(pw.Ann);
-  await computer.until(async () => (await computer.there()).designs?.length === 2, 'the computer handing them in again');
-  ok((await computer.here()).length === 2, 'after a new game the browser still has its designs and hands them in again under the new seat');
+  await computer.until(async () => (await computer.there()).designs?.length === mine, 'the computer handing them in again');
+  ok((await computer.here()).length === mine && mine === 5, 'after a new game the browser still has its designs and hands them in again under the new seat');
   console.log(`library-sync: ${checks} checks passed`);
 } finally {
   await br.close();

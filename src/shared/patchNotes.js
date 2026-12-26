@@ -12,6 +12,7 @@ export const PATCH_NOTES = [
     items: [
       "Saving a design could fail once you had a few giant hulls saved: the browser's small storage was full. That limit is gone.",
       "Your saved designs are now kept on the game server as well as in your browser, so your Library is the same on every device you log in from. The designs already in this browser are handed in by themselves the next time you open the game.",
+      "Saving now tells you where the design went. If your browser can't keep a copy (a private window, or a device with no room left), it is saved on the game server anyway and is there whenever you log in.",
       "Deleting a saved design deletes it everywhere. Only you can see your saved designs.",
     ],
   },

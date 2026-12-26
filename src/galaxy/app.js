@@ -4549,16 +4549,7 @@ function showLogin(msg = '') {
 let librarySync = null;
 function startLibrarySync() {
   if (librarySync) return librarySync();
-  const call = async (path, body) => {
-    const res = await fetch(path, body === undefined ? { credentials: 'same-origin' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
-    try { return await res.json(); } catch { return { ok: false }; }
-  };
-  librarySync = syncWithServer({
-    index: () => call('/api/library'),
-    get: (id) => call(`/api/library/${id}`),
-    put: (design) => call('/api/library/put', { design }),
-    del: (name) => call('/api/library/delete', { name }),
-  }, (text) => toast(`Couldn't keep a saved design on the server (it is still saved in this browser). ${text}`, true));
+  librarySync = syncWithServer((text) => toast(`The game server wouldn't keep a saved design (it is still saved in this browser). ${text}`, true));
 }
 async function onlineStart() {
   net.onState = applyServerState;
