@@ -14,9 +14,11 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Made live 28 Dec 2026, 08:45 Sydney (owner: "Excellent make all 4 live!")**: the four entries below (leftover horrors, late rifts,
+Commonwealth +60% income and fleet values in battle reports, defences in the Battle simulator). `main` = `v3-dev`.
+
 **Leftover horrors don't stop a winner taking the world (owner, 28 Dec 2026 08:13: "The rule that all horrors must be killed to take the
-planet is not a good rule, i meant it as they should have to be killed to finish the battle makes more sense")**, on `v3-dev`, **not live
-yet**. Patch notes `2026-12-28-horrors-and-worlds`. Corrects how his 8 Dec words were read.
+planet is not a good rule, i meant it as they should have to be killed to finish the battle makes more sense")**, **live 28 Dec 2026**. Patch notes `2026-12-28-horrors-and-worlds`. Corrects how his 8 Dec words were read.
 - `world.js` (battle outcome): `cands` is emptied by horrors left only when they already held the world (`hadH > 0`); otherwise whoever
   holds the field takes it as in any battle and the horrors left fade back (`horrorText`). `battle.js` already goes on while any horror
   lives, up to the 15-minute limit or a stall: unchanged, so battles are the same shot for shot.
@@ -27,7 +29,7 @@ yet**. Patch notes `2026-12-28-horrors-and-worlds`. Corrects how his 8 Dec words
 - Tests: `test-world.mjs`, winner with 7 left takes it, defender still there keeps it, horrors holding it keep it.
 
 **A won battle lost to the winner's own late rifts (owner, 28 Dec 2026 07:49, b46917 FREEDOM FOR DWARVES: "Why did Leigh lose this
-battle?")**, on `v3-dev`, **not live yet**. Patch notes: in `2026-12-28-horrors-and-worlds`.
+battle?")**, **live 28 Dec 2026**. Patch notes: in `2026-12-28-horrors-and-worlds`.
 - Leigh (331 ships, 62.3M cr) lost nothing and Ciggith (251 ships, 0.57M) kept 4 fleeing ships, but the world stayed Ciggith's: "80 horrors
   came through; the 75 left faded back". The battle was decided at 57.3 s; it plays on 4 s (`endTick`); Leigh's 30 rifts, opened at
   30.1–32.9 s, burst from 60.1 s: 16 × 5 horrors in the last 1.2 s, and any horror left means nobody takes the world (8 Dec rule).
@@ -40,7 +42,7 @@ battle?")**, on `v3-dev`, **not live yet**. Patch notes: in `2026-12-28-horrors-
 **Commonwealth: income only, +60% a species (first built as 35%); starting fleet values in battle reports (owner, 28 Dec 2026 07:35: "governments shouldn't
 get military bonuses, commonwealth should get a % income boost per type of citizen for that planets admiral. I want it to be stronger
 than the others bonuses at 3 types of citizens. I also want to know on battle reports the starting credit value of fleets not just
-lost")**, on `v3-dev`, **not live yet**. Patch notes `2026-12-28-commonwealth-income`. Replaces +5% damage / health / income (11 and 16 Dec).
+lost")**, **live 28 Dec 2026**. Patch notes `2026-12-28-commonwealth-income`. Replaces +5% damage / health / income (11 and 16 Dec).
 - **35% → 60% (owner, 28 Dec 07:49: "60%? because technically to keep up with liberation plus 200% minus house cost")**. My "births ×2
   give no lasting %" below was wrong for his game: players keep buying housing and vats, so double births compound. His save of 27 Dec
   (cr/h): Liberation 53.9M, 39.2M, 8.3M, 0.68M, 0.45M; Purist 13.7M, 1.28M, 0.56M; Commonwealth Leigh 1.49M → 2.63M at 35% → 3.57M at 60%
@@ -62,7 +64,7 @@ lost")**, on `v3-dev`, **not live yet**. Patch notes `2026-12-28-commonwealth-in
 - In the game in progress: a Commonwealth player's admirals lose the damage / health bonus and gain the income at once.
 
 **Battle simulator: new defences missing from the list (owner, 27 Dec 2026 23:11: "my player said his new defence designs arent showing
-up In the battle simulator")**, on `v3-dev`, **not live yet**. Patch notes `2026-12-28-sim-defences`.
+up In the battle simulator")**, **live 28 Dec 2026**. Patch notes `2026-12-28-sim-defences`.
 - Causes, all in `designer/app.js` ("battle simulator"), reproduced on the live build with the new `tools/sim-list.mjs` (150 ship designs):
   1. `renderSimResults` stopped at 80 rows in all, and defences are listed after every ship: with 80+ ship designs in the game no defence
      showed unless its name was typed. Designs were also oldest first, so new ships were past the end too.
