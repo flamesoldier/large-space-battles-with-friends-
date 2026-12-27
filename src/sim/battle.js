@@ -184,6 +184,10 @@ const REFIT_CHECK = typeof process !== 'undefined' && process.env && process.env
 // anyway), turning that many ticks' worth at once. Every tick still: keeping off hulls (fighterWall), a fighter with a hull or wreck
 // ahead, going round a big hull or at a wall, a fighter after an enemy fighter or horror, and every horror (at first they steered
 // every third tick too: fleets then seemed to clear horrors more slowly, see HISTORY.md). LSB_FIGHTER_STEER=1: every tick, as before.
+// Not as straightforward as it seems (27 Dec 2026): making a tick cheaper by letting things look less often can make the battle
+// dearer. Five more such changes (lines of fire once a second, wrecks against giants every other tick, and so on) made a tick a
+// fifth cheaper, and the same fleet took 474 s, not 344 s, to clear 700 horrors: more ticks, more wrecks, more ships lost. All
+// taken out. Try such a change on whole battles with several seeds (tools/next-battles.mjs --seed, --side 1 --horrors 700).
 const FIGHTER_STEER = typeof process !== 'undefined' && process.env && process.env.LSB_FIGHTER_STEER ? Math.max(1, Number(process.env.LSB_FIGHTER_STEER) | 0) : MISSILE_EVERY;
 const STEER_PHASE = 1 % FIGHTER_STEER;
 const FAST_REFIT = Object.keys(BLOCKS).every((t) => !(BLOCKS[t].cost > 0) || Number.isInteger(BLOCKS[t].cost * 64) || isThruster(Number(t)));

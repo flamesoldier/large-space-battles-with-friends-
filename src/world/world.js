@@ -23,7 +23,7 @@ import {
   SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, shipyardPrice, crowdingSurcharge, MAX_SHIPYARD_ORDER, SHIPYARD_SELL_REFUND, EDIT_HOURS,
   defensePrice, DEFENSE_PRICE_SHARE, MAX_DEFENSE_ORDER, BOUNTY_SHARE, BOUNTY_MIN, BOUNTY_MAX, STARTING_CREDITS, NEUTRAL_GARRISON_HOURS, NEUTRAL_GARRISON_BASE, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS,
   BOT_INCOME_MULT, planetIncome, HOME_INCOME, bountyRate, DOME_PRICE, VAT_PRICE, MAX_BUILDING_ORDER,
-  CITIZEN_TAX, CITIZEN_ROYALTY, REBEL_HOURS, EXILE_OFFER_HOURS,
+  CITIZEN_TAX, CITIZEN_ROYALTY, REBEL_HOURS, REBEL_AGAIN_HOURS, EXILE_OFFER_HOURS,
 } from '../shared/economy.js';
 import {
   setupCitizens, addLateCitizens, citizenRates, citizenRateParts, census, nextCensusAt, worldTax, playerSpecies, popOf, POP_STEP_MS, refugeesFlee,
@@ -3239,6 +3239,8 @@ export function declineExile(world, pid, id) {
 export function inciteProblem(world, pid, planetId) {
   const e = govProblem(world, pid, 'liberation');
   if (e) return e;
+  const wait = inciteWait(world, pid, planetId);
+  if (wait > 0) return `Your species rose up on ${world.planets[planetId].name} less than ${REBEL_AGAIN_HOURS} hours ago. They can take up arms there again in ${wait >= HOUR_MS ? `${Math.floor(wait / HOUR_MS)} h ` : ''}${Math.ceil((wait % HOUR_MS) / 60000)} min.`;
   const P = world.planets[planetId];
   if (!P) return 'No such world.';
   const key = playerSpecies(pid);
@@ -3246,6 +3248,19 @@ export function inciteProblem(world, pid, planetId) {
   if (P.owner !== pid && !allied(world, pid, P.owner) && !hostile(world, pid, P.owner))
     return `You can only take up arms on your own worlds, your allies' and worlds you're at war with (you're ${RELATION_NAME[relationOf(world, pid, P.owner)].toLowerCase()} with ${playerName(world, P.owner)}).`;
   return null;
+}
+
+/**
+ * How long until `pid`'s species may rise up against world P's owner again, in ms (0 = now). Owner, 27 Dec 2026: "change
+ * rebellions to only be able to be done once every 12 hours for liberation front one of my players is doing it constantly to keep
+ * the planets tied up as his very long route continues to drop citizens on the world". My reading, the least it takes: per player
+ * and per world, and only a rising against the owner (a siege); taking up arms on your own or an ally's world, which only adds to
+ * the garrison, is as free as before. `world.rose` = { 'player|world': the clock when they last rose up there }.
+ */
+export function inciteWait(world, pid, planetId) {
+  const P = world.planets[planetId], t = world.rose?.[`${pid}|${planetId}`];
+  if (!P || t === undefined || P.owner === pid || allied(world, pid, P.owner)) return 0;
+  return Math.max(0, t + REBEL_AGAIN_HOURS * HOUR_MS - world.clock);
 }
 
 /**
@@ -3268,6 +3283,9 @@ export function inciteRebellion(world, pid, planetId) {
     return { ok: true, garrison: n };
   }
   const s = startRebellion(world, P, pid, q.ships, key, q.n);
+  const rose = world.rose || (world.rose = {}); // (inciteWait)
+  for (const k of Object.keys(rose)) if (rose[k] + REBEL_AGAIN_HOURS * HOUR_MS <= world.clock) delete rose[k];
+  rose[`${pid}|${planetId}`] = world.clock;
   const f = world.fleets.find((x) => x.rebel && x.wait === s.id && x.rebel.species === key && x.depart === world.clock);
   rebelLog(world, P, s, f, `${playerName(world, pid)}'s ${q.n.toLocaleString()} ${sp} on ${P.name} took up arms against ${playerName(world, P.owner)}.`);
   return { ok: true, siege: s.id };

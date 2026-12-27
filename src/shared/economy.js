@@ -143,6 +143,9 @@ export const GOV_SWITCH_HOURS = 24;
 // A rebellion's fleet is worth this many hours of what the rebelling citizens pay (tax + royalty; natives only tax)
 // (owner: "a mixed fleet rebellion equal to 72 hours worth of income of the citizens of that type").
 export const REBEL_HOURS = 72;
+// Liberation Front: after a player's species has risen up against a world's owner (a siege), it can't there again for this long
+// (owner, 27 Dec 2026: a player kept a world tied up in sieges with the citizens his merchants kept bringing).
+export const REBEL_AGAIN_HOURS = 12;
 // A cloning vat makes this many of its world holder's own species an hour, while there is empty housing.
 // Owner, 11 Dec 2026 ("world cloning vats half"): 5 an hour (was 10), so VAT_PRICE halves too (4,050, was 8,100).
 export const VAT_RATE = 5;

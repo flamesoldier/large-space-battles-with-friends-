@@ -8,6 +8,13 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-27-take-up-arms', date: '27 Dec 2026', title: 'Liberation Front: one rising a world every 12 hours',
+    items: [
+      "Liberation Front: after your species rises up against a world's owner, it can't rise up on that same world again for 12 hours. The button there is greyed out and shows how long is left. Other worlds are not affected.",
+      "Taking up arms on your own worlds and your allies' (the ships join the garrison) is unchanged: as often as you like.",
+    ],
+  },
+  {
     id: '2026-12-27-faster-giants', date: '27 Dec 2026', title: 'The biggest battles are worked out about twice as fast',
     items: [
       "The server now works out battles full of giant ships, Doomsday Rift Engines, horrors and swarms of fighters about twice as fast, so the game falls behind far less after one. Nothing was cut to do it: the same ships, the same numbers of everything, the same rules.",

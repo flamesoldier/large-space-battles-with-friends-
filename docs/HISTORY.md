@@ -14,6 +14,23 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Liberation Front: a rising on one world at most once every 12 hours (owner, 27 Dec 2026 18:48: "I need to change rebellions to only be
+able to be done once every 12 hours for liberation front one of my players is doing it constantly to keep the planets tied up as his very
+long route continues to drop citizens on the world")**, on `v3-dev`, **not live yet**. Changes his 8 Dec answer "no limit on how often".
+- `REBEL_AGAIN_HOURS` 12 (economy.js); `inciteWait(world, pid, planet)` and `world.rose` = { 'player|world': clock of the last rising }
+  (world.js; a new top-level object read with `?.`, so the live save needs nothing; old entries are dropped when a new one is written).
+  `inciteProblem` refuses with how long is left; `inciteRebellion` notes the rising.
+- **My reading, the least limit that stops it** (his "as few limits as possible"): per player and per world, and only a rising against
+  the world's owner (the siege that ties the world up). Taking up arms on your own or an ally's world, which only adds ships to the
+  garrison, is as free as before; other worlds are not held up; another Liberation player's species there is not held up. Told him; a
+  wait across all of a player's worlds, or on garrisons too, would be a small change.
+- Page (`govRows`, galaxy/app.js): the button is greyed out with "Take up arms… (in 7 h 20 min)" and a line saying why; the hint under
+  an available rising says the 12 hours; the government's description and the tutorial say "once every 12 hours a world".
+- Tests (`tools/test-world.mjs`): can't again at once (and nothing happens), a minute short of 12 h, 12 h on, own world and other
+  players free, allied since.
+- In the game in progress: nothing counts from before the update, so every player's first rising after it is free and the 12 hours
+  run from there.
+
 **More speed looked for, and a lesson: a cheaper tick is not a cheaper battle (owner, 27 Dec 2026 15:11: "currently it's paused and I
 don't want to run into more issues can you work on more optimisation while we can before we make all that live")**, on `v3-dev`, **not
 live yet**.
@@ -35,8 +52,9 @@ live yet**.
   407, 529, 326, 257, 227); with these 474 (355, 490, 330, 687, 439, 546), for the same compute. "please?" whole at 1/9.8, six
   seeds: Leigh keeps 102 (was 126), 218 s of compute a battle (was 170). One at a time the scatter hid which: lines of fire alone
   366 s, the horror's search alone 391 s. Not found out; none kept. (The code as tried is not in the repo.)
-- **The lesson, now a rule**: a change that may alter a battle is judged on whole battles over several seeds, not on the time of a
-  tick: `tools/next-battles.mjs <save> --n 1 --load 5 --seed k` (ships kept, compute) and `--load 10 --side 1 --horrors 700 --seed k`
+- **The finding** (owner, 18:48: "You don't need to make a tick time rule I don't think. just comment your findings that it's not
+  as straight forward as it seems": so a note in CLAUDE.md and in battle.js at `FIGHTER_STEER`, no rule): a cheaper tick is not a
+  cheaper battle. What showed it: `tools/next-battles.mjs <save> --n 1 --load 5 --seed k` (ships kept, compute) and `--load 10 --side 1 --horrors 700 --seed k`
   (seconds to clear the horrors). One run of either says nothing: the same battle with another seed differs by ±25 ships, ±100 s.
 - **Where the time still goes** ("please?" at 1/2.5, the minutes after the enemy is gone: 80 giants, 2,000 horrors, 10,000 fighters,
   5,000-11,000 wrecks; no one thing): fighters and horrors 36-40% (steering 10-13, horrors keeping off hulls and each other 8, guns

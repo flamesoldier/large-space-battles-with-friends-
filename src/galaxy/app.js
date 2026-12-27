@@ -15,7 +15,7 @@ import { replayPageParts } from './replayFile.js';
 import { BT, HORROR } from '../shared/blocks.js';
 import { decodeDesign, encodeDesign, analyzeDesign, designCost, STANCE_INFO, PLACE_INFO } from '../shared/shipStats.js';
 import { SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, SHIPYARD_CROWDING_VALUE, SHIPYARD_SELL_REFUND, crowdingMult, defensePrice, defenceReadyText, DEFENSE_PRICE_SHARE, MAX_DEFENSE_ORDER, MAX_SHIPYARD_ORDER, crowdingSurcharge, SELL_HOURS, SELL_GAP_HOURS, DEFENSE_BUILD_HOURS, EDIT_HOURS,
-  DOME_PRICE, VAT_PRICE, VAT_RATE, DOME_CAPACITY, AUTO_DOME_HOURS, POP_GROWTH, CITIZEN_TAX, CITIZEN_ROYALTY, BUILDING_PAYBACK_HOURS, MAX_BUILDING_ORDER, REBEL_HOURS as GOV_REBEL_HOURS, EXILE_OFFER_HOURS, COMMONWEALTH_SPECIES_BONUS } from '../shared/economy.js';
+  DOME_PRICE, VAT_PRICE, VAT_RATE, DOME_CAPACITY, AUTO_DOME_HOURS, POP_GROWTH, CITIZEN_TAX, CITIZEN_ROYALTY, BUILDING_PAYBACK_HOURS, MAX_BUILDING_ORDER, REBEL_AGAIN_HOURS, REBEL_HOURS as GOV_REBEL_HOURS, EXILE_OFFER_HOURS, COMMONWEALTH_SPECIES_BONUS } from '../shared/economy.js';
 import { speciesAt, popOf, housingOf, refugeesFrom, playerSpecies, citizenRateParts } from '../world/citizens.js';
 import { portraitHTML, shrinkPicture } from './species.js';
 import { flagshipBudget, makeFlagship, levelFor, BOONS, ADMIRAL_LEVEL_BONUS } from '../shared/flagship.js';
@@ -34,7 +34,7 @@ import {
   lordOf, vassalsOf, vassalAsk, vassalAsksFor, askVassal, acceptVassal, declineVassal, vassalPreview,
   tradeOn, goodsAt, resourcesIn, RESOURCE, resourceValue, mayTradeAt, routeProblem, setRoute, quoteTrip, buildMerchantYard, editMerchantYard, editMerchantYards, quoteMerchantEdit, quoteMerchantEditAll, merchantYardsOf, merchantProblem, tripsOf, worldLanes, MERCHANT_MS,
   researchOn, researchView, chooseResearch, techOpen, lockedBlocks, lockName, govProblem, missingTechs, hasTech, TECH, TECHS, BLOCK_TECH, RESEARCH_HOURS,
-  GOVS, GOV, govOn, govOf, govSwitch, growthOf, birthMult, royaltyMult, commonwealthBonus, chooseGovernment, purgeSpecies, inciteRebellion, purgeProblem, inciteProblem, rebellionQuote, exilesFor, exileProblem, offerExile, acceptExile, declineExile,
+  GOVS, GOV, govOn, govOf, govSwitch, growthOf, birthMult, royaltyMult, commonwealthBonus, chooseGovernment, purgeSpecies, inciteRebellion, purgeProblem, inciteProblem, inciteWait, rebellionQuote, exilesFor, exileProblem, offerExile, acceptExile, declineExile,
   PIRATE, PIRATE_COLOR, MAX_PIRATE_HIRE, restingAt, goingBack, notSailing, piratesOn, pirateFleetsOf, hireableDesigns, pirateCost, hirePirates, setPirateTarget, mergePirates, renamePirates, disbandPirates, merchantTargets, battleTargets, pirateSummary,
   autoOf, autoPlan, autoDomeAt, autoVatAt, setAutoBuild, setAutoWorld, addAutoRule, setAutoRule, removeAutoRule, setAutoPirate, setAutoPirateAgain, AUTO_EVERY_MIN,
 } from '../world/world.js';
@@ -1211,12 +1211,18 @@ function rebellionRows(P, list) {
     h += `<p class="hint">Liberation Front: your ${esc(world.species[playerSpecies(ui.me)].name)} here can only take up arms once you're allied with ${who} (they guard this world with ${who}'s ships) or at war with them (they rise up against ${who}). Use the Diplomacy window.</p>
       <div class="row"><button class="small" disabled title="Declare war on ${who} or make an alliance with them first">Take up arms…</button></div>`;
   }
+  if (g === 'liberation' && inciteWait(world, ui.me, P.id) > 0 && (world.citizens[P.id]?.p?.[playerSpecies(ui.me)] || 0) >= 1) {
+    // They rose up here less than REBEL_AGAIN_HOURS ago (owner, 27 Dec 2026): greyed out, with how long is left.
+    const left = inText(inciteWait(world, ui.me, P.id));
+    h += `<p class="hint">Liberation Front: your ${esc(world.species[playerSpecies(ui.me)].name)} rose up on this world less than ${REBEL_AGAIN_HOURS} hours ago. They can take up arms here again in ${left}.</p>
+      <div class="row"><button class="small" disabled title="Your species can rise up against a world's owner once every ${REBEL_AGAIN_HOURS} hours a world">Take up arms… (in ${left})</button></div>`;
+  }
   if (g === 'liberation' && !inciteProblem(world, ui.me, P.id)) {
     const key = playerSpecies(ui.me), q = rebellionQuote(world, P.id, key), k = `${P.id}|${key}`;
     const guard = P.owner === ui.me || allied(world, ui.me, P.owner), n = countShips(q.ships), v = fleetValue(world, q.ships);
     h += `<p class="hint">Liberation Front: your ${fmt(q.n)} ${esc(world.species[key].name)} here can take up arms as ${fmt(n)} ship${n === 1 ? '' : 's'} (${fmt(v)} cr) of yours. ${guard
       ? 'They join the ships here at once and guard this world for good: they never leave it.'
-      : `They rise up and fight for this world after the usual ${Math.round(HOLD_MS / HOUR_MS)}-hour hold, and stay for good if they win.`}</p>
+      : `They rise up and fight for this world after the usual ${Math.round(HOLD_MS / HOUR_MS)}-hour hold, and stay for good if they win. After that your species can't rise up on this world again for ${REBEL_AGAIN_HOURS} hours.`}</p>
       <div class="row"><button class="small ${rebelArm === k ? 'go' : ''}" data-act="incite" ${busy ? 'disabled' : ''}>${rebelArm === k ? `Click again: take up arms (${fmt(q.n)} citizens leave their homes)` : 'Take up arms…'}</button></div>`;
   }
   return h;

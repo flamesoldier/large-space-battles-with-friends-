@@ -3287,6 +3287,21 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   ok(r2.ok && r2.siege && !(playerSpecies(1) in w2.citizens[a2].p) && T.relationOf(w2, 0, 1) === 'war', 'at war, his 100 citizens rise up on Ann\'s home');
   const rf = w2.fleets.find((f) => f.rebel);
   ok(rf.owner === 1 && Math.abs(T.fleetValue(w2, rf.ships) - 100 * 2 * 72) <= 100 * 2 * 72 * 0.2, `a fleet of Bo's worth 72 h of tax + royalty (${T.fleetValue(w2, rf.ships)} of ${100 * 144} cr)`);
+  { // Once every 12 hours a world (owner, 27 Dec 2026: a player kept a world tied up in sieges)
+    const sp = playerSpecies(1);
+    w2.citizens[a2].p[sp] = 50;
+    ok(T.inciteWait(w2, 1, a2) === 12 * H && /less than 12 hours ago.*again in 12 h 0 min/.test(T.inciteProblem(w2, 1, a2) || ''), `more of his citizens there can't rise up yet: ${T.inciteProblem(w2, 1, a2)}`);
+    ok(!T.inciteRebellion(w2, 1, a2).ok && w2.citizens[a2].p[sp] === 50, 'and nothing happens if he tries');
+    ok(T.inciteWait(w2, 1, b2) === 0 && T.inciteWait(w2, 0, a2) === 0, 'his own world, and other players, are not held up');
+    const w3 = structuredClone(w2);
+    w3.clock += 12 * H - 60000;
+    ok(/again in 1 min/.test(T.inciteProblem(w3, 1, a2) || ''), 'a minute short of 12 hours: still not');
+    w3.clock += 60000;
+    ok(T.inciteProblem(w3, 1, a2) === null && T.inciteRebellion(w3, 1, a2).siege !== undefined, '12 hours on they can rise up there again');
+    w3.relations = { '0|1': 'ally' }; w3.citizens[a2].p[sp] = 10;
+    ok(T.inciteWait(w3, 1, a2) === 0 && T.inciteProblem(w3, 1, a2) === null, 'allied since: joining the garrison is never held up');
+    delete w2.citizens[a2].p[sp];
+  }
   // Ann defends with real ships: a real battle; the rebels lose and are gone.
   const guard = registerDesign(w2, 0, { ...makeDesign('cruiser', 41), name: 'Home guard' });
   addShips(w2.planets[a2], 0, guard, 40);
