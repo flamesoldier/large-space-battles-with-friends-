@@ -178,6 +178,13 @@ const CLEAR_CAP = 64; // buildClear: how far out the distance to the nearest hul
 // taken down as blocks go, which is exact only while every such price is a whole number of 64ths (they all are: 6.25, 28.75…).
 const NO_TRACK = typeof process !== 'undefined' && process.env && process.env.LSB_NO_TRACK === '1'; // tests: big hulls' thrust and mass the old way (the same battle as before 27 Dec 2026, shot for shot)
 const REFIT_CHECK = typeof process !== 'undefined' && process.env && process.env.LSB_REFIT_CHECK === '1'; // tests: every quick refit is checked against a whole one
+// Fighters and horrors steer every FIGHTER_STEER ticks (27 Dec 2026; owner: "I'm happy with changing the battles if humans cant really
+// notice the difference like if ships change targets slower because they check for enemies less often"): on the tick after their place
+// is written to the replay (every MISSILE_EVERY ticks: the viewer joins those places with straight lines anyway), turning that many
+// ticks' worth at once. Every tick still: keeping off hulls and each other (fighterWall, horrorBody), a creature in the middle of a
+// breath, combo or strike, and anything the tick before pushed off its course or held at a wall. LSB_FIGHTER_STEER=1: every tick, as before.
+const FIGHTER_STEER = typeof process !== 'undefined' && process.env && process.env.LSB_FIGHTER_STEER ? Math.max(1, Number(process.env.LSB_FIGHTER_STEER) | 0) : MISSILE_EVERY;
+const STEER_PHASE = 1 % FIGHTER_STEER;
 const FAST_REFIT = Object.keys(BLOCKS).every((t) => !(BLOCKS[t].cost > 0) || Number.isInteger(BLOCKS[t].cost * 64) || isThruster(Number(t)));
 const CREATURE_SHUT = 3; // seconds a creature stays shut in a big hull before it tears back through outside (creatureFree)
 /** Seconds a creature is carried along by a flying wreck, faster than it can fly itself, before it tears back through behind the wreck
@@ -478,6 +485,7 @@ export class Battle {
     this.track = new Map(); // big hull that has lost blocks → its thrust and mass sums, kept up to date (blocks.js thrustTrack)
     this._thrList = new Map(); // design → its thruster cells
     this.clr = null; this.clrT = -1; this.clrV = 0; this.clrX0 = 0; this.clrX1 = -1; this.clrY0 = 0; this.clrY1 = -1; // how far each grid cell is from any hull (buildClear)
+    this._stK = 1; this._bent = false; this._again = false; // updateFighters → steerFighter / horrorBody (FIGHTER_STEER)
     this._gone = null; this._goneFor = null; // resolveDamage: the blocks makeChunk takes off the ship being looked at
     this.stamp = new Int32Array(8192);
     this.stampGen = 1;
@@ -3849,13 +3857,46 @@ export class Battle {
     }
     if (ci < 0) { // badly damaged: walk from a random cell to the next live one
       const s0 = (this.rng() * n) | 0;
-      for (let k = 0; k < n; k++) { const c = (s0 + k) % n; if (tg.types[c] && tg.hp[c] > 0) { ci = c; break; } }
+      if (n < 4096) { for (let k = 0; k < n; k++) { const c = (s0 + k) % n; if (tg.types[c] && tg.hp[c] > 0) { ci = c; break; } } }
+      else {
+        ci = this.nextLive(tg, s0);
+        if (REFIT_CHECK) { let w = -1; for (let k = 0; k < n; k++) { const c = (s0 + k) % n; if (tg.types[c] && tg.hp[c] > 0) { w = c; break; } } if (w !== ci) throw new Error(`nextLive ${ci} but the walk finds ${w}`); }
+      }
       if (ci < 0) return [tg.x, tg.y];
     }
     const lx = (ci % tg.w) + 0.5 - tg.w / 2, ly = ((ci / tg.w) | 0) + 0.5 - tg.h / 2;
     return [tg.x + lx * tg.c - ly * tg.s, tg.y + lx * tg.s + ly * tg.c];
   }
 
+
+  /**
+   * The first live block of a big hull at or after cell s0 (round to the start again), or -1: what aimPoint's walk finds, without
+   * walking a mostly empty 400,000-cell grid for every shot (27 Dec 2026, Rhodehedron Gardens: 9,700 ships firing at one shot-up
+   * giant spent a seventh of the battle's time in that walk). A list of the hull's live cells in order is kept per hull; blocks only
+   * ever die, so an old list still holds every live cell: the search starts in it and skips the ones lost since. Made again
+   * when a third of it has died.
+   */
+  nextLive(tg, s0) {
+    const M = this._liveCells || (this._liveCells = new WeakMap());
+    let L = M.get(tg);
+    const types = tg.types, hp = tg.hp;
+    if (!L || L.len !== types.length || tg.alive * 3 < L.n * 2) {
+      const n = types.length;
+      let c = 0;
+      for (let i = 0; i < n; i++) if (types[i] && hp[i] > 0) c++;
+      const a = new Int32Array(c);
+      c = 0;
+      for (let i = 0; i < n; i++) if (types[i] && hp[i] > 0) a[c++] = i;
+      L = { a, n: c, len: n };
+      M.set(tg, L);
+    }
+    const a = L.a, n = L.n;
+    if (!n) return -1;
+    let lo = 0, hi = n; // the first entry >= s0
+    while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < s0) lo = m + 1; else hi = m; }
+    for (let k = 0; k < n; k++) { const c = a[(lo + k) % n]; if (types[c] && hp[c] > 0) return c; }
+    return -1;
+  }
 
   /** Point defence: nearest enemy missile in range first, otherwise an enemy ship that close. */
   firePD(e, w, wx, wy, W) {
@@ -4322,6 +4363,7 @@ export class Battle {
       hd: new Float32Array(cap), // a dragon drawing breath or breathing: the way it faces (its velocity can be shoved about: steerFighter)
       tr: new Uint8Array(cap), // a creature: seconds in a row it has been shut in a big hull (creatureFree)
       cr: new Uint8Array(cap), // a creature: seconds in a row a flying wreck has carried it along (creatureDrop)
+      st: new Uint8Array(cap), // ticks since it last steered (FIGHTER_STEER); +128: steer next tick whatever
       gc: new Float32Array(cap), sv: new Uint8Array(cap), // sv: a witch's hex missiles left in the salvo she's firing (gc: her time to the next one) // an angel: seconds until she can give a white shield again
     };
   }
@@ -4339,7 +4381,7 @@ export class Battle {
     Fi.x[i] = x; Fi.y[i] = y; Fi.vx[i] = Math.cos(ang) * FIGHTER.speed; Fi.vy[i] = Math.sin(ang) * FIGHTER.speed;
     Fi.hp[i] = FIGHTER.hp * (own >= 0 ? this.byId[own].hpK : 1); Fi.team[i] = team; Fi.target[i] = target; Fi.t0[i] = this.now;
     Fi.cd[i] = 0.5 + this.rng() * 0.5; Fi.ln[i] = ln; Fi.rt[i] = -1; Fi.own[i] = own;
-    Fi.uid[i] = ++this.fUid; Fi.ft[i] = -1; Fi.fi[i] = -1; Fi.hor[i] = 0; Fi.tr[i] = 0; Fi.cr[i] = 0; Fi.gc[i] = 0; Fi.sv[i] = 0; Fi.ab[i] = 0; Fi.at[i] = 0;
+    Fi.uid[i] = ++this.fUid; Fi.ft[i] = -1; Fi.fi[i] = -1; Fi.hor[i] = 0; Fi.tr[i] = 0; Fi.cr[i] = 0; Fi.gc[i] = 0; Fi.sv[i] = 0; Fi.ab[i] = 0; Fi.at[i] = 0; Fi.st[i] = 0;
     Fi.rec[i] = this.shotStart(K_FIGHTER, team, x, y, ang);
   }
 
@@ -4512,7 +4554,14 @@ export class Battle {
       if (Fi.rt[i] >= 0) { this.taxiFighter(i); this.fighterPoint(i, this.now); continue; } // every tick: corners stay sharp
       if (Fi.hor[i] === 4 && Fi.sv[i] > 0 && this.witchHold(i)) { this.fighterPoint(i, this.now); continue; } // a witch at a hull, striking: she leaps to it and holds on (every tick recorded: the leap stays sharp, and she rides the ship)
       if (Fi.hor[i] && (this.now + Fi.rec[i]) % 10 === 0 && (this.creatureFree(i) || this.creatureDrop(i))) continue; // shut in a big hull: out again (21 Dec 2026); carried off by a wreck: dropped (25 Dec 2026)
-      if (Fi.ln[i] > 0) Fi.ln[i]--; else { this.steerFighter(i); if (Fi.hor[i]) this.horrorBody(i); else this.fighterWall(i); }
+      if (Fi.ln[i] > 0) Fi.ln[i]--;
+      else {
+        const hr = Fi.hor[i], st = Fi.st[i], k = (st & 127) + 1;
+        if (k >= FIGHTER_STEER || st > 127 || (this.now - Fi.t0[i]) % FIGHTER_STEER === STEER_PHASE || (hr >= 2 && Fi.sv[i] > 0)) { this._stK = k > FIGHTER_STEER ? FIGHTER_STEER : k; this.steerFighter(i); Fi.st[i] = this._again ? 128 : 0; }
+        else Fi.st[i] = k;
+        if (hr) { this.horrorBody(i); if (this._bent) Fi.st[i] |= 128; }
+        else if (this.fighterWall(i)) Fi.st[i] |= 128;
+      }
       Fi.x[i] += Fi.vx[i] * DT; Fi.y[i] += Fi.vy[i] * DT;
       if ((this.now - Fi.t0[i]) % MISSILE_EVERY === 0 || ((Fi.hor[i] === 3 || Fi.hor[i] === 2) && Fi.sv[i] > 0)) this.fighterPoint(i, this.now); // a dragon swinging round to breathe: every tick, so the replay has the turn as it was
     }
@@ -4630,7 +4679,7 @@ export class Battle {
     const Fi = this.Fi, x = Fi.x[i], y = Fi.y[i], SP = Fi.hor[i] ? HORROR.speed : FIGHTER.speed;
     let vx = Fi.vx[i], vy = Fi.vy[i];
     const o = this.bigBlockNear(x + vx * DT, y + vy * DT);
-    if (!o) return;
+    if (!o) return false;
     this.hullGap(o, x, y);
     const nx = this._hnx, ny = this._hny, into = vx * nx + vy * ny;
     if (into < 0) { vx -= into * nx; vy -= into * ny; }
@@ -4639,9 +4688,10 @@ export class Battle {
     if (this.bigBlockNear(x + vx * DT, y + vy * DT) && !this.bigBlockNear(x, y)) {
       // Nowhere to slide this tick: hold here, still facing along the wall, and try again next tick.
       Fi.vx[i] = vx * 1e-6; Fi.vy[i] = vy * 1e-6;
-      return;
+      return true;
     }
     Fi.vx[i] = vx; Fi.vy[i] = vy;
+    return true; // at a wall: it steers again next tick (FIGHTER_STEER)
   }
 
   /**
@@ -4654,7 +4704,7 @@ export class Battle {
    */
   horrorBody(i) {
     const Fi = this.Fi, H = Fi.hor[i] === 4 ? WITCH : Fi.hor[i] === 3 ? DRAGON : Fi.hor[i] === 2 ? ANGEL : HORROR, R = H.r + HORROR_SKIN, x = Fi.x[i], y = Fi.y[i]; // angels (11 Dec 2026) too: same body size
-    let px = x + Fi.vx[i] * DT, py = y + Fi.vy[i] * DT;
+    let px = x + Fi.vx[i] * DT, py = y + Fi.vy[i] * DT, bent = false;
     for (let pass = 0; pass < 3; pass++) { // other bodies give way first, so the push off a hull has the last word (13 Dec 2026: a horror squeezed
       // between another horror and a stream of debris was pushed back into a chip)
       let moved = false;
@@ -4679,10 +4729,11 @@ export class Battle {
         const Rs = o.kind === 0 && !o.fixed ? R + Math.min(2, o.turn * DT * Math.max(o.bhw, o.bhh)) : R;
         const g = this.hullGap(o, qx, qy);
         if (g >= Rs) return;
-        px += this._hnx * (Rs - g); py += this._hny * (Rs - g); moved = true;
+        px += this._hnx * (Rs - g); py += this._hny * (Rs - g); moved = true; bent = true; // off a hull: it steers again next tick (FIGHTER_STEER)
       });
       if (!moved) break;
     }
+    this._bent = bent;
     let vx = (px - x) / DT, vy = (py - y) / DT;
     const sp = Math.hypot(vx, vy), cap = H.speed * HORROR_SHOVE;
     if (sp > cap) { vx *= cap / sp; vy *= cap / sp; }
@@ -4916,13 +4967,14 @@ export class Battle {
    */
   steerFighter(i) {
     const Fi = this.Fi, hor = Fi.hor[i] !== 0, F = Fi.hor[i] === 4 ? WITCH : Fi.hor[i] === 3 ? DRAGON : Fi.hor[i] === 2 ? ANGEL : hor ? HORROR : FIGHTER, team = Fi.team[i], x = Fi.x[i], y = Fi.y[i]; // hor: a horror or an angel (a body, not a fighter)
+    const sk = this._stK; // ticks this steering stands for (FIGHTER_STEER)
     const prey = !hor && this.fFoeLast[team] ? this.huntFighter(i) : -1; // horrors and angels go for ships, swatting fighters only in reach
     let tg = prey >= 0 ? null : this.byId[Fi.target[i]];
     // A horror turns on whatever armed ship is nearest, looking again every 2 s (it doesn't chase one ship across the map).
-    if (hor && tg && (this.now + Fi.rec[i]) % 20 === 0) tg = null;
+    if (hor && tg && (this.now + Fi.rec[i]) % 20 < sk) tg = null;
     if (prey < 0 && (!tg || tg.dead || tg.kind !== SHIP || !armedShip(tg) || this.fr[(team << 4) | tg.team])) {
       tg = null;
-      if ((this.now + Fi.rec[i]) % 5 === 0) {
+      if ((this.now + Fi.rec[i]) % 5 < sk) {
         const pool = this.foeArmed[team] || [];
         let bd = Infinity;
         const look = (o) => { const d = (o.x - x) ** 2 + (o.y - y) ** 2; if (d < bd) { bd = d; tg = o; } };
@@ -5005,9 +5057,10 @@ export class Battle {
     }
     let da = want - cur;
     da -= Math.round(da / (2 * Math.PI)) * 2 * Math.PI;
-    const step = (o ? F.turn * boost : breathing ? F.turn * F.swing : F.turn) * DT, a = cur + Math.max(-step, Math.min(step, da));
+    const step = (o ? F.turn * boost : breathing ? F.turn * F.swing : F.turn) * DT * sk, a = cur + Math.max(-step, Math.min(step, da));
     if (breathing) Fi.hd[i] = a;
     Fi.vx[i] = Math.cos(a) * speed; Fi.vy[i] = Math.sin(a) * speed;
+    this._again = o !== null || detour !== null; // a hull or wreck ahead, or on its way round one: it steers again next tick (FIGHTER_STEER)
   }
 
   /**
@@ -5022,8 +5075,8 @@ export class Battle {
     let j = Fi.fi[i];
     if (j >= 0 && (j >= Fi.n || Fi.uid[j] !== Fi.ft[i])) j = -1; // its slot moved (a fighter was removed): look again
     if (j >= 0 && (Fi.hp[j] <= 0 || (Fi.x[j] - x) ** 2 + (Fi.y[j] - y) ** 2 > (FIGHTER_HUNT * 1.5) ** 2)) j = -1;
-    if (j >= 0 && phase % FIGHTER_LOOK !== 0) return j;
-    if (j < 0 && Fi.ft[i] === -2 && phase % FIGHTER_IDLE !== 0) return -1; // looked lately, none about
+    if (j >= 0 && phase % FIGHTER_LOOK >= this._stK) return j;
+    if (j < 0 && Fi.ft[i] === -2 && phase % FIGHTER_IDLE >= this._stK) return -1; // looked lately, none about
     let best = -1, bd = Infinity;
     const ok = (k) => k < Fi.n && Fi.hp[k] > 0 && Fi.rt[k] < 0 && this.fighterFoe(k, team);
     const r = FIGHTER_NEAR;

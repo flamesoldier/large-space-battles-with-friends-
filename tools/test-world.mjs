@@ -700,8 +700,10 @@ const resolve = (scen) => {
   console.log(`  a battle of ${groups.map((g) => g.n).join(' + ')} ships at a quarter of its size: ${m.join(' + ')} fight (scale ${scen.scale.toFixed(2)})`);
   ok(Math.abs(scen.scale - 4) < 1e-9 && m[0] === 75 && m[3] === 25 && m[2] === 1 && m[1] === 2, 'every group at a quarter, the admiral\'s own ship still there');
   ok(scen.ships.length === m.reduce((a, b) => a + b, 0) && scen.groups.every((g, i) => g.n === groups[i].n && g.start === m.slice(0, i).reduce((a, b) => a + b, 0)), 'the groups keep their real numbers and know which ships are theirs');
-  const at = new Set(whole.ships.map((sh) => `${sh.team}|${sh.x.toFixed(3)}|${sh.y.toFixed(3)}`));
-  ok(scen.ships.every((sh) => at.has(`${sh.team}|${sh.x.toFixed(3)}|${sh.y.toFixed(3)}`) && sh.out === undefined), 'the ships that fight start where they would in the whole battle');
+  { // laid out as the smaller fleets they are: the same as a battle of that many ships
+    const smallGroups = groups.map((g, i) => ({ ...g, n: m[i] })), sm = makeBattleScenario(smallGroups, of, 7, { teams: 2, campOf: [1, 0], camps: 2 });
+    ok(sm.ships.length === scen.ships.length && sm.ships.every((sh, i) => sh.x === scen.ships[i].x && sh.y === scen.ships[i].y && sh.team === scen.ships[i].team), 'the ships that fight start as a fleet of that size would');
+  }
   const b = new Battle({ designs: scen.designs, ships: scen.ships, seed: scen.seed, ...battleOptions(scen) });
   b.run();
   const r = readBattle(b, scen), bw = new Battle({ designs: whole.designs, ships: whole.ships, seed: whole.seed });

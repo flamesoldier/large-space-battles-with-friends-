@@ -14,6 +14,36 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Second round of speed, battles allowed to change a little (owner, 27 Dec 2026: "I'm happy with changing the battles if humans cant really
+notice the difference like if ships change targets slower because they check for enemies less often… players will notice only when ships do
+something really stupid like firing backwards or a inside block of a ship blows up because ships are inside one another or its stops firing
+at all")**, on `v3-dev`, **not live yet**.
+- **Smaller battles are laid out close** (`makeBattleScenario`, battleSetup.js): only the ships that fight are laid out, as a fleet of
+  that size always is. The first version kept every ship's place in the whole battle and took the others out (fleets as wide as really,
+  only thinner). Checked against the one big battle whose real result is known, "please?" (whole, on the live server: 508 s, Leigh keeps
+  162 of 241: citadels 76 of 96, rift cubes 68 of 69, Mini Cube 2 17 of 71, flagship 1). At 20M (1/2.5), thin and wide: the enemy is gone by
+  180 s but 4,300 horrors are out and the fleet is too spread to kill them: the full 904 s, Leigh keeps 107 (citadels 34), 1,014 s of
+  compute. Laid out close: 549 s, Leigh keeps 175 (citadels 84, cubes 69, Mini Cube 2 22, flagship teleported out), 609 s of compute.
+  World Forge at 1/19 laid out close: over at 30 s, raiders break, the garrison loses nothing (as thin and wide).
+- **A giant's next live block** (`nextLive`, battle.js): `aimPoint` picks a random block of the target and, on a miss, walked the grid to the
+  next live one: on a shot-up 400,000-square giant that walk was 14% of Rhodehedron Gardens (9,765 ships firing at one defender). Now a list
+  of the hull's live squares (kept per hull, made again when a third have died) and a binary search: the same block every time
+  (same mark `5d3b69f440acb21f` before and after; `LSB_REFIT_CHECK=1` checks each against the walk).
+- **Fighters and horrors steer every third tick** (`FIGHTER_STEER`, battle.js; `Fi.st`): the tick after their place is written to the
+  replay (the viewer joins those places with straight lines anyway), turning three ticks' worth at once; how often they look for prey
+  or a new target is unchanged (`% n < sk`). Every tick still: keeping off hulls and each other (`fighterWall`, `horrorBody`), a creature
+  in a breath, combo or strike, and anything with a hull or wreck ahead, on its way round a big hull, at a wall or just pushed off a hull.
+  `LSB_FIGHTER_STEER=1` = every tick as before: prints the same mark as the code before it (Romaine Reserve `32be0a8455d14b85`, to
+  DEMOCRACY! `c62ca3e70e5bfda7`).
+  - First try (no "hull ahead / going round" rule): fighters within a block of their own side's big hulls 0.47% → 0.87% of the time
+    (corridors between a fortress's arms need every tick). With the rule: 0.50%. `tools/next-battles.mjs --audit` counts it.
+  - Strength, 40 battles each (`tools/horror-battle.mjs <unit> --measure 40 4`, enemy's value kept, old → new): Aurora 0.62 → 0.63,
+    Inferno 0.58 → 0.56, Umbra 0.70 → 0.68. Pods, 12 seeds (`weapon-roles --special 12`): outvalued −0.56 → −0.57, outvaluing 0.80 → 0.76.
+  - Time: Rhodehedron Gardens (159,000 fighters), old and new side by side: 547 s → 370 s (687 → 475 ms a tick); new alone 354 s; the battle 80 s → 78 s, 10,401 → 10,392 survivors. "please?" at 1/2.5, first 180 s: 234 s → 220 s (its fighters are mostly
+    at hulls, and horrors pushing each other; fighters' share of a tick 59–74 ms → 53–66 ms).
+- `tools/next-battles.mjs`: the progress line also counts horrors and open rifts; `--audit`.
+- **Replays sent**: `romaine-reserve-as-live.html`, `romaine-reserve-new-steering.html`.
+
 **Battles too big to work out are fought smaller (owner, 27 Dec 2026 10:59: "The actual solution will be to reduce numbers of both sizes so
 the ratio is the same but the fight can resolve I just wanted as many memory saving and compute optimisations as I could get first… we will
 make the other changes live to when we have finished as many optimisations as we can get… I'm happy with changing the battles if humans cant
@@ -25,10 +55,9 @@ stops firing at all")**, on `v3-dev`, **not live yet**. The size it starts at (`
   thousand ships, old code). Past the limit, scale = load ÷ limit and every group fights n ÷ scale ships, rounded, the leftover carried to
   the side's next group of the same design; an admiral's own ship always fights; every side has at least one ship. Horrors holding the
   world are divided too (`battleOptions`).
-- **Where they start**: every ship of the whole battle is still given its place (`makeBattleScenario`), then the ones not fighting are
-  taken out (`out`), evenly through each group. So fleets start as far apart and as spread as they really are, only thinner; each
-  ship faces 1/scale of the guns and the sides meet when they would have. (Tried first: laying the smaller fleets out as small fleets.
-  The 31 ships standing for World Forge's 1,197 raiders were nearly all dead by 30 s; with real places 17 were left at 30 s.)
+- **Where they start** (changed the same day, see the entry above this one): at first every ship of the whole battle was given its
+  place and the ones not fighting taken out, so fleets were as wide as really, only thinner. Now the smaller fleets are laid out as
+  the smaller fleets they are.
 - **Reading it back** (`readBattle`): a group's survivors, kills by side, unclaimed losses, damage dealt, cargo and escapes are multiplied by
   n ÷ fought (lost ships still add up to n − survived); a group none of whose ships fought shares the fate of its player's ships on that
   side, else of the side; horrors that came through and were left × scale. `result.scale` goes into the battle's log entry (`scale`),

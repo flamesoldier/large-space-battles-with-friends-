@@ -16,6 +16,7 @@
 //   --phases   with each progress line, the ms a tick spent in each part of the step (damage, fighters, firing, rifts, shots, the rest)
 //   --every k  fight with every k-th ship of each design on each side only (a small copy of a huge battle with the same designs, to
 //              compare old code and new in seconds; its result means nothing)
+//   --audit    count, every tick, fighters on a big hull's blocks and creatures inside a hull or wreck (after a change to how they steer)
 //   --out f    save the (last) battle's replay: then node tools/replay-page.mjs --file f page.html "Title"
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -30,6 +31,7 @@ const flag = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] 
 const N = Number(flag('--n', 1)), SKIP = Number(flag('--skip', 0)), HOURS = Number(flag('--hours', 6));
 if (args.includes('--load')) (await import('../src/world/rules.js')).setBattleLoadMax(Number(flag('--load', 0)) * 1e6);
 const PHASES = args.includes('--phases'), PROF = flag('--prof', null), EVERY = Number(flag('--every', 1));
+const AUDIT = args.includes('--audit'), aud = [0, 0, 0, 0];
 const LIST = args.includes('--list'), UNTIL = Number(flag('--until', 0)), OUT = flag('--out', null);
 
 const raw = JSON.parse(readFileSync(args[0], 'utf8'));
@@ -71,9 +73,16 @@ for (let guard = 0; guard < 200000; guard++) {
           session.post('Profiler.enable'); session.post('Profiler.start');
         }
         b.step();
+        if (AUDIT) { // fighters on a big hull's blocks, creatures with a hull or wreck within 3 of their middle: counted every tick
+          const Fi = b.Fi;
+          for (let i = 0; i < Fi.n; i++) {
+            if (Fi.rt[i] >= 0 || Fi.hp[i] <= 0) continue;
+            if (Fi.hor[i]) { aud[2]++; if (b.solidAt(Fi.x[i], Fi.y[i], 3)) aud[3]++; } else { aud[0]++; if (b.bigBlockNear(Fi.x[i], Fi.y[i])) aud[1]++; }
+          }
+        }
         if (b.tick % 300 === 0) {
           const now = performance.now();
-          console.log(`   ${(b.tick * DT).toFixed(0)} s: ${((now - last) / (b.tick - lastTick)).toFixed(0)} ms a tick, alive ${Array.from(b.teamAlive).join(' : ')}, ${(process.memoryUsage().rss / 1e9).toFixed(1)} GB`);
+          console.log(`   ${(b.tick * DT).toFixed(0)} s: ${((now - last) / (b.tick - lastTick)).toFixed(0)} ms a tick, alive ${Array.from(b.teamAlive).join(' : ')}, horrors ${b.hN | 0}, rifts ${b.rifts.length}, ${(process.memoryUsage().rss / 1e9).toFixed(1)} GB`);
           if (PHASES) { const n = b.tick - lastTick; console.log('      ' + Object.keys(ph).map((k) => `${k} ${(ph[k] / n).toFixed(1)}`).join(', ') + `; ships and wrecks ${b.ents.length}, fighters and horrors ${b.Fi.n}, shots ${b.P.n}`); for (const k in ph) ph[k] = 0; }
           last = now; lastTick = b.tick;
         }
@@ -92,6 +101,7 @@ for (let guard = 0; guard < 200000; guard++) {
       const h = createHash('sha1');
       for (const e of b.byId) if (e) { h.update(Float64Array.of(e.x, e.y, e.a, e.dead ? 1 : 0)); if (!e.dead) h.update(new Uint8Array(e.hp.buffer, e.hp.byteOffset, e.hp.byteLength)); } // (a destroyed hull's blocks are let go: battle.js release)
       console.log(`   mark ${h.digest('hex').slice(0, 16)}`);
+      if (AUDIT) { console.log(`   audit: fighters on big hulls' blocks ${aud[1]} of ${aud[0]} fighter-ticks (${(100 * aud[1] / (aud[0] || 1)).toFixed(3)}%); creatures with a hull within 3 of their middle ${aud[3]} of ${aud[2]} (${(100 * aud[3] / (aud[2] || 1)).toFixed(3)}%)`); aud.fill(0); }
       console.log(`   fought ${(b.tick * DT).toFixed(0)} s in ${(ms / 1000).toFixed(1)} s (${(ms / b.tick).toFixed(0)} ms a tick), survivors ${JSON.stringify(surv)}, blocks destroyed ${dead}, ${(process.memoryUsage().rss / 1e9).toFixed(1)} GB`);
       if (OUT) {
         const rep = b.toReplay();

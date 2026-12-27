@@ -11,9 +11,9 @@ export const PATCH_NOTES = [
     id: '2026-12-27-faster-giants', date: '27 Dec 2026', title: 'The biggest battles are worked out about twice as fast',
     items: [
       "The server now works out battles full of giant ships, Doomsday Rift Engines, horrors and swarms of fighters about twice as fast, so the game falls behind far less after one. Nothing was cut to do it: the same ships, the same numbers of everything, the same rules.",
-      "Battles look and play exactly as before. Ordinary battles are worked out as fast as they were.",
+      "Battles look and play as before (fighters and horrors now pick their heading three times a second instead of ten, turning just as fast: you should not be able to tell). Ordinary battles are worked out as fast as they were.",
       "A battle with thousands of giant ships no longer runs the server out of memory: ships share what they have in common until they are damaged. The battle itself is the same.",
-      "A battle too big for the server to work out is now fought smaller: every side sends the same share of its ships (1 in 5, say), they start where they really would, and what happens to them is multiplied back up to the real fleets. The battle list and the replay say so: \"fought at 1/5 size\".",
+      "A battle too big for the server to work out is now fought smaller: every side sends the same share of its ships (1 in 2, say), and what happens to them is multiplied back up to the real fleets. Only the very biggest battles, and by as little as it takes. The battle list and the replay say so: \"fought at 1/2 size\".",
       "A battle too big to record whole (far bigger than any so far) is still fought to the end and counts as usual, but its replay stops part way and says so at the top: \"the replay stops at 2:10. The battle went on to 15:00.\"",
     ],
   },

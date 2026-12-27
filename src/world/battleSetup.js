@@ -75,10 +75,11 @@ export function makeBattleScenario(groups, designOf, seed, opts = null) {
   const r = mulberry32(seed * 7703 + 11);
   const designs = [], index = new Map();
   const out = [], ships = [], fixedInfo = new Map(); // fixed ship → { wid, owner }, for arranged defences
-  // A battle too big to work out: fewer ships of every group (g.m of its g.n). Every ship is still given its place below, exactly
-  // as in the whole battle, and the ones that don't fight are taken out at the end (`out`): the fleets start as far apart and as
-  // spread out as they really are, only thinner, so the sides meet when they would have and each ship faces 1/scale of the guns.
-  // (Laid out as a smaller fleet the 31 ships standing for 1,197 raiders at World Forge were dead in 30 s, before a rift opened.)
+  // A battle too big to work out: fewer ships of every group (g.m of its g.n), laid out below as the smaller fleets they are: as
+  // close together as ships always start, so each still has as many friends and enemies round it as in the whole battle (27 Dec
+  // 2026). (Tried: every ship given its place in the whole battle and the ones not fighting taken out, so the fleets were as wide
+  // as really, only thinner. "please?" at 1/2.5 then took the full 15 minutes to clear its own horrors and kept 107 of 241 ships;
+  // laid out close it took 549 s and kept 175; the whole battle on the live server 508 s and 162.)
   const scaled = scaleGroups(groups, designOf, opts?.maxLoad);
   for (let gi = 0; gi < groups.length; gi++) {
     const g = groups[gi];
@@ -93,17 +94,14 @@ export function makeBattleScenario(groups, designOf, seed, opts = null) {
     const team = g.team ?? g.side;
     const m = scaled ? scaled.m[gi] : g.n;
     out.push(scaled ? { ...g, team, start: ships.length, m } : { ...g, team, start: ships.length });
-    for (let k = 0; k < g.n; k++) {
-      const fights = m === g.n || Math.floor(((k + 1) * m) / g.n) > Math.floor((k * m) / g.n); // m of the n, evenly through them
+    for (let k = 0; k < m; k++) {
       if (!g.fixed) {
         const sh = g.flag ? { design: index.get(key), team, flag: true } : g.merchant ? { design: index.get(key), team, cargo: true } : { design: index.get(key), team };
         if (g.dmgK) { sh.dmgK = g.dmgK; sh.hpK = g.hpK; } // 3.0: an admiral's bonus for his own fleet (world.js admiralBonus)
-        if (!fights) sh.out = true;
         ships.push(sh);
         continue;
       }
       const sh = { design: index.get(key), team, fixed: true };
-      if (!fights) sh.out = true;
       fixedInfo.set(sh, { wid: g.design, owner: g.owner });
       ships.push(sh);
     }
@@ -128,14 +126,7 @@ export function makeBattleScenario(groups, designOf, seed, opts = null) {
   // Defences the world's owner has arranged (opts.layout = layoutAt(world, P), owner, 20 Nov 2026) stand where
   // they were put; the rest go in the usual rows, outside the arranged ones.
   const { placed, loose } = assignSpots(fixedShips, (sh) => fixedInfo.get(sh), opts?.layout);
-  const done = (scen) => {
-    if (!scaled) return scen;
-    let at = 0;
-    for (const g of scen.groups) { g.start = at; at += g.m; } // (groups are in ship order)
-    scen.ships = scen.ships.filter((sh) => !sh.out);
-    scen.scale = scaled.scale;
-    return scen;
-  };
+  const done = (scen) => { if (scaled) scen.scale = scaled.scale; return scen; };
   // Each camp's fleet layout first, in the same order and with the same random draws as always:
   // attackers first, the world's camp last.
   const order = [];
