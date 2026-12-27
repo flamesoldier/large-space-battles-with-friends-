@@ -14,8 +14,27 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Commonwealth: income only, +35% a species; starting fleet values in battle reports (owner, 28 Dec 2026 07:35: "governments shouldn't
+get military bonuses, commonwealth should get a % income boost per type of citizen for that planets admiral. I want it to be stronger
+than the others bonuses at 3 types of citizens. I also want to know on battle reports the starting credit value of fleets not just
+lost")**, on `v3-dev`, **not live yet**. Patch notes `2026-12-28-commonwealth-income`. Replaces +5% damage / health / income (11 and 16 Dec).
+- `COMMONWEALTH_SPECIES_BONUS` 0.05 → 0.35 (economy.js); `admiralBonusFor`'s `extra` goes to income only (flagship.js), so battles
+  (`applyAdmiralBonuses`) and the war planner (`admiralPower`) see levels and strategic worlds only. Still the tax of a world with an
+  active admiral of its holder, first species counted, a species from 1 citizen.
+- **Why 35% (my number, told him)**: a citizen pays 1 tax + 1 royalty. Purist adds +1 a citizen of their own: at most +100% of a world's tax,
+  when all of them are their own. Three species × 35% = +105%, two = +70%. The Liberation Front's births ×2 only fill housing sooner,
+  no lasting %. It is the *bonuses* that compare so: other players' species on a Commonwealth world still pay their royalties to those
+  players, so in total income a Purist world of only its own species pays 3 a citizen, a Commonwealth world of three equal species 2.38;
+  overtaking that at three would take about 56% a species. Purist royalties also come from every world, the Commonwealth's only from
+  worlds with an admiral.
+- The governments' units (Aurora / Umbra / Inferno) kept: "each unlocks its unit" is his own decision; told him.
+- Combat log (`renderCombat`): "N ships worth X cr, M lost (Y cr)" per side, and per player with 3+ players (who now show credits lost
+  too). `battle.value` / `players[].value` were already in every entry, so old battles show it. An admiral's ship counts in the worth
+  and is never in the lost (it teleports out), as before.
+- In the game in progress: a Commonwealth player's admirals lose the damage / health bonus and gain the income at once.
+
 **Battle simulator: new defences missing from the list (owner, 27 Dec 2026 23:11: "my player said his new defence designs arent showing
-up In the battle simulator")**, on `v3-dev`, **not live yet**. Patch notes `2026-12-27-sim-defences`.
+up In the battle simulator")**, on `v3-dev`, **not live yet**. Patch notes `2026-12-28-sim-defences`.
 - Causes, all in `designer/app.js` ("battle simulator"), reproduced on the live build with the new `tools/sim-list.mjs` (150 ship designs):
   1. `renderSimResults` stopped at 80 rows in all, and defences are listed after every ship: with 80+ ship designs in the game no defence
      showed unless its name was typed. Designs were also oldest first, so new ships were past the end too.

@@ -8,7 +8,15 @@
 
 export const PATCH_NOTES = [
   {
-    id: '2026-12-27-sim-defences', date: '27 Dec 2026', title: 'Battle simulator: your new defences show up',
+    id: '2026-12-28-commonwealth-income', date: '28 Dec 2026', title: 'Commonwealth: income instead of stronger fleets, and fleet values in battle reports',
+    items: [
+      "Governments no longer make fleets stronger. The Commonwealth's admirals lose their bonus to ship damage and ship health for each species. Bonuses from admiral levels and strategic worlds are unchanged.",
+      "Instead, the Commonwealth's income bonus is seven times bigger: each admiral's home world pays +35% tax for every species living there (was +5%). Two species: +70%. Three: +105%, more than the Purist Regime's double royalties can add to a world.",
+      "Battle reports in the Combat log now show what each side's fleet was worth in credits at the start, next to what it lost. Battles already fought show it too. Battles with three or more players also show the credits each one lost.",
+    ],
+  },
+  {
+    id: '2026-12-28-sim-defences', date: '28 Dec 2026', title: 'Battle simulator: your new defences show up',
     items: [
       "Fixed: in a game with lots of ship designs, defences fell off the end of the Battle simulator's list and only showed if you typed their name. They are now always listed, on side 2 (the defending side).",
       "NEW: All / Ships / Defences buttons above side 2's list. Press Defences to see only defences.",

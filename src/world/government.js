@@ -20,13 +20,13 @@ import { POP_GROWTH, GOV_SWITCH_HOURS, COMMONWEALTH_SPECIES_BONUS, COMMONWEALTH_
 import { hasTech, TECH } from './research.js';
 import { HOUR_MS } from './rules.js';
 
-// Second version (owner, 11 Dec 2026; numbers and his words in economy.js): the Commonwealth's admirals get a bonus for every
+// Second version (owner, 11 Dec 2026; numbers and his words in economy.js): the Commonwealth's admirals get an income bonus for every
 // species on their home world (admiralBonus.js) and its worlds' citizens flee when one falls (world.js refugeesFlee), the Purist Regime doubles its royalties and the Liberation Front's
 // species are born twice as fast (citizens.js, trade.js). Purging and taking up arms are unchanged.
 const pct = (x) => `${Math.round(x * 100)}%`;
 export const GOVS = [
   { key: 'commonwealth', name: 'Commonwealth', short: 'Many species, safe haven',
-    what: `Each admiral gets +${pct(COMMONWEALTH_SPECIES_BONUS)} ship damage, ship health and income for every species living on their home world (yours, other players' and natives alike). And your worlds are a safe haven: when you lose a world, ${pct(COMMONWEALTH_REFUGEES)} of every species there flees to your nearest world, even if its housing is full.`,
+    what: `Each admiral's home world pays you +${pct(COMMONWEALTH_SPECIES_BONUS)} tax for every species living there (yours, other players' and natives alike): ${pct(3 * COMMONWEALTH_SPECIES_BONUS)} more with three. And your worlds are a safe haven: when you lose a world, ${pct(COMMONWEALTH_REFUGEES)} of every species there flees to your nearest world, even if its housing is full.`,
     unit: "Dimension Aurora Horror's summoning circle (20×20, 8,000 cr): at the start of every battle it summons a Dimension Aurora Horror from another dimension who strikes with a sword of light and gives your hardest-hit ships white shields. Fragile: she dies if the circle is shot up." },
   { key: 'purist', name: 'Purist Regime', short: 'Double royalties, purge other species',
     what: `Your own species pays you ${PURIST_ROYALTY_MULT}× the royalties, wherever it lives. And purge any species but your own from any of your worlds, as often as you like: each purge drives that species off that world, and they rise up against you as a rebel fleet worth 72 hours of their income. Natives rebel as militia, a player's species as that player's fleet. Or send a species away in peace to a world of a player you're not at war with, if they accept them.`,

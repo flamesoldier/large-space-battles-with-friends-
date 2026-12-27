@@ -1445,8 +1445,8 @@ function admiralPanel(P) {
       ${admiralStatusRow(A) || admiralPlanText(A)}
       <dt>Doing now</dt><dd>${admiralWhere(A, !!admiralStatus(A))}</dd>
       <dt>Bonuses</dt><dd>${(() => { const b = admiralBonus(world, A), B = BOONS[world.planets[A.planet].boon]; const t = bonusText(b), cw = commonwealthBonus(world, A);
-        const inc = [B ? `<span style="color:${B.color}">${B.name}</span>` : '', cw.add > 0 ? `Commonwealth +${pctOf(cw.add)} for ${cw.species} species at home` : ''].filter(Boolean).join(', ');
-        return `${t || 'none yet'}${inc ? ` <span class="hint">(incl. ${inc})</span>` : ''}<br><span class="hint">Damage and health: only the ships with the admiral, in the admiral's battles. Income: ${esc(world.planets[A.planet].name)}'s tax. Level ${A.level + 1}: +${pctOf(ADMIRAL_LEVEL_BONUS)} more of each.${govOf(world, A.owner) === 'commonwealth' ? ` Commonwealth: +${pctOf(COMMONWEALTH_SPECIES_BONUS)} more of each for every species living on ${esc(world.planets[A.planet].name)}.` : ''}</span>`; })()}</dd>
+        const inc = [B ? `<span style="color:${B.color}">${B.name}</span>` : '', cw.add > 0 ? `Commonwealth +${pctOf(cw.add)} income for ${cw.species} species at home` : ''].filter(Boolean).join(', ');
+        return `${t || 'none yet'}${inc ? ` <span class="hint">(incl. ${inc})</span>` : ''}<br><span class="hint">Damage and health: only the ships with the admiral, in the admiral's battles. Income: ${esc(world.planets[A.planet].name)}'s tax. Level ${A.level + 1}: +${pctOf(ADMIRAL_LEVEL_BONUS)} more of each.${govOf(world, A.owner) === 'commonwealth' ? ` Commonwealth: +${pctOf(COMMONWEALTH_SPECIES_BONUS)} more income for every species living on ${esc(world.planets[A.planet].name)}.` : ''}</span>`; })()}</dd>
       <dt>Admiral's ship</dt><dd>${esc(D?.name ?? '?')} <span class="hint">(${fmt(worthOf(world, A.ship))} of ${fmt(flagshipBudget(A.level))} cr${A.dflt ? `, your level ${A.level} default` : A.custom ? '' : ', ready-made'})</span></dd>
       <dt>Ships with the admiral</dt><dd>${countShips(ships) ? forceText(countShips(ships), fleetValue(world, ships)) : 'no ships'}</dd>
       <dt>Whole fleet</dt><dd>${forceText(countShips(ships) + 1, fleetValue(world, ships) + worthOf(world, A.ship))}</dd>
@@ -4178,10 +4178,12 @@ function renderCombat() {
     const [tone, label] = verdict(e, ui.me), P = world.planets[e.planet];
     let nums = '';
     if (e.battle) {
-      const B = e.battle, side = (k) => `${fmt(B.ships[k])} ships, ${fmt(B.ships[k] - B.survived[k])} lost (${fmt(B.lost[k])} cr)`;
+      // What each side started with and what it lost, ships and credits (owner, 28 Dec 2026: "the starting credit value of fleets not just lost").
+      const B = e.battle, force = (n, alive, value, lost) => `${fmt(n)} ships${value === undefined ? '' : ` worth ${fmt(value)} cr`}, ${fmt(n - alive)} lost (${fmt(lost)} cr)`;
+      const side = (k) => force(B.ships[k], B.survived[k], B.value?.[k], B.lost[k]);
       const att = (B.attackers || [B.attacker]).map((a) => esc(playerName(world, a))).join(' + ');
       nums = B.players && B.players.length > 2
-        ? `${B.players.map((q) => `${q.id === null ? 'Militia' : esc(playerName(world, q.id))}: ${fmt(q.ships)} ships, ${fmt(q.ships - q.survived)} lost`).join(' · ')} · ${B.seconds} s${scaleNote(B)}`
+        ? `${B.players.map((q) => `${q.id === null ? 'Militia' : esc(playerName(world, q.id))}: ${force(q.ships, q.survived, q.value, q.lost || 0)}`).join(' · ')} · ${B.seconds} s${scaleNote(B)}`
         : `${att}: ${side(0)} · ${B.defender === null ? 'Militia' : esc(playerName(world, B.defender))}${(B.defenders || []).length > 1 ? ' and allies' : ''}: ${side(1)} · ${B.seconds} s${scaleNote(B)}`;
     } else if (e.capture?.yards) nums = `${e.capture.yards} shipyard${e.capture.yards > 1 ? 's' : ''} destroyed`;
     const can = e.battle && hasReplay(e.battle.id);

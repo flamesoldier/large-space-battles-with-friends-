@@ -123,8 +123,12 @@ export const POP_GROWTH = 0.01;
 // Purist would get 100% extra royalties. Liberation get whenever one of there species gets put on a planet by any means they
 // get an extra 1. so double population rate"). Replaces the Commonwealth's 1.5% growth (7 Dec 2026).
 // Commonwealth: every species on an admiral's home world (owner, 16 Dec 2026: "gain 5% for every race instead of after the
-// first"; 11-15 Dec: past the first) adds this to his ship damage, ship health and income bonus. A species counts from this many citizens.
-export const COMMONWEALTH_SPECIES_BONUS = 0.05;
+// first"; 11-15 Dec: past the first) adds this to that admiral's income bonus (the world's tax). Income only since 28 Dec 2026
+// (owner: "governments shouldn't get military bonuses, commonwealth should get a % income boost per type of citizen for that
+// planets admiral. I want it to be stronger than the others bonuses at 3 types of citizens"; before: +5% ship damage, ship
+// health and income). 35%: three species = +105% of the tax, just past the most a Purist's double royalties add to a world
+// (+100%, when every citizen there is their own). A species counts from this many citizens.
+export const COMMONWEALTH_SPECIES_BONUS = 0.35;
 export const COMMONWEALTH_MIN_CITIZENS = 1;
 // Commonwealth safe haven (owner, 16 Dec 2026: "when a player with a commonwealth government loses a world 10% of their citizens
 // leave to the nearest world controlled by that player these citizens can exceed housing… a mix of the citizens of that world"):
