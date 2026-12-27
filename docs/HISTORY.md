@@ -14,6 +14,12 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Made live 27 Dec 2026, 19:05 Sydney (owner: "Let's make it live and see how it goes!")**: everything of 27 Dec below (the entries
+marked "not live yet"): the biggest battles about twice as fast, giant battles no longer out of memory, replays cut at 1.5 GB,
+battles past 20M fought smaller, fighters with nothing to dogfight steering every third tick, Liberation Front risings once every
+12 hours a world. `main` = `v3-dev`. The game was paused at the time (the crashing battle at World Forge; and by him): the update
+gives that battle a fresh go (now fought at 1/19), and he sets the speed back to 1× on `/admin` if he paused it himself.
+
 **Liberation Front: a rising on one world at most once every 12 hours (owner, 27 Dec 2026 18:48: "I need to change rebellions to only be
 able to be done once every 12 hours for liberation front one of my players is doing it constantly to keep the planets tied up as his very
 long route continues to drop citizens on the world")**, on `v3-dev`, **not live yet**. Changes his 8 Dec answer "no limit on how often".
