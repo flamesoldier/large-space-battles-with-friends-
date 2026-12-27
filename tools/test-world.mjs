@@ -4019,7 +4019,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   const E = await import('../src/shared/economy.js');
   const H = HOUR_MS, r3 = (x) => Math.round(x * 1000) / 1000;
   const setGov = (w, pid, key) => { w.gov ??= {}; w.gov[pid] = { cur: key, next: null, at: w.clock }; };
-  // Commonwealth: +35% income per species on an admiral's home world, nothing for ships (28 Dec 2026; the first species counts too).
+  // Commonwealth: +60% income per species on an admiral's home world, nothing for ships (28 Dec 2026; the first species counts too).
   const w = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 51 });
   w.players[0].credits = 1e7;
   const ah = w.players[0].home, P = w.planets[ah];
@@ -4027,16 +4027,16 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   const A = T.admiralOf(w, P), C = w.citizens[ah];
   const tax0 = T.worldIncome(w, P);
   setGov(w, 0, 'commonwealth');
-  ok(T.admiralBonus(w, A).dmg === 0 && Math.abs(T.worldIncome(w, P) - tax0 * 1.35) < 1e-6, 'Commonwealth, one species at home: +35% income');
+  ok(T.admiralBonus(w, A).dmg === 0 && Math.abs(T.worldIncome(w, P) - tax0 * 1.6) < 1e-6, 'Commonwealth, one species at home: +60% income');
   C.p[playerSpecies(1)] = 40; C.p[nativeSpecies(ah)] = 25; C.p.n999 = 0.5;
   ok(T.speciesCount(w, ah) === 3, 'three species count (one with half a citizen does not)');
   const b = T.admiralBonus(w, A);
-  ok(b.dmg === 0 && b.hp === 0 && b.income === 1.05, `three species: +105% income, no damage or health (${b.dmg}, ${b.hp}, ${b.income})`);
-  ok(Math.abs(T.worldIncome(w, P) / popOf(C) - 2.05) < 1e-9, 'the home world pays 105% more tax');
-  ok(b.income > (E.CITIZEN_ROYALTY * (E.PURIST_ROYALTY_MULT - 1)) / E.CITIZEN_TAX && 2 * E.COMMONWEALTH_SPECIES_BONUS < 1, 'three species beat what a Purist gains on a world of only their own; two do not');
+  ok(b.dmg === 0 && b.hp === 0 && b.income === 1.8, `three species: +180% income, no damage or health (${b.dmg}, ${b.hp}, ${b.income})`);
+  ok(Math.abs(T.worldIncome(w, P) / popOf(C) - 2.8) < 1e-9, 'the home world pays 180% more tax');
+  ok(b.income > (E.CITIZEN_ROYALTY * (E.PURIST_ROYALTY_MULT - 1)) / E.CITIZEN_TAX, 'three species beat what a Purist gains on a world of only their own');
   ok(Math.abs(T.admiralPower(w, A) - 1) < 1e-9, 'the war planner counts the fleet no stronger');
   A.total = levelFor(0).need * 7; A.level = 4;
-  ok(T.admiralBonus(w, A).dmg === 0.15 && T.admiralBonus(w, A).income === 1.2, 'level 4 adds on top: +15% damage, +120% income');
+  ok(T.admiralBonus(w, A).dmg === 0.15 && T.admiralBonus(w, A).income === 1.95, 'level 4 adds on top: +15% damage, +195% income');
   const groups = [{ team: 0, owner: 0, flag: A.id, adm: A.id, n: 1, design: A.ship }, { team: 0, owner: 0, adm: A.id, n: 5, design: P.yards[0].design }];
   T.applyAdmiralBonuses(w, groups);
   ok(r3(groups[1].dmgK) === 1.15 && r3(groups[1].hpK) === 1.15, 'the fleet fights with the level\'s bonus only');
@@ -4049,7 +4049,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   // Switching away: the bonus lasts until the switch, and income changes only at a population count.
   w.gov[0] = { cur: 'commonwealth', next: 'liberation', at: w.clock + 2 * H };
   runWorld(w, w.clock + 2 * H - 1000, () => { throw new Error('no battles'); });
-  ok(T.admiralBonus(w, A).income === 1.2, 'a second before the switch: still +120%');
+  ok(T.admiralBonus(w, A).income === 1.95, 'a second before the switch: still +195%');
   runWorld(w, w.clock + 0.2 * H, () => { throw new Error('no battles'); });
   ok(T.admiralBonus(w, A).income === 0.15 && Math.abs(T.worldIncome(w, P) / popOf(C) - 1.15) < 1e-9, 'after it: +15% from levels only');
 

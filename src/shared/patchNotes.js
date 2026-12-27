@@ -8,10 +8,17 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-28-late-rifts', date: '28 Dec 2026', title: 'Fixed: winning a battle and still losing the world to your own rift',
+    items: [
+      "Fixed: if a Doomsday Rift Engine or a horror pod burst in the last few seconds of a battle that was already won, its horrors counted as undefeated and the winner couldn't take the world. Once a battle is decided, no more horrors come through.",
+      "Horrors that came through before that still have to be destroyed to win, as before.",
+    ],
+  },
+  {
     id: '2026-12-28-commonwealth-income', date: '28 Dec 2026', title: 'Commonwealth: income instead of stronger fleets, and fleet values in battle reports',
     items: [
       "Governments no longer make fleets stronger. The Commonwealth's admirals lose their bonus to ship damage and ship health for each species. Bonuses from admiral levels and strategic worlds are unchanged.",
-      "Instead, the Commonwealth's income bonus is seven times bigger: each admiral's home world pays +35% tax for every species living there (was +5%). Two species: +70%. Three: +105%, more than the Purist Regime's double royalties can add to a world.",
+      "Instead, the Commonwealth's income bonus is twelve times bigger: each admiral's home world pays +60% tax for every species living there (was +5%). Two species: +120%. Three: +180%.",
       "Battle reports in the Combat log now show what each side's fleet was worth in credits at the start, next to what it lost. Battles already fought show it too. Battles with three or more players also show the credits each one lost.",
     ],
   },

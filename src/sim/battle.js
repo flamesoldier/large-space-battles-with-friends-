@@ -4398,7 +4398,7 @@ export class Battle {
    * Recorded as shot kind 9 with a path like a fighter's; `flash` adds the tear it comes through (explosion 15).
    */
   addHorror(x, y, ang, flash = true) {
-    if (this.hT < 0) return;
+    if (this.hT < 0 || this.endTick >= 0) return; // the battle is decided (its last 4 s play out): none come through any more, or the winner's own late rift would cost it the world (28 Dec 2026, FREEDOM FOR DWARVES)
     this.addFighter(x, y, ang, this.hT, -1, 0, -1);
     const Fi = this.Fi, i = Fi.n - 1;
     Fi.hor[i] = 1; Fi.hp[i] = HORROR.hp; Fi.cd[i] = 1 + this.rng(); Fi.gc[i] = 1 + this.rng(); Fi.ab[i] = 1 + this.rng(); // its three mouths' timers (horrorMouths)

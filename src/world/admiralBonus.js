@@ -22,7 +22,7 @@ export function speciesCount(world, planetId) {
   return n;
 }
 
-/** The Commonwealth's extra income for admiral A at time t (0.35 = +35%), and the species counted: { add, species }. */
+/** The Commonwealth's extra income for admiral A at time t (0.6 = +60%), and the species counted: { add, species }. */
 export function commonwealthBonus(world, A, t = world.clock) {
   if (!world.gov || govOf(world, A.owner, t) !== 'commonwealth') return { add: 0, species: 0 };
   const P = world.planets[A.planet];

@@ -1691,6 +1691,17 @@ for (const unit of [BT.ANGEL, BT.DRAGON, BT.WITCH]) for (const stance of ['line'
   for (const e of rb.byId.slice(1)) for (let k = 0; k < e.hp.length; k++) e.hp[k] *= 1e3; // 15 Dec 2026: and the frigates don't rout first
   rb.run();
   assert.equal(rb.hSpawned, HORROR.rift, `a rift's release lets ${HORROR.rift} horrors through (${rb.hSpawned})`);
+  // A rift that bursts after the battle is decided (the last 4 s play out) lets none through (28 Dec 2026, FREEDOM FOR DWARVES:
+  // Leigh's own rifts burst 3 s after he had won, and the 75 horrors left cost him the world).
+  const late = new Battle({ designs: [rifter, fr], ships: rs, seed: 4, maxTime: 120 });
+  for (const e of [late.byId[0], late.byId[1]]) for (let k = 0; k < e.hp.length; k++) e.hp[k] *= 1e4; // (the frigates share one list until they are damaged)
+  while (!late.rifts.length && late.step());
+  const burstAt = late.now + Math.round(WEAPON[BT.RIFT].swirl * 10);
+  while (late.now < burstAt - 20 && late.step());
+  for (const e of late.byId.slice(1)) late.damageCell(e, e.hub, 1e12);
+  late.run();
+  assert.ok(late.tick > burstAt - 20 && late.tick >= burstAt && late.endTick - 40 < burstAt && late.teamAlive[0] === 1, `the rift burst after the battle was decided (${late.endTick - 40} / ${burstAt} / ${late.tick})`);
+  assert.ok(late.hSpawned === 0 && late.hN === 0, `no horror came through after that (${late.hSpawned})`);
   // The viewer reads them back as horrors, and counts them as the horrors' side.
   const m = new ReplayModel(packReplay(...Object.values(b.toReplay())));
   assert.ok(m.fighter && [...m.fighter.hor].filter(Boolean).length === 1 && m.meta.horror.team === 2, 'the viewer knows the horror');

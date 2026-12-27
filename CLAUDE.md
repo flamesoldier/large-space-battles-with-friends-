@@ -111,7 +111,7 @@ Battles and weapons
 - Ships with only horror pods wait for the main body like every close-in ship (22 Dec: letting them charge straight in was built, measured and **declined**: pods are strong enough; HISTORY.md).
 - Aurora / Inferno / Umbra units **count as weapons** (26 Dec) while whole; a ship with no other gun (point defence aside) hangs back at 540 (as a 900 range) on Front line, Artillery, Skirmisher; close-in stances still go in. Check with `tools/horror-only.mjs`.
 - Only horrors left to fight (22 Dec, `HORROR_STAND`): Artillery, Skirmisher and Front line keep their stance's distance from the nearest horror; Charge, Flanker and Raider make passes through the horrors' middle as before (measured: better for them).
-- Rift engines never open on a side that has broken and run (26 Dec: one fleeing ship drew 6,000 more horrors a minute).
+- Rift engines never open on a side that has broken and run (26 Dec: one fleeing ship drew 6,000 more horrors a minute); no horror comes through once a battle is decided (28 Dec).
 - Horror unit prices (14 Dec, from measured value): Aurora circle 8,000, Inferno gate 11,500, Umbra mirror 6,500.
 - Support abilities every 30 s, reach 800, one creature gift per ship, the angel never tops a shield up.
 - **Never regenerate the Aegis fortresses for price changes** (their prices just follow).
@@ -138,7 +138,7 @@ Galaxy
   spot; 3+ player battles line up head on with the biggest attacker facing the holder.
 - Diplomacy: Allied / Trading / Neutral / At war; **only war fights**; raising needs both, dropping is one-sided.
 - Vassals (25 Dec, `src/world/vassals.js`): either side asks, the other accepts; whoever becomes the vassal reads one warning and types "understood" (none for the lord); the vassal can't end it: free only if the lord is knocked out or declares war on them; relations always the lord's; every world a vassal takes is the lord's (own old ones too); no pirates against the lord's side, no credits to the lord's enemies; vassals share the win; a lord who becomes a vassal brings theirs along.
-- Governments are **permanent** (**none gives a military bonus** (28 Dec; their units stay); Commonwealth: +35% tax per species on each admiral's home world, the first too: must beat the others' bonuses at 3 species (28 Dec), and when it loses a world 10% of every species there flees to its nearest world, past housing (16 Dec); Purist: double royalties, purge
+- Governments are **permanent** (**none gives a military bonus** (28 Dec; their units stay); Commonwealth: +60% tax per species on each admiral's home world, the first too: must beat the others' bonuses at 3 species (28 Dec), and when it loses a world 10% of every species there flees to its nearest world, past housing (16 Dec); Purist: double royalties, purge
   declares war; Liberation: births ×2, "take up arms" never declares war, and a rising against one world's owner at most once every 12 h a player and world (27 Dec, `REBEL_AGAIN_HOURS`, `inciteWait`; joining an own or allied garrison unlimited)). Each unlocks its unit.
 - Purist send-away (22 Dec): the whole species on one world to another player's world (not at war, never militia or own worlds); they must accept (24 h, bots decline), arrive at once past housing; several offers at once, the first to accept gets them.
 - Research tree gates blocks; players may pick any item (the way there is researched first). Militia and ready-made

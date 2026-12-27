@@ -14,14 +14,30 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
-**Commonwealth: income only, +35% a species; starting fleet values in battle reports (owner, 28 Dec 2026 07:35: "governments shouldn't
+**A won battle lost to the winner's own late rifts (owner, 28 Dec 2026 07:49, b46917 FREEDOM FOR DWARVES: "Why did Leigh lose this
+battle?")**, on `v3-dev`, **not live yet**. Patch notes `2026-12-28-late-rifts`.
+- Leigh (331 ships, 62.3M cr) lost nothing and Ciggith (251 ships, 0.57M) kept 4 fleeing ships, but the world stayed Ciggith's: "80 horrors
+  came through; the 75 left faded back". The battle was decided at 57.3 s; it plays on 4 s (`endTick`); Leigh's 30 rifts, opened at
+  30.1–32.9 s, burst from 60.1 s: 16 × 5 horrors in the last 1.2 s, and any horror left means nobody takes the world (8 Dec rule).
+- Fix: `addHorror` does nothing once `endTick` is set. The 8 Dec rule itself is unchanged. The battle up to its end is the same tick for tick.
+- Fought again (`refight.mjs --seed 1`; no admiral bonuses, other seed): the same with old and new code, 213 s, all horrors destroyed,
+  330 of Leigh's 331 left, he wins. Test in `test-designer.mjs`: enemies die 2 s before a rift bursts.
+- Four earlier battles in his data ended before the time limit with horrors left and may be the same (b14397, b21679, b24239, b33151):
+  not checked. Results already in are not changed.
+
+**Commonwealth: income only, +60% a species (first built as 35%); starting fleet values in battle reports (owner, 28 Dec 2026 07:35: "governments shouldn't
 get military bonuses, commonwealth should get a % income boost per type of citizen for that planets admiral. I want it to be stronger
 than the others bonuses at 3 types of citizens. I also want to know on battle reports the starting credit value of fleets not just
 lost")**, on `v3-dev`, **not live yet**. Patch notes `2026-12-28-commonwealth-income`. Replaces +5% damage / health / income (11 and 16 Dec).
-- `COMMONWEALTH_SPECIES_BONUS` 0.05 → 0.35 (economy.js); `admiralBonusFor`'s `extra` goes to income only (flagship.js), so battles
+- **35% → 60% (owner, 28 Dec 07:49: "60%? because technically to keep up with liberation plus 200% minus house cost")**. My "births ×2
+  give no lasting %" below was wrong for his game: players keep buying housing and vats, so double births compound. His save of 27 Dec
+  (cr/h): Liberation 53.9M, 39.2M, 8.3M, 0.68M, 0.45M; Purist 13.7M, 1.28M, 0.56M; Commonwealth Leigh 1.49M → 2.63M at 35% → 3.57M at 60%
+  (42 worlds, 26 with an admiral, mostly 4–9 species), New space Republic 0.52M → 0.73M → 0.90M (22 worlds, 11 admirals). Much of the
+  gap is the size of their populations, not the government alone.
+- `COMMONWEALTH_SPECIES_BONUS` 0.05 → 0.6 (economy.js); `admiralBonusFor`'s `extra` goes to income only (flagship.js), so battles
   (`applyAdmiralBonuses`) and the war planner (`admiralPower`) see levels and strategic worlds only. Still the tax of a world with an
   active admiral of its holder, first species counted, a species from 1 citizen.
-- **Why 35% (my number, told him)**: a citizen pays 1 tax + 1 royalty. Purist adds +1 a citizen of their own: at most +100% of a world's tax,
+- **Why 35% at first (my number)**: a citizen pays 1 tax + 1 royalty. Purist adds +1 a citizen of their own: at most +100% of a world's tax,
   when all of them are their own. Three species × 35% = +105%, two = +70%. The Liberation Front's births ×2 only fill housing sooner,
   no lasting %. It is the *bonuses* that compare so: other players' species on a Commonwealth world still pay their royalties to those
   players, so in total income a Purist world of only its own species pays 3 a citizen, a Commonwealth world of three equal species 2.38;
