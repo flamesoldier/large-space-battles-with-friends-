@@ -14,6 +14,19 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Battle simulator: new defences missing from the list (owner, 27 Dec 2026 23:11: "my player said his new defence designs arent showing
+up In the battle simulator")**, on `v3-dev`, **not live yet**. Patch notes `2026-12-27-sim-defences`.
+- Causes, all in `designer/app.js` ("battle simulator"), reproduced on the live build with the new `tools/sim-list.mjs` (150 ship designs):
+  1. `renderSimResults` stopped at 80 rows in all, and defences are listed after every ship: with 80+ ship designs in the game no defence
+     showed unless its name was typed. Designs were also oldest first, so new ships were past the end too.
+  2. Saved designs had to be armed, so a saved defence with no guns (wall, shield) was never listed, typed or not.
+- Now: `SIM_SHOW` 40 **of each group**, the player's own first, newest first, the heading saying how many there are; All / Ships / Defences
+  buttons on side 2 (`simKind`); unarmed saved defences listed (unarmed saved ships still not); saved designs with red issues named under
+  the list (`simDrafts`); the screen waits for `libraryReady`, and the lists are drawn again when the Library changes
+  (`simLibraryChanged`: picked rows and typed numbers stay).
+- The first-time example could put your own defence on side 1 (attacking) if you had no ships: now only a ship.
+- Unchanged: defences on side 2 only (22 Nov). Only the page: no world, server or battle change.
+
 **Made live 27 Dec 2026, 19:05 Sydney (owner: "Let's make it live and see how it goes!")**: everything of 27 Dec below (the entries
 marked "not live yet"): the biggest battles about twice as fast, giant battles no longer out of memory, replays cut at 1.5 GB,
 battles past 20M fought smaller, fighters with nothing to dogfight steering every third tick, Liberation Front risings once every

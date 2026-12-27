@@ -1908,7 +1908,8 @@ $('replay-close').addEventListener('click', () => {
 // finds Goblin). Defences (players' own, saved ones and the Aegis fortresses) can be put on side 2
 // only, the defending side (owner, same day: "test how their fleet would go against a fortress"):
 // they stand in rows facing side 1, exactly like the test battle's defences.
-let simChoices = [];
+let simChoices = [], simDrafts = []; // simDrafts: saved designs with red issues, [{ name, fixed }]: named under the list, can't be picked
+const simKind = ['all', 'all']; // per side: 'all' | 'ship' | 'def' (the buttons on side 2)
 const simFleets = [[], []]; // per side: [{ key, count }]
 const SIM_KEY = 'lsb.sim.fleets.v1';
 const thumbCache = new Map();
@@ -1935,11 +1936,11 @@ async function loadFortresses() {
   return fortressDesigns;
 }
 function buildSimChoices() {
-  simChoices = [];
-  const ok = (d) => { try { const a = analyzeDesign(d); return a.ok && a.armed; } catch { return false; } };
+  simChoices = []; simDrafts = [];
   // Every ship in this galaxy, yours and everyone else's (designs in play are valid already).
-  const defs = [];
-  (embed?.designs || []).forEach((o) => {
+  // Newest first and yours before the others' (27 Dec 2026: a player's new defences were past the end of the list).
+  const defs = [], all = (embed?.designs || []).slice().reverse();
+  [...all.filter((o) => o.mine), ...all.filter((o) => !o.mine)].forEach((o) => {
     if (o.startOnly) return;
     try {
       const d = { ...decodeDesign(o.data), name: o.name };
@@ -1953,8 +1954,10 @@ function buildSimChoices() {
   library().forEach((o) => {
     try {
       const d = decodeDesign(o);
-      if (!ok(d)) return;
-      if (d.cells.some(isThruster)) simChoices.push(simChoice('Saved in this browser', d.name || 'Unnamed', 'saved', d, strHash(String(o.cells ?? ''))));
+      const a = analyzeDesign(d), fixed = !d.cells.some(isThruster);
+      if (!a.ok) { simDrafts.push({ name: d.name || 'Unnamed', fixed }); return; }
+      if (!fixed && !a.armed) return; // a defence needs no guns (a wall, a shield), 27 Dec 2026
+      if (!fixed) simChoices.push(simChoice('Saved in this browser', d.name || 'Unnamed', 'saved', d, strHash(String(o.cells ?? ''))));
       else defs.push(simChoice('Saved defences', d.name || 'Unnamed', 'saved', d, strHash(String(o.cells ?? '')), true));
     } catch { /* skip */ }
   });
@@ -1978,32 +1981,39 @@ const hl = (text, q) => {
   const i = text.toLowerCase().indexOf(q);
   return i < 0 ? t : escapeHtml(text.slice(0, i)) + '<mark>' + escapeHtml(text.slice(i, i + q.length)) + '</mark>' + escapeHtml(text.slice(i + q.length));
 };
-const SIM_SHOW = 80;
+const SIM_SHOW = 40; // of each group (27 Dec 2026: was 80 in all, so in a big game the defences, listed last, never showed)
 /** Most ships one fleet row can hold (the biggest battles tested are 20,000 ships). Was 1,000, cut silently. */
 const SIM_MAX = 20000;
 const simCount = (v) => Math.max(0, Math.min(SIM_MAX, Math.floor(Number(v)) || 0));
 function renderSimResults(side) {
   const box = document.querySelector(`.sim-side[data-side="${side}"]`);
   const q = box.querySelector('.sim-search').value.trim().toLowerCase();
+  const kind = simKind[side];
+  const fits = (c) => (c.fixed ? side === 1 && kind !== 'ship' : kind !== 'def'); // defences only on the defending side
   // Name matches first (starting with what you typed, then containing it), then owner or class.
   const scored = [];
   simChoices.forEach((c, k) => {
-    if (c.fixed && side === 0) return; // defences only on the defending side
+    if (!fits(c)) return;
     const nm = c.name.toLowerCase();
     const s = !q ? 2 : nm.startsWith(q) ? 0 : nm.includes(q) ? 1 : (c.owner.toLowerCase().includes(q) || c.cls.includes(q)) ? 2 : -1;
     if (s >= 0) scored.push([s, k]);
   });
   scored.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const size = {}, seen = {};
+  for (const [, k] of scored) { const g = simChoices[k].group; size[g] = (size[g] || 0) + 1; }
   let html = '', grp = null, shown = 0;
   for (const [, k] of scored) {
-    if (shown >= SIM_SHOW) break;
     const c = simChoices[k];
-    if (q === '' && c.group !== grp) { grp = c.group; html += `<div class="grp">${escapeHtml(grp)}</div>`; }
+    if ((seen[c.group] = (seen[c.group] || 0) + 1) > SIM_SHOW) continue;
+    if (q === '' && c.group !== grp) { grp = c.group; html += `<div class="grp">${escapeHtml(grp)}${size[grp] > SIM_SHOW ? ` · newest ${SIM_SHOW} of ${fmt(size[grp])}, type a name for the rest` : ''}</div>`; }
     html += `<button type="button" class="sim-pick" data-add="${k}"><img alt="" data-thumb="${k}"><span><b>${hl(c.name, q)}</b><small>${escapeHtml(simLabel(c))} · ${escapeHtml(c.cls)} · ${simPrice(c)}</small></span><span class="add">+ Add</span></button>`;
     shown++;
   }
-  if (scored.length > shown) html += `<div class="more">${fmt(scored.length - shown)} more: type to narrow the list.</div>`;
-  if (!scored.length) html = `<div class="more">No ship matches “${escapeHtml(q)}”.</div>`;
+  const what = kind === 'def' ? 'defence' : kind === 'ship' || side === 0 ? 'ship' : 'ship or defence';
+  if (q && scored.length > shown) html += `<div class="more">${fmt(scored.length - shown)} more: type to narrow the list.</div>`;
+  if (!scored.length) html = `<div class="more">No ${what} matches “${escapeHtml(q)}”.</div>`;
+  const drafts = simDrafts.filter((d) => fits(d) && d.name.toLowerCase().includes(q));
+  if (drafts.length) html += `<div class="more">Saved but not finished, so they can't fight yet: ${drafts.slice(0, 5).map((d) => `“${escapeHtml(d.name)}”`).join(', ')}${drafts.length > 5 ? ` and ${fmt(drafts.length - 5)} more` : ''}. Load them in the designer and fix the red issues.</div>`;
   const list = box.querySelector('.sim-results');
   list.innerHTML = html;
   list.querySelectorAll('img[data-thumb]').forEach((img) => { img.src = smallThumb(simChoices[Number(img.dataset.thumb)].design); });
@@ -2031,7 +2041,8 @@ function setupSim() {
   $('sim-sides').innerHTML = [0, 1].map((side) => `<div class="sim-side" data-side="${side}">
     <h3>Side ${side + 1}${side ? ' · defends' : ' · attacks'} <span></span></h3>
     <p class="hint sim-note">${side ? 'Ships, plus defences and Aegis fortresses: defences stand in rows facing side 1, like at a real world.' : 'Ships only (defences can go on side 2, the defending side).'}</p>
-    <input type="search" class="sim-search" placeholder="Search ships, e.g. “gob” for Goblin" aria-label="Search ships for side ${side + 1}" autocomplete="off">
+    <input type="search" class="sim-search" placeholder="Search ${side ? 'ships and defences' : 'ships'}, e.g. “gob” for Goblin" aria-label="Search ships for side ${side + 1}" autocomplete="off">
+    ${side ? '<div class="sim-kinds" role="group" aria-label="What to list">' + [['all', 'All'], ['ship', 'Ships'], ['def', 'Defences']].map(([k, t]) => `<button type="button" class="small" data-kind="${k}" aria-pressed="${k === 'all'}">${t}</button>`).join('') + '</div>' : ''}
     <div class="sim-results"></div>
     <div class="sim-fleet-head"><span>In this fleet</span><button type="button" class="small" data-clear>Clear</button></div>
     <div class="sim-fleet"></div>
@@ -2039,6 +2050,11 @@ function setupSim() {
   document.querySelectorAll('.sim-side').forEach((box) => {
     const side = Number(box.dataset.side);
     box.querySelector('.sim-search').addEventListener('input', () => renderSimResults(side));
+    box.querySelectorAll('[data-kind]').forEach((b) => b.addEventListener('click', () => {
+      simKind[side] = b.dataset.kind;
+      box.querySelectorAll('[data-kind]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      renderSimResults(side); box.querySelector('.sim-results').scrollTop = 0;
+    }));
     box.querySelector('.sim-search').addEventListener('keydown', (e) => {
       // Enter adds the top match.
       if (e.key === 'Enter') { const b = box.querySelector('[data-add]'); if (b) b.click(); }
@@ -2087,7 +2103,7 @@ function openSim() {
   loadSim();
   // First time: a sample fight to start from, your newest ship against a sample destroyer.
   if (!simFleets[0].length && !simFleets[1].length) {
-    const first = simChoices.find((c) => c.owner === 'yours') || simChoices.find((c) => c.group === 'Samples' && c.cls === 'destroyer');
+    const first = simChoices.find((c) => c.owner === 'yours' && !c.fixed) || simChoices.find((c) => c.group === 'Samples' && c.cls === 'destroyer');
     const other = simChoices.find((c) => c.group === 'Samples' && c.cls === 'cruiser');
     if (first) simFleets[0].push({ key: first.key, count: DEFAULT_COPIES[first.cls] ?? 10 });
     if (other) simFleets[1].push({ key: other.key, count: DEFAULT_COPIES[other.cls] ?? 10 });
@@ -2096,6 +2112,16 @@ function openSim() {
   if (!simRunning) $('sim-status').textContent = `${fmt(simChoices.filter((c) => c.group === 'In this game').length)} ships in this game to choose from.`;
   $('sim').hidden = false;
 }
+// Saved designs are read a moment after the page opens, and can come from the server or another page later: list them then
+// too. Only the lists are drawn again, so a number being typed in a fleet is left alone.
+function simLibraryChanged() {
+  if ($('sim').hidden || !simMode()) return;
+  const picked = simFleets.flat().map((x) => simByKey(x.key)).filter(Boolean);
+  buildSimChoices();
+  for (const c of picked) if (!simByKey(c.key)) simChoices.push(c); // picked, then deleted or saved anew: that row keeps its design
+  for (const side of [0, 1]) renderSimResults(side);
+}
+onLibraryChange(simLibraryChanged);
 $('sim-designer').addEventListener('click', () => { $('sim').hidden = true; toast('Press Battle simulator (top right) to go back to the simulator.'); });
 $('sim-swap').addEventListener('click', () => {
   // Defences can't attack, so they stay on side 2; the ships change sides.
@@ -2233,7 +2259,7 @@ function enterSimMode() {
   refresh(true);
   $('test-btn').textContent = 'Battle simulator';
   $('test-btn').title = 'Back to the battle simulator';
-  openSim();
+  libraryReady.then(openSim); // with your saved designs read, or a saved one picked last time would be dropped
 }
 /**
  * Your credits (owner, 25 Nov 2026: "it would be really handy if the ship designer and defence designer had your

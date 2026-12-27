@@ -8,6 +8,15 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-27-sim-defences', date: '27 Dec 2026', title: 'Battle simulator: your new defences show up',
+    items: [
+      "Fixed: in a game with lots of ship designs, defences fell off the end of the Battle simulator's list and only showed if you typed their name. They are now always listed, on side 2 (the defending side).",
+      "NEW: All / Ships / Defences buttons above side 2's list. Press Defences to see only defences.",
+      "Your own designs come first in the list, newest at the top.",
+      "Saved defences with no guns (a wall, a shield) can now be picked too. Saved designs that aren't finished are named under the list, so you know why they can't be picked.",
+    ],
+  },
+  {
     id: '2026-12-27-take-up-arms', date: '27 Dec 2026', title: 'Liberation Front: one rising a world every 12 hours',
     items: [
       "Liberation Front: after your species rises up against a world's owner, it can't rise up on that same world again for 12 hours. The button there is greyed out and shows how long is left. Other worlds are not affected.",
