@@ -4,7 +4,7 @@
 
 import { parentPort } from 'node:worker_threads';
 import { Battle, DT } from '../src/sim/battle.js';
-import { readBattle, shipColors, battleOptions } from '../src/world/battleSetup.js';
+import { readBattle, shipColors, stampReplay, battleOptions } from '../src/world/battleSetup.js';
 import { packReplay } from '../src/shared/replayFormat.js';
 import { battleBalance } from '../src/world/balance.js';
 
@@ -34,7 +34,7 @@ parentPort.on('message', ({ scenario }) => {
     let balance = null;
     try { balance = battleBalance(b, scenario); } catch {} // balance data must never cost a battle
     const rep = b.toReplay();
-    rep.meta.colors = shipColors(scenario);
+    stampReplay(rep, scenario);
     const bytes = packReplay(rep.meta, rep.cols);
     parentPort.postMessage({ type: 'done', result, balance, bytes, computeMs: Math.round(performance.now() - t0) }, [bytes.buffer]);
   } catch (err) {

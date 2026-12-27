@@ -81,6 +81,7 @@ Battles and weapons
   horror death bursts (hurt everyone).
 - Firing arcs = line of fire through the ship's own grid, never a fixed cone. Giant ships wanted ("even ridiculous").
 - **Ships fight until destroyed** (26 Dec, `FIGHT_ON`): no guns left = still in the fight (goes in close, holds the field, kept afterwards); a beaten side still runs (his choice, next line); unarmed merchants still run. `canShoot` = has a gun, `armedShip` = still in the fight. Check with `tools/fight-on.mjs`.
+- **A battle too big is fought smaller** (27 Dec, `BATTLE_LOAD_MAX` in rules.js, `scaleGroups` in battleSetup.js): load = blocks + 900 a ship; past the limit every group sends n ÷ scale ships (rounded per design, an admiral's ship always) from their real starting places, and `readBattle` multiplies the result back; shown as "fought at 1/N size". Groups keep real `n`; `m` = fought.
 - Battle end: rout by **value** (under 20% left, ships without guns included, and outgunned 2:1 counting allies), stalled 60 s with nobody
   closing (18 Dec; was 20 s), 15-minute limit. **No "mutual exhaustion" rule.**
 - Block health ×3 and battle speed ×1.5 (`BLOCK_HP_MULT`, `BATTLE_SPEED_MULT`); **galaxy map speed = battle speed**.

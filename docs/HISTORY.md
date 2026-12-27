@@ -14,6 +14,45 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Battles too big to work out are fought smaller (owner, 27 Dec 2026 10:59: "The actual solution will be to reduce numbers of both sizes so
+the ratio is the same but the fight can resolve I just wanted as many memory saving and compute optimisations as I could get first… we will
+make the other changes live to when we have finished as many optimisations as we can get… I'm happy with changing the battles if humans cant
+really notice the difference like if ships change targets slower because they check for enemies less often… playerd will notice only when
+ships do something really stupid like firing backwards or a inside block of a ship blows up because ships are inside one another or its
+stops firing at all")**, on `v3-dev`, **not live yet**. The size it starts at (`BATTLE_LOAD_MAX`, 10M for now) is his to set: asked.
+- **The rule** (`src/world/battleSetup.js` `scaleGroups`, `battleLoad`; `src/world/rules.js` `BATTLE_LOAD_MAX`): a battle's load is every
+  ship's blocks + `SHIP_LOAD` 900 a ship (from his own battles' times on the server: seconds a tick ≈ 0.0265 × M blocks + 0.0235 ×
+  thousand ships, old code). Past the limit, scale = load ÷ limit and every group fights n ÷ scale ships, rounded, the leftover carried to
+  the side's next group of the same design; an admiral's own ship always fights; every side has at least one ship. Horrors holding the
+  world are divided too (`battleOptions`).
+- **Where they start**: every ship of the whole battle is still given its place (`makeBattleScenario`), then the ones not fighting are
+  taken out (`out`), evenly through each group. So fleets start as far apart and as spread as they really are, only thinner; each
+  ship faces 1/scale of the guns and the sides meet when they would have. (Tried first: laying the smaller fleets out as small fleets.
+  The 31 ships standing for World Forge's 1,197 raiders were nearly all dead by 30 s; with real places 17 were left at 30 s.)
+- **Reading it back** (`readBattle`): a group's survivors, kills by side, unclaimed losses, damage dealt, cargo and escapes are multiplied by
+  n ÷ fought (lost ships still add up to n − survived); a group none of whose ships fought shares the fate of its player's ships on that
+  side, else of the side; horrors that came through and were left × scale. `result.scale` goes into the battle's log entry (`scale`),
+  the battle list says "fought at 1/38 size" (`scaleNote`, `galaxy/app.js`), the replay's heading "Fought at 1/38 of its size: each ship
+  here stands for about 38." (`stampReplay` → `meta.scale`, `viewer/app.js`). Groups keep their real `n`; `m` = ships fought (only in
+  a scaled battle, so every other battle's scenario and `battleKey` are as before). `balance.js` and `shipColors` go by `m`.
+- **Tried and dropped**: carrying the rounding leftover across designs by load. A third of a giant rounded up took 37 small ships off the
+  next group: all 71 of Leigh's Mini Cube 2 in "please?" fought as 0.
+- **Measured, "please?"** (1,601 ships, 49M load; on his server, old code, whole: 508 s, 111 min, Leigh keeps 162 of 241, Lil Juana 0 of
+  1,360). Fought smaller here, new code: at 20M (1/2.5, 660 ships) 972 s of compute, Leigh keeps 103 (older rounding); at 10M (1/4.9, 324
+  ships) 464 s, Leigh keeps 131 (citadels 62 of 96 for 76, cubes 69 of 69 for 68, Mini Cube 2 0 of 71 for 17, his flagship teleported
+  out), replay 276 MB for 1,126; at 5M (1/9.8) 254 s, Leigh keeps 130. Lil Juana 0 every time. All three ran the full 904 s (horrors
+  still alive at the limit) where the real one ended at 508 s: not looked into.
+- **Measured, World Forge** (2,907 ships, 382M load): at 10M (1/38, 75 ships: 16 citadels, 8 cubes, 14 horror balls, 7 flak cubes
+  against 27 Chicklings, 1 Weak Spiky Egg, 1 Weak Egg) the raiders break at 37 s before a rift opens: Leigh keeps all 1,710, Ciggith 40
+  of 1,197 run. 16 s of compute, 0.5 GB, 12 MB replay. At 20M (1/19) the same: 37 s, 1,710 and 96. (The crude 1-in-20 copy used for the
+  memory work, every 20th ship of each design, went the other way: the raiders were still there when the rifts opened at 33 s and the
+  garrison then lost 37 of 86 giants to its own horrors over 15 minutes. Which the whole battle would do can't be known.)
+- `tools/next-battles.mjs --load n` tries the rule at n million and prints each group's ships / fought → survived. `tools/test-world.mjs`:
+  whole when under the limit (scenario unchanged), a quarter-size battle against the whole one, lost ships adding up, a group too small
+  to send a ship, real starting places.
+- **Replay sent**: `world-forge-fought-at-one-38th.html`.
+- **Not done yet**: the optimisations that may change a battle a little (his words above). Next.
+
 **A battle too big for the server's memory (owner, 27 Dec 2026 08:34: "this is a great change! a battle finally crashed the server can you
 optimize some more so it would not crash", with a balance download of 08:32 Sydney)**, on `v3-dev`, **not live yet** (nor is the entry
 below: `main` was still b8b0d05, so the crash was on the old code).

@@ -39,7 +39,7 @@ import {
   autoOf, autoPlan, autoDomeAt, autoVatAt, setAutoBuild, setAutoWorld, addAutoRule, setAutoRule, removeAutoRule, setAutoPirate, setAutoPirateAgain, AUTO_EVERY_MIN,
 } from '../world/world.js';
 import { MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, PIRATE_REST_MIN, TRADE_BASE, RESOURCE_VALUE, TOLL_SHARE, CLONES_PER_VAT, shipyardPrice, MERCHANT_YARD_MULT, merchantYardPrice, VATS_PER_FREE_VAT, BOT_INCOME_MULT } from '../shared/economy.js';
-import { readBattle, shipColors, battleOptions } from '../world/battleSetup.js';
+import { readBattle, shipColors, stampReplay, battleOptions } from '../world/battleSetup.js';
 import { fleetPosition } from '../world/routes.js';
 import { PlanetSprites, planetLook } from './planetArt.js';
 import { openArrange, arrangeOpen, arrangeInfo, arrangeFocus } from './arrange.js';
@@ -4077,6 +4077,8 @@ const battleShips = (B) => B.players ? B.players.reduce((t, q) => t + (q.ships |
 const battleDestroyed = (B) => B.players ? B.players.reduce((t, q) => t + (q.lost || 0), 0) : (B.lost || []).reduce((t, n) => t + (n || 0), 0);
 const ordinal = (n) => `${n}${[11, 12, 13].includes(n % 100) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
 /** Credits, short: 950 cr, 12.4k cr, 3.1M cr. */
+// A battle too big to work out whole was fought smaller (battleSetup.js scaleGroups, 27 Dec 2026): its line in the list says so.
+const scaleNote = (B) => (B.scale > 1 ? ` · fought at 1/${B.scale >= 10 ? Math.round(B.scale) : Math.round(B.scale * 10) / 10} size` : '');
 const fmtCr = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e4 ? `${(n / 1e3).toFixed(n >= 1e5 ? 0 : 1)}k` : fmt(n)) + ' cr';
 let sizeCache = { n: -1, last: -1, sorted: [] };
 /** { tier, label, ships, destroyed, rank, of } for a battle log entry, compared with every battle in the galaxy. */
@@ -4173,8 +4175,8 @@ function renderCombat() {
       const B = e.battle, side = (k) => `${fmt(B.ships[k])} ships, ${fmt(B.ships[k] - B.survived[k])} lost (${fmt(B.lost[k])} cr)`;
       const att = (B.attackers || [B.attacker]).map((a) => esc(playerName(world, a))).join(' + ');
       nums = B.players && B.players.length > 2
-        ? `${B.players.map((q) => `${q.id === null ? 'Militia' : esc(playerName(world, q.id))}: ${fmt(q.ships)} ships, ${fmt(q.ships - q.survived)} lost`).join(' · ')} · ${B.seconds} s`
-        : `${att}: ${side(0)} · ${B.defender === null ? 'Militia' : esc(playerName(world, B.defender))}${(B.defenders || []).length > 1 ? ' and allies' : ''}: ${side(1)} · ${B.seconds} s`;
+        ? `${B.players.map((q) => `${q.id === null ? 'Militia' : esc(playerName(world, q.id))}: ${fmt(q.ships)} ships, ${fmt(q.ships - q.survived)} lost`).join(' · ')} · ${B.seconds} s${scaleNote(B)}`
+        : `${att}: ${side(0)} · ${B.defender === null ? 'Militia' : esc(playerName(world, B.defender))}${(B.defenders || []).length > 1 ? ' and allies' : ''}: ${side(1)} · ${B.seconds} s${scaleNote(B)}`;
     } else if (e.capture?.yards) nums = `${e.capture.yards} shipyard${e.capture.yards > 1 ? 's' : ''} destroyed`;
     const can = e.battle && hasReplay(e.battle.id);
     const sz = battleSize(e.battle);
@@ -4399,7 +4401,7 @@ async function fight(ev, plan) {
   const computeMs = performance.now() - t0;
   const result = readBattle(b, B);
   const rep = b.toReplay();
-  rep.meta.colors = shipColors(B);
+  stampReplay(rep, B);
   const entry = applyEvent(world, ev, plan, result);
   if (entry?.battle) await replays.put({ id: entry.battle.id, t: entry.t, bytes: packReplay(rep.meta, rep.cols), computeMs, sides, teams: teamNames(B), title: B.title || `${B.passing ? 'Ambush' : 'Battle'} of ${P.name}` });
   $('fight').hidden = true;

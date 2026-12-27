@@ -61,7 +61,7 @@ export function battleBalance(b, scen) {
   const groups = scen.groups.map((g) => {
     let dealt = 0, taken = 0;
     const takenBy = {}, lostTo = {};
-    for (let k = g.start; k < g.start + g.n; k++) {
+    for (let k = g.start; k < g.start + (g.m ?? g.n); k++) { // (g.m: the ships of it that fought, in a battle fought smaller)
       dealt += b.dealt[k];
       for (let t = 0; t < nT; t++) taken += H[k * M + t];
       let tot = 0;

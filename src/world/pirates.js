@@ -33,7 +33,7 @@ import { BOUNTY_MAX, MERCHANT_SHIPS, VATS_PER_FREE_VAT, PIRATE_REST_MIN } from '
 import { tradeOn, quoteTrip, fleetOf, merchantsLeave } from './trade.js';
 import { log, hostile, allied, playerName, worthOf, siegeParties, countShips, designOf, newBattleId } from './world.js';
 import { makeBattleScenario } from './battleSetup.js';
-import { BATTLE_MAX_TIME } from './rules.js';
+import { BATTLE_MAX_TIME, BATTLE_LOAD_MAX } from './rules.js';
 import { needTech } from './research.js';
 import { noteEarn, noteSpend, noteCount, noteBounty } from './stats.js';
 import { yardN } from './yards.js';
@@ -281,7 +281,7 @@ export function planAmbush(world, planetId) {
   // The seed comes from the departure time, not world.nextId (10 Dec 2026): orders that go through while a battle is
   // fought (server/game.mjs actDuringBattle) may use up ids, and the ambush must stay the same battle.
   const battle = makeBattleScenario(groups, (id) => designOf(world, id), (world.seed * 1000003 + Math.floor((P.mnext ?? world.clock) / 60000) * 131 + P.id * 7) >>> 0,
-    { teams, campOf, camps: teams, guestCamps: [], layout: null, campHostile: pairs });
+    { teams, campOf, camps: teams, guestCamps: [], layout: null, campHostile: pairs, maxLoad: BATTLE_LOAD_MAX });
   closeIn(battle, AMBUSH_GAP);
   const owners = [owner, ...waiting.map(() => PIRATE)];
   Object.assign(battle, {
@@ -440,7 +440,7 @@ export function ambushEnds(world, planetId, plan, result) {
   const sum = (side, k) => per.filter((q) => q.side === side).reduce((s, q) => s + q[k], 0);
   const battle = {
     id: newBattleId(world), attacker: PIRATE, leader: PIRATE, attackers: [PIRATE], defender: owner, defenders: [owner], won: !!winner, winner: winner ? PIRATE : owner,
-    passing: false, captured: false, seconds: result.seconds, ships: [sum(0, 'ships'), sum(1, 'ships')], survived: [sum(0, 'survived'), sum(1, 'survived')],
+    passing: false, captured: false, seconds: result.seconds, ...(result.scale > 1 ? { scale: result.scale } : {}), ships: [sum(0, 'ships'), sum(1, 'ships')], survived: [sum(0, 'survived'), sum(1, 'survived')],
     value: [sum(0, 'value'), sum(1, 'value')], lost: [sum(0, 'lost'), sum(1, 'lost')], target: P.id, players: per, camps: B.camps, bounty, pirates: true,
     title: B.title,
   };

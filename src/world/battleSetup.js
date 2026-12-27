@@ -26,11 +26,62 @@ import { armedShip } from '../sim/battle.js';
  */
 const CAMP_GAP = 200; // blocks between neighbouring camps' nearest ships at the start (3+ camps)
 
+// A battle too big to work out is fought smaller (owner, 27 Dec 2026: "The actual solution will be to reduce numbers of both sizes so
+// the ratio is the same but the fight can resolve"). Its size is its load: every ship's blocks + SHIP_LOAD a ship (a thousand small
+// ships cost the server about what 0.9M blocks of giants do, by his own battles' times). Past opts.maxLoad every side's ships are
+// divided by the same number (scale = load / maxLoad) and readBattle multiplies what happened back up.
+export const SHIP_LOAD = 900;
+const BLOCKS_OF = new WeakMap();
+function designLoad(d) {
+  let n = BLOCKS_OF.get(d);
+  if (n === undefined) { n = 0; for (let i = 0; i < d.cells.length; i++) if (d.cells[i]) n++; BLOCKS_OF.set(d, n); }
+  return n + SHIP_LOAD;
+}
+/** The load of a battle between these groups (see SHIP_LOAD). */
+export function battleLoad(groups, designOf) {
+  let load = 0;
+  for (const g of groups) if (g.n > 0) load += g.n * designLoad(designOf(g.design));
+  return load;
+}
+/**
+ * How many of each group fight when the battle is scaled down: null if it is small enough, else { scale, m: [per group] }.
+ * Every group gets n / scale ships, rounded, what the rounding leaves over carried on to the side's next group of the same design
+ * (a design split over several stacks is rounded once, not once a stack). A design with too few ships on a side to send one doesn't
+ * fight (readBattle gives it its side's fate). An admiral's own ship always fights. Every side has at least one ship.
+ * (Tried first: carrying the leftover on by load across designs. A third of a giant rounded up then took 37 small ships off the
+ * next group: all 71 of Leigh's Mini Cube 2 in "please?".)
+ */
+export function scaleGroups(groups, designOf, maxLoad) {
+  if (!(maxLoad > 0)) return null;
+  const load = battleLoad(groups, designOf);
+  if (load <= maxLoad) return null;
+  const scale = load / maxLoad, m = [], carry = new Map(), has = new Map(), best = new Map();
+  groups.forEach((g, i) => {
+    const t = g.team ?? g.side;
+    if (!(g.n > 0)) { m.push(0); return; }
+    let k;
+    if (g.flag) k = g.n;
+    else { const key = `${t}|${g.design}|${g.fixed ? 1 : 0}`, want = g.n / scale + (carry.get(key) || 0); k = Math.max(0, Math.min(g.n, Math.round(want))); carry.set(key, want - k); }
+    m.push(k);
+    has.set(t, (has.get(t) || 0) + k);
+    const b = best.get(t);
+    if (b === undefined || g.n * designLoad(designOf(g.design)) > groups[b].n * designLoad(designOf(groups[b].design))) best.set(t, i);
+  });
+  for (const [t, i] of best) if (!has.get(t)) m[i] = 1;
+  return { scale, m };
+}
+
 export function makeBattleScenario(groups, designOf, seed, opts = null) {
   const r = mulberry32(seed * 7703 + 11);
   const designs = [], index = new Map();
   const out = [], ships = [], fixedInfo = new Map(); // fixed ship → { wid, owner }, for arranged defences
-  for (const g of groups) {
+  // A battle too big to work out: fewer ships of every group (g.m of its g.n). Every ship is still given its place below, exactly
+  // as in the whole battle, and the ones that don't fight are taken out at the end (`out`): the fleets start as far apart and as
+  // spread out as they really are, only thinner, so the sides meet when they would have and each ship faces 1/scale of the guns.
+  // (Laid out as a smaller fleet the 31 ships standing for 1,197 raiders at World Forge were dead in 30 s, before a rift opened.)
+  const scaled = scaleGroups(groups, designOf, opts?.maxLoad);
+  for (let gi = 0; gi < groups.length; gi++) {
+    const g = groups[gi];
     if (g.n <= 0) continue;
     // An admiral's own stance / start position (18 Dec 2026): the same design again with those, so ships sharing it keep theirs.
     const key = g.stance || g.place ? `${g.design}|${g.stance || ''}|${g.place || ''}` : g.design;
@@ -40,15 +91,19 @@ export function makeBattleScenario(groups, designOf, seed, opts = null) {
       designs.push(key === g.design ? d : { ...d, ...(g.stance ? { stance: g.stance } : {}), ...(g.place ? { place: g.place } : {}) });
     }
     const team = g.team ?? g.side;
-    out.push({ ...g, team, start: ships.length });
+    const m = scaled ? scaled.m[gi] : g.n;
+    out.push(scaled ? { ...g, team, start: ships.length, m } : { ...g, team, start: ships.length });
     for (let k = 0; k < g.n; k++) {
+      const fights = m === g.n || Math.floor(((k + 1) * m) / g.n) > Math.floor((k * m) / g.n); // m of the n, evenly through them
       if (!g.fixed) {
         const sh = g.flag ? { design: index.get(key), team, flag: true } : g.merchant ? { design: index.get(key), team, cargo: true } : { design: index.get(key), team };
         if (g.dmgK) { sh.dmgK = g.dmgK; sh.hpK = g.hpK; } // 3.0: an admiral's bonus for his own fleet (world.js admiralBonus)
+        if (!fights) sh.out = true;
         ships.push(sh);
         continue;
       }
       const sh = { design: index.get(key), team, fixed: true };
+      if (!fights) sh.out = true;
       fixedInfo.set(sh, { wid: g.design, owner: g.owner });
       ships.push(sh);
     }
@@ -73,6 +128,14 @@ export function makeBattleScenario(groups, designOf, seed, opts = null) {
   // Defences the world's owner has arranged (opts.layout = layoutAt(world, P), owner, 20 Nov 2026) stand where
   // they were put; the rest go in the usual rows, outside the arranged ones.
   const { placed, loose } = assignSpots(fixedShips, (sh) => fixedInfo.get(sh), opts?.layout);
+  const done = (scen) => {
+    if (!scaled) return scen;
+    let at = 0;
+    for (const g of scen.groups) { g.start = at; at += g.m; } // (groups are in ship order)
+    scen.ships = scen.ships.filter((sh) => !sh.out);
+    scen.scale = scaled.scale;
+    return scen;
+  };
   // Each camp's fleet layout first, in the same order and with the same random draws as always:
   // attackers first, the world's camp last.
   const order = [];
@@ -99,7 +162,7 @@ export function makeBattleScenario(groups, designOf, seed, opts = null) {
   }
   if (sides) {
     lineUp(sides, camps, designs, fixedShips, placed, loose);
-    return { designs, ships, groups: out, seed, teams: opts ? opts.teams : 2 };
+    return done({ designs, ships, groups: out, seed, teams: opts ? opts.teams : 2 });
   }
   // Two camps: head on, 220 out (as always).
   const angle = new Map();
@@ -121,7 +184,7 @@ export function makeBattleScenario(groups, designOf, seed, opts = null) {
       s.a = (phi + Math.PI) % (2 * Math.PI); // facing the world
     });
   }
-  return { designs, ships, groups: out, seed, teams: opts ? opts.teams : 2 };
+  return done({ designs, ships, groups: out, seed, teams: opts ? opts.teams : 2 });
 }
 
 // Three or more camps (owner, 2 Dec 2026: "the largest attacker (by cost) and world defender should always
@@ -607,7 +670,7 @@ export function layoutDefences(fixed, designs, attackAngles, nCamps = attackAngl
 
 /** Battle options for a scenario: how many sides and which pairs fight (scen.hostile: [[a, b], ...]). */
 export function battleOptions(scen) {
-  const horrors = scen.horrors > 0 ? { horrors: scen.horrors } : {}; // 8 Dec 2026: horrors holding the world fight from the start
+  const horrors = scen.horrors > 0 ? { horrors: scen.scale > 1 ? Math.max(1, Math.round(scen.horrors / scen.scale)) : scen.horrors } : {}; // 8 Dec 2026: horrors holding the world fight from the start (27 Dec: fewer in a battle fought smaller)
   if (!scen.hostile) return { teams: scen.teams || 2, ...horrors };
   const set = new Set(scen.hostile.map(([a, b]) => `${a}|${b}`));
   return { teams: scen.teams, hostile: (a, b) => set.has(a < b ? `${a}|${b}` : `${b}|${a}`), ...horrors };
@@ -615,7 +678,14 @@ export function battleOptions(scen) {
 
 /** For the replay: [start, n, colour] per group, so the viewer draws each ship in its owner's colour. */
 export function shipColors(scen) {
-  return scen.groups.filter((g) => g.color).map((g) => [g.start, g.n, g.color]);
+  return scen.groups.filter((g) => g.color && (g.m ?? g.n) > 0).map((g) => [g.start, g.m ?? g.n, g.color]);
+}
+
+/** What a replay is told about its battle: each group's colour, and that it was fought smaller (meta.scale; the viewer says so). */
+export function stampReplay(rep, scen) {
+  rep.meta.colors = shipColors(scen);
+  if (scen.scale > 1) rep.meta.scale = Math.round(scen.scale * 100) / 100;
+  return rep;
 }
 
 /**
@@ -627,14 +697,24 @@ export function shipColors(scen) {
 export function readBattle(battle, scen) {
   const nT = battle.nT || 2, alive = new Array(nT).fill(0);
   const H = battle.hitBy, M = H ? H.length / Math.max(1, battle.shipCount) : 0;
+  // A battle fought smaller (scen.scale, group.m of its n ships fought; 27 Dec 2026): what happened to the m is multiplied back up to
+  // the n. A group none of whose ships fought shares the fate of its player's ships on that side (or of the whole side).
+  const fate = new Map(); // 'team' and 'team|owner' → { m, survived, killedBy, unclaimed } of the ships that fought
+  const tell = (key, m, survived, killedBy, unclaimed) => {
+    let f = fate.get(key);
+    if (!f) fate.set(key, (f = { m: 0, survived: 0, killedBy: new Array(nT).fill(0), unclaimed: 0 }));
+    f.m += m; f.survived += survived; f.unclaimed += unclaimed;
+    for (let t = 0; t < nT; t++) f.killedBy[t] += killedBy[t];
+  };
   const groups = scen.groups.map((g) => {
+    const m = g.m ?? g.n;
     let survived = 0;
     // killedBy[t]: how many of this group's lost ships side t destroyed, each lost ship shared out by the
     // damage each enemy side did to it (owner, 29 Nov 2026: bounty by ships destroyed). unclaimed: lost
     // ships no enemy damaged (e.g. blown up by their own cook-offs).
     const killedBy = new Array(nT).fill(0);
     let unclaimed = 0, dealt = 0, cargoLeft = 0, vatsLeft = 0, escaped = 0; // merchant ships: cargo hold / vat blocks still there
-    for (let k = g.start; k < g.start + g.n; k++) {
+    for (let k = g.start; k < g.start + m; k++) {
       const e = battle.byId[k];
       if (battle.dealt) dealt += battle.dealt[k] || 0; // damage it did to enemy ships (3.0: admirals' share of the kills)
       if (g.merchant && e.escaped) { survived++; escaped++; cargoLeft += e.cargoLeft; vatsLeft += e.vatsLeft; continue; } // got away from the pirates
@@ -649,16 +729,40 @@ export function readBattle(battle, scen) {
       if (tot > 0) for (let t = 0; t < nT; t++) killedBy[t] += H[k * M + t] / tot;
       else unclaimed++;
     }
-    if (H) { g = { ...g, killedBy: killedBy.map((x) => Math.round(x * 1000) / 1000), unclaimed }; }
-    if (battle.dealt) g = { ...g, dealt: Math.round(dealt) };
-    if (g.merchant) g = { ...g, holdsLeft: cargoLeft / 100, vatsLeft: vatsLeft / 100, escaped }; // in whole 10x10 units' worth
-    alive[g.team ?? g.side] += survived;
+    const team = g.team ?? g.side;
+    if (g.m !== undefined) { // fought smaller: back up to its real numbers
+      tell(String(team), m, survived, killedBy, unclaimed); tell(`${team}|${g.owner}`, m, survived, killedBy, unclaimed);
+      if (m > 0) {
+        const f = g.n / m, lostM = m - survived;
+        survived = Math.min(g.n, Math.round(survived * f));
+        const lf = lostM > 0 ? (g.n - survived) / lostM : 0; // (so that the lost ships still add up)
+        for (let t = 0; t < nT; t++) killedBy[t] *= lf;
+        unclaimed *= lf; dealt *= f; cargoLeft *= f; vatsLeft *= f; escaped = Math.min(g.n, Math.round(escaped * f));
+      }
+    }
+    return { g, team, m, survived, killedBy, unclaimed, dealt, cargoLeft, vatsLeft, escaped };
+  }).map((r) => {
+    let { g, survived, killedBy, unclaimed } = r;
+    if (g.m === 0) { // none of it fought: as its player's ships on that side fared, else as the side did
+      const own = fate.get(`${r.team}|${g.owner}`), f = own && own.m > 0 ? own : fate.get(String(r.team));
+      if (f && f.m > 0) {
+        survived = Math.min(g.n, Math.round((g.n * f.survived) / f.m));
+        const lostM = f.m - f.survived, lf = lostM > 0 ? (g.n - survived) / lostM : 0;
+        killedBy = f.killedBy.map((x) => x * lf); unclaimed = f.unclaimed * lf;
+        if (lostM <= 0 && survived < g.n) survived = g.n;
+      } else survived = g.n;
+    }
+    if (H) { g = { ...g, killedBy: killedBy.map((x) => Math.round(x * 1000) / 1000), unclaimed: g.m !== undefined ? Math.round(unclaimed * 1000) / 1000 : unclaimed }; }
+    if (battle.dealt) g = { ...g, dealt: Math.round(r.dealt) };
+    if (g.merchant) g = { ...g, holdsLeft: r.cargoLeft / 100, vatsLeft: r.vatsLeft / 100, escaped: r.escaped }; // in whole 10x10 units' worth
+    alive[r.team] += survived;
     return { ...g, survived };
   });
   const routed = Array.from(battle.routedTeams || [], Number);
   const holds = (side) => groups.some((g) => g.side === side && g.survived > 0 && !routed[g.team ?? g.side]);
   const attackerWon = holds(0) && !holds(1);
   // 8 Dec 2026: interdimensional horrors (their own side): how many came through and how many are still alive at the end.
-  const horrors = battle.hT >= 0 ? { spawned: battle.hSpawned, left: battle.hN } : null;
-  return { attackerWon, routed, groups, seconds: Math.round(battle.tick * 0.1), ...(horrors ? { horrors } : {}) };
+  const K = scen.scale > 1 ? scen.scale : 1;
+  const horrors = battle.hT >= 0 ? { spawned: Math.round(battle.hSpawned * K), left: Math.round(battle.hN * K) } : null;
+  return { attackerWon, routed, groups, seconds: Math.round(battle.tick * 0.1), ...(K > 1 ? { scale: Math.round(K * 100) / 100 } : {}), ...(horrors ? { horrors } : {}) };
 }

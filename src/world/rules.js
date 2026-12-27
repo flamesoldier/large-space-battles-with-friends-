@@ -35,6 +35,13 @@ export const MIN_FLEET_SPEED = 0.5;
 // testing). The designer's test battle and Battle simulator use the same limit.
 export const BATTLE_MAX_TIME = 900;
 
+// A battle bigger than this is fought smaller (owner, 27 Dec 2026: "reduce numbers of both sizes so the ratio is the same but the fight
+// can resolve"): its load is every ship's blocks + 900 a ship (battleSetup.js SHIP_LOAD), and past this every side's ships are divided
+// by the same number, load / this, and the result multiplied back up. His "please?" was 49M, the World Forge battle that crashed the
+// server 382M. 0 = never. (tools try other sizes with setBattleLoadMax.)
+export let BATTLE_LOAD_MAX = 10e6;
+export function setBattleLoadMax(v) { BATTLE_LOAD_MAX = v; }
+
 // When a fleet reaches a world it means to attack (or defenders bar its way), the battle waits
 // this long so reinforcements from both sides can arrive and join in. Game minutes.
 // 2.0: 180 (owner, 18 Nov 2026; 1.0: 30), two build cycles, so each side gets two waves of

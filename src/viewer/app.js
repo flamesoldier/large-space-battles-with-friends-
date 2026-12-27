@@ -144,6 +144,10 @@ async function show(bytes) {
     const mmss = (ticks) => { const s = Math.round(ticks * m.dt); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
     document.querySelector('.brand span').textContent = `Too big to record whole: the replay stops at ${mmss(m.meta.ticks)}. The battle went on to ${mmss(m.meta.cut.ticks)}.`;
   }
+  if (m.meta.scale > 1) { // a battle too big to work out whole, fought smaller (battleSetup.js scaleGroups, 27 Dec 2026)
+    const el = document.querySelector('.brand span'), k = m.meta.scale >= 10 ? Math.round(m.meta.scale) : Math.round(m.meta.scale * 10) / 10;
+    el.textContent = `Fought at 1/${k} of its size: each ship here stands for about ${k}.` + (m.meta.cut ? ' ' + el.textContent : '');
+  }
   buildSides(model.teams, pendingNames);
   if (model.meta.horror && model.meta.horror.team < model.teams) { // 8 Dec 2026: the interdimensional horrors' own side
     const box = document.querySelectorAll('.sides .side')[model.meta.horror.team];

@@ -11,6 +11,7 @@
 //   --until s  stop each battle after s battle seconds (a quick comparison of the same stretch, old code against new: the same
 //              "mark" printed means every ship is in the same place with the same damage)
 //   --prof a:b:file[,a:b:file]  profile only battle seconds a to b (the late, slow part of a long battle) into file (.cpuprofile, for prof-top)
+//   --load n   fight battles over n million load smaller (rules.js BATTLE_LOAD_MAX; 0 = whole), to try the rule at other sizes
 //   --replay-max n  stop recording the replay at n MB (battle.js REPLAY_MAX is 1,500), to try that on a small battle
 //   --phases   with each progress line, the ms a tick spent in each part of the step (damage, fighters, firing, rifts, shots, the rest)
 //   --every k  fight with every k-th ship of each design on each side only (a small copy of a huge battle with the same designs, to
@@ -20,13 +21,14 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { upgradeWorld, advanceTo, dueEvent, planEvent, applyEvent } from '../src/world/world.js';
 import { Battle, DT } from '../src/sim/battle.js';
-import { readBattle, shipColors, battleOptions } from '../src/world/battleSetup.js';
+import { readBattle, shipColors, stampReplay, battleOptions } from '../src/world/battleSetup.js';
 import { packReplay } from '../src/shared/replayFormat.js';
 import { guessBattle } from '../server/lookAhead.mjs';
 
 const args = process.argv.slice(2);
 const flag = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const N = Number(flag('--n', 1)), SKIP = Number(flag('--skip', 0)), HOURS = Number(flag('--hours', 6));
+if (args.includes('--load')) (await import('../src/world/rules.js')).setBattleLoadMax(Number(flag('--load', 0)) * 1e6);
 const PHASES = args.includes('--phases'), PROF = flag('--prof', null), EVERY = Number(flag('--every', 1));
 const LIST = args.includes('--list'), UNTIL = Number(flag('--until', 0)), OUT = flag('--out', null);
 
@@ -50,7 +52,7 @@ for (let guard = 0; guard < 200000; guard++) {
     for (const s of B.ships) count[s.design]++;
     const blocks = per.reduce((x, b, i) => x + b * count[i], 0);
     const big = per.map((b, i) => [b, count[i], B.designs[i].name]).filter((x) => x[1]).sort((p, q) => q[0] * q[1] - p[0] * p[1]).slice(0, 4);
-    console.log(`#${k} +${((ev.at - clock0) / 60000).toFixed(0)} min (event ${guard})  ${B.title || world.planets[B.planet]?.name || ''}: ${B.ships.length} ships, ${(blocks / 1e6).toFixed(2)}M blocks; `
+    console.log(`#${k} +${((ev.at - clock0) / 60000).toFixed(0)} min (event ${guard})  ${B.title || world.planets[B.planet]?.name || ''}: ${B.ships.length} ships, ${(blocks / 1e6).toFixed(2)}M blocks${B.scale ? ` (fought at 1/${B.scale.toFixed(1)}: really ${B.groups.reduce((x, g) => x + g.n, 0)} ships)` : ''}; `
       + big.map(([b, n, name]) => `${n} × ${name} (${b})`).join(', '));
     if (!LIST && k >= SKIP && fought < N) {
       fought++;
@@ -83,6 +85,7 @@ for (let guard = 0; guard < 200000; guard++) {
       const surv = {};
       if (EVERY > 1) b.teamAlive.forEach((n, t) => { surv[t] = n; }); else
       for (const g of res.groups) surv[g.team ?? g.side] = (surv[g.team ?? g.side] || 0) + g.survived;
+      if (B.scale && EVERY <= 1) console.log('   by group (ships, fought, survived): ' + res.groups.map((g) => `${g.team}: ${(world.designs[g.design]?.name || g.design).slice(0, 22)} ${g.n}/${g.m}→${g.survived}`).join('; '));
       let dead = 0;
       dead = b.R.bdT.n; // (every block destroyed or gone with a wreck is recorded; unless the replay was cut short)
       // Every ship's place and every block's health, as one short mark: the same mark from old code and new means the same battle shot for shot.
@@ -92,7 +95,7 @@ for (let guard = 0; guard < 200000; guard++) {
       console.log(`   fought ${(b.tick * DT).toFixed(0)} s in ${(ms / 1000).toFixed(1)} s (${(ms / b.tick).toFixed(0)} ms a tick), survivors ${JSON.stringify(surv)}, blocks destroyed ${dead}, ${(process.memoryUsage().rss / 1e9).toFixed(1)} GB`);
       if (OUT) {
         const rep = b.toReplay();
-        rep.meta.colors = shipColors(B);
+        stampReplay(rep, B);
         const bytes = packReplay(rep.meta, rep.cols);
         writeFileSync(OUT, bytes);
         console.log(`   replay ${(bytes.length / 1e6).toFixed(1)} MB → ${OUT}`);

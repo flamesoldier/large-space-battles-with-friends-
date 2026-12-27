@@ -54,7 +54,7 @@ export * from './research.js'; // research tree (7 Dec 2026)
 import { traitBountyMult } from './traits.js';
 export * from './traits.js'; // species traits (12 Dec 2026)
 import { backfillStats, backfillFeats, noteCount, finalize, noteIncome, noteBuilt, noteCapture, noteBattle, playerStats, setupMoney, moneyOf, noteEarn, noteSpend } from './stats.js';
-import { HOUR_MS, MIN_FLEET_SPEED, NEUTRAL_COLOR, PLAYER_COLORS, CHOOSABLE_COLORS, RECOLOR, COLOR_SWAP, COLOR_SWAP2, MIN_PLAYERS, MAX_PLAYERS, BATTLE_MAX_TIME, BATTLE_HOLD_MIN, LOCK_HOURS, PLAN_FAIR, PLAN_NOTICE_HOURS, SPACE_VS_LANE, PLANET_SPACING, ARRIVE_TOGETHER_MIN } from './rules.js';
+import { HOUR_MS, MIN_FLEET_SPEED, NEUTRAL_COLOR, PLAYER_COLORS, CHOOSABLE_COLORS, RECOLOR, COLOR_SWAP, COLOR_SWAP2, MIN_PLAYERS, MAX_PLAYERS, BATTLE_MAX_TIME, BATTLE_LOAD_MAX, BATTLE_HOLD_MIN, LOCK_HOURS, PLAN_FAIR, PLAN_NOTICE_HOURS, SPACE_VS_LANE, PLANET_SPACING, ARRIVE_TOGETHER_MIN } from './rules.js';
 
 export const YARD_MS = SHIPYARD_INTERVAL_MIN * 60 * 1000;
 export const HOLD_MS = BATTLE_HOLD_MIN * 60 * 1000;
@@ -3377,7 +3377,7 @@ export function planEvent(world, ev, { lite = false } = {}) {
   }
   // lite (tools/sim-war.mjs): the groups without placing every ship, for stand-in battles of very large fleets
   const battle = lite ? { groups, seed: (world.seed * 1000003 + s.id * 131) >>> 0 } : makeBattleScenario(groups, (id) => designOf(world, id), (world.seed * 1000003 + s.id * 131) >>> 0,
-    { teams: eff.length, campOf, camps: nCamps, guestCamps, layout: layoutAt(world, P.id),
+    { teams: eff.length, campOf, camps: nCamps, guestCamps, layout: layoutAt(world, P.id), maxLoad: BATTLE_LOAD_MAX,
       // which camps are at war, so a battle of 3+ camps can line them up (see battleSetup.js)
       campHostile: owners.flatMap((a, i) => owners.map((b, j) => (i < j && hostile(world, a, b) ? [campOf[i], campOf[j]] : null)).filter(Boolean)) });
   const attackers = owners.filter((o) => !defends(o));
@@ -3696,6 +3696,7 @@ function siegeEnds(world, s, plan, result) {
   const battle = {
     id: `b${newId(world)}`, attacker: won ? winner : s.leader, leader: s.leader, attackers, defender: P.owner, defenders, won,
     winner, passing, captured: won, seconds: result.seconds, ships, survived, value, lost, target: P.id, players: per,
+    ...(result.scale > 1 ? { scale: result.scale } : {}), // fought smaller (battleSetup.js scaleGroups, 27 Dec 2026): each ship in it stood for this many
     camps: B.camps || 2, bounty,
     ...(result.horrors ? { horrors: { ...result.horrors, won: horrorsWin } } : {}), // 8 Dec 2026
   };

@@ -22,7 +22,7 @@ import { endReport, noteBattle, finalize } from '../src/world/stats.js';
 import { leaderboardHTML, sortRows, LB_COLS } from '../src/galaxy/leaderboard.js';
 import { AWARDS, honoursOf } from '../src/galaxy/awards.js';
 import { endCardHTML } from '../src/galaxy/endCard.js';
-import { readBattle, makeBattleScenario, battleOptions, shipColors, fleetSpots } from '../src/world/battleSetup.js';
+import { readBattle, makeBattleScenario, battleOptions, shipColors, fleetSpots, battleLoad } from '../src/world/battleSetup.js';
 import { mulberry32 } from '../src/shared/rng.js';
 import { makeFlagship, flagshipBudget, levelFor, admiralBonusFor, BOONS, BOON_KEYS } from '../src/shared/flagship.js';
 import { Battle } from '../src/sim/battle.js';
@@ -685,6 +685,40 @@ const resolve = (scen) => {
   const speed = w.designs[r.yard.design].speed;
   console.log(`  engine-less battleship speed: ${speed.toFixed(2)}`);
   if (speed < 0.5) ok(!sendFleet(w, 0, w.players[0].home, w.players[1].home, { [r.yard.design]: 1 }).ok, 'immobile ships stay home');
+}
+
+// ---- a battle too big to work out is fought smaller, the same on both sides, and read back at its real numbers (27 Dec 2026)
+{
+  const d = makeDesign('destroyer', 4), small = makeDesign('corvette', 5);
+  const groups = [{ side: 0, owner: 0, design: 'x', n: 300 }, { side: 0, owner: 0, design: 's', n: 7 }, { side: 0, owner: 0, design: 'x', n: 1, flag: true }, { side: 1, owner: 1, design: 'x', n: 100 }];
+  const of = (id) => (id === 's' ? small : d);
+  const whole = makeBattleScenario(groups, of, 7), load = battleLoad(groups, of);
+  ok(whole.scale === undefined && whole.groups.every((g) => g.m === undefined) && whole.ships.length === 408, 'with no size limit a battle is fought whole, its scenario as before');
+  ok(JSON.stringify(makeBattleScenario(groups, of, 7, { teams: 2, campOf: [1, 0], camps: 2, maxLoad: load })) === JSON.stringify(makeBattleScenario(groups, of, 7, { teams: 2, campOf: [1, 0], camps: 2 })), 'a battle at the limit is fought whole');
+  const scen = makeBattleScenario(groups, of, 7, { teams: 2, campOf: [1, 0], camps: 2, maxLoad: load / 4 });
+  const m = scen.groups.map((g) => g.m);
+  console.log(`  a battle of ${groups.map((g) => g.n).join(' + ')} ships at a quarter of its size: ${m.join(' + ')} fight (scale ${scen.scale.toFixed(2)})`);
+  ok(Math.abs(scen.scale - 4) < 1e-9 && m[0] === 75 && m[3] === 25 && m[2] === 1 && m[1] === 2, 'every group at a quarter, the admiral\'s own ship still there');
+  ok(scen.ships.length === m.reduce((a, b) => a + b, 0) && scen.groups.every((g, i) => g.n === groups[i].n && g.start === m.slice(0, i).reduce((a, b) => a + b, 0)), 'the groups keep their real numbers and know which ships are theirs');
+  const at = new Set(whole.ships.map((sh) => `${sh.team}|${sh.x.toFixed(3)}|${sh.y.toFixed(3)}`));
+  ok(scen.ships.every((sh) => at.has(`${sh.team}|${sh.x.toFixed(3)}|${sh.y.toFixed(3)}`) && sh.out === undefined), 'the ships that fight start where they would in the whole battle');
+  const b = new Battle({ designs: scen.designs, ships: scen.ships, seed: scen.seed, ...battleOptions(scen) });
+  b.run();
+  const r = readBattle(b, scen), bw = new Battle({ designs: whole.designs, ships: whole.ships, seed: whole.seed });
+  bw.run();
+  const rw = readBattle(bw, whole);
+  console.log(`  fought whole: survivors ${rw.groups.map((g) => g.survived).join(' / ')}; at a quarter: ${r.groups.map((g) => g.survived).join(' / ')}`);
+  ok(r.scale === 4 && r.attackerWon === rw.attackerWon && r.groups.every((g) => g.survived >= 0 && g.survived <= g.n && Number.isInteger(g.survived)), 'the result is in real ships and the same side wins');
+  ok(r.groups.every((g) => Math.abs(g.killedBy.reduce((a, x) => a + x, 0) + g.unclaimed - (g.n - g.survived)) < 0.02), 'every lost ship is still somebody\'s kill');
+  ok(Math.abs(r.groups[0].survived - rw.groups[0].survived) / 300 < 0.25 && Math.abs(r.groups[3].survived - rw.groups[3].survived) / 100 < 0.25, 'and about as many come home as in the whole battle');
+  // a group too small to send a ship shares its side's fate
+  const g2 = [{ side: 0, owner: 0, design: 'x', n: 200 }, { side: 0, owner: 0, design: 's', n: 1 }, { side: 1, owner: 1, design: 'x', n: 40 }];
+  const s2 = makeBattleScenario(g2, of, 3, { teams: 2, campOf: [1, 0], camps: 2, maxLoad: battleLoad(g2, of) / 10 });
+  const b2 = new Battle({ designs: s2.designs, ships: s2.ships, seed: s2.seed, ...battleOptions(s2) });
+  b2.run();
+  const r2 = readBattle(b2, s2);
+  ok(s2.groups[1].m === 0 && r2.groups[1].survived === (r2.groups[0].survived * 2 >= 200 ? 1 : 0), 'a lone small ship that did not fight comes home if most of its side did');
+  ok(shipColors({ groups: s2.groups.map((g) => ({ ...g, color: '#fff' })) }).every(([start, n]) => n > 0 && start + n <= s2.ships.length), 'replay colours go by the ships that fought');
 }
 
 // ---- a routed defender loses (bug: 300 vs 100 ended by rout was recorded as a defender win)
