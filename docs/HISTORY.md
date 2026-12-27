@@ -51,6 +51,11 @@ stops firing at all")**, on `v3-dev`, **not live yet**. The size it starts at (`
   whole when under the limit (scenario unchanged), a quarter-size battle against the whole one, lost ships adding up, a group too small
   to send a ship, real starting places.
 - **Replay sent**: `world-forge-fought-at-one-38th.html`.
+- **His answers (27 Dec, 12:10)**: the size: "Players are not going to like smaller battles so it should only be reduced by a small amount
+  and ony when needed fought at 1/2.5 doesn't sound too bad" → `BATTLE_LOAD_MAX` **20M** (was my 10M; a full 15-minute battle at 20M takes
+  about 16 minutes to work out here), to be raised each time battles get faster. The tracked weight sums of the speed work: "Faster is
+  alot better I don't mind battles changing a bit as long as they look similar as battles are cool now so keep it for sure" → kept. The
+  replay cut-off at 1.5 GB: yes.
 - **Not done yet**: the optimisations that may change a battle a little (his words above). Next.
 
 **A battle too big for the server's memory (owner, 27 Dec 2026 08:34: "this is a great change! a battle finally crashed the server can you

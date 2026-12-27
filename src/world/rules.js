@@ -39,7 +39,7 @@ export const BATTLE_MAX_TIME = 900;
 // can resolve"): its load is every ship's blocks + 900 a ship (battleSetup.js SHIP_LOAD), and past this every side's ships are divided
 // by the same number, load / this, and the result multiplied back up. His "please?" was 49M, the World Forge battle that crashed the
 // server 382M. 0 = never. (tools try other sizes with setBattleLoadMax.)
-export let BATTLE_LOAD_MAX = 10e6;
+export let BATTLE_LOAD_MAX = 20e6;
 export function setBattleLoadMax(v) { BATTLE_LOAD_MAX = v; }
 
 // When a fleet reaches a world it means to attack (or defenders bar its way), the battle waits
