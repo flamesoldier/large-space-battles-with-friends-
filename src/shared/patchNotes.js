@@ -8,10 +8,12 @@
 
 export const PATCH_NOTES = [
   {
-    id: '2026-12-28-late-rifts', date: '28 Dec 2026', title: 'Fixed: winning a battle and still losing the world to your own rift',
+    id: '2026-12-28-horrors-and-worlds', date: '28 Dec 2026', title: 'Leftover horrors no longer stop you taking a world',
     items: [
-      "Fixed: if a Doomsday Rift Engine or a horror pod burst in the last few seconds of a battle that was already won, its horrors counted as undefeated and the winner couldn't take the world. Once a battle is decided, no more horrors come through.",
-      "Horrors that came through before that still have to be destroyed to win, as before.",
+      "If your fleet beats the defenders and still holds the field when the battle ends, you take the world, even if some of the horrors let loose in that battle are still alive. They fade back where they came from. Before, a single horror left meant nobody could take the world.",
+      "The battle still goes on until every horror is destroyed or the 15-minute limit is reached, and horrors that destroy every fleet still take the world for themselves.",
+      "Worlds already held by horrors work as before: destroy every one of them to take the world.",
+      "Fixed: a Doomsday Rift Engine or horror pod that burst in the last few seconds of a battle already won could still let horrors through. Once a battle is decided, no more come through.",
     ],
   },
   {

@@ -3405,6 +3405,28 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   runWorld(w, f2.fleet.arrive + HOLD_MS + 1, resolve);
   const e2 = w.log.filter((e) => e.kind === 'battle').at(-1);
   ok(e2.battle.horrors.left === 0 && M.owner === 0 && !M.horrors, `killing every horror takes the world (${e2.text})`);
+  // Horrors let loose and still alive when the battle ends don't stop the fleet holding the field from taking the world (28 Dec
+  // 2026); horrors that held the world do, like militia; and a defender still holding the field keeps it.
+  {
+    const run = (over, had) => {
+      const c = JSON.parse(JSON.stringify(w)); upgradeWorld(c);
+      const H = c.planets[c.players[1].home], from = c.planets[A.home];
+      H.garrison = [{ owner: 1, design: registerDesign(c, 1, { ...makeDesign('frigate', 5), name: 'Picket' }), n: 1 }];
+      if (had) { H.owner = null; H.garrison = []; H.horrors = 5; }
+      addShips(from, 0, fr, 5);
+      const f = sendFleet(c, 0, from.id, H.id, { [fr]: 5 });
+      ok(f.ok, `send five frigates: ${f.error}`);
+      let was = null;
+      runWorld(c, f.fleet.arrive + HOLD_MS + 1, (...a) => { const r = resolve(...a); r.horrors = { spawned: 9, left: 7 }; for (const g of r.groups) { g.survived = over(g) ? g.n : 0; } r.routed = null; was = r; return r; });
+      return { H, e: c.log.filter((x) => x.battle && x.planet === H.id).at(-1), was };
+    };
+    const a = run((g) => g.owner === 0, false);
+    ok(a.H.owner === 0 && !a.H.horrors && a.e.battle.won && /7 left when the battle ended faded back/.test(a.e.text), `horrors left over: the winner still takes the world (${a.e.text})`);
+    const b = run(() => true, false);
+    ok(b.H.owner === 1 && !b.H.horrors && !b.e.battle.won, `a defender still there keeps it (${b.e.text})`);
+    const d = run((g) => g.owner === 0, true);
+    ok(d.H.owner === null && d.H.horrors === 7 && !d.e.battle.won, `horrors holding the world keep it while any are left (${d.e.text})`);
+  }
   // Horrors loose at a player's world that beat every side there take it: Bo's home with horrors let loose and one frigate each.
   const B = w.planets[w.players[1].home];
   B.garrison = [{ owner: 1, design: registerDesign(w, 1, { ...makeDesign('frigate', 5), name: 'Picket' }), n: 1 }];

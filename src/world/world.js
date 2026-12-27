@@ -3579,7 +3579,7 @@ function horrorText(h, won, had) {
   const n = h.spawned, k = h.left, many = (x) => `${x} horror${x === 1 ? '' : 's'}`;
   if (won) return '';
   if (had > 0) return k > 0 ? `${many(n)} fought for the world; ${k} still hold${k === 1 ? 's' : ''} it.` : `All ${many(n)} holding the world were destroyed.`;
-  return k > 0 ? `${many(n)} came through; the ${k} left faded back where they came from, so nobody could take the world.` : `${many(n)} came through and ${n === 1 ? 'was' : 'were all'} destroyed.`;
+  return k > 0 ? `${many(n)} came through; the ${k} left when the battle ended faded back where they came from.` : `${many(n)} came through and ${n === 1 ? 'was' : 'were all'} destroyed.`;
 }
 
 const dimUnits = new WeakMap(); // decoded design → its count
@@ -3686,12 +3686,14 @@ function siegeEnds(world, s, plan, result) {
   const holdDef = per.filter((q) => q.id !== PIRATE && holds(q) && defends(q.id)), holdAtk = per.filter((q) => q.id !== PIRATE && holds(q) && !defends(q.id));
   const kept = holdDef.length > 0 && (!holdAtk.length || holdDef.some((d) => holdAtk.some((a) => hostile(world, d.id, a.id))));
   // Interdimensional horrors (owner, 8 Dec 2026: "to win a battle all horrors must be killed if horrors beat all sides horrors will
-  // control the planet with the amount of surviving horrors"). While any are left nobody takes the world; if no side holds the
+  // control the planet with the amount of surviving horrors"). He meant (28 Dec 2026) "they should have to be killed to finish the battle":
+  // the battle goes on while any live (battle.js), but once it is over (time limit, stalled) those left don't stop whoever holds the field
+  // from taking the world. Only horrors that already held the world keep it while any are left, like militia. If no side holds the
   // field they take it themselves (it becomes a world nobody holds, guarded by them). Horrors already holding the world stay
   // with however many are left; horrors let loose at anyone else's world who don't win fade back where they came from.
   const H = result.horrors?.left || 0, hadH = P.horrors || 0;
   const horrorsWin = H > 0 && !holdDef.length && !holdAtk.length;
-  const cands = kept || H > 0 ? [] : holdAtk.map((q) => q.id);
+  const cands = kept || (H > 0 && hadH > 0) ? [] : holdAtk.map((q) => q.id);
   const winner = pickWinner(world, s, cands, (o) => per.find((q) => q.id === o).survived);
   const won = cands.length > 0; // (winner is null only for militia rebels taking the world: 3.0 governments)
   if (P.horrors !== undefined || H > 0) { if (horrorsWin || (hadH > 0 && H > 0)) P.horrors = H; else delete P.horrors; }

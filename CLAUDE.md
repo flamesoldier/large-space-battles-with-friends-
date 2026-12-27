@@ -112,6 +112,7 @@ Battles and weapons
 - Aurora / Inferno / Umbra units **count as weapons** (26 Dec) while whole; a ship with no other gun (point defence aside) hangs back at 540 (as a 900 range) on Front line, Artillery, Skirmisher; close-in stances still go in. Check with `tools/horror-only.mjs`.
 - Only horrors left to fight (22 Dec, `HORROR_STAND`): Artillery, Skirmisher and Front line keep their stance's distance from the nearest horror; Charge, Flanker and Raider make passes through the horrors' middle as before (measured: better for them).
 - Rift engines never open on a side that has broken and run (26 Dec: one fleeing ship drew 6,000 more horrors a minute); no horror comes through once a battle is decided (28 Dec).
+- **Horrors must be killed to finish a battle, not to take the world** (28 Dec): ones left at the time limit fade back and whoever holds the field takes it; horrors already holding a world keep it while any are left; no fleet left = they take it.
 - Horror unit prices (14 Dec, from measured value): Aurora circle 8,000, Inferno gate 11,500, Umbra mirror 6,500.
 - Support abilities every 30 s, reach 800, one creature gift per ship, the angel never tops a shield up.
 - **Never regenerate the Aegis fortresses for price changes** (their prices just follow).

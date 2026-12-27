@@ -14,12 +14,24 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Leftover horrors don't stop a winner taking the world (owner, 28 Dec 2026 08:13: "The rule that all horrors must be killed to take the
+planet is not a good rule, i meant it as they should have to be killed to finish the battle makes more sense")**, on `v3-dev`, **not live
+yet**. Patch notes `2026-12-28-horrors-and-worlds`. Corrects how his 8 Dec words were read.
+- `world.js` (battle outcome): `cands` is emptied by horrors left only when they already held the world (`hadH > 0`); otherwise whoever
+  holds the field takes it as in any battle and the horrors left fade back (`horrorText`). `battle.js` already goes on while any horror
+  lives, up to the 15-minute limit or a stall: unchanged, so battles are the same shot for shot.
+- My defaults, told him: the 15-minute limit stays; horror worlds are still only taken by killing them all (they are the defenders, like
+  militia); horrors that outlive every fleet still take the world; a defender still holding the field still keeps it.
+- In his data at least three wins were lost to the old rule, all Leigh's with no defender left or only 4 running: World Forge (b28884,
+  2 of 1,855 horrors left), Anakin, my allegiance is (b43175, 42 of 4,235), FREEDOM FOR DWARVES (b46917). Past results are not changed.
+- Tests: `test-world.mjs`, winner with 7 left takes it, defender still there keeps it, horrors holding it keep it.
+
 **A won battle lost to the winner's own late rifts (owner, 28 Dec 2026 07:49, b46917 FREEDOM FOR DWARVES: "Why did Leigh lose this
-battle?")**, on `v3-dev`, **not live yet**. Patch notes `2026-12-28-late-rifts`.
+battle?")**, on `v3-dev`, **not live yet**. Patch notes: in `2026-12-28-horrors-and-worlds`.
 - Leigh (331 ships, 62.3M cr) lost nothing and Ciggith (251 ships, 0.57M) kept 4 fleeing ships, but the world stayed Ciggith's: "80 horrors
   came through; the 75 left faded back". The battle was decided at 57.3 s; it plays on 4 s (`endTick`); Leigh's 30 rifts, opened at
   30.1–32.9 s, burst from 60.1 s: 16 × 5 horrors in the last 1.2 s, and any horror left means nobody takes the world (8 Dec rule).
-- Fix: `addHorror` does nothing once `endTick` is set. The 8 Dec rule itself is unchanged. The battle up to its end is the same tick for tick.
+- Fix: `addHorror` does nothing once `endTick` is set. (The 8 Dec rule itself changed the same morning: the entry above.) The battle up to its end is the same tick for tick.
 - Fought again (`refight.mjs --seed 1`; no admiral bonuses, other seed): the same with old and new code, 213 s, all horrors destroyed,
   330 of Leigh's 331 left, he wins. Test in `test-designer.mjs`: enemies die 2 s before a rift bursts.
 - Four earlier battles in his data ended before the time limit with horrors left and may be the same (b14397, b21679, b24239, b33151):

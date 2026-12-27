@@ -1025,7 +1025,7 @@ export class Battle {
       }
     }
     // The battle is over when no two sides still in the fight are enemies. Horrors are in the fight while any live
-    // (owner, 8 Dec 2026: "to win a battle all horrors must be killed").
+    // (owner, 8 and 28 Dec 2026: "they should have to be killed to finish the battle"; ones left at the time limit don't stop a win).
     let fighting = false;
     const inFight = (t) => (t === this.hT ? this.hN > 0 : this.armed[t].length > 0 && !this.routedTeams[t]);
     for (let t = 0; t < this.nT && !fighting; t++) {
@@ -4398,7 +4398,7 @@ export class Battle {
    * Recorded as shot kind 9 with a path like a fighter's; `flash` adds the tear it comes through (explosion 15).
    */
   addHorror(x, y, ang, flash = true) {
-    if (this.hT < 0 || this.endTick >= 0) return; // the battle is decided (its last 4 s play out): none come through any more, or the winner's own late rift would cost it the world (28 Dec 2026, FREEDOM FOR DWARVES)
+    if (this.hT < 0 || this.endTick >= 0) return; // the battle is decided (its last 4 s play out): none come through any more, a winner's own late rift included (28 Dec 2026, FREEDOM FOR DWARVES)
     this.addFighter(x, y, ang, this.hT, -1, 0, -1);
     const Fi = this.Fi, i = Fi.n - 1;
     Fi.hor[i] = 1; Fi.hp[i] = HORROR.hp; Fi.cd[i] = 1 + this.rng(); Fi.gc[i] = 1 + this.rng(); Fi.ab[i] = 1 + this.rng(); // its three mouths' timers (horrorMouths)
