@@ -172,17 +172,18 @@ const OWN_CLEAR_SPEED = 6;
 // line through their own blocks before a gun fires, since a 5.6° arc slice is tens of blocks wide
 // across a 1,000-block hull and shots were leaving through a gap and flying through the far arm.
 const BIG_HULL_CELLS = 6400, TILE = 4;
-const LOOSE_CAP = 4000, LOOSE_WORK = 40000; // looseParts: squares looked at for one piece, and in all, before it gives up and floods the hull
+const LOOSE_CAP = 12000, LOOSE_WORK = 60000; // looseParts: squares looked at for one piece, and in all, before it gives up and floods the hull
 const CLEAR_CAP = 64; // buildClear: how far out the distance to the nearest hull is measured (a rift projectile's loop is up to 60 across)
 // resolveDamage looks only at the blocks a hull lost when it can (27 Dec 2026). The count of gun credits it keeps (refit's gunCost) is
 // taken down as blocks go, which is exact only while every such price is a whole number of 64ths (they all are: 6.25, 28.75…).
 const NO_TRACK = typeof process !== 'undefined' && process.env && process.env.LSB_NO_TRACK === '1'; // tests: big hulls' thrust and mass the old way (the same battle as before 27 Dec 2026, shot for shot)
 const REFIT_CHECK = typeof process !== 'undefined' && process.env && process.env.LSB_REFIT_CHECK === '1'; // tests: every quick refit is checked against a whole one
-// Fighters and horrors steer every FIGHTER_STEER ticks (27 Dec 2026; owner: "I'm happy with changing the battles if humans cant really
-// notice the difference like if ships change targets slower because they check for enemies less often"): on the tick after their place
-// is written to the replay (every MISSILE_EVERY ticks: the viewer joins those places with straight lines anyway), turning that many
-// ticks' worth at once. Every tick still: keeping off hulls and each other (fighterWall, horrorBody), a creature in the middle of a
-// breath, combo or strike, and anything the tick before pushed off its course or held at a wall. LSB_FIGHTER_STEER=1: every tick, as before.
+// Fighters with nothing to dogfight steer every FIGHTER_STEER ticks (27 Dec 2026; owner: "I'm happy with changing the battles if
+// humans cant really notice the difference like if ships change targets slower because they check for enemies less often"): on the
+// tick after their place is written to the replay (every MISSILE_EVERY ticks: the viewer joins those places with straight lines
+// anyway), turning that many ticks' worth at once. Every tick still: keeping off hulls (fighterWall), a fighter with a hull or wreck
+// ahead, going round a big hull or at a wall, a fighter after an enemy fighter or horror, and every horror (at first they steered
+// every third tick too: fleets then seemed to clear horrors more slowly, see HISTORY.md). LSB_FIGHTER_STEER=1: every tick, as before.
 const FIGHTER_STEER = typeof process !== 'undefined' && process.env && process.env.LSB_FIGHTER_STEER ? Math.max(1, Number(process.env.LSB_FIGHTER_STEER) | 0) : MISSILE_EVERY;
 const STEER_PHASE = 1 % FIGHTER_STEER;
 const FAST_REFIT = Object.keys(BLOCKS).every((t) => !(BLOCKS[t].cost > 0) || Number.isInteger(BLOCKS[t].cost * 64) || isThruster(Number(t)));
@@ -485,7 +486,7 @@ export class Battle {
     this.track = new Map(); // big hull that has lost blocks → its thrust and mass sums, kept up to date (blocks.js thrustTrack)
     this._thrList = new Map(); // design → its thruster cells
     this.clr = null; this.clrT = -1; this.clrV = 0; this.clrX0 = 0; this.clrX1 = -1; this.clrY0 = 0; this.clrY1 = -1; // how far each grid cell is from any hull (buildClear)
-    this._stK = 1; this._bent = false; this._again = false; // updateFighters → steerFighter / horrorBody (FIGHTER_STEER)
+    this._stK = 1; this._again = false; // updateFighters → steerFighter / horrorBody (FIGHTER_STEER)
     this._gone = null; this._goneFor = null; // resolveDamage: the blocks makeChunk takes off the ship being looked at
     this.stamp = new Int32Array(8192);
     this.stampGen = 1;
@@ -3203,10 +3204,11 @@ export class Battle {
 
   /** A horror's three mouths, each with its own reload (Fi.cd, Fi.gc, Fi.ab: a horror uses none of them otherwise). */
   horrorMouths(i) {
-    const Fi = this.Fi, T = [Fi.cd, Fi.gc, Fi.ab];
+    const Fi = this.Fi;
     for (let m = 0; m < HORROR_MOUTHS; m++) {
-      if ((T[m][i] -= DT) > 0) continue;
-      T[m][i] = this.horrorBolt(i, m) ? HORROR.cooldown * (0.85 + 0.3 * this.rng()) : 0.2;
+      const T = m === 0 ? Fi.cd : m === 1 ? Fi.gc : Fi.ab;
+      if ((T[i] -= DT) > 0) continue;
+      T[i] = this.horrorBolt(i, m) ? HORROR.cooldown * (0.85 + 0.3 * this.rng()) : 0.2;
     }
   }
 
@@ -4557,9 +4559,9 @@ export class Battle {
       if (Fi.ln[i] > 0) Fi.ln[i]--;
       else {
         const hr = Fi.hor[i], st = Fi.st[i], k = (st & 127) + 1;
-        if (k >= FIGHTER_STEER || st > 127 || (this.now - Fi.t0[i]) % FIGHTER_STEER === STEER_PHASE || (hr >= 2 && Fi.sv[i] > 0)) { this._stK = k > FIGHTER_STEER ? FIGHTER_STEER : k; this.steerFighter(i); Fi.st[i] = this._again ? 128 : 0; }
+        if (hr !== 0 || Fi.ft[i] >= 0 || k >= FIGHTER_STEER || st > 127 || (this.now - Fi.t0[i]) % FIGHTER_STEER === STEER_PHASE) { this._stK = k > FIGHTER_STEER ? FIGHTER_STEER : k; this.steerFighter(i); Fi.st[i] = this._again ? 128 : 0; }
         else Fi.st[i] = k;
-        if (hr) { this.horrorBody(i); if (this._bent) Fi.st[i] |= 128; }
+        if (hr) this.horrorBody(i);
         else if (this.fighterWall(i)) Fi.st[i] |= 128;
       }
       Fi.x[i] += Fi.vx[i] * DT; Fi.y[i] += Fi.vy[i] * DT;
@@ -4704,7 +4706,7 @@ export class Battle {
    */
   horrorBody(i) {
     const Fi = this.Fi, H = Fi.hor[i] === 4 ? WITCH : Fi.hor[i] === 3 ? DRAGON : Fi.hor[i] === 2 ? ANGEL : HORROR, R = H.r + HORROR_SKIN, x = Fi.x[i], y = Fi.y[i]; // angels (11 Dec 2026) too: same body size
-    let px = x + Fi.vx[i] * DT, py = y + Fi.vy[i] * DT, bent = false;
+    let px = x + Fi.vx[i] * DT, py = y + Fi.vy[i] * DT;
     for (let pass = 0; pass < 3; pass++) { // other bodies give way first, so the push off a hull has the last word (13 Dec 2026: a horror squeezed
       // between another horror and a stream of debris was pushed back into a chip)
       let moved = false;
@@ -4729,11 +4731,10 @@ export class Battle {
         const Rs = o.kind === 0 && !o.fixed ? R + Math.min(2, o.turn * DT * Math.max(o.bhw, o.bhh)) : R;
         const g = this.hullGap(o, qx, qy);
         if (g >= Rs) return;
-        px += this._hnx * (Rs - g); py += this._hny * (Rs - g); moved = true; bent = true; // off a hull: it steers again next tick (FIGHTER_STEER)
+        px += this._hnx * (Rs - g); py += this._hny * (Rs - g); moved = true;
       });
       if (!moved) break;
     }
-    this._bent = bent;
     let vx = (px - x) / DT, vy = (py - y) / DT;
     const sp = Math.hypot(vx, vy), cap = H.speed * HORROR_SHOVE;
     if (sp > cap) { vx *= cap / sp; vy *= cap / sp; }

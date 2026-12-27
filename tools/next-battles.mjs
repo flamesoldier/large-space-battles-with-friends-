@@ -11,6 +11,9 @@
 //   --until s  stop each battle after s battle seconds (a quick comparison of the same stretch, old code against new: the same
 //              "mark" printed means every ship is in the same place with the same damage)
 //   --prof a:b:file[,a:b:file]  profile only battle seconds a to b (the late, slow part of a long battle) into file (.cpuprofile, for prof-top)
+//   --side t --horrors n   only side t's ships, against n horrors holding the field: how fast a fleet clears horrors (the battle's
+//              length; what a change to fighters, horrors or guns must not make worse: a slower clear is a longer, dearer battle)
+//   --seed n   add n to each battle's seed: the same fleets, another roll of the dice (a change that may alter battles: compare several)
 //   --load n   fight battles over n million load smaller (rules.js BATTLE_LOAD_MAX; 0 = whole), to try the rule at other sizes
 //   --replay-max n  stop recording the replay at n MB (battle.js REPLAY_MAX is 1,500), to try that on a small battle
 //   --phases   with each progress line, the ms a tick spent in each part of the step (damage, fighters, firing, rifts, shots, the rest)
@@ -32,6 +35,7 @@ const N = Number(flag('--n', 1)), SKIP = Number(flag('--skip', 0)), HOURS = Numb
 if (args.includes('--load')) (await import('../src/world/rules.js')).setBattleLoadMax(Number(flag('--load', 0)) * 1e6);
 const PHASES = args.includes('--phases'), PROF = flag('--prof', null), EVERY = Number(flag('--every', 1));
 const AUDIT = args.includes('--audit'), aud = [0, 0, 0, 0];
+const SIDE = Number(flag('--side', -1)), HORRORS = Number(flag('--horrors', 0));
 const LIST = args.includes('--list'), UNTIL = Number(flag('--until', 0)), OUT = flag('--out', null);
 
 const raw = JSON.parse(readFileSync(args[0], 'utf8'));
@@ -50,6 +54,7 @@ for (let guard = 0; guard < 200000; guard++) {
   if (plan.kind === 'battle') {
     const B = plan.battle, k = seen++;
     if (EVERY > 1 && !LIST) { const c = new Map(); B.ships = B.ships.filter((s) => { const key = `${s.team}:${s.design}`, n = c.get(key) || 0; c.set(key, n + 1); return n % EVERY === 0; }); }
+    if (SIDE >= 0 && !LIST) B.ships = B.ships.filter((s) => s.team === SIDE);
     const per = B.designs.map(blocksOf), count = new Array(B.designs.length).fill(0);
     for (const s of B.ships) count[s.design]++;
     const blocks = per.reduce((x, b, i) => x + b * count[i], 0);
@@ -59,7 +64,7 @@ for (let guard = 0; guard < 200000; guard++) {
     if (!LIST && k >= SKIP && fought < N) {
       fought++;
       const t0 = performance.now();
-      const b = new Battle({ designs: B.designs, ships: B.ships, seed: B.seed, maxTime: B.maxTime, ...battleOptions(B), replayMax: Number(flag('--replay-max', 0)) * 1e6 });
+      const b = new Battle({ designs: B.designs, ships: B.ships, seed: B.seed + Number(flag('--seed', 0)), maxTime: B.maxTime, ...battleOptions(B), ...(HORRORS > 0 ? { horrors: HORRORS } : {}), replayMax: Number(flag('--replay-max', 0)) * 1e6 });
       let last = t0, lastTick = 0, session = null, pi = 0;
       const ph = {}, PH = { resolveDamage: 'damage', updateFighters: 'fighters', fire: 'fire', stepRifts: 'rifts', updateProjectiles: 'shots', think: 'think', move: 'move', teamStats: 'stats', recordShoves: 'shoves', buildTeamGrids: 'side grids', buildClear: 'clear map', recordTracks: 'tracks', resolveCookoffs: 'cook-offs' };
       if (PHASES) { const gb = b.grid.build; ph.grid = 0; b.grid.build = function (x, y) { const t = performance.now(), r = gb.call(this, x, y); ph.grid += performance.now() - t; return r; }; }

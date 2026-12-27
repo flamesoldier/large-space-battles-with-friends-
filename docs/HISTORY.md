@@ -14,6 +14,39 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**More speed looked for, and a lesson: a cheaper tick is not a cheaper battle (owner, 27 Dec 2026 15:11: "currently it's paused and I
+don't want to run into more issues can you work on more optimisation while we can before we make all that live")**, on `v3-dev`, **not
+live yet**.
+- **Kept (the same battle, same mark)**: `LOOSE_CAP` 4,000 → 12,000 and `LOOSE_WORK` 40,000 → 60,000 (`looseParts`: a giant whose
+  loose-piece search gave up was flooded whole, 1.7 ms a time, 1.8 a tick in "please?"; now almost never: 6.4 → 3.9 ms a tick for the
+  search and floods together, mark `820338b0e94f0cf2` both ways); `horrorMouths` no longer makes a list for every horror every tick.
+- **Changed back: horrors steer every tick again, and so does a fighter that is after an enemy fighter or horror.** Only fighters with
+  nothing to dogfight (flying to a ship, circling one) steer every third tick (`FIGHTER_STEER`). Rhodehedron Gardens (159,000 fighters)
+  side by side: 442 s → 366 s. Why: "please?" fought whole at 1/9.8 with other seeds (new `--seed`), ships Leigh keeps of 241:
+  every tick 169, 129, 109, 170, 158, 159, 109, 148 (mean 144; three of the eight over before the 15 minutes); everything every third
+  tick 129, 139, 119, 119, 138, 109 (mean 126; none over early). Not certain (one battle's seeds scatter ±25) but the wrong way, and
+  a fleet that clears its horrors more slowly loses more ships and makes a longer, dearer battle.
+- **Tried and taken out again** (each made a tick cheaper; together they made battles dearer): lines of fire looked at again at most
+  once a second for a damaged ship (refit's 64 checks a gun were 5% of a tick); a horror finding its nearest ship from the list of
+  armed ships, not the grid with every wreck in it (2%); smaller cells for the grid of creatures' bodies; a wreck tested against a
+  giant's squares every other tick; two giants' overlap worked out once for the pair (and, first, kept for two ticks). With all of
+  them a tick of "please?" at 1/2.5 was about a fifth cheaper (28 s of samples for 20 s of battle, was 36). But Leigh's fleet at
+  1/4.9 against 700 horrors and nothing else (new `--side 1 --horrors 700`), six seeds, seconds to kill them all: old code 344 (318,
+  407, 529, 326, 257, 227); with these 474 (355, 490, 330, 687, 439, 546), for the same compute. "please?" whole at 1/9.8, six
+  seeds: Leigh keeps 102 (was 126), 218 s of compute a battle (was 170). One at a time the scatter hid which: lines of fire alone
+  366 s, the horror's search alone 391 s. Not found out; none kept. (The code as tried is not in the repo.)
+- **The lesson, now a rule**: a change that may alter a battle is judged on whole battles over several seeds, not on the time of a
+  tick: `tools/next-battles.mjs <save> --n 1 --load 5 --seed k` (ships kept, compute) and `--load 10 --side 1 --horrors 700 --seed k`
+  (seconds to clear the horrors). One run of either says nothing: the same battle with another seed differs by ±25 ships, ±100 s.
+- **Where the time still goes** ("please?" at 1/2.5, the minutes after the enemy is gone: 80 giants, 2,000 horrors, 10,000 fighters,
+  5,000-11,000 wrecks; no one thing): fighters and horrors 36-40% (steering 10-13, horrors keeping off hulls and each other 8, guns
+  looking for a fighter or horror 6-9), damage 17-19 (which pieces came loose 8, refit's lines of fire 5), giants against giants'
+  squares 8, guns 10. Exact ways left to try: refit's lines of fire only for the guns whose blocking block died (an index from block
+  to guns), the giants' square test by rows.
+- Checked as it now stands: Leigh's fleet against 700 horrors, six seeds: the very same six battles as the code before any steering change (318, 407, 529, 326, 257, 227 s: every fighter there has a horror to chase). Romaine Reserve with `LSB_FIGHTER_STEER=1`: mark `32be0a8455d14b85` as before.
+- `tools/next-battles.mjs`: `--seed`, `--side t --horrors n`, `--audit`, horrors and rifts in the progress line.
+- **Replay sent**: `romaine-reserve-new-steering.html` again, with the steering as it now is.
+
 **Second round of speed, battles allowed to change a little (owner, 27 Dec 2026: "I'm happy with changing the battles if humans cant really
 notice the difference like if ships change targets slower because they check for enemies less often… players will notice only when ships do
 something really stupid like firing backwards or a inside block of a ship blows up because ships are inside one another or its stops firing
@@ -29,7 +62,7 @@ at all")**, on `v3-dev`, **not live yet**.
   next live one: on a shot-up 400,000-square giant that walk was 14% of Rhodehedron Gardens (9,765 ships firing at one defender). Now a list
   of the hull's live squares (kept per hull, made again when a third have died) and a binary search: the same block every time
   (same mark `5d3b69f440acb21f` before and after; `LSB_REFIT_CHECK=1` checks each against the walk).
-- **Fighters and horrors steer every third tick** (`FIGHTER_STEER`, battle.js; `Fi.st`): the tick after their place is written to the
+- **Fighters and horrors steer every third tick** (changed later the same day, entry above: now only fighters with nothing to dogfight) (`FIGHTER_STEER`, battle.js; `Fi.st`): the tick after their place is written to the
   replay (the viewer joins those places with straight lines anyway), turning three ticks' worth at once; how often they look for prey
   or a new target is unchanged (`% n < sk`). Every tick still: keeping off hulls and each other (`fighterWall`, `horrorBody`), a creature
   in a breath, combo or strike, and anything with a hull or wreck ahead, on its way round a big hull, at a wall or just pushed off a hull.
