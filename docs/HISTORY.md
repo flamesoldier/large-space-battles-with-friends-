@@ -16,7 +16,7 @@ the end still applies.
 
 **Flak looks at outer blocks only, and fighters spread out (owner, 28 Dec 2026 21:37, passing on his player Alex: a "frontier" of outer
 blocks so area effects like flak need only a proximity check instead of ray tracing; for fighters a flow-field-like idea, "forces resisting
-or pushing them further from congested points")**, on `v3-dev`, **not live yet**. Patch notes `2026-12-28-fighters-spread`.
+or pushing them further from congested points")**, **live 28 Dec 2026, 22:29 Sydney** ("if all of this is just savings and no cost, good job! make it like"). Patch notes `2026-12-28-fighters-spread`.
 - **What was there**: flak has been an area effect since 21 Nov, but walked a line from every block in its circle (radius 35, up to ~4,900
   squares a hull) to see if it was hidden. Ships already follow flow fields round forts (`navField`), fighters round their own side's
   big hulls (`markField`); nothing kept fighters off each other. Bench 1,000 v 1,000: `raycast` 1% of the time, `sweep` 5%.
