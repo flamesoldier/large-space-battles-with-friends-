@@ -14,6 +14,25 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Flak looks at outer blocks only, and fighters spread out (owner, 28 Dec 2026 21:37, passing on his player Alex: a "frontier" of outer
+blocks so area effects like flak need only a proximity check instead of ray tracing; for fighters a flow-field-like idea, "forces resisting
+or pushing them further from congested points")**, on `v3-dev`, **not live yet**. Patch notes `2026-12-28-fighters-spread`.
+- **What was there**: flak has been an area effect since 21 Nov, but walked a line from every block in its circle (radius 35, up to ~4,900
+  squares a hull) to see if it was hidden. Ships already follow flow fields round forts (`navField`), fighters round their own side's
+  big hulls (`markField`); nothing kept fighters off each other. Bench 1,000 v 1,000: `raycast` 1% of the time, `sweep` 5%.
+- **Flak** (`flakBurst`, battle.js): a block whose three neighbours on the burst's side all live is hidden for certain: skipped before any distance
+  or line; each row only inside the circle. No list of outer blocks kept (nothing to keep up to date as blocks die). Same marks as the old
+  code (`tools/flak-fighters.mjs` flak f594e2c958aacfd5, both cc481e5b93cab7de with `--no-spread`). A burst 77 -> 24 us (66 -> 22 in
+  "both"); flak-heavy against giants 31% -> 13% of the time, the battle 1.93 -> 1.46 s; ordinary battles: too little flak to notice.
+- **Fighters** (`FIGHTER_SPREAD`, `buildCrowd`, `crowdBend`): each side's fighters added up in 6-block squares once a tick; a steering fighter bends
+  its heading sideways (at most 0.6 rad, half that in a dogfight) away from the friends round it. Not while going round a big hull
+  (`fighterDetour`) or clear of a hull ahead. Creatures not touched. `FIGHTER_SPREAD.on` = false: the old way.
+- **Measured**: fighters within 2 blocks of a friend 21.3% -> 9.4% (carriers), 20.6% -> 4.9% (carriers and flak). `weapon-roles --only bay`, 4 seeds,
+  old -> new: swarm -0.89 -> -0.94, capitals -0.77 same, artillery -0.84 -> -0.79, mixed -0.57 -> -0.60, PD wall 0.03 -> 0.00, missiles and shielded same.
+  Mirror match, 200 seeds: side 1 wins 96 -> 107 (chance), length 417 -> 414 s, compute 1.51 -> 1.65 s (carriers only: the worst case).
+  Fighters inside a hull ~1% both ways, 96% of it in their first second, leaving their own carrier; the rest ~0.04% of fighter time.
+- **Not done**: missile blasts and cannon explosions (few percent at most; missile blasts reach inside hulls on purpose).
+
 **Nearest war first (owner, 28 Dec 2026 15:50: "my player flamesolider(not flamesoldier) says his admiral is going half way across the galaxy
 instead of fighting closer to home"; with a screenshot)**, **live 28 Dec 2026, 16:19 Sydney** ("We may aswell try, make it live!"; 8 h is my default, he may want it changed). Patch notes `2026-12-28-nearest-war`.
 - **Cause** (screenshot: Nathan Shrosbree at Kaluxnar II, Attack Rowans Bastion, "not following orders for now: the shipyards at Xanarmir…"):

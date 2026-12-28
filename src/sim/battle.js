@@ -132,6 +132,10 @@ const FIGHTER_HUNT = 400, FIGHTER_NEAR = 80, FIGHTER_SAMPLE = 16, FIGHTER_LOOK =
 const FIGHTER_BURN = 1.3; // a fighter chasing an enemy fighter out of its gun range flies this much faster (catches up, then dogfights)
 const DETOUR_M = 30; // blocks round a big hull's grid in which a fighter with that hull in its way heads for a corner of it (fighterDetour, 14 Dec 2026)
 const DETOUR_R = 8, MARK_CELL = 4, MARK_TICKS = 20, MARK_MAX = 96, MARK_AHEAD = 3; // markField: squares of margin round the grid; marks this many squares apart share a map, kept this long; maps kept at once; squares a fighter looks along the way
+// Fighters spread out (28 Dec 2026; a player's idea, Alex: forces pushing units out of congested spots, not exact collisions). Each side's
+// fighters are added up in squares `cell` blocks across; a steering fighter bends its heading sideways, at most `bend` radians, away from
+// the friends in the squares round it closer than `gap` on average (crowdBend). No fighter is ever compared with another.
+export const FIGHTER_SPREAD = { on: true, cell: 6, bend: 0.6, gap: 9 };
 const FIGHTER_BEND = 30; // circling: blocks off the wanted distance from the hull at which a fighter turns fully in or out (1 Dec 2026)
 // Spacing between ships (see Battle.spacing): hull gap they try to keep, how hard it bends
 // their heading and slides them sideways, and how often it's refreshed.
@@ -478,6 +482,7 @@ export class Battle {
     this.newChunks = []; // wrecks made last tick: not in the grid the ships move by yet (see refreshNear)
     this.shoved = []; // debris pushed by ships since its last shove record
     this.cookoffs = []; // world x, y pairs of heavy-laser blocks destroyed this tick
+    this.crK = null; this.crS = null; this.crU = null; this.crN = 0; // fighters added up by squares (buildCrowd)
     this.flakPops = []; // ship, cell pairs of flak cannon blocks destroyed this tick
     this.rifts = []; // open rifts (rift engine): { e, w, x, y, n, seed, rec, t0, alive, px, py } (see fireRift, stepRifts)
     this._rp = { x: 0, y: 0, vx: 0, vy: 0, r: 0, rr: 0, grow: 0 };
@@ -3787,12 +3792,23 @@ export class Battle {
       if (!this.canDamage(e, team)) continue;
       const dx = x - e.x, dy = y - e.y;
       if (dx * dx + dy * dy > (R + e.radius) ** 2) continue;
-      const gx = dx * e.c + dy * e.s + e.w * 0.5, gy = -dx * e.s + dy * e.c + e.h * 0.5, r = Math.ceil(R);
-      for (let j = Math.max(0, Math.floor(gy) - r); j <= Math.min(e.h - 1, Math.floor(gy) + r); j++)
-        for (let i = Math.max(0, Math.floor(gx) - r); i <= Math.min(e.w - 1, Math.floor(gx) + r); i++) {
-          const c = j * e.w + i;
-          if (!e.types[c] || e.hp[c] <= 0) continue;
-          const d = Math.hypot(i + 0.5 - gx, j + 0.5 - gy);
+      const gx = dx * e.c + dy * e.s + e.w * 0.5, gy = -dx * e.s + dy * e.c + e.h * 0.5, w = e.w, h = e.h;
+      // The hull's outer blocks only (28 Dec 2026; a player's idea, Alex: a "frontier"). The three blocks beside this one on the burst's
+      // side all live = the line to the burst starts through one of them, so flakHidden would say hidden: skipped on three
+      // reads, before any distance or line. And only the part of each row inside the circle. The same blocks take the same damage.
+      for (let j = Math.max(0, Math.floor(gy - R - 0.5)), j1 = Math.min(h - 1, Math.ceil(gy + R)); j <= j1; j++) {
+        const oy = j + 0.5 - gy, half = R * R - oy * oy;
+        if (half <= 0) continue;
+        const hx = Math.sqrt(half), sy = oy > 0 ? -1 : 1, edge = j + sy < 0 || j + sy >= h;
+        for (let i = Math.max(0, Math.floor(gx - hx - 0.5)), i1 = Math.min(w - 1, Math.ceil(gx + hx)); i <= i1; i++) {
+          const c = j * w + i, types = e.types, hp = e.hp; // read afresh: damageCell may give the hull its own (ownHull)
+          if (!types[c] || hp[c] <= 0) continue;
+          const ox = i + 0.5 - gx, sx = ox > 0 ? -1 : 1;
+          if (!edge && i + sx >= 0 && i + sx < w && ox * ox + oy * oy > 2.3) {
+            const a = c + sx, b = c + sy * w, q = b + sx;
+            if (hp[a] > 0 && hp[b] > 0 && hp[q] > 0 && types[a] && types[b] && types[q]) continue;
+          }
+          const d = Math.hypot(ox, oy);
           if (d >= R) continue;
           // The first block on each line from the burst takes the full damage, no drop-off; blocks behind
           // it are shielded (owner, 21 Nov 2026: "does 40 damage to the first block in its explosion
@@ -3801,6 +3817,7 @@ export class Battle {
           const dmg = peak * (FRAG_VS[e.types[c]] ?? 1);
           if (dmg > 0) this.damageCell(e, c, Math.min(dmg, e.hp[c]), sm);
         }
+      }
     }
     if (this.fobjs.length && this.fFoe[team]) {
       const Fi = this.Fi;
@@ -4583,6 +4600,7 @@ export class Battle {
     for (let t = 0; t < this.nT; t++) for (const o of this.foes[t]) this.fFoe[t] += cnt[o];
     if (this.friendlyFire) for (let t = 0; t < this.nT; t++) this.fFoe[t] = Fi.n;
     this.fgrid.build(objs, 0);
+    if (FIGHTER_SPREAD.on) this.buildCrowd();
     { // each side's enemies, and the bodies, in grids of their own (see fgF in the constructor)
       const n = Fi.n, fr = this.fr, team = Fi.team;
       for (let t = 0; t < this.nT; t++) {
@@ -5027,6 +5045,7 @@ export class Battle {
         want = Math.atan2(-this._hny, -this._hnx) + dir * (Math.PI / 2 - Math.max(-0.7, Math.min(0.7, (g - F.orbit) / FIGHTER_BEND)));
       }
     }
+    if (!hor && detour === null && this.crN && (tg || prey >= 0)) want += this.crowdBend(x, y, want, team, dir) * (prey >= 0 ? 0.5 : 1);
     if (casting && tg) want = Math.atan2(tg.y - y, tg.x - x); // a witch faces the ship she's firing at
     if (breathing) { const bt = Fi.ft[i] >= 0 ? this.byId[Fi.ft[i]] : null; if (bt && !bt.dead) want = Math.atan2(bt.y + Fi.ly[i] - y, bt.x + Fi.lx[i] - x); } // a dragon faces the spot it breathes at
     // Keep out of hulls and wrecks (owner: no flying through ships and debris; real collisions would
@@ -5066,6 +5085,50 @@ export class Battle {
     if (breathing) Fi.hd[i] = a;
     Fi.vx[i] = Math.cos(a) * speed; Fi.vy[i] = Math.sin(a) * speed;
     this._again = o !== null || detour !== null; // a hull or wreck ahead, or on its way round one: it steers again next tick (FIGHTER_STEER)
+  }
+
+  /**
+   * Each side's fighters (not creatures, not those still in their carrier) added up by FIGHTER_SPREAD.cell squares: how many and the sums
+   * of their places, in a hashed table (a square whose slot another holds is left out: only a push missed). 28 Dec 2026.
+   */
+  buildCrowd() {
+    const Fi = this.Fi, n = Fi.n, S = FIGHTER_SPREAD.cell;
+    if (!this.crK || this.crK.length < n * 4) {
+      const m = 1 << Math.max(12, Math.ceil(Math.log2(n * 4 + 1)));
+      this.crK = new Float64Array(m).fill(-1); this.crS = new Float64Array(m * 3); this.crU = new Int32Array(m); this.crN = 0;
+    }
+    const K = this.crK, V = this.crS, U = this.crU, mask = K.length - 1;
+    for (let k = 0; k < this.crN; k++) K[U[k]] = -1;
+    let used = 0;
+    for (let i = 0; i < n; i++) {
+      if (Fi.hor[i] || Fi.rt[i] >= 0) continue;
+      const cx = Math.floor(Fi.x[i] / S) + 32768, cy = Math.floor(Fi.y[i] / S) + 32768, key = (cx * 65536 + cy) * 16 + Fi.team[i];
+      const h = (Math.imul(cx, 73856093) ^ Math.imul(cy, 19349663) ^ Math.imul(Fi.team[i] + 1, 83492791)) & mask, v = h * 3;
+      if (K[h] === -1) { K[h] = key; U[used++] = h; V[v] = 0; V[v + 1] = 0; V[v + 2] = 0; }
+      else if (K[h] !== key) continue;
+      V[v]++; V[v + 1] += Fi.x[i]; V[v + 2] += Fi.y[i];
+    }
+    this.crN = used;
+  }
+
+  /** How far (radians) a fighter at (x, y) heading `want` bends sideways out of the friends round it (FIGHTER_SPREAD). */
+  crowdBend(x, y, want, team, dir) {
+    const S = FIGHTER_SPREAD.cell, G = FIGHTER_SPREAD.gap, K = this.crK, V = this.crS, mask = K.length - 1;
+    const cx = Math.floor(x / S) + 32768, cy = Math.floor(y / S) + 32768, tk = Math.imul(team + 1, 83492791);
+    const sx = -Math.sin(want), sy = Math.cos(want); // to its side
+    let push = 0;
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+      const kx = cx + a, ky = cy + b, h = (Math.imul(kx, 73856093) ^ Math.imul(ky, 19349663) ^ tk) & mask;
+      if (K[h] !== (kx * 65536 + ky) * 16 + team) continue;
+      let n = V[h * 3], mx = V[h * 3 + 1], my = V[h * 3 + 2];
+      if (!a && !b) { n--; mx -= x; my -= y; } // not itself
+      if (n < 1) continue;
+      const dx = x - mx / n, dy = y - my / n, d = Math.hypot(dx, dy);
+      if (d >= G) continue;
+      const side = d < 0.5 ? dir : (dx * sx + dy * sy) / d; // right on top of them: each to its own side
+      push += side * (1 - d / G) * Math.min(n, 4);
+    }
+    return Math.max(-1, Math.min(1, push)) * FIGHTER_SPREAD.bend;
   }
 
   /**

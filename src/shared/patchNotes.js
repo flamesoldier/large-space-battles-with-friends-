@@ -8,6 +8,14 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-28-fighters-spread', date: '28 Dec 2026', title: 'Fighters spread out, and flak is quicker to work out',
+    items: [
+      "Fighters no longer fly stacked on top of each other. They steer away from crowded spots, so a swarm looks like a swarm. Their speed, guns and health are unchanged.",
+      "Battles with lots of flak against big ships are worked out faster. Flak hits exactly the same blocks for exactly the same damage as before.",
+      "Both came from an idea by Alex. Thanks, Alex! Battles already fought are unchanged.",
+    ],
+  },
+  {
     id: '2026-12-28-nearest-war', date: '28 Dec 2026', title: 'Admirals fight closer to home',
     items: [
       "Admirals no longer cross half the galaxy for a fight. Left to decide for themselves, they look for battles within about 8 hours' flight, and only go further when every enemy is far away.",
