@@ -8,11 +8,12 @@
 
 export const PATCH_NOTES = [
   {
-    id: '2026-12-28-every-defence-stands', date: '28 Dec 2026', title: 'Your defences always turn up, even in the biggest battles',
+    id: '2026-12-28-round-up', date: '28 Dec 2026', title: 'Battles fought smaller: fewer one-off defences and giants left out',
     items: [
-      "Fixed: when a battle was too big and was fought smaller (\"fought at 1/20 size\"), a world with only one or a few of each defence could have none of them in the battle at all, and they were lost without firing a shot.",
-      "Now every defence stands in every battle, exactly where you arranged it. They are at full strength even when the fleets are fought smaller, so well-defended worlds are harder to take in the very biggest battles.",
-      "Battles fought at full size are unchanged. Battles already fought are not changed.",
+      "When a battle is too big and is fought smaller (\"fought at 1/3 size\"), a design you only had one or two of could be left out completely. Now one of it is sent whenever the rest of that side can make room for it, defences first.",
+      "To keep the fight fair, that side sends a few less of its other ships, so each side's fleet is still worth the right share of its real credits.",
+      "In the very biggest battles (1/50 size, say) a giant defence can be worth more than the whole side is allowed to send. Those can still be left out, and share the fate of the rest of their side.",
+      "Battles fought at full size are unchanged, and so are battles already fought.",
     ],
   },
   {

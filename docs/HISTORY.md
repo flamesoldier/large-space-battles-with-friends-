@@ -14,29 +14,25 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
-**Every defence stands, at full strength, in a battle fought smaller (owner, 28 Dec 2026 12:30: "my player complained he didn't have any
-defences at his world, probably the new update defences are important to have all of them as they are usually in an arrangement this is
-difficult for our ratio fix"; shown them weakened to match, 14:20: "All the defences need to be there at full strength though")**, on
-`v3-dev`, **not live yet**. Patch notes `2026-12-28-every-defence-stands`. Changes the 27 Dec rule for defences only.
-- **Cause**: `scaleGroups` rounded n / scale per design. Turducken 9: Eggvasion (b47243, Ciggith's, 92,842 ships, taken by Leigh) was fought
-  at about 1/49: 6 Doom Cubes, 10 Cubes of Death and 4 different Aegis citadels all rounded to 0, and shared their side's fate: destroyed
-  with 0 damage dealt and taken.
-- **Now** (`battleSetup.js` only; `battle.js` as before, so battles fought whole are the same): defences are never divided. Their load comes off
-  what the ships may use (biggest world then: 20 defences, 4.7M of 20M), so ships shrink a little more (1/49 -> 1/52). Only if defences alone
-  pass `DEFENCE_ROOM` (75% of the limit) do fewer stand, at least one of each. `readBattle`: their dealt damage x scale; ships too few to send
-  share the fate of the ships that fought, of the defences only if none did. Replays say "Every defence is here at full strength" (`meta.forts`).
-- **What admirals learn** (`world.js`, `notePower`): a defence in a battle at 1 / scale counts there for scale x its worth, so it isn't learned
-  as that much better everywhere. Admirals do not foresee the bonus when they choose a world to attack: not built, told him.
-- **What it does to the odds** (`tools/defence-share.mjs`, attackers left / defences left). 400 Bifurcator_H v 8 Doom Cube: whole 9% / 67%, at 1/4
-  4% / 79% (defenders hold both). 40 Bifurcator_H v 16 Forge world Flak Defense: whole 69% / 19%, attackers win; at 1/4 8% / 100%, **defenders
-  win**. The more a battle is shrunk, the bigger the defences' edge. Told him.
-- **Built first, replaced the same day** (commit d8c60e4): defences with 1 / sqrt(scale) of their health and shots, which ended closest to the
-  whole battle (Doom Cubes 13% / 63%, Forge worlds 52% / 31%). 1 / scale was far too weak (a smaller fleet's front is narrower and meets fewer
-  defences at once; weakened shots don't get through shields that refill).
-- **Not changed**: a single giant *ship* of a design can still be left out (it shares its side's fate). Told him.
-- **Replays sent**: `eggvasion-before.html`, `eggvasion-after.html` (first 84 s; Leigh v Ciggith only, defences in the usual rows as his
-  arrangement went when the world fell). Leigh still wins: at 5:00 (run stopped
-  there) all 20 defences are gone and 53,947 of his 63,356 ships are left; at 1:24 he had lost 3,408, against 54 with them weakened.
+**One-off defences and giants rounded up to 1 in a battle fought smaller, and paid for (owner, 28 Dec 2026 12:30: "my player complained he
+didn't have any defences at his world… this is difficult for our ratio fix"; 15:08, after the two versions below: "Maybe how it was is the
+best way? It would be good to round up a bit more and remove other ships to pay for it though")**, on `v3-dev`, **not live yet**. Patch
+notes `2026-12-28-round-up`.
+- **Cause**: `scaleGroups` rounds n / scale per design. Turducken 9: Eggvasion (b47243, 92,842 ships, about 1/49): all 20 of Ciggith's defences (6
+  Doom Cubes, 10 Cubes of Death, 4 different Aegis citadels) rounded to 0 and were lost with 0 damage dealt.
+- **Now** (`scaleGroups`, battleSetup.js; nothing else): counted per side and design; a design that rounds to 0 sends 1, defences first, then
+  cheapest, while the side can pay with its others down to `ROUND_UP_KEEP` 0.5 of their share; those then all send fewer in proportion (or up
+  to 1.1x if the side is short), so the side is worth its real credits / scale. An admiral's ship (always fights) is paid for too.
+- **Measured on his balance download** (91 sides worth over 0.2M in battles of the last 60 h that are over the limit): value off by 0.9% on
+  average (was 2.2%), worst 26% (was 63%); stacks of defences left out 12 -> 5, all 5 at Eggvasion; the load stays within 1% of the limit.
+  **Eggvasion can't be fixed this way**: the side's share is 2.0M, one citadel about 1M, one Doom Cube 1.7M: only 1 Cube of Death comes. Told him.
+- **A battle three ways** (4 each; 200 Bifurcator_H v 110 Goose Raiders and 4 one-off defences): whole, attackers keep 118; live rule at 1/3 (no
+  defences) 188; new at 1/3 (3 of 4 defences, the citadel too dear) 152. Value ratio 1.27 / 1.68 / 1.38.
+- **Tried first the same day, both replaced**: (1) every defence stands with 1 / sqrt(scale) of its health and shots (commit d8c60e4): closest
+  to the whole battle; he wanted them at full strength. (2) every defence at full strength (8382ec6): the defender gains more the more
+  a battle is shrunk (40 Bifurcator_H v 16 Forge world Flak Defense: attackers win whole with 69% left, lose at 1/4): "this won't work
+  afterall".
+- **Replays sent**: `rounding-before.html`, `rounding-after.html` (the battle above at 1/3).
 
 **Made live 28 Dec 2026, 08:45 Sydney (owner: "Excellent make all 4 live!")**: the four entries below (leftover horrors, late rifts,
 Commonwealth +60% income and fleet values in battle reports, defences in the Battle simulator). `main` = `v3-dev`.

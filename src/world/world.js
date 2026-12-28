@@ -3669,7 +3669,7 @@ function siegeEnds(world, s, plan, result) {
       if (g.flag || !(g.n > 0) || (g.side !== 0 && g.side !== 1)) return;
       const cost = worthOf(world, g.design), src = B.groups[i]?.design === g.design ? B.groups[i] : g, key = `${g.owner}|${g.design}`;
       const x = two[g.side].get(key) || { o: g.owner, d: g.design, value: 0, lost: 0, dealt: 0, kv: 0 };
-      x.value += g.n * cost; x.lost += (g.n - g.survived) * cost; x.dealt += g.dealt || 0; x.kv += g.n * cost * Math.sqrt((src.dmgK || 1) * (src.hpK || 1)) * (src.fixed && result.scale > 1 ? result.scale : 1); // (defences at full strength in a battle fought at 1 / scale counted for that many times their worth: not learned as how good they are, 28 Dec 2026)
+      x.value += g.n * cost; x.lost += (g.n - g.survived) * cost; x.dealt += g.dealt || 0; x.kv += g.n * cost * Math.sqrt((src.dmgK || 1) * (src.hpK || 1));
       two[g.side].set(key, x);
     });
     const sides = two.map((m) => ({ parts: [...m.values()].map((x) => ({ ...x, k: x.kv / x.value })) }));
