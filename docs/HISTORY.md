@@ -16,7 +16,7 @@ the end still applies.
 
 **Whole battles, however big (owner, 28 Dec 2026 22:34: "my game is basically over now and players are complaining about not seeing the full
 battles is there anyway at all to see the full battles? i don't care about the sacrifices by any means necessary disregards rules about
-battles having to look or be the same that doesn't matter anymore")**, on `v3-dev`, **not live yet**. Patch notes `2026-12-29-whole-battles`.
+battles having to look or be the same that doesn't matter anymore")**, **live 29 Dec 2026, 00:22 Sydney** ("That's so amazing,make it live!"). Patch notes `2026-12-29-whole-battles`.
 - **Why a second resolver**: 98 battles in his download were past the 20M limit, 20M to 9.2 billion blocks (718,583 ships, fought at 1/494).
   `battle.js` keeps every block; no speed-up reaches that. Battles within `BATTLE_LOAD_MAX` still use it, unchanged (same code).
 - **`src/sim/fleet.js` (`FleetBattle`)**: every ship, typed arrays by ship number, a step every 0.5 s. A hull is up to 24 x 24 sections with their
