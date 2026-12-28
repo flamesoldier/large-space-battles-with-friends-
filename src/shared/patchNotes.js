@@ -8,6 +8,15 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-28-auto-all-worlds', date: '28 Dec 2026', title: 'Auto build on all your worlds, and the old Commonwealth is back',
+    items: [
+      "NEW: auto build can keep a design on every world you hold: \"2 of this shipyard on all my worlds\", say. Press Auto build, then Shipyards on all worlds (merchant shipyards and defences work too), type how many each world should have, and press Auto next to the design. Leave the number blank for no limit.",
+      "Worlds you take later are included by themselves. The world with the fewest gets the next one. If a world has its own auto-build of the same design, it follows that one instead.",
+      "You can also tick On all my worlds in any Build window with Auto build ticked.",
+      "The Commonwealth is back to how it was before this morning, as you all asked: each admiral gets +5% ship damage, ship health and income for every species living on their home world. This replaces the +60% tax for each species.",
+    ],
+  },
+  {
     id: '2026-12-28-round-up', date: '28 Dec 2026', title: 'Battles fought smaller: fewer one-off defences and giants left out',
     items: [
       "When a battle is too big and is fought smaller (\"fought at 1/3 size\"), a design you only had one or two of could be left out completely. Now one of it is sent whenever the rest of that side can make room for it, defences first.",

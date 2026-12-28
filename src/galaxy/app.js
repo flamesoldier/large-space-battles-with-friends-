@@ -1445,8 +1445,8 @@ function admiralPanel(P) {
       ${admiralStatusRow(A) || admiralPlanText(A)}
       <dt>Doing now</dt><dd>${admiralWhere(A, !!admiralStatus(A))}</dd>
       <dt>Bonuses</dt><dd>${(() => { const b = admiralBonus(world, A), B = BOONS[world.planets[A.planet].boon]; const t = bonusText(b), cw = commonwealthBonus(world, A);
-        const inc = [B ? `<span style="color:${B.color}">${B.name}</span>` : '', cw.add > 0 ? `Commonwealth +${pctOf(cw.add)} income for ${cw.species} species at home` : ''].filter(Boolean).join(', ');
-        return `${t || 'none yet'}${inc ? ` <span class="hint">(incl. ${inc})</span>` : ''}<br><span class="hint">Damage and health: only the ships with the admiral, in the admiral's battles. Income: ${esc(world.planets[A.planet].name)}'s tax. Level ${A.level + 1}: +${pctOf(ADMIRAL_LEVEL_BONUS)} more of each.${govOf(world, A.owner) === 'commonwealth' ? ` Commonwealth: +${pctOf(COMMONWEALTH_SPECIES_BONUS)} more income for every species living on ${esc(world.planets[A.planet].name)}.` : ''}</span>`; })()}</dd>
+        const inc = [B ? `<span style="color:${B.color}">${B.name}</span>` : '', cw.add > 0 ? `Commonwealth +${pctOf(cw.add)} for ${cw.species} species at home` : ''].filter(Boolean).join(', ');
+        return `${t || 'none yet'}${inc ? ` <span class="hint">(incl. ${inc})</span>` : ''}<br><span class="hint">Damage and health: only the ships with the admiral, in the admiral's battles. Income: ${esc(world.planets[A.planet].name)}'s tax. Level ${A.level + 1}: +${pctOf(ADMIRAL_LEVEL_BONUS)} more of each.${govOf(world, A.owner) === 'commonwealth' ? ` Commonwealth: +${pctOf(COMMONWEALTH_SPECIES_BONUS)} more of each for every species living on ${esc(world.planets[A.planet].name)}.` : ''}</span>`; })()}</dd>
       <dt>Admiral's ship</dt><dd>${esc(D?.name ?? '?')} <span class="hint">(${fmt(worthOf(world, A.ship))} of ${fmt(flagshipBudget(A.level))} cr${A.dflt ? `, your level ${A.level} default` : A.custom ? '' : ', ready-made'})</span></dd>
       <dt>Ships with the admiral</dt><dd>${countShips(ships) ? forceText(countShips(ships), fleetValue(world, ships)) : 'no ships'}</dd>
       <dt>Whole fleet</dt><dd>${forceText(countShips(ships) + 1, fleetValue(world, ships) + worthOf(world, A.ship))}</dd>
@@ -2368,7 +2368,7 @@ $('tp-go').addEventListener('click', async () => {
 $('traitpick').addEventListener('cancel', (e) => e.preventDefault());
 
 let yardPlanet = null, yardMode = 'yard', yardEdit = null;
-let yardAutoNext = false; // the next Build window opens with Auto build ticked (from the Auto build window)
+let yardAutoNext = false; // the next Build window opens with Auto build ticked (from the Auto build window); 'all': and On all my worlds
 /** What `n` shipyards for `design` cost here now, bought one after another (2.0 saves add the crowding surcharge to each). */
 function yardsQuote(P, design, n) {
   let existing = yardListValue(P), price = 0, list = 0, surcharge = 0;
@@ -2394,17 +2394,21 @@ function openYardDialog(planetId, mode = yardMode, editId = yardEdit) {
   $('yard-design').textContent = mer ? 'Design a new merchant ship…' : def ? 'Design a new defence…' : 'Design a new ship…';
   const counted = !edit && !medit;
   // Auto build (22 Dec 2026): ticked, picking a design sets up an auto-build of it here instead of building now.
-  if (!$('yard-dlg').open) { $('yard-auto').checked = counted && yardAutoNext; $('yard-auto-max').value = ''; }
+  if (!$('yard-dlg').open) { $('yard-auto').checked = counted && !!yardAutoNext; $('yard-auto-all').checked = yardAutoNext === 'all'; $('yard-auto-max').value = ''; }
   yardAutoNext = false;
   $('yard-auto-row').hidden = !counted;
   const auto = counted && $('yard-auto').checked;
+  $('yard-auto-all-row').hidden = !auto;
+  $('yard-auto-who').textContent = $('yard-auto-all').checked ? 'each world' : 'this world';
+  const autoAll = auto && $('yard-auto-all').checked;
+  if (autoAll) $('yard-title').textContent = `Auto build ${mer ? 'merchant shipyards' : def ? 'defences' : 'shipyards'} on all your worlds`;
   $('yard-count-row').hidden = !counted || auto;
   const cmax = def ? MAX_DEFENSE_ORDER : MAX_SHIPYARD_ORDER;
   $('yard-count').max = String(cmax);
   const count = counted ? Math.max(1, Math.min(cmax, Math.floor(Number($('yard-count').value)) || 1)) : 1;
   const pct = Math.round((crowdingMult(existing) - 1) * 100);
   $('yard-info').innerHTML = auto
-    ? `Pick what to keep building at ${esc(P.name)}. Auto build buys one whenever you have the credits, also while you're away, until this world has the number you type (leave it blank for no limit${def ? '; defences that are destroyed are built again' : ''}). Your auto-builds take turns, one each, and credits are saved up for whoever's turn it is. Nothing is bought right now if you can't afford it. Stop or change it any time with the <b>Auto build</b> button.`
+    ? `Pick what to keep building ${autoAll ? 'on every world you hold, and on worlds you take later' : `at ${esc(P.name)}`}. Auto build buys one whenever you have the credits, also while you're away, until ${autoAll ? 'each' : 'this'} world has the number you type${autoAll ? ', the world with the fewest first' : ''}${autoAll && mer ? ' (worlds with a trade route only)' : ''} (leave it blank for no limit${def ? '; defences that are destroyed are built again' : ''}). Your auto-builds take turns, one each, and credits are saved up for whoever's turn it is. Nothing is bought right now if you can't afford it. Stop or change it any time with the <b>Auto build</b> button.`
     : mAll
     ? `Pick the merchant ship all ${fmt(countYards(MY))} of these merchant shipyards make instead. For each one you pay the difference in price if the new one is dearer (a merchant shipyard costs ${MERCHANT_YARD_MULT}× its ship) and get nothing back if it's cheaper. The next merchants to set off are the new ship. You have <b>${fmt(me().credits)}</b> credits.`
     : medit
@@ -2474,7 +2478,7 @@ function openYardDialog(planetId, mode = yardMode, editId = yardEdit) {
     row.querySelector('[data-k=hide]').addEventListener('click', () => { toggleYardPref('hidden', it.key, true); openYardDialog(planetId); });
     row.querySelector('[data-k=build]').addEventListener('click', async (e) => {
       e.currentTarget.disabled = true;
-      const ok = auto ? await addAuto(planetId, def ? 'def' : mer ? 'myard' : 'yard', it.design, $('yard-auto-max').value) : mAll ? await editAllMerchants(planetId, editId, it.design) : medit ? await editMerchant(planetId, editId, it.design) : mer ? await buildMerchant(planetId, it.design, count) : def ? await buildDef(planetId, it.design, count) : eAll ? await editAllYards(planetId, editId, it.design) : edit ? await editYard(planetId, editId, it.design) : await build(planetId, it.design, count);
+      const ok = auto ? await addAuto($('yard-auto-all').checked ? null : planetId, def ? 'def' : mer ? 'myard' : 'yard', it.design, $('yard-auto-max').value) : mAll ? await editAllMerchants(planetId, editId, it.design) : medit ? await editMerchant(planetId, editId, it.design) : mer ? await buildMerchant(planetId, it.design, count) : def ? await buildDef(planetId, it.design, count) : eAll ? await editAllYards(planetId, editId, it.design) : edit ? await editYard(planetId, editId, it.design) : await build(planetId, it.design, count);
       if (ok) $('yard-dlg').close(); else e.currentTarget.disabled = false;
     });
     list.append(row);
@@ -2495,6 +2499,7 @@ function openYardDialog(planetId, mode = yardMode, editId = yardEdit) {
   if (!$('yard-dlg').open) $('yard-dlg').showModal();
 }
 $('yard-auto').addEventListener('change', () => { if ($('yard-dlg').open) openYardDialog(yardPlanet, yardMode); });
+$('yard-auto-all').addEventListener('change', () => { if ($('yard-dlg').open) openYardDialog(yardPlanet, yardMode); });
 $('yard-count').addEventListener('input', () => { if ($('yard-dlg').open && ['defense', 'yard', 'merchant'].includes(yardMode)) openYardDialog(yardPlanet, yardMode); });
 // ------------------------------------------------------------ auto build (22 Dec 2026, src/world/autoBuild.js)
 // The world panel shows what is built automatically there (autoPanel); everything is set in one window (#autob): the
@@ -2505,7 +2510,7 @@ const pirateName = (R) => esc(pirateFleetsOf(world, ui.me).find((F) => F.id === 
 const domeText = (s) => (s.on ? (s.spare ? `keep ${fmt(s.spare)} places empty` : 'a dome when full') : 'off');
 const vatText = (s) => (s.on ? (s.max == null ? 'no limit' : `up to ${fmt(s.max)}`) : 'off');
 function autoPanel(P) {
-  const A = autoOf(world, ui.me), rules = A.rules.filter((r) => r.planet === P.id), plan = rules.length ? autoPlan(world, ui.me) : null;
+  const A = autoOf(world, ui.me), rules = A.rules.filter((r) => r.planet === P.id || (r.planet === null && r.kind !== 'pir' && !A.rules.some((o) => o.planet === P.id && o.kind === r.kind && o.design === r.design))), plan = rules.length ? autoPlan(world, ui.me) : null;
   const d = autoDomeAt(A, P.id), v = autoVatAt(A, P.id), own = A.w[P.id] || {};
   const n = rules.length + (d.on ? 1 : 0) + (v.on ? 1 : 0);
   let html = `<h2>Auto build (${n ? fmt(n) : 'off'})<button class="small go" data-act="autob" ${busy ? 'disabled' : ''} title="Have shipyards, merchant shipyards, defences, cloning vats and biosphere domes bought for you whenever you have the credits, also while you're away">Set up</button></h2>`;
@@ -2513,6 +2518,7 @@ function autoPanel(P) {
   html += '<ul class="ab-list">';
   for (const R of rules) {
     const i = plan.info[R.id];
+    if (R.planet === null) { html += `<li><b>${esc(world.designs[R.design]?.name ?? '?')}</b> <span class="hint">${AUTO_KIND[R.kind].toLowerCase()} · all my worlds, ${R.max == null ? 'no limit' : `${fmt(R.max)} each`}${i.why ? ` · waiting: ${esc(i.why)}` : ''}</span></li>`; continue; }
     html += `<li><b>${esc(world.designs[R.design]?.name ?? '?')}</b> <span class="hint">${AUTO_KIND[R.kind].toLowerCase()} · ${fmt(i.have)}${R.max == null ? ' here, no limit' : ` of ${fmt(R.max)}`}${i.why ? ` · waiting: ${esc(i.why)}` : ''}</span></li>`;
   }
   if (world.citizens) html += `<li>Biosphere domes: ${domeText(d)} <span class="hint">${own.dome ? 'this world\'s own setting' : 'all worlds'}</span></li><li>Cloning vats: ${vatText(v)} <span class="hint">${own.vat ? 'this world\'s own setting' : 'all worlds'}</span></li>`;
@@ -2532,7 +2538,7 @@ function autoStatus(A, plan) {
   if (!on) h = 'Auto build is off: nothing is switched on yet.';
   else if (plan.domes.length || plan.vats.length || plan.rules.length) h = `Buying at the next check, in <span data-arrive="${world.autobNext ?? world.clock}"></span>.`;
   else if (plan.next) {
-    const what = plan.next.key === 'dome' ? `a biosphere dome at ${nm(plan.next.planet)}` : plan.next.key === 'vat' ? `a cloning vat at ${nm(plan.next.planet)}` : (() => { const R = A.rules.find((r) => r.id === plan.next.key); return R.kind === 'pir' ? `a pirate ship for ${pirateName(R)}` : `${esc(world.designs[R.design]?.name ?? '?')} (${AUTO_KIND[R.kind].toLowerCase()}) at ${nm(R.planet)}`; })();
+    const what = plan.next.key === 'dome' ? `a biosphere dome at ${nm(plan.next.planet)}` : plan.next.key === 'vat' ? `a cloning vat at ${nm(plan.next.planet)}` : (() => { const R = A.rules.find((r) => r.id === plan.next.key); return R.kind === 'pir' ? `a pirate ship for ${pirateName(R)}` : `${esc(world.designs[R.design]?.name ?? '?')} (${AUTO_KIND[R.kind].toLowerCase()}) at ${nm(plan.next.planet)}`; })();
     h = `Saving for <b>${what}</b>: <b>${fmt(Math.floor(plan.spendable))}</b> of ${fmt(plan.next.price)} cr${A.keep ? ` (above the ${fmt(A.keep)} cr you keep)` : ''}.`;
   } else h = 'Nothing to buy right now: everything is at its target, or waiting for something other than credits.';
   if (plan.domeWhy && on) h += `<br><span class="hint">Biosphere domes: ${esc(plan.domeWhy)}</span>`;
@@ -2550,7 +2556,9 @@ function renderAuto() {
     <label class="ab-line">Never spend my last <input type="number" id="ab-keep" min="0" step="1000" inputmode="numeric" value="${A.keep}"> cr</label>`;
   if (world.citizens) h += `<label class="ab-line"><input type="checkbox" id="ab-dome" ${A.dome.on ? 'checked' : ''}> Biosphere domes (${fmt(DOME_PRICE)} cr): keep <input type="number" id="ab-spare" min="0" step="100" inputmode="numeric" value="${A.dome.spare}"> places empty on every world <span class="hint">0 = a dome when a world is full. Citizens fill 1% of the empty places an hour, so more empty places means faster growth.</span></label>
     <label class="ab-line"><input type="checkbox" id="ab-vat" ${A.vat.on ? 'checked' : ''}> Cloning vats (${fmt(VAT_PRICE)} cr): up to <input type="number" id="ab-vmax" min="1" step="1" inputmode="numeric" placeholder="no limit" value="${A.vat.max ?? ''}"> on every world <span class="hint">Blank = no limit. Each goes to the world with the fewest vats that has empty housing.</span></label>`;
-  h += `<div class="row"><button class="go" data-ab="save" ${off}>Save</button></div>`;
+  h += `<div class="row"><button class="go" data-ab="save" ${off}>Save</button></div>
+    <p class="hint">Keep some of a design on <b>every</b> world you hold, and on worlds you take later:</p>
+    <div class="row"><button data-ab="add" data-all="1" data-mode="yard" ${off}>Shipyards on all worlds…</button>${tradeOn(world) ? `<button data-ab="add" data-all="1" data-mode="merchant" ${off}>Merchant shipyards on all worlds…</button>` : ''}<button data-ab="add" data-all="1" data-mode="defense" ${off}>Defences on all worlds…</button></div>`;
   if (here) {
     const own = A.w[here.id] || {}, pick = (o) => (!o ? 'all' : o.on ? 'own' : 'off'), opt = (v, cur, t) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${t}</option>`;
     h += `<h4>${esc(here.name)} only</h4>`;
@@ -2570,8 +2578,9 @@ function renderAuto() {
       h += `<div class="ab-rule"><div><b>${pirateName(R)}</b> <span class="hint">Pirate fleet kept at ${shipsText(R.ships)}${R.again ? '; if beaten, goes back to the same trade route' : ''}</span><br>${st}</div><span></span><button class="small" data-ab="stop" data-id="${R.id}" ${off}>Stop</button></div>`;
       continue;
     }
-    const st = i.why ? `<span class="why">Waiting: ${esc(i.why)}</span>` : i.done ? `<span class="hint">Target reached: ${fmt(i.have)} of ${fmt(R.max)}.</span>` : turn ? `<span class="turn">Next in turn: saving ${fmt(plan.next.price)} cr.</span> <span class="hint">${fmt(i.have)} there now.</span>` : `<span class="hint">${fmt(i.have)} there now${R.max == null ? '' : ` of ${fmt(R.max)}`} · waiting its turn.</span>`;
-    h += `<div class="ab-rule"><div><b>${esc(world.designs[R.design]?.name ?? '?')}</b> <span class="hint">${AUTO_KIND[R.kind]} at ${esc(world.planets[R.planet]?.name ?? '?')}</span><br>${st}</div><label>Target <input type="number" min="1" step="1" inputmode="numeric" placeholder="no limit" value="${R.max ?? ''}" data-abmax="${R.id}" ${off}></label><button class="small" data-ab="stop" data-id="${R.id}" ${off}>Stop</button></div>`;
+    const all = R.planet === null, turnText = turn ? `<span class="turn">Next in turn: saving ${fmt(plan.next.price)} cr${all ? ` for ${esc(world.planets[plan.next.planet]?.name ?? '?')}` : ''}.</span> ` : '';
+    const st = i.why ? `<span class="why">Waiting: ${esc(i.why)}</span>` : all ? (i.done ? `<span class="hint">Target reached on ${i.worlds === 1 ? 'your one world' : `all ${fmt(i.worlds)} worlds`}.</span>` : `${turnText}<span class="hint">${R.max == null ? `${fmt(i.have)} on ${fmt(i.worlds)} world${i.worlds === 1 ? '' : 's'} now` : `${fmt(i.full)} of ${fmt(i.worlds)} world${i.worlds === 1 ? '' : 's'} at the target`}${turn ? '' : ' · waiting its turn'}.</span>`) : i.done ? `<span class="hint">Target reached: ${fmt(i.have)} of ${fmt(R.max)}.</span>` : turn ? `<span class="turn">Next in turn: saving ${fmt(plan.next.price)} cr.</span> <span class="hint">${fmt(i.have)} there now.</span>` : `<span class="hint">${fmt(i.have)} there now${R.max == null ? '' : ` of ${fmt(R.max)}`} · waiting its turn.</span>`;
+    h += `<div class="ab-rule"><div><b>${esc(world.designs[R.design]?.name ?? '?')}</b> <span class="hint">${AUTO_KIND[R.kind]} ${all ? 'on all my worlds' : `at ${esc(world.planets[R.planet]?.name ?? '?')}`}</span><br>${st}</div><label>${all ? 'Each world' : 'Target'} <input type="number" min="1" step="1" inputmode="numeric" placeholder="no limit" value="${R.max ?? ''}" data-abmax="${R.id}" ${off}></label><button class="small" data-ab="stop" data-id="${R.id}" ${off}>Stop</button></div>`;
   }
   const ws = Object.keys(A.w).map(Number).filter((id) => world.planets[id]);
   if (ws.length) {
@@ -2591,11 +2600,11 @@ async function autoAct(action, local, done) {
   if ($('autob').open) renderAuto();
   return true;
 }
-/** Keep building `design` at a world (from a Build window with Auto build ticked). */
+/** Keep building `design` at a world, or at all of them (planetId null) (from a Build window with Auto build ticked). */
 async function addAuto(planetId, kind, design, max) {
-  const m = String(max ?? '').trim() === '' ? null : Number(max), name = world.planets[planetId].name;
-  return autoAct({ type: 'autoAdd', planet: planetId, kind, design: encodeDesign(design), max: m }, () => addAutoRule(world, ui.me, planetId, kind, design, m),
-    `Auto build: ${design.name} ${AUTO_KIND[kind].toLowerCase()}s at ${name}${m ? `, until it has ${fmt(m)}` : ', no limit'}. It buys whenever you have the credits.`);
+  const m = String(max ?? '').trim() === '' ? null : Number(max), all = planetId === null, name = all ? 'all your worlds' : world.planets[planetId].name;
+  return autoAct({ type: 'autoAdd', planet: all ? 'all' : planetId, kind, design: encodeDesign(design), max: m }, () => addAutoRule(world, ui.me, planetId, kind, design, m),
+    `Auto build: ${design.name} ${AUTO_KIND[kind].toLowerCase()}s ${all ? 'on' : 'at'} ${name}${m ? `, until ${all ? 'each' : 'it'} has ${fmt(m)}` : ', no limit'}. It buys whenever you have the credits.`);
 }
 $('autob-btn').addEventListener('click', () => openAuto(sel?.kind === 'planet' && world.planets[sel.id]?.owner === ui.me ? sel.id : null));
 $('autob-close').addEventListener('click', () => $('autob').close());
@@ -2625,8 +2634,12 @@ $('autob-body').addEventListener('click', (e) => {
     const mode = b.dataset.mode;
     if (mode === 'merchant' && !hasTech(world, ui.me, 'merchant')) return toast('Not researched yet: research Merchant shipyards first (Research button).', true);
     $('autob').close();
-    yardAutoNext = true; $('yard-count').value = 1;
-    openYardDialog(autoPlanet, mode);
+    const all = !!b.dataset.all, mineNow = world.planets.filter((P) => P.owner === ui.me);
+    // (for all worlds the window still opens at one of them: the one shown, or for merchants one with a trade route)
+    const at = !all ? autoPlanet : [world.planets[autoPlanet], world.planets[me().home], ...mineNow].filter((P) => P && P.owner === ui.me).sort((p, q) => (mode === 'merchant' ? !!world.routes?.[q.id] - !!world.routes?.[p.id] : 0))[0]?.id;
+    if (at === undefined) return toast('You hold no worlds.', true);
+    yardAutoNext = all ? 'all' : true; $('yard-count').value = 1;
+    openYardDialog(at, mode);
   }
 });
 $('autob-body').addEventListener('change', (e) => {

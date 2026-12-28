@@ -894,9 +894,9 @@ export class Game {
         if (planet === null) return { ok: false, error: 'No such world.' };
         return setAutoWorld(W, pid, planet, { dome: a.dome, vat: a.vat });
       }
-      case 'autoAdd': { // keep building a design here { planet, kind: 'yard' | 'myard' | 'def', design, max }
-        const planet = index(a.planet, nP);
-        if (planet === null) return { ok: false, error: 'No such world.' };
+      case 'autoAdd': { // keep building a design here { planet, kind: 'yard' | 'myard' | 'def', design, max }; planet 'all': at every world the player holds
+        const all = a.planet === 'all', planet = all ? null : index(a.planet, nP);
+        if (planet === null && !all) return { ok: false, error: 'No such world.' };
         let design;
         try { design = decodeDesign(a.design); } catch (e) { return { ok: false, error: e.message }; }
         const r = addAutoRule(W, pid, planet, a.kind, design, a.max);

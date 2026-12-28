@@ -583,6 +583,11 @@ try {
     ok(as.body.ok && as.body.state?.world?.autob?.[0]?.keep === 1000 && as.body.state.world.autob[0].dome.on, 'Ann switches auto build of domes on, keeping 1,000 cr');
     ok(!(await ann.act({ type: 'autoWorld', planet: W0.players[1].home, dome: { on: true, spare: 5 } })).body.ok && !(await ann.act({ type: 'autoSet', keep: 'lots' })).body.ok && !(await ann.act({ type: 'autoStop', id: 'a999' })).body.ok && !(await ann.act({ type: 'autoAdd', planet: home, kind: 'yard', design: 'x', max: 2 })).body.ok, 'auto build: not on Ben\'s world; nonsense refused');
     ok((await ann.act({ type: 'autoSet', dome: { on: false, spare: 0 } })).body.ok, 'and off again');
+    { // on all worlds (28 Dec 2026)
+      const dz = encodeDesign(makeDesign('corvette', 3)), all = await ann.act({ type: 'autoAdd', planet: 'all', kind: 'yard', design: dz, max: 1 }), R = all.body.state?.world?.autob?.[0]?.rules?.find((r) => r.planet === null);
+      ok(all.body.ok && R?.max === 1 && !(await ann.act({ type: 'autoAdd', planet: null, kind: 'yard', design: dz, max: 1 })).body.ok, 'an auto-build on all her worlds; no world given is still refused');
+      ok((await ann.act({ type: 'autoStop', id: R.id })).body.ok, 'and stopped');
+    }
     ok(!(await ann.act({ type: 'autoPirate', fleet: 'x999' })).body.ok, 'auto replenish: not a pirate fleet that isn\'t hers');
     ok(!(await ann.act({ type: 'autoPirateAgain', fleet: 'x999', on: true })).body.ok, 'nor sent back to its trade route');
     ok((await ann.act({ type: 'speciesName', name: 'Glorbs' })).body.ok, 'Ann names her species');

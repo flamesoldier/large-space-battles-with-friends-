@@ -1020,7 +1020,8 @@ dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top
     <h3 id="yard-title">New shipyard</h3>
     <p class="hint" id="yard-info"></p>
     <label id="yard-count-row" class="yard-count" hidden>How many <input id="yard-count" type="number" min="1" max="1000" step="1" value="1"></label>
-    <label id="yard-auto-row" class="yard-auto" hidden><input id="yard-auto" type="checkbox"> <span><b>Auto build</b>: keep building these whenever I have the credits, until this world has <input id="yard-auto-max" type="number" min="1" step="1" placeholder="no limit" inputmode="numeric" aria-label="Target: how many this world should have (blank: no limit)"></span></label>
+    <label id="yard-auto-row" class="yard-auto" hidden><input id="yard-auto" type="checkbox"> <span><b>Auto build</b>: keep building these whenever I have the credits, until <span id="yard-auto-who">this world</span> has <input id="yard-auto-max" type="number" min="1" step="1" placeholder="no limit" inputmode="numeric" aria-label="Target: how many a world should have (blank: no limit)"></span></label>
+    <label id="yard-auto-all-row" class="yard-auto" hidden><input id="yard-auto-all" type="checkbox"> <span><b>On all my worlds</b>, and on every world I take later</span></label>
     <div class="designs" id="yard-list"></div>
     <div class="actions">
       <button id="yard-cancel">Cancel</button>

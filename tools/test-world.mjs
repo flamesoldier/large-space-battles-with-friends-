@@ -4051,7 +4051,7 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   const E = await import('../src/shared/economy.js');
   const H = HOUR_MS, r3 = (x) => Math.round(x * 1000) / 1000;
   const setGov = (w, pid, key) => { w.gov ??= {}; w.gov[pid] = { cur: key, next: null, at: w.clock }; };
-  // Commonwealth: +60% income per species on an admiral's home world, nothing for ships (28 Dec 2026; the first species counts too).
+  // Commonwealth: +5% per species on his home world (16 Dec 2026: the first counts too).
   const w = createAutoWorld({ players: [{ name: 'Ann' }, { name: 'Bo' }], seed: 51 });
   w.players[0].credits = 1e7;
   const ah = w.players[0].home, P = w.planets[ah];
@@ -4059,21 +4059,20 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   const A = T.admiralOf(w, P), C = w.citizens[ah];
   const tax0 = T.worldIncome(w, P);
   setGov(w, 0, 'commonwealth');
-  ok(T.admiralBonus(w, A).dmg === 0 && Math.abs(T.worldIncome(w, P) - tax0 * 1.6) < 1e-6, 'Commonwealth, one species at home: +60% income');
+  ok(T.admiralBonus(w, A).dmg === 0.05 && Math.abs(T.worldIncome(w, P) - tax0 * 1.05) < 1e-6, 'Commonwealth, one species at home: +5%');
   C.p[playerSpecies(1)] = 40; C.p[nativeSpecies(ah)] = 25; C.p.n999 = 0.5;
   ok(T.speciesCount(w, ah) === 3, 'three species count (one with half a citizen does not)');
   const b = T.admiralBonus(w, A);
-  ok(b.dmg === 0 && b.hp === 0 && b.income === 1.8, `three species: +180% income, no damage or health (${b.dmg}, ${b.hp}, ${b.income})`);
-  ok(Math.abs(T.worldIncome(w, P) / popOf(C) - 2.8) < 1e-9, 'the home world pays 180% more tax');
-  ok(b.income > (E.CITIZEN_ROYALTY * (E.PURIST_ROYALTY_MULT - 1)) / E.CITIZEN_TAX, 'three species beat what a Purist gains on a world of only their own');
-  ok(Math.abs(T.admiralPower(w, A) - 1) < 1e-9, 'the war planner counts the fleet no stronger');
+  ok(b.dmg === 0.15 && b.hp === 0.15 && b.income === 0.15, `three species: +15% damage, health and income (${b.dmg}, ${b.hp}, ${b.income})`);
+  ok(Math.abs(T.worldIncome(w, P) / popOf(C) - 1.15) < 1e-9, 'his home world pays 15% more tax');
+  ok(Math.abs(T.admiralPower(w, A) - 1.15) < 1e-9, 'the war planner counts his fleet 15% stronger');
   A.total = levelFor(0).need * 7; A.level = 4;
-  ok(T.admiralBonus(w, A).dmg === 0.15 && T.admiralBonus(w, A).income === 1.95, 'level 4 adds on top: +15% damage, +195% income');
+  ok(T.admiralBonus(w, A).dmg === 0.3, 'level 4 adds on top: +30%');
   const groups = [{ team: 0, owner: 0, flag: A.id, adm: A.id, n: 1, design: A.ship }, { team: 0, owner: 0, adm: A.id, n: 5, design: P.yards[0].design }];
   T.applyAdmiralBonuses(w, groups);
-  ok(r3(groups[1].dmgK) === 1.15 && r3(groups[1].hpK) === 1.15, 'the fleet fights with the level\'s bonus only');
+  ok(r3(groups[1].dmgK) === 1.3 && r3(groups[1].hpK) === 1.3, 'his fleet fights with it');
   setGov(w, 0, 'purist');
-  ok(T.admiralBonus(w, A).income === 0.15, 'another government: levels only');
+  ok(T.admiralBonus(w, A).dmg === 0.15, 'another government: levels only');
   setGov(w, 0, 'commonwealth');
   P.owner = 1;
   ok(T.commonwealthBonus(w, A).add === 0, 'his home world held by someone else: nothing');
@@ -4081,9 +4080,9 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   // Switching away: the bonus lasts until the switch, and income changes only at a population count.
   w.gov[0] = { cur: 'commonwealth', next: 'liberation', at: w.clock + 2 * H };
   runWorld(w, w.clock + 2 * H - 1000, () => { throw new Error('no battles'); });
-  ok(T.admiralBonus(w, A).income === 1.95, 'a second before the switch: still +195%');
+  ok(T.admiralBonus(w, A).dmg === 0.3, 'a second before the switch: still +30%');
   runWorld(w, w.clock + 0.2 * H, () => { throw new Error('no battles'); });
-  ok(T.admiralBonus(w, A).income === 0.15 && Math.abs(T.worldIncome(w, P) / popOf(C) - 1.15) < 1e-9, 'after it: +15% from levels only');
+  ok(T.admiralBonus(w, A).dmg === 0.15 && Math.abs(T.worldIncome(w, P) / popOf(C) - 1.15) < 1e-9, 'after it: +15% from levels only');
 
   // Commonwealth safe haven (owner, 16 Dec 2026): a lost world's people flee, a tenth of every species, to the nearest world still held.
   {
@@ -4426,6 +4425,29 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
   H.garrison.find((g) => w.designs[g.design].fixed).n -= 3; check();
   ok(forts() === 5, 'three defences lost are built again');
   ok(AB.removeAutoRule(w, 0, R[1].id).ok && AB.removeAutoRule(w, 0, R[0].id).ok && AB.autoBuildDue(w) === Infinity, 'stopping the last auto-build stops the checks');
+  { // On all worlds (28 Dec 2026): so many of a design on every world held, the emptiest first, new worlds too; a world's own auto-build wins
+    const x = JSON.parse(JSON.stringify(w)), X = x.players[0], free = x.planets.filter((P) => P.owner === null).slice(0, 4), cnt = (P) => P.yards.reduce((a, y) => a + (y.n || 1), 0);
+    const chk = () => { x.autobNext = x.clock; AB.runAutoBuild(x); };
+    for (const P of x.planets) if (P.owner === 0) P.yards = [];
+    for (const P of free.slice(0, 3)) { P.owner = 0; P.garrison = []; P.yards = []; }
+    x.autob[0].keep = 0; X.credits = yardCr * 2.5;
+    const r = AB.addAutoRule(x, 0, null, 'yard', ship, 2), all4 = [x.planets[H.id], ...free.slice(0, 3)];
+    ok(r.ok && r.rule.planet === null && AB.addAutoRule(x, 0, null, 'yard', ship, 2).changed, 'an auto-build on all worlds, once a design');
+    chk();
+    ok(all4.reduce((a, P) => a + cnt(P), 0) === 2 && all4.every((P) => cnt(P) <= 1) && AB.autoPlan(x, 0).next?.price === yardCr, 'credits for two: one each on two worlds, then saving for a third');
+    X.credits = 1e9; chk();
+    ok(all4.every((P) => cnt(P) === 2) && AB.autoPlan(x, 0).info[r.rule.id].done && /6 .* shipyards across 4 worlds/.test(x.log.at(-1).text), `every world has two: ${x.log.at(-1).text}`);
+    free[3].owner = 0; free[3].garrison = []; free[3].yards = []; chk();
+    ok(cnt(free[3]) === 2, 'a world taken later gets its two');
+    ok(AB.addAutoRule(x, 0, free[0].id, 'yard', ship, 5).ok && AB.setAutoRule(x, 0, r.rule.id, { max: 3 }).ok, 'one world with its own target of 5, the rest now 3'); chk();
+    ok(cnt(free[0]) === 5 && [x.planets[H.id], free[1], free[2], free[3]].every((P) => cnt(P) === 3), 'each world has what it should');
+    free[1].owner = 1; free[1].yards = []; chk();
+    ok(!free[1].yards.length, 'nothing is built on a world lost');
+    ok(AB.addAutoRule(x, 0, null, 'def', fort, 1).ok, 'defences too'); chk();
+    ok([x.planets[H.id], free[0], free[2], free[3]].every((P) => P.garrison.some((g) => x.designs[g.design].fixed)), 'a defence on every world');
+    AB.setAutoRule(x, 0, r.rule.id, { max: null }); X.credits = yardCr * 200000; const t0 = Date.now(); AB.autoPlan(x, 0);
+    ok(Date.now() - t0 < 1500, `no limit and very rich: still quick (${Date.now() - t0} ms)`);
+  }
   // Domes: keep spare places empty; "when full" (0) only once nothing is left.
   const room = () => housingOf(C) - popOf(C);
   pl.credits = 1e6;

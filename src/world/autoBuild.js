@@ -9,6 +9,9 @@
 //   w: { [planetId]: { dome?, vat? } }   one world's own setting instead (same shapes; { on: false } = off there)
 //   rules: [{ id, kind: 'yard' | 'myard' | 'def', planet, design, max }]   keep building this design at this world
 //                                  until it has `max` of them (null = no limit; defences destroyed are built again)
+//          planet: null (28 Dec 2026, owner: "autobuild shipyards for all planets so lets say they want 1 or more of a design on
+//                                  all planets"): at every world the player holds, new ones too, `max` a world; each turn's goes to
+//                                  the world with the fewest. A world with its own auto-build of the same design follows that one instead.
 //          and { id, kind: 'pir', fleet, ships: { designId: n } }   keep a pirate fleet at this strength (owner, 22 Dec
 //                                  2026: "add replenish pirate fleet to auto build"): the ships it loses are hired again;
 //                                  again: true = beaten by merchants, it's sent after them again once at full strength (23 Dec)
@@ -128,13 +131,13 @@ export function setAutoWorld(world, pid, planetId, { dome, vat } = {}) {
 /**
  * Keep building `design` (decoded) at one of your worlds: kind 'yard' (shipyards), 'myard' (merchant shipyards) or
  * 'def' (defences), until the world has `max` of them (null / blank = no limit). The same design again at the same
- * world changes its target. Returns { ok, error?, rule, changed? }.
+ * world changes its target. planetId null: at every world you hold, now and later. Returns { ok, error?, rule, changed? }.
  */
 export function addAutoRule(world, pid, planetId, kind, design, max) {
   const { error } = player(world, pid);
   if (error) return { ok: false, error };
-  const P = world.planets[planetId];
-  if (!P || P.owner !== pid) return { ok: false, error: 'You can only set auto build on your own worlds.' };
+  const all = planetId === null, P = all ? null : world.planets[planetId];
+  if (!all && (!P || P.owner !== pid)) return { ok: false, error: 'You can only set auto build on your own worlds.' };
   if (!Object.hasOwn(KIND_NAME, kind)) return { ok: false, error: 'Unknown kind of auto build.' };
   const m = cleanMax(max);
   if (m === undefined) return { ok: false, error: `The target is a number from 1 to ${MAX_AUTO_NUMBER.toLocaleString()}, or blank for no limit.` };
@@ -146,12 +149,13 @@ export function addAutoRule(world, pid, planetId, kind, design, max) {
   try { id = registerDesign(world, pid, design, kind === 'def', kind === 'myard'); } catch (e) { return { ok: false, error: e.message }; }
   if (kind === 'myard') { const a = analyzeDesign(design), D = world.designs[id]; D.merchant = true; D.cargo = a.cargo; D.clones = a.clones; } // as buildMerchantYard
   const A = mine(world, pid);
-  let R = A.rules.find((r) => r.planet === P.id && r.kind === kind && r.design === id);
+  const at = all ? null : P.id;
+  let R = A.rules.find((r) => r.planet === at && r.kind === kind && r.design === id);
   const changed = !!R;
   if (R) R.max = m;
   else {
     if (A.rules.length >= MAX_AUTO_RULES) return { ok: false, error: `You can have ${MAX_AUTO_RULES} auto-builds of shipyards and defences: stop one first.` };
-    R = { id: `a${world.nextId++}`, kind, planet: P.id, design: id, max: m };
+    R = { id: `a${world.nextId++}`, kind, planet: at, design: id, max: m };
     A.rules.push(R);
   }
   touch(world);
@@ -235,21 +239,65 @@ export function autoPirateGone(world, pid, fleetId) {
   touch(world);
 }
 
-/** How many of a rule's design its world has now (defences: standing there; shipyards: also ones being changed). */
-function haveOf(world, pid, R) {
-  const P = world.planets[R.planet];
+/** How many of a rule's design world P has now (defences: standing there; shipyards: also ones being changed). */
+function haveOf(world, pid, R, P) {
   if (R.kind === 'yard') return P.yards.reduce((s, y) => s + (y.design === R.design ? yardN(y) : 0), 0);
   if (R.kind === 'myard') return (P.myards || []).reduce((s, y) => s + (y.design === R.design ? yardN(y) : 0), 0);
   return P.garrison.reduce((s, g) => s + (g.owner === pid && g.design === R.design ? g.n : 0), 0);
 }
 
 /**
+ * autoPlan's part for an auto-build at every world the player holds (rule.planet null): each turn's goes to the world with the
+ * fewest that is under the target. Worlds with their own auto-build of the design keep to that one; merchant shipyards wait for a
+ * world's trade route. Worlds are gone through in rounds, not searched every turn (a rich player's check can be very many turns).
+ */
+function everywhere(world, pid, A, R, held) {
+  const st = { key: R.id, rule: R, n: 0, cost: 0, have: 0, full: 0, why: null, ws: [], wants: () => false };
+  const D = Object.hasOwn(world.designs, R.design) ? world.designs[R.design] : null;
+  if (!D) { st.why = 'That design is gone.'; return st; }
+  const own = new Set(A.rules.filter((r) => r.planet !== null && r.kind === R.kind && r.design === R.design).map((r) => r.planet));
+  const design = designOf(world, R.design), yard = R.kind === 'yard', most = R.kind === 'def' ? MAX_DEFENSE_ORDER : MAX_SHIPYARD_ORDER;
+  st.why = R.kind === 'def' ? defenseProblem(design) || researchProblem(world, pid, design)
+    : R.kind === 'myard' ? (!tradeOn(world) ? 'This galaxy has no trade.' : needTech(world, pid, 'merchant') || merchantProblem(design) || researchProblem(world, pid, design))
+    : researchProblem(world, pid, design);
+  const mine = held.filter((P) => !own.has(P.id));
+  for (const P of mine) {
+    if (R.kind === 'myard' && !world.routes?.[P.id]) continue;
+    const have = haveOf(world, pid, R, P);
+    st.have += have;
+    if (R.max != null && have >= R.max) st.full++;
+    st.ws.push({ P, have, n: 0, existing: yard ? yardListValue(P) : 0 });
+  }
+  if (!st.why && !st.ws.length) st.why = !held.length ? 'You hold no worlds.' : !mine.length ? 'Every world has its own auto-build of this design.' : 'None of your worlds has a trade route yet (Trade button).';
+  if (st.why) return st;
+  const each = R.kind === 'def' ? defensePrice(design) : R.kind === 'myard' ? merchantYardPrice(design) : shipyardPrice(design);
+  const open = (x) => x.n < most && (R.max == null || x.have + x.n < R.max);
+  let at = 0, level = -1, pick = null; // this round goes to the worlds with `level` or fewer, in order
+  st.wants = () => {
+    if (pick && open(pick) && pick.have + pick.n <= level) return true;
+    pick = null;
+    for (let round = 0; round < 2 && !pick; round++) {
+      for (; at < st.ws.length && !pick; at++) if (open(st.ws[at]) && st.ws[at].have + st.ws[at].n <= level) pick = st.ws[at];
+      if (pick || round) break;
+      level = Infinity; at = 0;
+      for (const x of st.ws) if (open(x)) level = Math.min(level, x.have + x.n);
+      if (level === Infinity) { level = -1; return false; }
+    }
+    return !!pick;
+  };
+  st.price = () => (yard ? each + crowdingSurcharge(each, pick.existing + pick.n * each) : each);
+  st.take = (price) => { pick.n++; st.n++; st.cost += price; };
+  st.planet = () => pick.P.id;
+  return st;
+}
+
+/**
  * What a check would do for this player right now, without doing it (the page shows it; runAutoBuild carries it out):
  * {
- *   domes: [{ planet, n }], vats: [{ planet, n, free }], rules: [{ rule, n, cost }],   what it buys
+ *   domes: [{ planet, n }], vats: [{ planet, n, free }], rules: [{ rule, n, cost, at: [{ planet, n }] }],   what it buys
  *   turn,                              the key that buys last (to remember), or undefined
  *   next: { key, planet, price } | null   what it is saving for (key: 'dome', 'vat' or a rule's id)
- *   info: { [ruleId]: { have, why } }, vatWhy, domeWhy                why something isn't building (null: it is fine)
+ *   info: { [ruleId]: { have, why, worlds?, full? } }, vatWhy, domeWhy                why something isn't building (null: it is fine)
  *   spendable                          credits above the amount kept back
  * }
  */
@@ -313,13 +361,14 @@ export function autoPlan(world, pid) {
       parts.push(st);
       continue;
     }
+    if (R.planet === null) { parts.push(out.info[R.id] = everywhere(world, pid, A, R, held)); continue; }
     const P = world.planets[R.planet], D = Object.hasOwn(world.designs, R.design) ? world.designs[R.design] : null;
     const st = { key: R.id, rule: R, n: 0, cost: 0, have: 0, why: null, cap: R.kind === 'def' ? MAX_DEFENSE_ORDER : MAX_SHIPYARD_ORDER };
     if (!P || P.owner !== pid) st.why = `You don't hold ${P ? P.name : 'that world'}.`;
     else if (!D) st.why = 'That design is gone.';
     else {
       const design = designOf(world, R.design);
-      st.have = haveOf(world, pid, R);
+      st.have = haveOf(world, pid, R, P);
       st.why = R.kind === 'def' ? defenseProblem(design) || researchProblem(world, pid, design)
         : R.kind === 'myard' ? (!tradeOn(world) ? 'This galaxy has no trade.' : needTech(world, pid, 'merchant') || merchantProblem(design) || researchProblem(world, pid, design) || (world.routes?.[P.id] ? null : `${P.name} has no trade route yet (Trade button).`))
         : researchProblem(world, pid, design);
@@ -369,7 +418,7 @@ export function autoPlan(world, pid) {
       for (let k = 0; k < parts.length && !p; k++) { const q = parts[(at + k) % parts.length]; if (q.wants()) p = q; }
       if (!p) break;
       const price = p.price();
-      if (money < price) { out.next = { key: p.key, planet: p.rule ? p.rule.planet : p.planet(), price }; break; }
+      if (money < price) { out.next = { key: p.key, planet: p.planet ? p.planet() : p.rule.planet, price }; break; }
       money -= price; p.take(price);
       out.turn = p.key;
       at = parts.indexOf(p) + 1;
@@ -377,11 +426,12 @@ export function autoPlan(world, pid) {
   }
   for (const p of parts) {
     if (p.key === 'vat') { for (const x of p.ws) if (x.n) out.vats.push({ planet: x.P.id, n: x.n, free: x.free || 0 }); }
-    else if (p.n) out.rules.push({ rule: p.rule, n: p.n, cost: p.cost, hire: p.miss ? p.miss.filter((m) => m.n).map((m) => ({ design: m.d, n: m.n })) : undefined });
+    else if (p.n) out.rules.push({ rule: p.rule, n: p.n, cost: p.cost, at: p.ws ? p.ws.filter((x) => x.n).map((x) => ({ planet: x.P.id, n: x.n })) : [{ planet: p.rule.planet, n: p.n }], hire: p.miss ? p.miss.filter((m) => m.n).map((m) => ({ design: m.d, n: m.n })) : undefined });
   }
   for (const [id, st] of Object.entries(out.info)) {
     const max = st.rule.kind === 'pir' ? st.full : st.rule.max;
-    out.info[id] = { have: st.have, why: st.why, max, done: !st.why && max != null && st.have >= max };
+    out.info[id] = st.ws ? { have: st.have, why: st.why, max, worlds: st.ws.length, full: st.full, done: !st.why && max != null && st.full >= st.ws.length }
+      : { have: st.have, why: st.why, max, done: !st.why && max != null && st.have >= max };
   }
   return out;
 }
@@ -407,16 +457,22 @@ function autoTurn(world, pid) {
       continue;
     }
     const design = designOf(world, R.design);
-    const r = R.kind === 'def' ? buildDefense(world, pid, R.planet, design, b.n)
-      : R.kind === 'myard' ? buildMerchantYard(world, pid, R.planet, design, b.n)
-      : buildShipyard(world, pid, R.planet, design, b.n);
-    if (!r.ok) continue;
+    let got = 0, built = null;
+    const spots = [];
+    for (const x of b.at) {
+      const r = R.kind === 'def' ? buildDefense(world, pid, x.planet, design, x.n)
+        : R.kind === 'myard' ? buildMerchantYard(world, pid, x.planet, design, x.n)
+        : buildShipyard(world, pid, x.planet, design, x.n);
+      if (!r.ok) continue;
+      built = R.kind === 'def' ? r.design : r.yard.design;
+      got += x.n; spots.push(x.planet);
+    }
+    if (!got) continue;
     // The design may have been stored again under another id (two of the player's designs renamed to the same
     // thing): follow it, so the target goes on counting what this auto-build builds.
-    const built = R.kind === 'def' ? r.design : r.yard.design;
     if (built !== R.design) R.design = built;
-    n += b.n; where ??= R.planet;
-    shown.push(`${several(b.n, `${world.designs[built].name} ${KIND_NAME[R.kind]}`)} at ${world.planets[R.planet].name}`);
+    n += got; where ??= spots[0];
+    shown.push(`${several(got, `${world.designs[built].name} ${KIND_NAME[R.kind]}`)} ${spots.length > 1 ? `across ${spots.length} worlds` : `at ${world.planets[spots[0]].name}`}`);
   }
   for (const v of plan.vats) {
     if (!buyBuildings(world, pid, v.planet, 'vat', v.n).ok) continue;
