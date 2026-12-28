@@ -15,7 +15,7 @@ the end still applies.
 ## Version 3.0 (started 5 Dec 2026)
 
 **Nearest war first (owner, 28 Dec 2026 15:50: "my player flamesolider(not flamesoldier) says his admiral is going half way across the galaxy
-instead of fighting closer to home"; with a screenshot)**, **on v3-dev, not live yet**. Patch notes `2026-12-28-nearest-war`.
+instead of fighting closer to home"; with a screenshot)**, **live 28 Dec 2026, 16:19 Sydney** ("We may aswell try, make it live!"; 8 h is my default, he may want it changed). Patch notes `2026-12-28-nearest-war`.
 - **Cause** (screenshot: Nathan Shrosbree at Kaluxnar II, Attack Rowans Bastion, "not following orders for now: the shipyards at Xanarmir…"):
   Xanarmir is his ally Eni's, 17.3 h off; Rowans Bastion 6.1 h. Defending in time costs only `PLAN_HOUR_DEFEND` 0.005 an hour (10 Dec, meant
   for a player's own shipyard worlds) and counted allies' worlds too, and `admiralRoute` let any such defence override an Attack order. With no
