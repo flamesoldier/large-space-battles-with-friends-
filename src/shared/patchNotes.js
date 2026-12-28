@@ -8,6 +8,14 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-28-every-defence-stands', date: '28 Dec 2026', title: 'Your defences always turn up, even in the biggest battles',
+    items: [
+      "Fixed: when a battle was too big and was fought smaller (\"fought at 1/20 size\"), a world with only one or a few of each defence could have none of them in the battle at all, and they were lost without firing a shot.",
+      "Now every defence stands in every battle, exactly where you arranged it. In a battle fought smaller, defences have less health and fire less often to match the smaller fleets, so the battle ends as close as we can get to how it would at full size.",
+      "Battles fought at full size are unchanged. Battles already fought are not changed.",
+    ],
+  },
+  {
     id: '2026-12-28-horrors-and-worlds', date: '28 Dec 2026', title: 'Leftover horrors no longer stop you taking a world',
     items: [
       "If your fleet beats the defenders and still holds the field when the battle ends, you take the world, even if some of the horrors let loose in that battle are still alive. They fade back where they came from. Before, a single horror left meant nobody could take the world.",

@@ -720,6 +720,26 @@ const resolve = (scen) => {
   b2.run();
   const r2 = readBattle(b2, s2);
   ok(s2.groups[1].m === 0 && r2.groups[1].survived === (r2.groups[0].survived * 2 >= 200 ? 1 : 0), 'a lone small ship that did not fight comes home if most of its side did');
+  { // defences (28 Dec 2026): every one stands in its place, however few there are of a design, with its share of the strength
+    const fort = { ...d, cells: d.cells.map((c) => (c === BT.THRUSTER ? BT.ARMOR : c)) }, ofF = (id) => (id === 'f' ? fort : of(id));
+    const g3 = [{ side: 0, owner: 0, design: 'x', n: 400 }, { side: 1, owner: 1, design: 'x', n: 100 }, { side: 1, owner: 1, design: 'f', n: 3, fixed: true }, { side: 1, owner: 1, design: 'f', n: 1, fixed: true }];
+    const spots = [0, 1, 2, 3].map((i) => ({ d: 'f', x: 40 * i, y: 60 * i, a: Math.PI })), o3 = { teams: 2, campOf: [1, 0], camps: 2, layout: { owner: 1, spots } };
+    const wh = makeBattleScenario(g3, ofF, 5, o3), s3 = makeBattleScenario(g3, ofF, 5, { ...o3, maxLoad: battleLoad(g3, ofF) / 9 });
+    const at = (s) => JSON.stringify(s.ships.filter((x) => x.fixed).map((x) => [x.x, x.y]));
+    ok(s3.scale > 9 && s3.groups[2].m === 3 && s3.groups[3].m === 1 && at(s3) === at(wh), 'every defence is there and stands where it was put');
+    ok(s3.ships.filter((x) => x.fixed).every((x) => Math.abs(x.part - 1 / Math.sqrt(s3.scale)) < 1e-9 && Math.abs(x.share - 1 / s3.scale) < 1e-9) && s3.ships.every((x) => x.fixed || x.part === undefined), 'at its share of the strength, the ships at their full strength');
+    ok(wh.ships.every((x) => x.part === undefined), 'a battle fought whole has none of this');
+    const kept = s3.groups.slice(0, 2).reduce((a, g) => a + g.m * (battleLoad([{ design: g.design, n: 1 }], ofF)), 0) + battleLoad(g3.slice(2), ofF);
+    ok(kept <= (battleLoad(g3, ofF) / 9) * 1.1, 'and the battle is still no bigger than the limit');
+    const b3 = new Battle({ designs: s3.designs, ships: s3.ships, seed: s3.seed, ...battleOptions(s3) }), e = b3.byId[s3.groups[2].start], full = new Battle({ designs: wh.designs, ships: wh.ships, seed: 1 }).byId[wh.groups[2].start];
+    ok(Math.abs(e.hp[e.hub] / full.hp[full.hub] - 1 / Math.sqrt(s3.scale)) < 1e-4 && Math.abs(e.worth / full.worth - 1 / s3.scale) < 1e-6 && e.dmgK === 1, 'its blocks that much weaker, its shots as strong');
+    b3.run();
+    const r3 = readBattle(b3, s3);
+    ok(r3.groups.every((g) => Math.abs(g.killedBy.reduce((a, x) => a + x, 0) + g.unclaimed - (g.n - g.survived)) < 0.02) && r3.groups[2].survived <= 3, 'and its losses are read back as they are');
+    // more defences than half the limit: fewer stand, never none
+    const g4 = [{ side: 0, owner: 0, design: 'x', n: 40 }, { side: 1, owner: 1, design: 'f', n: 400, fixed: true }, { side: 1, owner: 1, design: 's', n: 1, fixed: true }], s4 = makeBattleScenario(g4, ofF, 5, { ...o3, layout: null, maxLoad: battleLoad(g4, ofF) / 10 });
+    ok(s4.groups[1].m > 0 && s4.groups[1].m < 400 && s4.groups[2].m === 1 && s4.groups[0].m > 0, 'a world with an absurd number of defences: fewer of them, at least one of each');
+  }
   ok(shipColors({ groups: s2.groups.map((g) => ({ ...g, color: '#fff' })) }).every(([start, n]) => n > 0 && start + n <= s2.ships.length), 'replay colours go by the ships that fought');
 }
 

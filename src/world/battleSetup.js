@@ -31,6 +31,7 @@ const CAMP_GAP = 200; // blocks between neighbouring camps' nearest ships at the
 // ships cost the server about what 0.9M blocks of giants do, by his own battles' times). Past opts.maxLoad every side's ships are
 // divided by the same number (scale = load / maxLoad) and readBattle multiplies what happened back up.
 export const SHIP_LOAD = 900;
+const DEFENCE_ROOM = 0.5; // the most of the limit defences may take up (the biggest world's on 28 Dec 2026: 4.7M of 20M)
 const BLOCKS_OF = new WeakMap();
 function designLoad(d) {
   let n = BLOCKS_OF.get(d);
@@ -44,7 +45,13 @@ export function battleLoad(groups, designOf) {
   return load;
 }
 /**
- * How many of each group fight when the battle is scaled down: null if it is small enough, else { scale, m: [per group] }.
+ * How many of each group fight when the battle is scaled down: null if it is small enough, else { scale, m, part, share: [per group] }.
+ * Defences are never thinned out (28 Dec 2026, owner: "important to have all of them as they are usually in an arrangement"; Turducken 9:
+ * Eggvasion's 20 defences were 1 to 10 of a design at a small scale, so none of them stood): every one stands in its place, weaker
+ * so the ratio is the same: share = 1 / scale of its value (who breaks and runs), part = 1 / √scale of its health, shields and shots
+ * (Battle.idle). Not 1 / scale: a smaller fleet's front is narrower too, by about √scale, so it meets fewer of the defences at a time
+ * (measured against the same battles whole at 1/2, 1/4 and 1/16: HISTORY.md). Their blocks come off what the ships may use. Only if they alone would fill over DEFENCE_ROOM of the limit are there fewer (at least one of each), each
+ * standing for more.
  * Every group gets n / scale ships, rounded, what the rounding leaves over carried on to the side's next group of the same design
  * (a design split over several stacks is rounded once, not once a stack). A design with too few ships on a side to send one doesn't
  * fight (readBattle gives it its side's fate). An admiral's own ship always fights. Every side has at least one ship.
@@ -55,20 +62,26 @@ export function scaleGroups(groups, designOf, maxLoad) {
   if (!(maxLoad > 0)) return null;
   const load = battleLoad(groups, designOf);
   if (load <= maxLoad) return null;
-  const scale = load / maxLoad, m = [], carry = new Map(), has = new Map(), best = new Map();
+  const fixedLoad = battleLoad(groups.filter((g) => g.fixed), designOf), room = maxLoad * DEFENCE_ROOM;
+  const thin = fixedLoad > room ? fixedLoad / room : 1; // defences fight at 1 / thin of their number (1 but for absurd amounts of them)
+  const scale = fixedLoad > 0 ? Math.max(1, (load - fixedLoad) / (maxLoad - fixedLoad / thin)) : load / maxLoad;
+  const m = [], part = [], share = [], carry = new Map(), has = new Map(), best = new Map();
   groups.forEach((g, i) => {
     const t = g.team ?? g.side;
-    if (!(g.n > 0)) { m.push(0); return; }
+    if (!(g.n > 0)) { m.push(0); part.push(1); share.push(1); return; }
     let k;
     if (g.flag) k = g.n;
-    else { const key = `${t}|${g.design}|${g.fixed ? 1 : 0}`, want = g.n / scale + (carry.get(key) || 0); k = Math.max(0, Math.min(g.n, Math.round(want))); carry.set(key, want - k); }
+    else if (g.fixed) k = Math.max(1, Math.round(g.n / thin));
+    else { const key = `${t}|${g.design}`, want = g.n / scale + (carry.get(key) || 0); k = Math.max(0, Math.min(g.n, Math.round(want))); carry.set(key, want - k); }
     m.push(k);
+    part.push(g.fixed ? Math.min(1, g.n / (k * Math.sqrt(scale))) : 1);
+    share.push(g.fixed ? g.n / (k * scale) : 1);
     has.set(t, (has.get(t) || 0) + k);
     const b = best.get(t);
     if (b === undefined || g.n * designLoad(designOf(g.design)) > groups[b].n * designLoad(designOf(groups[b].design))) best.set(t, i);
   });
   for (const [t, i] of best) if (!has.get(t)) m[i] = 1;
-  return { scale, m };
+  return { scale, m, part, share };
 }
 
 export function makeBattleScenario(groups, designOf, seed, opts = null) {
@@ -92,7 +105,7 @@ export function makeBattleScenario(groups, designOf, seed, opts = null) {
       designs.push(key === g.design ? d : { ...d, ...(g.stance ? { stance: g.stance } : {}), ...(g.place ? { place: g.place } : {}) });
     }
     const team = g.team ?? g.side;
-    const m = scaled ? scaled.m[gi] : g.n;
+    const m = scaled ? scaled.m[gi] : g.n, part = scaled ? scaled.part[gi] : 1;
     out.push(scaled ? { ...g, team, start: ships.length, m } : { ...g, team, start: ships.length });
     for (let k = 0; k < m; k++) {
       if (!g.fixed) {
@@ -102,6 +115,7 @@ export function makeBattleScenario(groups, designOf, seed, opts = null) {
         continue;
       }
       const sh = { design: index.get(key), team, fixed: true };
+      if (scaled) { sh.part = part; sh.share = scaled.share[gi]; }
       fixedInfo.set(sh, { wid: g.design, owner: g.owner });
       ships.push(sh);
     }
@@ -675,7 +689,7 @@ export function shipColors(scen) {
 /** What a replay is told about its battle: each group's colour, and that it was fought smaller (meta.scale; the viewer says so). */
 export function stampReplay(rep, scen) {
   rep.meta.colors = shipColors(scen);
-  if (scen.scale > 1) rep.meta.scale = Math.round(scen.scale * 100) / 100;
+  if (scen.scale > 1) { rep.meta.scale = Math.round(scen.scale * 100) / 100; if (scen.groups.some((g) => g.fixed && g.m > 0)) rep.meta.forts = 1; }
   return rep;
 }
 
@@ -722,13 +736,13 @@ export function readBattle(battle, scen) {
     }
     const team = g.team ?? g.side;
     if (g.m !== undefined) { // fought smaller: back up to its real numbers
-      tell(String(team), m, survived, killedBy, unclaimed); tell(`${team}|${g.owner}`, m, survived, killedBy, unclaimed);
+      if (!g.fixed) { tell(String(team), m, survived, killedBy, unclaimed); tell(`${team}|${g.owner}`, m, survived, killedBy, unclaimed); } // (defences all stand: they say nothing about ships too few to send)
       if (m > 0) {
         const f = g.n / m, lostM = m - survived;
         survived = Math.min(g.n, Math.round(survived * f));
         const lf = lostM > 0 ? (g.n - survived) / lostM : 0; // (so that the lost ships still add up)
         for (let t = 0; t < nT; t++) killedBy[t] *= lf;
-        unclaimed *= lf; dealt *= f; cargoLeft *= f; vatsLeft *= f; escaped = Math.min(g.n, Math.round(escaped * f));
+        unclaimed *= lf; dealt *= g.fixed ? scen.scale : f; cargoLeft *= f; vatsLeft *= f; escaped = Math.min(g.n, Math.round(escaped * f));
       }
     }
     return { g, team, m, survived, killedBy, unclaimed, dealt, cargoLeft, vatsLeft, escaped };
