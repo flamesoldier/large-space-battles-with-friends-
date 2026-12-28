@@ -14,8 +14,11 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Made live 28 Dec 2026, 15:40 Sydney (owner: "Ok thankyou that was really good,make it live")**: the three entries below (auto build on all
+worlds, the old Commonwealth back, one-off defences and giants rounded up in battles fought smaller). `main` = `v3-dev`.
+
 **Auto build on all worlds (owner, 28 Dec 2026 15:27: "players have asked for is autobuild shipyards for all planets so lets say they want 1
-or more of a design on all planets")**, on `v3-dev`, **not live yet**. Patch notes `2026-12-28-auto-all-worlds`.
+or more of a design on all planets")**, **live 28 Dec 2026**. Patch notes `2026-12-28-auto-all-worlds`.
 - A rule with `planet: null` (autoBuild.js `everywhere`): `max` a world (null = no limit) at every world held, worlds taken later too; each of its
   turns buys one, at the world with the fewest. Still one auto-build among the others for taking turns. The server action is `autoAdd` with
   `planet: 'all'`. No change to the save's format (old rules all have a planet).
@@ -26,7 +29,7 @@ or more of a design on all planets")**, on `v3-dev`, **not live yet**. Patch not
   a phone size.
 
 **The old Commonwealth back (owner, 28 Dec 2026 15:27: "the players have agreed that for this version they want the old overpowered commonwealth
-back so do that too please")**, on `v3-dev`, **not live yet**. Same patch note. Undoes this morning's change (below) as it was before it: +5% ship
+back so do that too please")**, **live 28 Dec 2026**. Same patch note. Undoes this morning's change (below) as it was before it: +5% ship
 damage, ship health and income a species on each admiral's home world (`COMMONWEALTH_SPECIES_BONUS` 0.05, `admiralBonusFor`'s `extra` to all
 three). Starting fleet values in battle reports stay.
 - In the running game (save of 28 Dec 12:27): Leigh 31 admirals, 5.7 species on average, at most 17 (+28% on average, up to +85% damage and
@@ -34,7 +37,7 @@ three). Starting fleet values in battle reports stay.
 
 **One-off defences and giants rounded up to 1 in a battle fought smaller, and paid for (owner, 28 Dec 2026 12:30: "my player complained he
 didn't have any defences at his world… this is difficult for our ratio fix"; 15:08, after the two versions below: "Maybe how it was is the
-best way? It would be good to round up a bit more and remove other ships to pay for it though")**, on `v3-dev`, **not live yet**. Patch
+best way? It would be good to round up a bit more and remove other ships to pay for it though")**, **live 28 Dec 2026**. Patch
 notes `2026-12-28-round-up`.
 - **Cause**: `scaleGroups` rounds n / scale per design. Turducken 9: Eggvasion (b47243, 92,842 ships, about 1/49): all 20 of Ciggith's defences (6
   Doom Cubes, 10 Cubes of Death, 4 different Aegis citadels) rounded to 0 and were lost with 0 damage dealt.
