@@ -3955,6 +3955,29 @@ const lanePlanHours = (W, a, b, d) => { const A = W.planets[a], B = W.planets[b]
     return A.aim === Y && A.why === 'defend' && A.order.kind === 'attack' && A.order.to === X;
   });
   ok(all(home1, Boolean) === 4, 'ordered to attack, but her shipyard world behind him is attacked and needs him: he defends it first, and keeps his order');
+  // 28 Dec 2026 (Flamesolider: "his admiral is going half way across the galaxy instead of fighting closer to home"): ordered to
+  // attack the world next door, he left for an ally's shipyard world 17 hours off. An ally's far world no longer calls him away
+  // (nor is he sent there with no orders); his own player's world still does, however far.
+  const far1 = (allys, on, order = true) => seeds.map((seed) => {
+    W.PLAN_OPTIONS.nearFirst = on;
+    const { w, ch } = setup(seed, 10); const [bB, Y, c1, c2, c3, c4, c5, c6, a1, X] = ch;
+    const him = allys ? 2 : 0;
+    if (allys) { w.players.push({ ...structuredClone(w.players[1]), id: 2, name: 'Cy' }); w.relations['0|2'] = 'ally'; w.relations['1|2'] = 'war'; }
+    for (const id of [c1, c2, c3, c4, c5, c6]) w.planets[id].owner = 0;
+    const G = adm(w, him, Y, Y, 3, { yards: true }); G.order = { kind: 'defend', to: Y };
+    const A = adm(w, 0, a1, a1, 40), B = adm(w, 1, bB, bB, 40);
+    w.planets[X].owner = 1; w.planets[X].garrison.push({ owner: 1, design: W.registerDesign(w, 1, des(1)), n: 30 });
+    A.order = order ? { kind: 'attack', to: X } : { kind: 'none' };
+    B.order = { kind: 'attack', to: Y };
+    const mv = W.admiralNextMove(w, A);
+    W.PLAN_OPTIONS.nearFirst = true;
+    return mv?.target === Y ? 'far' : mv?.target === X ? 'near' : `${mv?.why ?? W.admiralWaits(w, A)}`;
+  });
+  const farOld = far1(true, false), farNew = far1(true, true), farOwn = far1(false, true), farFree = far1(true, true, false);
+  const each = (l, k) => l.filter((x) => x === k).length;
+  ok(each(farOld, 'far') >= 3 && each(farNew, 'near') === 4, `ordered to attack the world next door, an ally's far shipyard world under attack: he carries out his order (${farNew}; before: ${farOld})`);
+  ok(each(farOwn, 'far') >= 3, `his own player's shipyard world: he still goes back for it from as far (${farOwn})`);
+  ok(each(farFree, 'far') === 0, `with no orders he doesn't cross the map for an ally either (${farFree})`);
   console.log(`  war council: meets ${all(m1, (r) => r.B.aim === r.X)} of 4, fair warning ${all(f1, (r) => r.waits === 'prepare')} of 4, leash ${all(l1, (r) => r.waits === 'guard')} of 4, order held ${all(h1, (r) => r.held)} of 4`);
 }
 

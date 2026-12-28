@@ -8,6 +8,15 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-28-nearest-war', date: '28 Dec 2026', title: 'Admirals fight closer to home',
+    items: [
+      "Admirals no longer cross half the galaxy for a fight. Left to decide for themselves, they look for battles within about 8 hours' flight, and only go further when every enemy is far away.",
+      "An admiral you've ordered to attack a world no longer drops that order to defend an ally's world further away than the one you sent them to.",
+      "They still help allies nearby, and still come back from any distance to defend your own shipyard worlds.",
+      "Fleets already in flight finish the lane they're on, then decide again.",
+    ],
+  },
+  {
     id: '2026-12-28-auto-all-worlds', date: '28 Dec 2026', title: 'Auto build on all your worlds, and the old Commonwealth is back',
     items: [
       "NEW: auto build can keep a design on every world you hold: \"2 of this shipyard on all my worlds\", say. Press Auto build, then Shipyards on all worlds (merchant shipyards and defences work too), type how many each world should have, and press Auto next to the design. Leave the number blank for no limit.",

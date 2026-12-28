@@ -14,6 +14,20 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Nearest war first (owner, 28 Dec 2026 15:50: "my player flamesolider(not flamesoldier) says his admiral is going half way across the galaxy
+instead of fighting closer to home"; with a screenshot)**, **on v3-dev, not live yet**. Patch notes `2026-12-28-nearest-war`.
+- **Cause** (screenshot: Nathan Shrosbree at Kaluxnar II, Attack Rowans Bastion, "not following orders for now: the shipyards at Xanarmir…"):
+  Xanarmir is his ally Eni's, 17.3 h off; Rowans Bastion 6.1 h. Defending in time costs only `PLAN_HOUR_DEFEND` 0.005 an hour (10 Dec, meant
+  for a player's own shipyard worlds) and counted allies' worlds too, and `admiralRoute` let any such defence override an Attack order. With no
+  orders, an even fight (3+) at 0.08 an hour beat everything near: Zeus set off on 12-25 h trips six times in 12 h (balance data 26 Dec).
+- **Now** (`src/world/world.js`, `PLAN_OPTIONS.nearFirst`): `warPlan` leaves alone attacks and allies' worlds further than `PLAN_FAR_HOURS` 8 h,
+  or than the nearest enemy + `PLAN_FAR_MORE` 4 h when that is more (`tooFar`). Exempt: his own player's worlds, the world he's ordered to
+  attack, Fight a player. Under an Attack order an ally's world only comes first when it's no further than the ordered one. Attackers no
+  longer count on an ally's fleets from over 8 h away (`answers`). No change to the save.
+- **Measured**: his save of 26 Dec played on 24 h with stand-in battles (new `tools/admiral-trips.mjs`, one seed): trips of their own choosing
+  over 12 h 51 -> 16, over 8 h 152 -> 67, typical 4.4 -> 3.4 h; player battles 114 -> 118, within 1.5:1 20 -> 17; fleet value parked 5% -> 13%;
+  worlds lost 39 -> 46. `sim-war` 4 galaxies x 8 days: busy 90% -> 89%, worlds taken back within 24 h 59 -> 96. Tests in `test-world.mjs`.
+
 **Made live 28 Dec 2026, 15:40 Sydney (owner: "Ok thankyou that was really good,make it live")**: the three entries below (auto build on all
 worlds, the old Commonwealth back, one-off defences and giants rounded up in battles fought smaller). `main` = `v3-dev`.
 

@@ -1802,6 +1802,12 @@ const PLAN_NAMED = 0.4; // he's one of the fleets the attackers expect to meet t
 const PLAN_MEET = 0.6; // answering an attack on his side's world that he can make an even fight of: before anything he'd start himself
 const PLAN_REPEL = 2.6; // driving off a raid on his side's world that he outmatches (in time): before taking worlds
 const PLAN_MARGIN_H = 0.25; // hours to spare when "in time" is worked out
+// Nearest war first (28 Dec 2026, Flamesolider: "his admiral is going half way across the galaxy instead of fighting closer to
+// home"): an attack, or an ally's world to help, further than this many hours of flight is left alone, or further than the nearest
+// enemy + PLAN_FAR_MORE when every enemy is far off (nobody sits idle for want of a near one). Never his own player's worlds,
+// the world he's ordered to attack or a Fight a player order.
+const PLAN_FAR_HOURS = 8;
+const PLAN_FAR_MORE = 4;
 const PLAN_REACH_HOURS = 48; // how far ahead the council looks at fleets' reach
 const PLAN_LEASH_SHARE = 0.5; // an enemy fleet at least this share of what guards his home (without him) is a danger to it
 const PLAN_CORE = [0.1, 0.34]; // a world with under 10% of its holder's shipyards (by value) is an outer world, 34%+ a core world
@@ -1810,7 +1816,7 @@ const PLAN_RETAKE_HOURS = 12; // a world its holder's stronger fleets would reac
 const PLAN_ICPT = 2.7; // cutting off a matched enemy fleet on the move at his side's border: before taking worlds, after any even fight
 const PLAN_HOUR_ICPT = 0.04; // score lost per hour of travel to cut a fleet off
 const PLAN_ICPT_HOURS = 9; // he cuts a fleet off only if he's there within this long of it being free to move again
-export const PLAN_OPTIONS = { leash: true, outerFirst: true, hopeless: false, meet: true, power: true, intercept: true, keepable: true, notice: true, ownHome: true, appoint: true, noTurn: true, stopNear: false, homeSeen: true }; // for measuring (tools/sim-war.mjs)
+export const PLAN_OPTIONS = { leash: true, outerFirst: true, hopeless: false, meet: true, power: true, intercept: true, keepable: true, notice: true, ownHome: true, appoint: true, noTurn: true, stopNear: false, homeSeen: true, nearFirst: true }; // for measuring (tools/sim-war.mjs)
 
 /** Credits an admiral leads right now: his ships plus his own ship. */
 const admiralValue = (world, A) => fleetValue(world, admiralShips(world, A)) + worthOf(world, A.ship);
@@ -2198,6 +2204,13 @@ export function warPlan(world, A, P, all, foe = undefined, guard = undefined) {
     if (back !== null && !turnOk(c) && firstHop(c) === back) { if (!pickBack || c.score > pickBack.score + 1e-9) pickBack = c; return; }
     if (!pick || c.score > pick.score + 1e-9) pick = c;
   };
+  let farH = Infinity;
+  if (PLAN_OPTIONS.nearFirst && foe === undefined) {
+    let near = Infinity;
+    for (const c of cands) if (!c.attack || planets[c.id].owner !== null) near = Math.min(near, c.hours);
+    farH = Math.max(PLAN_FAR_HOURS, near + PLAN_FAR_MORE);
+  }
+  const tooFar = (c) => c.hours > farH && planets[c.id].owner !== o && !(A.order?.kind === 'attack' && A.order.to === c.id);
   const cores = [], openTier = new Map(); // holder → the lowest shipyard tier among their worlds he could go for now
   for (const c of cands) {
     if (c.icpt) {
@@ -2207,6 +2220,7 @@ export function warPlan(world, A, P, all, foe = undefined, guard = undefined) {
       else offer({ ...c, score, why: 'intercept' });
       continue;
     }
+    if (tooFar(c)) { dropped++; continue; }
     const T = planets[c.id], sg0 = siegeAt(world, c.id)[0];
     const ideal = c.attack ? PLAN_ATTACK : PLAN_DEFEND, hi = c.attack ? PLAN_UP : PLAN_FAIR;
     const close = (q) => Math.max(0, 1 - Math.abs(Math.log(q / ideal)) / Math.log(PLAN_FAIR * hi));
@@ -2235,6 +2249,7 @@ export function warPlan(world, A, P, all, foe = undefined, guard = undefined) {
       for (const u of C.units) {
         if (!u.n || u.retreat || (u.parked && u.node === c.id) || (!u.parked && u.A.aim === c.id) || !hostile(world, u.o, o) || !allied(world, u.o, T.owner)) continue; // (those parked there or aiming for it are counted already)
         const h = C.reach(u)[c.id];
+        if (!answers(u, T, h)) continue;
         if (u.call && world.clock + (h + PLAN_MARGIN_H) * HOUR_MS <= battleAt) rs.push({ u, h, v: uv(u) });
         else if (world.clock + h * HOUR_MS <= battleAt + PLAN_RETAKE_HOURS * HOUR_MS) later += uv(u); // too late for the battle, soon enough to take it straight back
       }
@@ -2388,7 +2403,7 @@ export function warPlan(world, A, P, all, foe = undefined, guard = undefined) {
   let hop = pick.id;
   const pr = pick.cut ? prev2 : prev;
   while (pr[hop] !== P.id) hop = pr[hop];
-  return { hop, target: pick.id, why: pick.why, ...(pick.expect ? { expect: pick.expect } : {}), ...(pick.dbg ? { dbg: pick.dbg } : {}), ...(pick.odds ? { odds: pick.odds } : {}), ...noted };
+  return { hop, target: pick.id, why: pick.why, hours: pick.hours, ...(pick.expect ? { expect: pick.expect } : {}), ...(pick.dbg ? { dbg: pick.dbg } : {}), ...(pick.odds ? { odds: pick.odds } : {}), ...noted };
 }
 
 /**
@@ -2426,7 +2441,7 @@ function attackOdds(world, A, all, to) {
   for (const c of C.coming.get(to) || []) if (hostile(world, c.o, o) && allied(world, c.o, T.owner) && (!c.pass || (c.eta >= world.clock + hours * HOUR_MS && c.eta <= world.clock + hours * HOUR_MS + HOLD_MS))) E += c.v * pv(c.o);
   if (T.owner !== null && hours < Infinity) for (const u of C.units) {
     if (!u.call || u.node === to || (!u.parked && u.A.aim === to) || !hostile(world, u.o, o) || !allied(world, u.o, T.owner)) continue;
-    if (C.reach(u)[to] + PLAN_MARGIN_H <= hours + HOLD_MS / HOUR_MS) E += u.v * pv(u.o);
+    if (answers(u, T, C.reach(u)[to]) && C.reach(u)[to] + PLAN_MARGIN_H <= hours + HOLD_MS / HOUR_MS) E += u.v * pv(u.o);
   }
   // friends who could be there for the battle too (they come to help an ordered attack: PLAN_ORDERED)
   let help = 0;
@@ -2436,6 +2451,9 @@ function attackOdds(world, A, all, to) {
   if (hours < Infinity) for (const u of C.units) if (u.A !== A && !u.parked && u.n && !u.retreat && u.node === to && allied(world, u.o, o) && Math.abs(Math.max(0, u.t0 - world.clock) / HOUR_MS - hours) <= HOLD_MS / HOUR_MS - PLAN_MARGIN_H) help += u.v;
   return { V, wait, E, hours, help };
 }
+
+/** Would this fleet, `h` hours away, come to defend world T? (28 Dec 2026, nearest war first: an ally's world only from near; its own player's from anywhere.) */
+const answers = (u, T, h) => !PLAN_OPTIONS.nearFirst || u.o === T.owner || h <= PLAN_FAR_HOURS;
 
 /** Is his attack order waiting for strength (the world is held too strongly for him for now)? For the page. */
 export function attackOnHold(world, A) {
@@ -2487,8 +2505,12 @@ function admiralRoute(world, A, P, ships, plan) {
     if (plan.guard !== undefined) return P.id === plan.guard ? { stay: true, target: P.id, why: 'defend' } : nextHop(world, P.id, A.owner, plan.guard, all);
   } else if (A.order?.kind === 'attack') {
     const own = warPlan(world, A, P, all);
-    if (own?.why === 'defend') return own;
-    const x = attackOdds(world, A, all, plan.goal), weak = x.V + x.help < x.E / PLAN_FAIR;
+    const x = attackOdds(world, A, all, plan.goal);
+    const flight = () => laneSearch(world, plan.goal, (y) => !atPeace(world, world.planets[y].owner, A.owner))[P.id] / laneSpeed(travelSpeed(fleetSpeed(world, all)));
+    // (28 Dec 2026, nearest war first: his own player's worlds always come before the order; an ally's only when it is no further
+    // off than the world he was ordered to attack.)
+    if (own?.why === 'defend' && (!PLAN_OPTIONS.nearFirst || own.stay || world.planets[own.target].owner === A.owner || own.hours <= flight())) return own;
+    const weak = x.V + x.help < x.E / PLAN_FAIR;
     // (Once he has turned for home to gather he finishes the trip: the odds shift with where he stands, and he flew back and
     // forth between "gather" and "attack" having done neither. 18 Dec 2026, no turning straight back.)
     const homeward = PLAN_OPTIONS.noTurn && A.came?.to === P.id && A.came.n === countShips(all) && A.why === 'gather' && A.aim === A.planet;
