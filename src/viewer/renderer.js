@@ -1467,16 +1467,22 @@ export class Renderer {
     // of the frame). Each one's last known centre and replay time are kept (lastPos); if it couldn't
     // have moved onto the screen since then at its own top speed (model.speeds), it's skipped. Exactly what
     // is drawn doesn't change.
-    const ents = model.ents, speed = model.speeds();
-    if (this.lastModel !== model) { this.lastModel = model; this.lastPos = new Float64Array(ents.length * 3).fill(NaN); }
+    const whole = model.whole || null; // a battle fought whole (wholeHulls.js): only what is on screen, worked out as it is looked at
+    const ents = whole ? whole.visible(t, vis, z, lod) : model.ents, speed = whole ? null : model.speeds();
+    if (!whole && this.lastModel !== model) { this.lastModel = model; this.lastPos = new Float64Array(ents.length * 3).fill(NaN); }
     const LP = this.lastPos;
     for (let ei = 0; ei < ents.length; ei++) {
       const e = ents[ei];
+      if (whole) {
+        if (lod) { this.drawFar(whole, model, e, t, tr, px, vis); if (t < e.t1) ships++; continue; }
+        if (e.whole) whole.at(e, t, tr); else model.transform(e, t, tr);
+      } else {
       if (t < e.t0 || t >= e.t1) continue;
       const o = ei * 3;
       if (LP[o + 2] === LP[o + 2] && !vis(LP[o], LP[o + 1], e.radius + speed[ei] * Math.abs(t - LP[o + 2]))) continue;
       model.transform(e, t, tr);
       LP[o] = tr.x; LP[o + 1] = tr.y; LP[o + 2] = t;
+      }
       if (!vis(tr.x, tr.y, e.radius)) continue;
       const dead = e.kind === 1;
       if (!dead) ships++;
@@ -1595,7 +1601,7 @@ export class Renderer {
     }
 
     this.drawEffects(model, t, vis, px);
-    this.stats.blocks = blocks; this.stats.ships = ships; this.stats.effects = glow.n;
+    this.stats.blocks = whole ? solid.n : blocks; this.stats.ships = ships; this.stats.effects = glow.n;
 
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clearColor(0, 0, 0, 0);
@@ -1617,6 +1623,41 @@ export class Renderer {
     if (this.shields.length) this.drawShieldPass(model, t, cam, z, cw, chh);
   }
 
+  /** A ship of a battle fought whole, or its wreck, from far off: its design's own small picture, less the sections it has lost. */
+  drawFar(H, model, e, t, tr, px, vis) {
+    const dead = t >= e.t1, solid = this.solid, k = 2 ** Math.max(0, Math.floor(Math.log2(px)));
+    const pal = e.look ? e.look.pal[dead ? 1 : 0] : PAL[dead ? 1 : 0][e.team], L = lodCells(H.farOf(e), k, pal, dead ? 0 : (e.look ? e.look.lod : C.lod[e.team]));
+    const hs = Math.max(k * 0.5, px * 0.6), secT = H.sections(e), C2 = secT ? H.cellsOf(e, L, k) : null;
+    const lost = (i) => C2 !== null && (secT[C2.sec[i] * 6 + C2.g[i]] <= Math.min(t, e.t1) || (e.secOff !== null && e.secOff[C2.sec[i]] <= t));
+    if (dead) {
+      const P = H.breaks(e, e.t1), at = (this._pc ||= [0, 1, 2, 3, 4, 5, 6].map(() => ({ x: 0, y: 0, a: 0, c: 1, s: 0 })));
+      for (let q = 0; q < P.n; q++) { H.pieceAt(P, q, t, at[q]); at[q].c = Math.cos(at[q].a); at[q].s = Math.sin(at[q].a); }
+      for (let i = 0; i < L.n; i++) { if (lost(i)) continue; const q = H.nearest(P, L.x[i], L.y[i]), A = at[q], x = L.x[i] - P.sx[q], y = L.y[i] - P.sy[q]; solid.push(A.x + x * A.c - y * A.s, A.y + x * A.s + y * A.c, A.a, hs, hs, 3, L.col[i]); }
+      return;
+    }
+    model.transform(e, t, tr);
+    const c = Math.cos(tr.a), s = Math.sin(tr.a);
+    for (let i = 0; i < L.n; i++) if (!lost(i)) solid.push(tr.x + L.x[i] * c - L.y[i] * s, tr.y + L.x[i] * s + L.y[i] * c, tr.a, hs, hs, 3, L.col[i]);
+    if ((e.shN || e.wsN || e.fxK) && e.radius > px * 5) this.drawShield(model, e, t, tr, px);
+    if (e.rfEng) this.drawRiftEngine(model, e, t, tr, px);
+  }
+
+  /** Sparks where sections of hulls went in the last moments of a battle fought whole (its blocks weren't recorded one by one). */
+  drawWorn(m, t, vis, minW) {
+    const H = m.whole, T = H.c.sdT, tr = this._wt || (this._wt = { x: 0, y: 0, a: 0 }), g = this.glow, alpha = (col, k) => (col & 0xffffff) | ((Math.max(0, Math.min(1, k)) * 255) << 24);
+    for (let i = lowerBound(T, t - 14); i < T.length && T[i] <= t; i++) {
+      const e = m.ents[H.c.sdEnt[i]], o = e.id * 3, P = H.pos; if (!vis(P[o], P[o + 1], e.radius + 40)) continue;
+      const { S, sw } = H.secs(e), s = H.c.sdSec[i] >> 6, age = t - T[i], u = age / 14; m.transform(e, Math.min(T[i], e.t1), tr);
+      const lx = ((s % sw) + 0.5) * S - e.w / 2, ly = (((s / sw) | 0) + 0.5) * S - e.h / 2, c = Math.cos(tr.a), sn = Math.sin(tr.a), x = tr.x + lx * c - ly * sn, y = tr.y + lx * sn + ly * c;
+      if (!vis(x, y, S + 12)) continue;
+      for (let j = 0; j < Math.min(12, 3 + S / 2); j++) {
+        const a = hash01(i, j) * 6.283, v = 0.3 + hash01(i, j + 40) * 0.9, bx = (hash01(i, j + 80) - 0.5) * S, by = (hash01(i, j + 120) - 0.5) * S, z = Math.max(0.28 * (1 - u) + 0.12, minW * 0.8);
+        if (age < 3 && j < 4) g.push(x + bx, y + by, 0, 1.9 * (1 - age / 3) + 0.3, 1.9 * (1 - age / 3) + 0.3, 1, alpha(C.sparkHot, 1 - age / 3));
+        g.push(x + bx + Math.cos(a) * v * age, y + by + Math.sin(a) * v * age, a + age * 0.4, z, z, 1, alpha(C.spark, 1 - u));
+      }
+    }
+  }
+
   /** The shield bubbles collected this frame, each one quad over its ship's distance map. */
   drawShieldPass(model, t, cam, z, cw, chh) {
     const gl = this.gl, u = this.su, L = this.shields;
@@ -1627,6 +1668,9 @@ export class Renderer {
     gl.uniform1i(u.uMap, 0);
     gl.activeTexture(gl.TEXTURE0);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    // In a battle fought whole thousands of bubbles can be in view, and their light adds up to plain white: past about the screen's own area of them each is dimmer.
+    let dim = 1;
+    if (model.whole) { let area = 0; for (let k = 0; k < L.length; k += 7) area += L[k].w * L[k].h; dim = Math.max(0.12, Math.min(1, (0.6 * cw * chh) / (z * z * Math.max(1, area)))); }
     // the vertex array's attribute 0 is the unit quad; the instanced attributes are unused here
     for (let k = 0; k < L.length; k += 7) {
       const e = L[k], M = this.shModel.shieldMapOf(e); // one texture a map: ships that share a map share it
@@ -1650,7 +1694,7 @@ export class Renderer {
       gl.uniform1f(u.uEdge, Math.min(M.maxD - 0.5, M.m * grow));
       gl.uniform1f(u.uRim, 1.2 + 0.3 * M.m);
       const f = L[k + 6], col = f === 1 ? C.whiteShield : f === 2 ? C.fxFury : f === 3 ? C.fxCurse : C.shield; // an angel's shield glows white (owner, 11 Dec 2026); a dragon's fury red, a witch's curse violet (12 Dec 2026)
-      gl.uniform4f(u.uCol, (col & 255) / 255, ((col >> 8) & 255) / 255, ((col >> 16) & 255) / 255, L[k + 4]);
+      gl.uniform4f(u.uCol, (col & 255) / 255, ((col >> 8) & 255) / 255, ((col >> 16) & 255) / 255, L[k + 4] * dim);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
     }
   }
@@ -1835,6 +1879,7 @@ export class Renderer {
         g.push(fx, fy, ang + age * 0.4, sz, sz, 1, alpha(C.spark, 1 - u));
       }
     }
+    if (m.whole) this.drawWorn(m, t, vis, minW);
     // Ship death fireballs
     const D = m.death;
     for (let i = lowerBound(D.t, t - 20); i < D.n && D.t[i] <= t; i++) {

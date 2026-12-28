@@ -14,6 +14,29 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Whole battles, however big (owner, 28 Dec 2026 22:34: "my game is basically over now and players are complaining about not seeing the full
+battles is there anyway at all to see the full battles? i don't care about the sacrifices by any means necessary disregards rules about
+battles having to look or be the same that doesn't matter anymore")**, on `v3-dev`, **not live yet**. Patch notes `2026-12-29-whole-battles`.
+- **Why a second resolver**: 98 battles in his download were past the 20M limit, 20M to 9.2 billion blocks (718,583 ships, fought at 1/494).
+  `battle.js` keeps every block; no speed-up reaches that. Battles within `BATTLE_LOAD_MAX` still use it, unchanged (same code).
+- **`src/sim/fleet.js` (`FleetBattle`)**: every ship, typed arrays by ship number, a step every 0.5 s. A hull is up to 24 x 24 sections with their
+  blocks' health; a shot goes in from the edge to the first live sections on its line; guns, thrusters, shields, pods and summoning units go with
+  their section in sixths; the hub's section two thirds gone = destroyed; sections cut off from the hub break off. Guns of one type fire as up to
+  6 volleys, with the design's real lines of fire (16 ways). Fighters are squadrons, creatures packs. Shields, admiral bonuses, gifts, rifts,
+  horrors, pods, missiles against point defence, routs, merchants getting away: all there. Far from the enemy ships fly up to 6x as fast.
+- **Given up**: single-block damage; wrecks are never hit and never in the way; no cook-offs, no routes round forts; no friendly hulls blocking shots;
+  not every shot is drawn (`budget`). Two ships of a crowd can still overlap a little.
+- **Around it**: `src/sim/fight.js` `battleFor` picks the resolver; `makeBattleScenario` past the limit returns only its groups (`whole`, no `ships`:
+  planning 34,154 ships takes 13 ms on the server's thread) and `placeWhole` places the ships in the worker; `scaleGroups` stays behind
+  `opts.shrink`. `stillArmed` reads a finished ship of either. Log entry `whole: 1` ("every ship fought").
+- **Viewer** (`src/viewer/wholeHulls.js`, `drawFar`, `drawWorn`): columns `sd*` (section, sixth, side hit) and `bk*` (broken off); blocks and wreck
+  pieces are worked out only for ships on screen, 40M blocks' worth kept. Overlapping shields dim (they added up to white).
+- **Measured** (`tools/whole-check.mjs`, `TUNE.hull` 0.65): 60 even battles both can fight: same winner 46 (77%), total length 19,000 s real, about the
+  same whole. All 98 shrunk ones: no crash, 15 min of work in all, same winner as the shrunk fight in 97. 718,583 ships: 35 s, 1.0 GB, page 37 MB.
+  b47243 (Turducken 9, was 1/49): 92,842 ships, 83 s, 1.3 GB. Slowest: 316,000 ships, ~0.9 s of work a battle second (a full 15 min ~ 15 min).
+- **Not checked**: frame rate on a real graphics card (only a software renderer here), phones with the biggest replays.
+- **Tools**: `whole-check.mjs` (compare / one battle / all), `whole-worker.mjs` (the next one through the server's own worker), `next-battles.mjs` fights them too.
+
 **Flak looks at outer blocks only, and fighters spread out (owner, 28 Dec 2026 21:37, passing on his player Alex: a "frontier" of outer
 blocks so area effects like flak need only a proximity check instead of ray tracing; for fighters a flow-field-like idea, "forces resisting
 or pushing them further from congested points")**, **live 28 Dec 2026, 22:29 Sydney** ("if all of this is just savings and no cost, good job! make it like"). Patch notes `2026-12-28-fighters-spread`.

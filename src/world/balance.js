@@ -40,7 +40,7 @@
 // replayed with the game's own code (which admiral would go where, and why).
 
 import { BT, BLOCKS, MULTIBLOCK } from '../shared/blocks.js';
-import { W_TYPES, armedShip } from '../sim/battle.js';
+import { W_TYPES, stillArmed as armedShip } from '../sim/battle.js';
 import { analyzeDesign, decodeDesign } from '../shared/shipStats.js';
 import { citizenRates } from './citizens.js';
 

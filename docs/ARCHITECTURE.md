@@ -12,6 +12,9 @@ game where fleets take hours to arrive.
 
 Everything below follows from that.
 
+Battles too big for this (past `BATTLE_LOAD_MAX`) are fought by a second resolver, `src/sim/fleet.js`: every ship, damage by sections of the
+hull. Its header says how it works; HISTORY.md (28 Dec 2026) has the measurements.
+
 ## Pipeline
 
 ```

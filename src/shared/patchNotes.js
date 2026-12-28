@@ -8,6 +8,16 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-29-whole-battles', date: '29 Dec 2026', title: 'You can see the full battles: every ship fights',
+    items: [
+      "Battles are no longer fought smaller. However big it is, every ship you sent is there, fights, and is in the replay. (\"Fought at 1/49 size\" is gone: the same battle now has all 92,842 ships.)",
+      "In these very big battles damage is worked out by sections of the hull instead of block by block, and guns fire in volleys, so they won't look or play out exactly like smaller ones. Wrecks drift but no longer block shots. Results are close to the old way, but not identical.",
+      "Fleets far from the enemy fly in much faster, so a huge fleet reaches the fight in time.",
+      "Replays of very big battles open just before the shooting starts, where it starts. Press Fit to see everything. Not every single shot is drawn when thousands of ships fire at once, but all of them count.",
+      "Very big battles are also worked out much faster, so the game should fall behind less. Battles of normal size, and battles already fought, are unchanged.",
+    ],
+  },
+  {
     id: '2026-12-28-fighters-spread', date: '28 Dec 2026', title: 'Fighters spread out, and flak is quicker to work out',
     items: [
       "Fighters no longer fly stacked on top of each other. They steer away from crowded spots, so a swarm looks like a swarm. Their speed, guns and health are unchanged.",

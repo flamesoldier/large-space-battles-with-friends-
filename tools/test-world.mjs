@@ -22,7 +22,10 @@ import { endReport, noteBattle, finalize } from '../src/world/stats.js';
 import { leaderboardHTML, sortRows, LB_COLS } from '../src/galaxy/leaderboard.js';
 import { AWARDS, honoursOf } from '../src/galaxy/awards.js';
 import { endCardHTML } from '../src/galaxy/endCard.js';
-import { readBattle, makeBattleScenario, battleOptions, shipColors, fleetSpots, battleLoad, scaleGroups } from '../src/world/battleSetup.js';
+import { readBattle, makeBattleScenario, battleOptions, shipColors, fleetSpots, battleLoad, scaleGroups, shipsIn, placeWhole } from '../src/world/battleSetup.js';
+import { battleFor } from '../src/sim/fight.js';
+import { ReplayModel } from '../src/viewer/model.js';
+import { battleBalance } from '../src/world/balance.js';
 import { mulberry32 } from '../src/shared/rng.js';
 import { makeFlagship, flagshipBudget, levelFor, admiralBonusFor, BOONS, BOON_KEYS } from '../src/shared/flagship.js';
 import { Battle } from '../src/sim/battle.js';
@@ -695,7 +698,21 @@ const resolve = (scen) => {
   const whole = makeBattleScenario(groups, of, 7), load = battleLoad(groups, of);
   ok(whole.scale === undefined && whole.groups.every((g) => g.m === undefined) && whole.ships.length === 408, 'with no size limit a battle is fought whole, its scenario as before');
   ok(JSON.stringify(makeBattleScenario(groups, of, 7, { teams: 2, campOf: [1, 0], camps: 2, maxLoad: load })) === JSON.stringify(makeBattleScenario(groups, of, 7, { teams: 2, campOf: [1, 0], camps: 2 })), 'a battle at the limit is fought whole');
-  const scen = makeBattleScenario(groups, of, 7, { teams: 2, campOf: [1, 0], camps: 2, maxLoad: load / 4 });
+  { // 28 Dec 2026: past the limit every ship fights, by sections of its hull (src/sim/fleet.js)
+    const B = Object.assign(makeBattleScenario(groups, of, 7, { teams: 2, campOf: [1, 0], camps: 2, maxLoad: load / 4 }), { maxTime: 900 });
+    ok(B.whole && !B.ships.length && B.scale === undefined && shipsIn(B) === 408 && JSON.stringify(B).length > 0, 'a battle past the limit is fought whole, its scenario only a list of groups');
+    const P = placeWhole(B); let clash = 0;
+    for (let i = 0; i < P.n; i++) for (let j = 0; j < i; j++) { const d = B.designs[P.design[i]], e = B.designs[P.design[j]]; if (Math.abs(P.x[i] - P.x[j]) < (d.w + e.w) / 2 && Math.abs(P.y[i] - P.y[j]) < (d.h + e.h) / 2) clash++; }
+    ok(clash === 0 && [...P.x].every(Number.isFinite), 'every ship starts with room of its own');
+    const b1 = battleFor(B).run(), b2 = battleFor(B).run(), r1 = readBattle(b1, B), r2 = readBattle(b2, B);
+    ok(JSON.stringify(r1) === JSON.stringify(r2), 'the same battle twice is the same battle');
+    ok(r1.whole === 1 && r1.groups.every((g) => Number.isInteger(g.survived) && g.survived >= 0 && g.survived <= g.n && Math.abs(g.killedBy.reduce((a, v) => a + v, 0) + g.unclaimed - (g.n - g.survived)) < 0.02), 'every lost ship is somebody\'s kill or nobody\'s');
+    const bal = battleBalance(b1, B), rep = b1.toReplay(), n = rep.cols.shipTrackCount.length;
+    ok(bal.groups.length === groups.length && rep.meta.whole === 1 && n === 408 && rep.cols.sdT.every((t, i, a) => !i || t >= a[i - 1]) && rep.cols.lasT.every((t, i, a) => !i || t >= a[i - 1]) && rep.cols.expT.every((t, i, a) => !i || t >= a[i - 1]), 'its balance data and replay are there, in time order');
+    const m = new ReplayModel(packReplay(rep.meta, rep.cols)); const seen = m.whole.visible(m.ticks - 1, () => true, 3, false);
+    ok(seen.length > 0 && seen.every((e) => e.lx.length === e.death.length), 'the viewer opens it and finds its ships and wrecks');
+  }
+  const scen = makeBattleScenario(groups, of, 7, { teams: 2, campOf: [1, 0], camps: 2, maxLoad: load / 4, shrink: true });
   const m = scen.groups.map((g) => g.m);
   console.log(`  a battle of ${groups.map((g) => g.n).join(' + ')} ships at a quarter of its size: ${m.join(' + ')} fight (scale ${scen.scale.toFixed(2)})`);
   ok(Math.abs(scen.scale - 4) < 1e-9 && m[0] === 74 && m[3] === 25 && m[2] === 1 && m[1] === 2, 'every group at a quarter, the admiral\'s own ship still there and paid for by one of the others');
@@ -725,7 +742,7 @@ const resolve = (scen) => {
   }
   // a group too small to send a ship shares its side's fate
   const g2 = [{ side: 0, owner: 0, design: 'x', n: 200 }, { side: 0, owner: 0, design: 'b', n: 1 }, { side: 1, owner: 1, design: 'x', n: 40 }], huge = makeDesign('battleship', 3), ofH = (id) => (id === 'b' ? huge : of(id));
-  const s2 = makeBattleScenario(g2, ofH, 3, { teams: 2, campOf: [1, 0], camps: 2, maxLoad: battleLoad(g2, ofH) / 60 });
+  const s2 = makeBattleScenario(g2, ofH, 3, { teams: 2, campOf: [1, 0], camps: 2, maxLoad: battleLoad(g2, ofH) / 60, shrink: true });
   const b2 = new Battle({ designs: s2.designs, ships: s2.ships, seed: s2.seed, ...battleOptions(s2) });
   b2.run();
   const r2 = readBattle(b2, s2);

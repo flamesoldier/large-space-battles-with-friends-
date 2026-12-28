@@ -13,7 +13,7 @@
 import { mulberry32 } from '../shared/rng.js';
 import { assignSpots } from './defenceLayout.js';
 import { BLOCKS, BT } from '../shared/blocks.js';
-import { armedShip } from '../sim/battle.js';
+import { stillArmed as armedShip } from '../sim/battle.js';
 
 /**
  * groups: [{ side: 0 | 1, team?, owner, design (world design id), n }]
@@ -107,6 +107,10 @@ export function makeBattleScenario(groups, designOf, seed, opts = null) {
   // 2026). (Tried: every ship given its place in the whole battle and the ones not fighting taken out, so the fleets were as wide
   // as really, only thinner. "please?" at 1/2.5 then took the full 15 minutes to clear its own horrors and kept 107 of 241 ships;
   // laid out close it took 549 s and kept 175; the whole battle on the live server 508 s and 162.)
+  // 28 Dec 2026: no longer, unless opts.shrink: a battle past maxLoad is fought whole, every ship there, by the second resolver
+  // (src/sim/fleet.js). Its scenario only lists the groups (no `ships`: hundreds of thousands of them, planned again for every order);
+  // placeWhole() gives every ship its place where the battle is fought.
+  if (opts?.maxLoad > 0 && !opts.shrink && battleLoad(groups, designOf) > opts.maxLoad) return wholeScenario(groups, designOf, seed, opts);
   const scaled = scaleGroups(groups, designOf, opts?.maxLoad);
   for (let gi = 0; gi < groups.length; gi++) {
     const g = groups[gi];
@@ -203,6 +207,86 @@ export function makeBattleScenario(groups, designOf, seed, opts = null) {
     });
   }
   return done({ designs, ships, groups: out, seed, teams: opts ? opts.teams : 2 });
+}
+
+/** Ships in a scenario that fight, and how many of them a team has. */
+export const shipsIn = (B) => (B.whole ? B.groups.reduce((a, g) => a + g.n, 0) : B.ships.length);
+export const teamShips = (B, t) => (B.whole ? B.groups.reduce((a, g) => a + (g.team === t ? g.n : 0), 0) : B.ships.filter((s) => s.team === t).length);
+
+/** A battle fought whole (see makeBattleScenario): { whole, designs, di (each group's design), groups (with start), lay, seed, teams }. */
+function wholeScenario(groups, designOf, seed, opts) {
+  const designs = [], index = new Map(), out = [], di = [];
+  let start = 0;
+  for (const g of groups) {
+    if (!(g.n > 0)) continue;
+    const key = g.stance || g.place ? `${g.design}|${g.stance || ''}|${g.place || ''}` : g.design;
+    if (!index.has(key)) { index.set(key, designs.length); const d = designOf(g.design); designs.push(key === g.design ? d : { ...d, ...(g.stance ? { stance: g.stance } : {}), ...(g.place ? { place: g.place } : {}) }); }
+    out.push({ ...g, team: g.team ?? g.side, start }); di.push(index.get(key)); start += g.n;
+  }
+  const { campOf, camps, guestCamps, layout } = opts;
+  return { whole: 1, designs, di, ships: [], groups: out, seed, teams: opts.teams || 2, lay: { campOf, camps, guestCamps, layout } };
+}
+
+/**
+ * Every ship's place in a battle fought whole: { n, x, y, a, design, team, fixed, flag, cargo, dmgK, hpK } (typed arrays by ship number).
+ * The same picture as a normal battle, worked out in a moment for any number of ships: the world's side on the right behind its
+ * defences, the attackers on the left, camps on one side above each other. Each fleet is a wide block of columns, Front ones first,
+ * Back ones last, flanks on their wings, every ship with room of its own.
+ */
+export function placeWhole(scen) {
+  const G = scen.groups, n = shipsIn(scen), D = scen.designs, L = scen.lay, rnd = mulberry32(scen.seed * 7703 + 11);
+  const o = { n, x: new Float32Array(n), y: new Float32Array(n), a: new Float32Array(n), design: new Uint16Array(n), team: new Uint8Array(n), fixed: new Uint8Array(n), flag: new Uint8Array(n), cargo: new Uint8Array(n), dmgK: new Float32Array(n), hpK: new Float32Array(n) };
+  const campOf = (t) => L.campOf?.[t] ?? (t === 0 ? 1 : 0), camps = new Map(), fixed = [], info = new Map(), val = new Map();
+  G.forEach((g, gi) => {
+    const d = scen.di[gi], c = campOf(g.team);
+    if (!camps.has(c)) { camps.set(c, []); val.set(c, 0); }
+    val.set(c, val.get(c) + g.n * designValue(D[d]));
+    for (let k = g.start; k < g.start + g.n; k++) {
+      o.design[k] = d; o.team[k] = g.team; if (g.flag) o.flag[k] = 1; if (g.merchant) o.cargo[k] = 1; o.dmgK[k] = g.dmgK || 1; o.hpK[k] = g.hpK || 1;
+      if (g.fixed) { o.fixed[k] = 1; const sh = { design: d, k }; info.set(sh, { wid: g.design, owner: g.owner }); fixed.push(sh); } else camps.get(c).push(k);
+    }
+  });
+  const guests = new Set(L.guestCamps || []), { placed, loose } = assignSpots(fixed, (sh) => info.get(sh), L.layout);
+  layoutDefences(loose, D, [Math.PI], 2, placed, null);
+  for (const sh of fixed) { o.x[sh.k] = sh.x; o.y[sh.k] = sh.y; o.a[sh.k] = sh.a; }
+  for (const sd of [1, -1]) {
+    let mine = [...camps.keys()].filter((c) => (c === 0 || guests.has(c) ? 1 : -1) === sd && camps.get(c).length).sort((a, b) => (b === 0) - (a === 0) || val.get(b) - val.get(a) || a - b);
+    const near = scen.ambush0 ? scen.ambush0 / 2 : Math.max(sd > 0 && placed.length ? 60 : 220, defenceReach(fixed, D, sd > 0 ? 0 : Math.PI) + 60);
+    let up = 0, down = 0;
+    mine.forEach((c, q) => {
+      const list = camps.get(c), B = blockOf(list.map((k) => D[o.design[k]]), rnd), half = B.half + 60;
+      const mid = q === 0 ? 0 : up <= down ? up + half + CAMP_GAP : -(down + half + CAMP_GAP);
+      if (q === 0) up = down = half; else if (mid > 0) up = mid + half; else down = -mid + half;
+      list.forEach((k, j) => { o.x[k] = sd * (near + B.depth[j]); o.y[k] = mid + sd * B.across[j]; o.a[k] = sd > 0 ? Math.PI : 0; });
+    });
+  }
+  return o;
+}
+/** One fleet's block of columns for placeWhole: { depth, across } a ship, half = half its width. */
+function blockOf(ds, rnd) {
+  const n = ds.length, GAP = n > 20000 ? 22 : 40, depth = new Float32Array(n), across = new Float32Array(n);
+  let area = 0; for (const d of ds) area += (d.w + GAP) * (d.h + GAP);
+  const wide = Math.max(300, Math.sqrt(area * (n > 20000 ? 7 : n > 5000 ? 4 : 2.5))), rank = { front: 0, middle: 2, back: 3 }, parts = { body: [], top: [], bottom: [] };
+  for (let i = 0; i < n; i++) (parts[ds[i].place] || parts.body).push(i);
+  let half = 0;
+  const lay = (list, from, width) => { // columns of ships of about one size, the columns of a rank in any order
+    list.sort((a, b) => (rank[ds[a].place] ?? 1) - (rank[ds[b].place] ?? 1) || ds[b].w * ds[b].h - ds[a].w * ds[a].h || a - b);
+    const cols = [];
+    for (let q = 0; q < list.length;) { const rk = rank[ds[list[q]].place] ?? 1, w0 = ds[list[q]].w, col = { rk, w: 0, h: 0, at: [], key: 0 }; while (q < list.length && col.h < width && (rank[ds[list[q]].place] ?? 1) === rk && ds[list[q]].w > w0 * 0.5) { const d = ds[list[q]]; col.w = Math.max(col.w, d.w); col.h += d.h + GAP; col.at.push(list[q++]); } col.key = rk + rnd() * 0.9; cols.push(col); }
+    cols.sort((a, b) => a.key - b.key);
+    let x = 0;
+    for (const C of cols) {
+      const slack = Math.max(0, width - C.h) / C.at.length; let y = from + (width - C.h - slack * C.at.length) / 2;
+      for (let q = C.at.length - 1; q > 0; q--) { const j = (rnd() * (q + 1)) | 0, t = C.at[q]; C.at[q] = C.at[j]; C.at[j] = t; }
+      for (const i of C.at) { const h = ds[i].h + GAP + slack; depth[i] = x + C.w / 2 + (rnd() - 0.5) * GAP * 0.8; across[i] = y + h / 2 + (rnd() - 0.5) * (GAP * 0.8 + slack * 0.6); y += h; half = Math.max(half, Math.abs(across[i])); }
+      x += C.w + GAP;
+    }
+  };
+  const room = (L) => { let v = 0, h = 0; for (const i of L) { v += (ds[i].w + GAP) * (ds[i].h + GAP); h = Math.max(h, ds[i].h); } return [v, h]; }; // (by the room its ships need, so a wing of small ships isn't a long thin line)
+  const fit = (L, k, few) => { if (!L.length) return 0; const [v, h] = room(L); return Math.max(few, h + GAP, Math.min(wide * k, Math.sqrt(v * (k < 1 ? 2.5 : 5)))); };
+  const share = (L) => fit(L, 0.6, 200), w = fit(parts.body, 1, 200), wt = share(parts.top), wb = share(parts.bottom);
+  lay(parts.body, -w / 2, w); lay(parts.top, w / 2 + 120, wt); lay(parts.bottom, -w / 2 - 120 - wb, wb);
+  return { depth, across, half };
 }
 
 // Three or more camps (owner, 2 Dec 2026: "the largest attacker (by cost) and world defender should always
@@ -739,7 +823,8 @@ export function readBattle(battle, scen) {
       if (!e.dead && (armedShip(e) || g.merchant)) { // 3.0 piracy: a merchant ship survives while its hull does
         survived++;
         if (g.merchant && !armedShip(e)) escaped++; // 18 Dec 2026 (owner): an unarmed merchant still running when the battle ends (the pirates couldn't catch it before it stalled) got away too: it doesn't keep the merchants in the fight, so pirates holding the field win
-        if (g.merchant) for (let i = 0; i < e.types.length; i++) if (e.hp[i] > 0) { if (e.types[i] === BT.CARGO) cargoLeft++; else if (e.types[i] === BT.CLONE) vatsLeft++; }
+        if (g.merchant && !e.types) { cargoLeft += e.cargoLeft; vatsLeft += e.vatsLeft; } // (fleet.js counts them itself)
+        else if (g.merchant) for (let i = 0; i < e.types.length; i++) if (e.hp[i] > 0) { if (e.types[i] === BT.CARGO) cargoLeft++; else if (e.types[i] === BT.CLONE) vatsLeft++; }
         continue;
       }
       let tot = 0;
@@ -782,5 +867,5 @@ export function readBattle(battle, scen) {
   // 8 Dec 2026: interdimensional horrors (their own side): how many came through and how many are still alive at the end.
   const K = scen.scale > 1 ? scen.scale : 1;
   const horrors = battle.hT >= 0 ? { spawned: Math.round(battle.hSpawned * K), left: Math.round(battle.hN * K) } : null;
-  return { attackerWon, routed, groups, seconds: Math.round(battle.tick * 0.1), ...(K > 1 ? { scale: Math.round(K * 100) / 100 } : {}), ...(horrors ? { horrors } : {}) };
+  return { attackerWon, routed, groups, seconds: Math.round(battle.tick * 0.1), ...(K > 1 ? { scale: Math.round(K * 100) / 100 } : {}), ...(scen.whole ? { whole: 1 } : {}), ...(horrors ? { horrors } : {}) };
 }

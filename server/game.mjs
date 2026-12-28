@@ -29,6 +29,7 @@ import { WorldSync } from './worldSync.mjs';
 import { battleRecord, snapshotRecord } from '../src/world/balance.js';
 import { HOUR_MS } from '../src/world/rules.js';
 import { battleKey } from './lookAhead.mjs';
+import { shipsIn, teamShips } from '../src/world/battleSetup.js';
 import { BattleGuard, TRIES } from './battleGuard.mjs';
 
 const WORKER = new URL('./battleWorker.mjs', import.meta.url);
@@ -96,11 +97,15 @@ const SHIP_BYTES = 170e3, WORKER_BYTES = 600e6, MAIN_BYTES = 800e6, MEM_SHARE = 
 // CELL_BYTES a square for the battle (a damaged ship's own blocks 5, its tile maps and thrust sums, the wreck it leaves, its guns) and
 // REPLAY_CELL more, up to REPLAY_ROOM, for the recording and the copies made of it when it is put together. Counting high only means
 // fewer battles are fought ahead beside a giant one.
+const WHOLE_ROOM = 900e6;
 const CELL_BYTES = 16, REPLAY_CELL = 20, REPLAY_ROOM = 4.5e9, BIG_BATTLE = 2e9;
 export function battleBytes(B) {
   if (B._bytes === undefined) {
     const per = new Map();
     let cells = 0;
+    if (B.whole) { // every ship, by sections (src/sim/fleet.js, 28 Dec 2026): about 400 bytes a ship and its replay, up to ~1 GB for 700,000 ships
+      Object.defineProperty(B, '_bytes', { value: WORKER_BYTES + WHOLE_ROOM + shipsIn(B) * 1600, enumerable: false }); return B._bytes;
+    }
     for (const s of B.ships) { let c = per.get(s.design); if (c === undefined) { const d = B.designs[s.design]; per.set(s.design, c = d ? d.w * d.h : 0); } cells += c; }
     Object.defineProperty(B, '_bytes', { value: B.ships.length * SHIP_BYTES + cells * CELL_BYTES + Math.min(REPLAY_ROOM, cells * REPLAY_CELL) + WORKER_BYTES, enumerable: false }); // (not sent to the worker with it)
   }
@@ -194,9 +199,9 @@ export class Game {
   holdBattle(ev, plan, key) {
     const B = plan.battle;
     if (!this.pause) {
-      this.guard.setPause({ planet: B.planet, ships: B.ships.length, at: Date.now(), clock: this.world.clock, why: this.guard.now?.why || null });
+      this.guard.setPause({ planet: B.planet, ships: shipsIn(B), at: Date.now(), clock: this.world.clock, why: this.guard.now?.why || null });
       this.anchor = { wall: Date.now(), clock: this.world.clock };
-      this.log(`[${new Date().toISOString()}] GAME PAUSED at the battle of ${this.world.planets[B.planet].name} (${B.ships.length} ships): it crashed ${TRIES} times or since the last update. Last: ${this.pause.why}`);
+      this.log(`[${new Date().toISOString()}] GAME PAUSED at the battle of ${this.world.planets[B.planet].name} (${shipsIn(B)} ships): it crashed ${TRIES} times or since the last update. Last: ${this.pause.why}`);
     }
     this.dropAhead(); this.guard.setAhead([]);
     this.fighting = { ev, plan, B, key, job: { out: null }, acted: false };
@@ -432,7 +437,7 @@ export class Game {
     // alone: a battle's second go gets most of the server's memory (a worker may use ~4 GB by itself otherwise)
     // (27 Dec 2026: a battle counted at over BIG_BATTLE gets that heap from its first go; the count is what decides how many are fought at once)
     const limits = alone || battleBytes(B) > BIG_BATTLE ? { resourceLimits: { maxOldGenerationSizeMb: Math.max(2048, Math.floor((this.memory * MEM_SHARE - MAIN_BYTES) / 1048576)) } } : {};
-    const job = { key, B, ships: B.ships.length, bytes: battleBytes(B), ahead, out: undefined, onProgress: null, heard: Date.now(), fail: null, worker: new Worker(this.worker, limits) };
+    const job = { key, B, ships: shipsIn(B), bytes: battleBytes(B), ahead, out: undefined, onProgress: null, heard: Date.now(), fail: null, worker: new Worker(this.worker, limits) };
     const w = job.worker;
     job.promise = new Promise((resolve) => {
       let settled = false;
@@ -551,8 +556,8 @@ export class Game {
     if (job) { job.used = true; this.ahead.used++; }
     else job = this.startJob(B, key, false, alone);
     this.status = { battle: {
-      planet: B.planet, passing: !!B.passing, attackers, defender: B.defender, ships: B.ships.length,
-      seconds: 0, frac: 0, alive: [B.ships.filter((s) => s.team === 0).length, B.ships.filter((s) => s.team === 1).length],
+      planet: B.planet, passing: !!B.passing, attackers, defender: B.defender, ships: shipsIn(B),
+      seconds: 0, frac: 0, alive: [teamShips(B, 0), teamShips(B, 1)],
     } };
     // Orders sent meanwhile go through at once if they don't change this battle (actDuringBattle), also the ones
     // already waiting for their turn.
@@ -560,7 +565,7 @@ export class Game {
     this.handWaiting();
     job.onProgress = (m) => { if (this.status) { Object.assign(this.status.battle, { seconds: m.seconds, frac: m.frac, alive: m.alive }); this.changed(false); } };
     this.changed(false);
-    this.log(`[${new Date().toISOString()}] Resolving a battle at ${P.name}: ${B.ships.length} ships${ahead ? (job.out ? ' (already fought ahead)' : ' (started ahead)') : ''}${alone ? ' (alone: it crashed before)' : ''}`);
+    this.log(`[${new Date().toISOString()}] Resolving a battle at ${P.name}: ${shipsIn(B)} ships${B.whole ? ' (whole)' : ''}${ahead ? (job.out ? ' (already fought ahead)' : ' (started ahead)') : ''}${alone ? ' (alone: it crashed before)' : ''}`);
     let timer = null;
     job.heard = Date.now();
     const stuck = setInterval(() => { if (Date.now() - job.heard > this.stuckMs) job.fail(`stuck: no progress for ${Math.round(this.stuckMs / 60e3)} minutes`); }, Math.min(15e3, this.stuckMs / 2));

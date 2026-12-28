@@ -3738,7 +3738,7 @@ function siegeEnds(world, s, plan, result) {
   const battle = {
     id: `b${newId(world)}`, attacker: won ? winner : s.leader, leader: s.leader, attackers, defender: P.owner, defenders, won,
     winner, passing, captured: won, seconds: result.seconds, ships, survived, value, lost, target: P.id, players: per,
-    ...(result.scale > 1 ? { scale: result.scale } : {}), // fought smaller (battleSetup.js scaleGroups, 27 Dec 2026): each ship in it stood for this many
+    ...(result.scale > 1 ? { scale: result.scale } : {}), ...(result.whole ? { whole: 1 } : {}), // fought smaller (battleSetup.js scaleGroups, 27 Dec 2026): each ship in it stood for this many
     camps: B.camps || 2, bounty,
     ...(result.horrors ? { horrors: { ...result.horrors, won: horrorsWin } } : {}), // 8 Dec 2026
   };

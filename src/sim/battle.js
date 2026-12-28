@@ -337,6 +337,8 @@ export function leadTime(dx, dy, vx, vy, speed) {
 export const FIGHT_ON = { on: true };
 /** Still in the fight. */
 export function armedShip(e) { return canShoot(e) || (FIGHT_ON.on && !e.cargo && !e.dead && !e.hubDead); }
+/** The same, for reading a finished battle of either resolver (a ship of fleet.js has no blocks of its own and says so itself). */
+export function stillArmed(e) { return e.types === undefined ? e.armed : armedShip(e); }
 /** Has a working gun, a whole pod or a whole summoning unit. */
 export function canShoot(e) { return e.weapons.length > 0 || (e.pods !== null && e.pods.up > 0) || (e.mv !== null && e.mv[MV_SUM] > 0); }
 

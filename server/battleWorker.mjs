@@ -3,8 +3,9 @@
 // back progress, readBattle()'s result and the packed replay.
 
 import { parentPort } from 'node:worker_threads';
-import { Battle, DT } from '../src/sim/battle.js';
-import { readBattle, shipColors, stampReplay, battleOptions } from '../src/world/battleSetup.js';
+import { DT } from '../src/sim/battle.js';
+import { battleFor } from '../src/sim/fight.js';
+import { readBattle, stampReplay } from '../src/world/battleSetup.js';
 import { packReplay } from '../src/shared/replayFormat.js';
 import { battleBalance } from '../src/world/balance.js';
 
@@ -20,7 +21,7 @@ function sideAlive(b, scen) {
 parentPort.on('message', ({ scenario }) => {
   try {
     const t0 = performance.now();
-    const b = new Battle({ designs: scenario.designs, ships: scenario.ships, seed: scenario.seed, maxTime: scenario.maxTime, ...battleOptions(scenario) });
+    const b = battleFor(scenario);
     let lastNote = 0;
     while (!b.done) {
       b.step();

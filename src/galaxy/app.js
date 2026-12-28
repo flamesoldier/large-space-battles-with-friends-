@@ -19,7 +19,7 @@ import { SHIPYARD_INTERVAL_MIN, SHIPS_PER_BUILD, SHIPYARD_PRICE_MULT, SHIPYARD_C
 import { speciesAt, popOf, housingOf, refugeesFrom, playerSpecies, citizenRateParts } from '../world/citizens.js';
 import { portraitHTML, shrinkPicture } from './species.js';
 import { flagshipBudget, makeFlagship, levelFor, BOONS, ADMIRAL_LEVEL_BONUS } from '../shared/flagship.js';
-import { Battle, DT } from '../sim/battle.js';
+import { DT } from '../sim/battle.js';
 import { packReplay } from '../shared/replayFormat.js';
 import { mulberry32 } from '../shared/rng.js';
 import {
@@ -39,7 +39,8 @@ import {
   autoOf, autoPlan, autoDomeAt, autoVatAt, setAutoBuild, setAutoWorld, addAutoRule, setAutoRule, removeAutoRule, setAutoPirate, setAutoPirateAgain, AUTO_EVERY_MIN,
 } from '../world/world.js';
 import { MERCHANT_SHIPS, MERCHANT_INTERVAL_MIN, PIRATE_REST_MIN, TRADE_BASE, RESOURCE_VALUE, TOLL_SHARE, CLONES_PER_VAT, shipyardPrice, MERCHANT_YARD_MULT, merchantYardPrice, VATS_PER_FREE_VAT, BOT_INCOME_MULT } from '../shared/economy.js';
-import { readBattle, shipColors, stampReplay, battleOptions } from '../world/battleSetup.js';
+import { readBattle, stampReplay } from '../world/battleSetup.js';
+import { battleFor } from '../sim/fight.js';
 import { fleetPosition } from '../world/routes.js';
 import { PlanetSprites, planetLook } from './planetArt.js';
 import { openArrange, arrangeOpen, arrangeInfo, arrangeFocus } from './arrange.js';
@@ -4097,7 +4098,7 @@ const battleDestroyed = (B) => B.players ? B.players.reduce((t, q) => t + (q.los
 const ordinal = (n) => `${n}${[11, 12, 13].includes(n % 100) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
 /** Credits, short: 950 cr, 12.4k cr, 3.1M cr. */
 // A battle too big to work out whole was fought smaller (battleSetup.js scaleGroups, 27 Dec 2026): its line in the list says so.
-const scaleNote = (B) => (B.scale > 1 ? ` · fought at 1/${B.scale >= 10 ? Math.round(B.scale) : Math.round(B.scale * 10) / 10} size` : '');
+const scaleNote = (B) => (B.whole ? ' · every ship fought' : B.scale > 1 ? ` · fought at 1/${B.scale >= 10 ? Math.round(B.scale) : Math.round(B.scale * 10) / 10} size` : '');
 const fmtCr = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e4 ? `${(n / 1e3).toFixed(n >= 1e5 ? 0 : 1)}k` : fmt(n)) + ' cr';
 let sizeCache = { n: -1, last: -1, sorted: [] };
 /** { tier, label, ships, destroyed, rank, of } for a battle log entry, compared with every battle in the galaxy. */
@@ -4410,7 +4411,7 @@ async function fight(ev, plan) {
   $('fight-title').innerHTML = B.ambush ? `Pirates attack ${who(B.defender)}'s merchants leaving <b>${esc(P.name)}</b>` : B.passing
     ? `Ambush at <b>${esc(P.name)}</b>: ${who(B.defender)} blocks ${attHtml}`
     : `Battle at <b>${esc(P.name)}</b>: ${attHtml} ${attackers.length > 1 ? 'attack' : 'attacks'} ${who(B.defender)}`;
-  const b = new Battle({ designs: B.designs, ships: B.ships, seed: B.seed, maxTime: B.maxTime, ...battleOptions(B) });
+  const b = battleFor(B);
   const t0 = performance.now();
   while (!b.done) {
     const end = performance.now() + 30;

@@ -26,6 +26,7 @@ import { createHash } from 'node:crypto';
 import { upgradeWorld, advanceTo, dueEvent, planEvent, applyEvent } from '../src/world/world.js';
 import { Battle, DT } from '../src/sim/battle.js';
 import { readBattle, shipColors, stampReplay, battleOptions } from '../src/world/battleSetup.js';
+import { battleFor } from '../src/sim/fight.js';
 import { packReplay } from '../src/shared/replayFormat.js';
 import { guessBattle } from '../server/lookAhead.mjs';
 
@@ -53,6 +54,17 @@ for (let guard = 0; guard < 200000; guard++) {
   let res = null;
   if (plan.kind === 'battle') {
     const B = plan.battle, k = seen++;
+    if (B.whole) { // too big for battle.js: every ship, by sections (src/sim/fleet.js)
+      const n = B.groups.reduce((x, g) => x + g.n, 0);
+      console.log(`#${k} +${((ev.at - clock0) / 60000).toFixed(0)} min (event ${guard})  ${B.title || world.planets[B.planet]?.name || ''}: ${n} ships, fought whole by sections`);
+      if (!LIST && k >= SKIP && fought < N) {
+        fought++; const t0 = performance.now(), b = battleFor(B).run(); res = readBattle(b, B); const surv = {}; for (const g of res.groups) surv[g.team] = (surv[g.team] || 0) + g.survived;
+        console.log(`   fought ${res.seconds} s (${b.endReason}) in ${((performance.now() - t0) / 1000).toFixed(1)} s, survivors ${JSON.stringify(surv)}, horrors ${b.hSpawned}/${b.hN}, ${(process.memoryUsage().rss / 1e9).toFixed(1)} GB`);
+        if (OUT) { const rep = b.toReplay(); stampReplay(rep, B); const bytes = packReplay(rep.meta, rep.cols); writeFileSync(OUT, bytes); console.log(`   replay ${(bytes.length / 1e6).toFixed(1)} MB → ${OUT}`); }
+        if (fought >= N) break;
+      } else res = guessBattle(world, B);
+      applyEvent(world, ev, plan, res); continue;
+    }
     if (EVERY > 1 && !LIST) { const c = new Map(); B.ships = B.ships.filter((s) => { const key = `${s.team}:${s.design}`, n = c.get(key) || 0; c.set(key, n + 1); return n % EVERY === 0; }); }
     if (SIDE >= 0 && !LIST) B.ships = B.ships.filter((s) => s.team === SIDE);
     const per = B.designs.map(blocksOf), count = new Array(B.designs.length).fill(0);

@@ -282,7 +282,7 @@ export function planAmbush(world, planetId) {
   // fought (server/game.mjs actDuringBattle) may use up ids, and the ambush must stay the same battle.
   const battle = makeBattleScenario(groups, (id) => designOf(world, id), (world.seed * 1000003 + Math.floor((P.mnext ?? world.clock) / 60000) * 131 + P.id * 7) >>> 0,
     { teams, campOf, camps: teams, guestCamps: [], layout: null, campHostile: pairs, maxLoad: BATTLE_LOAD_MAX });
-  closeIn(battle, AMBUSH_GAP);
+  if (battle.whole) battle.ambush0 = AMBUSH_GAP; else closeIn(battle, AMBUSH_GAP); // (fought whole: placeWhole starts them that close)
   const owners = [owner, ...waiting.map(() => PIRATE)];
   Object.assign(battle, {
     maxTime: BATTLE_MAX_TIME, planet: P.id, attacker: PIRATE, defender: owner, attackers: [PIRATE], owners, camps: teams, hostile: pairs, passing: false,
@@ -440,7 +440,7 @@ export function ambushEnds(world, planetId, plan, result) {
   const sum = (side, k) => per.filter((q) => q.side === side).reduce((s, q) => s + q[k], 0);
   const battle = {
     id: newBattleId(world), attacker: PIRATE, leader: PIRATE, attackers: [PIRATE], defender: owner, defenders: [owner], won: !!winner, winner: winner ? PIRATE : owner,
-    passing: false, captured: false, seconds: result.seconds, ...(result.scale > 1 ? { scale: result.scale } : {}), ships: [sum(0, 'ships'), sum(1, 'ships')], survived: [sum(0, 'survived'), sum(1, 'survived')],
+    passing: false, captured: false, seconds: result.seconds, ...(result.scale > 1 ? { scale: result.scale } : {}), ...(result.whole ? { whole: 1 } : {}), ships: [sum(0, 'ships'), sum(1, 'ships')], survived: [sum(0, 'survived'), sum(1, 'survived')],
     value: [sum(0, 'value'), sum(1, 'value')], lost: [sum(0, 'lost'), sum(1, 'lost')], target: P.id, players: per, camps: B.camps, bounty, pirates: true,
     title: B.title,
   };

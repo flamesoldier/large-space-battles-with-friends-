@@ -148,6 +148,7 @@ async function show(bytes) {
     const el = document.querySelector('.brand span'), k = m.meta.scale >= 10 ? Math.round(m.meta.scale) : Math.round(m.meta.scale * 10) / 10;
     el.textContent = `Fought at 1/${k} of its size: each ship here stands for about ${k}.` + (m.meta.cut ? ' ' + el.textContent : '');
   }
+  if (m.meta.whole) document.querySelector('.brand span').textContent = `The whole battle: all ${m.meta.shipCount.toLocaleString()} ships.`; // 28 Dec 2026: src/sim/fleet.js
   buildSides(model.teams, pendingNames);
   if (model.meta.horror && model.meta.horror.team < model.teams) { // 8 Dec 2026: the interdimensional horrors' own side
     const box = document.querySelectorAll('.sides .side')[model.meta.horror.team];
@@ -165,6 +166,11 @@ async function show(bytes) {
   const phone = canvas.clientWidth < 760 || matchMedia('(pointer: coarse) and (max-height: 500px)').matches;
   if (!phone) cam.zoom = Math.max(cam.zoom, 2.2);
   t = 0; playing = true; setPlayIcon();
+  if (m.meta.whole && m.laser.n + m.death.n) { // a battle this size can be 100,000 blocks across: open where, and just before, the shooting starts
+    const L = m.laser, S = m.shell, X = [], Y = []; let first = Infinity;
+    for (const [q, at] of [[L, L.t], [S, S.t0], [m.missile, m.missile.t0]]) for (let i = 0; i < Math.min(q.n, 300); i++) { X.push(q.x || q.x0 ? (q.x || q.x0)[i] : 0); Y.push((q.y || q.y0)[i]); first = Math.min(first, at[i]); }
+    if (X.length) { X.sort((a, b) => a - b); Y.sort((a, b) => a - b); cam.x = X[X.length >> 1]; cam.y = Y[Y.length >> 1]; if (!phone) cam.zoom = 0.7; t = Math.max(0, first - 60); }
+  }
   renderer.draw(model, 0, cam); // the first frame builds what the renderer caches, so it's a step of its own
   stepDone('draw', performance.now() - d0);
   $('progress').hidden = true;

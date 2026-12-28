@@ -10,6 +10,7 @@ import { lineOfFire } from '../shared/arcs.js';
 import { bayRoute } from '../shared/bayRoute.js';
 import { openDir, unitDir, lookAngle } from '../shared/weaponLook.js';
 import { RIFT_W } from '../shared/rift.js';
+import { WholeHulls } from './wholeHulls.js';
 
 export function lowerBound(arr, v, n = arr.length) {
   let lo = 0, hi = n;
@@ -38,9 +39,9 @@ export class ReplayModel {
         m.meta = meta; m.dt = meta.dt; m.ticks = meta.ticks; m.designs = meta.designs;
       }],
       ['ships', () => m.decodeShips(meta, cols)],
-      ['wrecks', () => { m.decodeChunks(meta, cols); m.applyBlockDeaths(cols); }],
+      ['wrecks', () => { m.decodeChunks(meta, cols); m.applyBlockDeaths(cols); if (meta.whole) { m.whole = new WholeHulls(m, cols); for (const [k] of meta.teleports || []) m.ents[k].gone = true; } }], // (a battle fought whole: wholeHulls.js; ships that got away leave no wreck)
       ['shots', () => m.decodeEffects(meta, cols)],
-      ['aims', () => { m.matchAims(); m.matchStrikes(); m.matchBreaths(); m.matchDeaths(); }],
+      ['aims', () => { if (!meta.whole) m.matchAims(); m.matchStrikes(); m.matchBreaths(); m.matchDeaths(); }],
       ['overview', () => { m.computeBounds(); m.computeStrength(); }],
     ];
   }
