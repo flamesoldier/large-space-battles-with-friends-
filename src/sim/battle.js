@@ -423,7 +423,6 @@ export class Battle {
     // side with 20 big ships still fighting run).
     this.teamStartWorth = new Array(nT).fill(0);
     this.armedWorth = new Array(nT).fill(0);
-    this.parts = null; // ship id -> share, for defences in a battle fought smaller (partOf)
     this._worth = new Map(); // design index -> credit value
     this._ti0 = new Map(); this._nBlocks = new Map(); // design index -> thrustInfo of the whole ship (refit), its number of blocks
     this.hBursts = []; // [tick, x, y, …]: horrors that died and burst a little later (8 Dec 2026, fourth round)
@@ -478,7 +477,6 @@ export class Battle {
     this._rem = new Float64Array(4); this.markFields = new Map(); this._markQ = null; // fighterDetour: the way on from each corner; the way to a mark among a big hull's arms (markField)
     this.newChunks = []; // wrecks made last tick: not in the grid the ships move by yet (see refreshNear)
     this.shoved = []; // debris pushed by ships since its last shove record
-    this.cookK = []; // each cook-off's strength, only with defences standing for a share of themselves (parts)
     this.cookoffs = []; // world x, y pairs of heavy-laser blocks destroyed this tick
     this.flakPops = []; // ship, cell pairs of flak cannon blocks destroyed this tick
     this.rifts = []; // open rifts (rift engine): { e, w, x, y, n, seed, rec, t0, alive, px, py } (see fireRift, stepRifts)
@@ -541,8 +539,7 @@ export class Battle {
     const d = this.designs[spec.design];
     // 3.0 admiral bonuses (owner, 9 Dec 2026): his own fleet's ships get hpK × block health (and shield) and dmgK × damage.
     // Both 1 for everyone else, so battles without admirals are exactly as before.
-    // part (28 Dec 2026): a defence in a battle fought smaller has this much of its health and shots (idle), and counts for `share` of its value (battleSetup.js scaleGroups).
-    const part = spec.part > 0 ? spec.part : 1, hpK = (spec.hpK > 0 ? spec.hpK : 1) * part, hkey = spec.design + '|' + hpK;
+    const hpK = spec.hpK > 0 ? spec.hpK : 1, hkey = spec.design + '|' + hpK;
     let H0 = this._hull0.get(hkey); // the design's blocks at full health: every ship of it shares these until first damaged (ownHull)
     if (!H0) {
       const hp = new Float32Array(d.w * d.h);
@@ -552,7 +549,6 @@ export class Battle {
     }
     const e = this.makeEntity(SHIP, spec.team, d.w, d.h, d.cells, H0.hp);
     e.hpK = hpK; e.dmgK = spec.dmgK > 0 ? spec.dmgK : 1;
-    if (part !== 1) (this.parts || (this.parts = new Map())).set(e.id, part);
     e.alive = H0.alive;
     e.x = spec.x; e.y = spec.y; e.a = spec.a; e.c = Math.cos(e.a); e.s = Math.sin(e.a);
     e.design = spec.design;
@@ -653,8 +649,8 @@ export class Battle {
     this.teamStart[e.team]++;
     let worth = this._worth.get(spec.design);
     if (worth === undefined) { worth = 0; for (const t of d.cells) if (t) worth += BLOCKS[t].cost || 0; this._worth.set(spec.design, (worth = Math.max(1, worth))); }
-    e.worth = worth * (spec.share > 0 ? spec.share : 1); // (share: see part above)
-    this.teamStartWorth[e.team] += e.worth;
+    e.worth = worth;
+    this.teamStartWorth[e.team] += worth;
   }
 
   makeEntity(kind, team, w, h, types, hp = null) {
@@ -2829,12 +2825,12 @@ export class Battle {
       if (W.kind === 'rift') { this.fireRift(e, w, W); continue; }
       const wx = e.x + w.lx * e.c - w.ly * e.s, wy = e.y + w.lx * e.s + w.ly * e.c;
       if (W.kind === 'pd') {
-        w.cd = this.idle(e) || this.firePD(e, w, wx, wy, W) ? W.cooldown * (0.85 + 0.3 * this.rng()) : 0.25;
+        w.cd = this.firePD(e, w, wx, wy, W) ? W.cooldown * (0.85 + 0.3 * this.rng()) : 0.25;
         continue;
       }
       if (W.kind === 'bay') {
         // A wave leaves a few tenths of a second apart; the next wave (W.waves, then 1 each) one cooldown later.
-        if (this.idle(e) || this.launchFighter(e, w, wx, wy)) {
+        if (this.launchFighter(e, w, wx, wy)) {
           if (--w.sq > 0) w.cd = W.squadronGap;
           else { w.wv++; w.sq = W.waves[w.wv] ?? 1; w.cd = W.cooldown; }
         }
@@ -2843,7 +2839,7 @@ export class Battle {
       }
       if (W.kind === 'flak') {
         // A burst about every second (21 Nov 2026), no shell: see fireFlak.
-        w.cd = this.idle(e) || this.fireFlak(e, w, wx, wy, W) ? W.cooldown * (0.8 + 0.4 * this.rng()) : 0.4;
+        w.cd = this.fireFlak(e, w, wx, wy, W) ? W.cooldown * (0.8 + 0.4 * this.rng()) : 0.4;
         continue;
       }
       if (!tl) { if (!this.fireAtFighter(e, w, wx, wy, W)) w.cd = 0.3; continue; }
@@ -2880,7 +2876,7 @@ export class Battle {
       if (!tg) { if (!this.fireAtFighter(e, w, wx, wy, W)) w.cd = 0.2 + this.rng() * 0.2; continue; }
       if (W.kind === 'lance') {
         if (this.lanceAim(e, w, wx, wy, W, ax, ay)) { ax = this._ax; ay = this._ay; }
-        w.cd = this.idle(e) || this.firePlasma(e, w, wx, wy, ax, ay, tg, W) ? W.cooldown : 0.5;
+        w.cd = this.firePlasma(e, w, wx, wy, ax, ay, tg, W) ? W.cooldown : 0.5;
         continue;
       }
       // A big hull doesn't shoot through itself (see ownHullInWay), looking only as far as the target (one in among its
@@ -2889,7 +2885,6 @@ export class Battle {
       // Launchers keep in step (no jitter) so a ship's missiles always leave as one volley.
       // Auto guns fire on a steady beat (0.1 s = every tick): no reload jitter, which would skip ticks.
       w.cd = W.auto ? Math.max(0, w.cd) + W.cooldown : W.kind === 'missile' ? W.cooldown : W.cooldown * (0.85 + 0.3 * this.rng());
-      if (this.idle(e)) continue;
       if (W.kind === 'laser') { if (!this.fireLaser(e, wx, wy, ax, ay, W)) w.cd = 0.3; continue; }
       // Shells and missiles are unguided: aimed with lead at launch, then fly dead straight.
       // Lead is capped: a heavy missile can take 30 s to arrive, and leading a manoeuvring ship
@@ -2918,7 +2913,6 @@ export class Battle {
   fireRift(e, w, W) {
     if (w.sq === 0) {
       if (!this.riftSpot(e)) { w.cd = 1; return; } // no enemy left to aim at, or no open space near them: look again in a second
-      if (this.idle(e)) { w.cd = W.charge + W.swirl; return; }
       const q = this.evQ, x = Math.round(this._ax * q) / q, y = Math.round(this._ay * q) / q; // on the replay's grid, so sim and viewer swirl round the same point
       const seed = (this.rng() * 65536) | 0, n = W.count, R = this.R;
       const rec = R.rfT0.push(this.now);
@@ -3138,14 +3132,14 @@ export class Battle {
     this.killCells(e, p.cells);
     const x = e.x + p.lx * e.c - p.ly * e.s, y = e.y + p.lx * e.s + p.ly * e.c;
     this.recExplosion(x, y, 16);
-    const part = this.partOf(e.id), W = HORROR_POD, n = Math.round(W.count * part), life = Math.round(W.life / DT), a0 = this.rng() * TWO_PI;
+    const W = HORROR_POD, n = W.count, life = Math.round(W.life / DT), a0 = this.rng() * TWO_PI;
     this.dmgW = BT.HORROR; this.dmgSrc = e.id;
     for (let k = 0; k < n; k++) {
       const ang = a0 + ((k + this.rng()) * TWO_PI) / n, step = 170 + ((this.rng() * 61) | 0), v = (RIFT_W.speed * step) / 200; // 85-115% in the replay's 0.5% steps
       const rec = this.shotStart(K_VOID, e.team, x, y, ang, false, step);
       this.addProjectile(K_VOID, BT.HORROR, x, y, Math.cos(ang) * v, Math.sin(ang) * v, life, e.id, e.team, -1, W.damage, 0, rec);
     }
-    if (!this.idle(e)) this.addHorror(x, y, this.rng() * TWO_PI);
+    this.addHorror(x, y, this.rng() * TWO_PI);
   }
 
   /**
@@ -3602,7 +3596,7 @@ export class Battle {
     this.killCells(e, w.cells);
     const x = e.x + w.lx * e.c - w.ly * e.s, y = e.y + w.lx * e.s + w.ly * e.c;
     this.recExplosion(x, y, 12); // 12: rift engine detonating
-    this.voidDmg = true; this.blast(x, y, RIFT_POP.radius, RIFT_POP.damage * this.partOf(e.id), -1, true); this.voidDmg = false;
+    this.voidDmg = true; this.blast(x, y, RIFT_POP.radius, RIFT_POP.damage, -1, true); this.voidDmg = false;
   }
 
   /**
@@ -5350,7 +5344,7 @@ export class Battle {
     const j = this.nearestFighter(wx, wy, W.range, e.team, e, w);
     if (j < 0) return false;
     const Fi = this.Fi, fx = Fi.x[j], fy = Fi.y[j];
-    if (this.idle(e)) { /* this shot is one of those left out */ } else if (W.kind === 'laser') {
+    if (W.kind === 'laser') {
       // A big slow-charging laser is bad at tracking a small fast fighter (rework, Nov 2026): it
       // hits only `fighterHit` of the time; a miss sweeps just past it (drawn, and it may still hit
       // whatever is beyond).
@@ -5628,20 +5622,6 @@ export class Battle {
     return -1;
   }
 
-  /** How much of itself ship id stands for: a defence's share in a battle fought smaller (battleSetup.js scaleGroups), else 1. */
-  partOf(id) {
-    return this.parts ? this.parts.get(id) ?? 1 : 1;
-  }
-
-  /**
-   * A gun of e is ready and has its mark: does this shot stay unfired? Only for a defence standing for a share of itself: it fires that
-   * share of its shots, each at full strength. (Tried first: every shot, that much weaker. Ships' shields refill faster than such
-   * shots drain them and blocks were scratched, never destroyed: the defences did a fraction of what they do in the whole battle.)
-   */
-  idle(e) {
-    return this.parts !== null && this.rng() >= this.partOf(e.id);
-  }
-
   /** Shots always stop on whatever they hit; with friendly fire off, allied ships just shrug it off. */
   /** Damage multiplier of ship id (an admiral's fleet: dmgK), 1 for anything else (-1, wrecks, horrors). */
   kOf(id) {
@@ -5652,7 +5632,7 @@ export class Battle {
   kSummon(id) {
     if (!(id >= 0 && id < this.shipCount)) return 1;
     const e = this.byId[id], f = e.ang !== null ? e.ang[ANG_FK] : 0;
-    return (f > 0 ? e.dmgK / f : e.dmgK) * this.partOf(id);
+    return f > 0 ? e.dmgK / f : e.dmgK;
   }
 
   canDamage(target, team) {
@@ -5724,7 +5704,6 @@ export class Battle {
       // chain reaction through the rest of the gun doesn't recurse.
       const lx = (i % e.w) + 0.5 - e.w / 2, ly = ((i / e.w) | 0) + 0.5 - e.h / 2;
       this.cookoffs.push(e.x + lx * e.c - ly * e.s, e.y + lx * e.s + ly * e.c);
-      if (this.parts) this.cookK[(this.cookoffs.length >> 1) - 1] = this.partOf(e.id);
     } else if ((e.types[i] === BT.FLAK || e.types[i] === BT.SHIELD || e.types[i] === BT.RIFT || e.types[i] === BT.HORROR) && e.kind === SHIP) this.flakPops.push(e, i);
   }
 
@@ -5783,7 +5762,7 @@ export class Battle {
     this.killCells(e, g.cells);
     const x = e.x + g.lx * e.c - g.ly * e.s, y = e.y + g.lx * e.s + g.ly * e.c;
     this.recExplosion(x, y, 7); // 7: shield generator exploding
-    this.blast(x, y, SHIELD.radius, SHIELD.damage * this.partOf(e.id), -1, true);
+    this.blast(x, y, SHIELD.radius, SHIELD.damage, -1, true);
   }
 
   /**
@@ -5797,7 +5776,7 @@ export class Battle {
     for (let k = 0; k < this.cookoffs.length && k < 4000; k += 2) {
       const x = this.cookoffs[k], y = this.cookoffs[k + 1];
       this.recExplosion(x, y, 3);
-      this.blast(x, y, C.radius, this.parts ? C.damage * this.cookK[k >> 1] : C.damage, -1, true);
+      this.blast(x, y, C.radius, C.damage, -1, true);
     }
     this.cookoffs.length = 0;
     this.resolvePops(); // generators and flak cannons the cook-offs just set off
@@ -5826,7 +5805,7 @@ export class Battle {
       this.killCells(e, w.cells);
       const x = e.x + w.lx * e.c - w.ly * e.s, y = e.y + w.lx * e.s + w.ly * e.c;
       this.recExplosion(x, y, 3);
-      this.blast(x, y, FLAK_POP.radius, FLAK_POP.damage * this.partOf(e.id), -1, true);
+      this.blast(x, y, FLAK_POP.radius, FLAK_POP.damage, -1, true);
     }
     F.length = 0;
   }

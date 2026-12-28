@@ -14,30 +14,29 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
-**Every defence stands in a battle fought smaller (owner, 28 Dec 2026 12:30: "my player complained he didn't have any defences at his world,
-probably the new update defences are important to have all of them as they are usually in an arrangement this is difficult for our ratio
-fix")**, on `v3-dev`, **not live yet**. Patch notes `2026-12-28-every-defence-stands`. Changes the 27 Dec rule for defences only.
+**Every defence stands, at full strength, in a battle fought smaller (owner, 28 Dec 2026 12:30: "my player complained he didn't have any
+defences at his world, probably the new update defences are important to have all of them as they are usually in an arrangement this is
+difficult for our ratio fix"; shown them weakened to match, 14:20: "All the defences need to be there at full strength though")**, on
+`v3-dev`, **not live yet**. Patch notes `2026-12-28-every-defence-stands`. Changes the 27 Dec rule for defences only.
 - **Cause**: `scaleGroups` rounded n / scale per design. Turducken 9: Eggvasion (b47243, Ciggith's, 92,842 ships, taken by Leigh) was fought
   at about 1/49: 6 Doom Cubes, 10 Cubes of Death and 4 different Aegis citadels all rounded to 0, and shared their side's fate: destroyed
   with 0 damage dealt and taken.
-- **Now**: every defence stands in its place. `part` = 1 / sqrt(scale) of its health, shields and shots; `share` = 1 / scale of its value (rout).
-  Their load comes off what the ships may use (biggest world then: 20 defences, 4.7M of 20M), so ships shrink a little more (1/49 -> 1/52).
-  Only if defences alone pass half the limit (`DEFENCE_ROOM`) do fewer stand, at least one of each. `readBattle`: their dealt damage x scale;
-  groups with no ship sent go by the ships' fate, not the defences'.
-- `battle.js`: `parts` / `partOf` / `idle`: each shot is full strength but only `part` of them are fired (fighters and rifts too); pod bursts,
-  cook-offs and exploding units are scaled. No new random draws without `parts`: whole battles keep their mark (`8c2fe2102a463d59`,
-  `0a8a89bd30bc2a7c`, old and new). Replays say "Every defence is here, weakened to match" (`meta.forts`).
-- **Tried**: every shot at 1 / scale damage: shields refill faster than that drains them, defences did next to nothing. Share 1 / scale
-  of shots and health: still far too weak, because a smaller fleet's front is narrower and meets fewer defences at once.
-- **Measured** (`tools/defence-share.mjs`, 3-6 battles each; attackers left / defences left / damage dealt). 400 Bifurcator_H v 8 Doom Cube: whole
-  9% / 67% / 77M; 1/4 old rule 43% / 0 / 68M, power 1: 74% / 13% / 37M, 0.6: 10% / 42% / 91M, **0.5: 13% / 63% / 84M**; 1/2 at 0.6: 10% / 71% / 82M;
-  1/16: 1: 100% / 13% / 0.1M, 0.6: 59% / 8% / 56M, 0.5: 47% / 8% / 46M. 40 Bifurcator_H v 16 Forge world Flak Defense: whole 69% / 19% / 5.8M;
-  1/4 old 87% / 0 / 3.8M, 1: 98% / 18% / 0.5M, 0.6: 82% / 19% / 5.8M, 0.5: 52% / 31% / 8.5M. 96 v 32: whole 72% / 19% / 12.0M; 1/16 old 100% / 0 / 3.3M,
-  0.6: 96% / 18% / 5.5M, 0.5: 83% / 18% / 9.8M. 0.6 is nearer at 1/2 to 1/4, 0.5 at 1/16: took 0.5. **At 1/16 and beyond defences are still
-  somewhat weaker than in the whole battle.**
+- **Now** (`battleSetup.js` only; `battle.js` as before, so battles fought whole are the same): defences are never divided. Their load comes off
+  what the ships may use (biggest world then: 20 defences, 4.7M of 20M), so ships shrink a little more (1/49 -> 1/52). Only if defences alone
+  pass `DEFENCE_ROOM` (75% of the limit) do fewer stand, at least one of each. `readBattle`: their dealt damage x scale; ships too few to send
+  share the fate of the ships that fought, of the defences only if none did. Replays say "Every defence is here at full strength" (`meta.forts`).
+- **What admirals learn** (`world.js`, `notePower`): a defence in a battle at 1 / scale counts there for scale x its worth, so it isn't learned
+  as that much better everywhere. Admirals do not foresee the bonus when they choose a world to attack: not built, told him.
+- **What it does to the odds** (`tools/defence-share.mjs`, attackers left / defences left). 400 Bifurcator_H v 8 Doom Cube: whole 9% / 67%, at 1/4
+  4% / 79% (defenders hold both). 40 Bifurcator_H v 16 Forge world Flak Defense: whole 69% / 19%, attackers win; at 1/4 8% / 100%, **defenders
+  win**. The more a battle is shrunk, the bigger the defences' edge. Told him.
+- **Built first, replaced the same day** (commit d8c60e4): defences with 1 / sqrt(scale) of their health and shots, which ended closest to the
+  whole battle (Doom Cubes 13% / 63%, Forge worlds 52% / 31%). 1 / scale was far too weak (a smaller fleet's front is narrower and meets fewer
+  defences at once; weakened shots don't get through shields that refill).
 - **Not changed**: a single giant *ship* of a design can still be left out (it shares its side's fate). Told him.
 - **Replays sent**: `eggvasion-before.html`, `eggvasion-after.html` (first 84 s; Leigh v Ciggith only, defences in the usual rows as his
-  arrangement went when the world fell). Leigh wins either way (about 1,226 of his ships left at 1/52).
+  arrangement went when the world fell). Leigh still wins: at 5:00 (run stopped
+  there) all 20 defences are gone and 53,947 of his 63,356 ships are left; at 1:24 he had lost 3,408, against 54 with them weakened.
 
 **Made live 28 Dec 2026, 08:45 Sydney (owner: "Excellent make all 4 live!")**: the four entries below (leftover horrors, late rifts,
 Commonwealth +60% income and fleet values in battle reports, defences in the Battle simulator). `main` = `v3-dev`.

@@ -146,7 +146,7 @@ async function show(bytes) {
   }
   if (m.meta.scale > 1) { // a battle too big to work out whole, fought smaller (battleSetup.js scaleGroups, 27 Dec 2026)
     const el = document.querySelector('.brand span'), k = m.meta.scale >= 10 ? Math.round(m.meta.scale) : Math.round(m.meta.scale * 10) / 10;
-    el.textContent = `Fought at 1/${k} of its size: each ship here stands for about ${k}.${m.meta.forts ? ' Every defence is here, weakened to match.' : ''}` + (m.meta.cut ? ' ' + el.textContent : '');
+    el.textContent = `Fought at 1/${k} of its size: each ship here stands for about ${k}.${m.meta.forts ? ' Every defence is here at full strength.' : ''}` + (m.meta.cut ? ' ' + el.textContent : '');
   }
   buildSides(model.teams, pendingNames);
   if (model.meta.horror && model.meta.horror.team < model.teams) { // 8 Dec 2026: the interdimensional horrors' own side

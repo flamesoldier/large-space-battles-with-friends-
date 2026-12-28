@@ -11,7 +11,7 @@ export const PATCH_NOTES = [
     id: '2026-12-28-every-defence-stands', date: '28 Dec 2026', title: 'Your defences always turn up, even in the biggest battles',
     items: [
       "Fixed: when a battle was too big and was fought smaller (\"fought at 1/20 size\"), a world with only one or a few of each defence could have none of them in the battle at all, and they were lost without firing a shot.",
-      "Now every defence stands in every battle, exactly where you arranged it. In a battle fought smaller, defences have less health and fire less often to match the smaller fleets, so the battle ends as close as we can get to how it would at full size.",
+      "Now every defence stands in every battle, exactly where you arranged it. They are at full strength even when the fleets are fought smaller, so well-defended worlds are harder to take in the very biggest battles.",
       "Battles fought at full size are unchanged. Battles already fought are not changed.",
     ],
   },
