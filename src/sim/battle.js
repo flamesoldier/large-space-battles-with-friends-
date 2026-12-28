@@ -134,8 +134,9 @@ const DETOUR_M = 30; // blocks round a big hull's grid in which a fighter with t
 const DETOUR_R = 8, MARK_CELL = 4, MARK_TICKS = 20, MARK_MAX = 96, MARK_AHEAD = 3; // markField: squares of margin round the grid; marks this many squares apart share a map, kept this long; maps kept at once; squares a fighter looks along the way
 // Fighters spread out (28 Dec 2026; a player's idea, Alex: forces pushing units out of congested spots, not exact collisions). Each side's
 // fighters are added up in squares `cell` blocks across; a steering fighter bends its heading sideways, at most `bend` radians, away from
-// the friends in the squares round it closer than `gap` on average (crowdBend). No fighter is ever compared with another.
-export const FIGHTER_SPREAD = { on: true, cell: 6, bend: 0.6, gap: 9 };
+// the friends in the squares round it closer than `gap` on average. Worked out for all of them at once every `every` ticks (buildCrowd).
+// No fighter is ever compared with another.
+export const FIGHTER_SPREAD = { on: true, cell: 6, bend: 0.6, gap: 9, every: 3 };
 const FIGHTER_BEND = 30; // circling: blocks off the wanted distance from the hull at which a fighter turns fully in or out (1 Dec 2026)
 // Spacing between ships (see Battle.spacing): hull gap they try to keep, how hard it bends
 // their heading and slides them sideways, and how often it's refreshed.
@@ -4386,6 +4387,7 @@ export class Battle {
       hd: new Float32Array(cap), // a dragon drawing breath or breathing: the way it faces (its velocity can be shoved about: steerFighter)
       tr: new Uint8Array(cap), // a creature: seconds in a row it has been shut in a big hull (creatureFree)
       cr: new Uint8Array(cap), // a creature: seconds in a row a flying wreck has carried it along (creatureDrop)
+      cx: new Float32Array(cap), cy: new Float32Array(cap), // the push out of the crowd round it (buildCrowd)
       st: new Uint8Array(cap), // ticks since it last steered (FIGHTER_STEER); +128: steer next tick whatever
       gc: new Float32Array(cap), sv: new Uint8Array(cap), // sv: a witch's hex missiles left in the salvo she's firing (gc: her time to the next one) // an angel: seconds until she can give a white shield again
     };
@@ -4404,7 +4406,7 @@ export class Battle {
     Fi.x[i] = x; Fi.y[i] = y; Fi.vx[i] = Math.cos(ang) * FIGHTER.speed; Fi.vy[i] = Math.sin(ang) * FIGHTER.speed;
     Fi.hp[i] = FIGHTER.hp * (own >= 0 ? this.byId[own].hpK : 1); Fi.team[i] = team; Fi.target[i] = target; Fi.t0[i] = this.now;
     Fi.cd[i] = 0.5 + this.rng() * 0.5; Fi.ln[i] = ln; Fi.rt[i] = -1; Fi.own[i] = own;
-    Fi.uid[i] = ++this.fUid; Fi.ft[i] = -1; Fi.fi[i] = -1; Fi.hor[i] = 0; Fi.tr[i] = 0; Fi.cr[i] = 0; Fi.gc[i] = 0; Fi.sv[i] = 0; Fi.ab[i] = 0; Fi.at[i] = 0; Fi.st[i] = 0;
+    Fi.uid[i] = ++this.fUid; Fi.ft[i] = -1; Fi.fi[i] = -1; Fi.hor[i] = 0; Fi.tr[i] = 0; Fi.cr[i] = 0; Fi.gc[i] = 0; Fi.sv[i] = 0; Fi.ab[i] = 0; Fi.at[i] = 0; Fi.st[i] = 0; Fi.cx[i] = 0; Fi.cy[i] = 0;
     Fi.rec[i] = this.shotStart(K_FIGHTER, team, x, y, ang);
   }
 
@@ -4600,7 +4602,7 @@ export class Battle {
     for (let t = 0; t < this.nT; t++) for (const o of this.foes[t]) this.fFoe[t] += cnt[o];
     if (this.friendlyFire) for (let t = 0; t < this.nT; t++) this.fFoe[t] = Fi.n;
     this.fgrid.build(objs, 0);
-    if (FIGHTER_SPREAD.on) this.buildCrowd();
+    if (FIGHTER_SPREAD.on && this.now % FIGHTER_SPREAD.every === 0) this.buildCrowd();
     { // each side's enemies, and the bodies, in grids of their own (see fgF in the constructor)
       const n = Fi.n, fr = this.fr, team = Fi.team;
       for (let t = 0; t < this.nT; t++) {
@@ -4947,6 +4949,7 @@ export class Battle {
 
   /** A tile-map (big) hull with a live block within a block of (x, y), or null. */
   bigBlockNear(x, y) {
+    if (this.clrT === this.now && this.clearAt(x, y) > 1.5) return null; // no hull's box within reach (buildClear; 28 Dec 2026)
     let hit = null;
     this.grid.queryBox(x - 1, y - 1, x + 1, y + 1, (o) => {
       if (hit || o.dead || !o.tiles) return;
@@ -5045,7 +5048,10 @@ export class Battle {
         want = Math.atan2(-this._hny, -this._hnx) + dir * (Math.PI / 2 - Math.max(-0.7, Math.min(0.7, (g - F.orbit) / FIGHTER_BEND)));
       }
     }
-    if (!hor && detour === null && this.crN && (tg || prey >= 0)) want += this.crowdBend(x, y, want, team, dir) * (prey >= 0 ? 0.5 : 1);
+    if (!hor && detour === null && (tg || prey >= 0) && (Fi.cx[i] !== 0 || Fi.cy[i] !== 0)) {
+      const push = Fi.cy[i] * Math.cos(want) - Fi.cx[i] * Math.sin(want); // the part of it to its side
+      want += Math.max(-1, Math.min(1, push)) * FIGHTER_SPREAD.bend * (prey >= 0 ? 0.5 : 1);
+    }
     if (casting && tg) want = Math.atan2(tg.y - y, tg.x - x); // a witch faces the ship she's firing at
     if (breathing) { const bt = Fi.ft[i] >= 0 ? this.byId[Fi.ft[i]] : null; if (bt && !bt.dead) want = Math.atan2(bt.y + Fi.ly[i] - y, bt.x + Fi.lx[i] - x); } // a dragon faces the spot it breathes at
     // Keep out of hulls and wrecks (owner: no flying through ships and debris; real collisions would
@@ -5109,26 +5115,27 @@ export class Battle {
       V[v]++; V[v + 1] += Fi.x[i]; V[v + 2] += Fi.y[i];
     }
     this.crN = used;
-  }
-
-  /** How far (radians) a fighter at (x, y) heading `want` bends sideways out of the friends round it (FIGHTER_SPREAD). */
-  crowdBend(x, y, want, team, dir) {
-    const S = FIGHTER_SPREAD.cell, G = FIGHTER_SPREAD.gap, K = this.crK, V = this.crS, mask = K.length - 1;
-    const cx = Math.floor(x / S) + 32768, cy = Math.floor(y / S) + 32768, tk = Math.imul(team + 1, 83492791);
-    const sx = -Math.sin(want), sy = Math.cos(want); // to its side
-    let push = 0;
-    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
-      const kx = cx + a, ky = cy + b, h = (Math.imul(kx, 73856093) ^ Math.imul(ky, 19349663) ^ tk) & mask;
-      if (K[h] !== (kx * 65536 + ky) * 16 + team) continue;
-      let n = V[h * 3], mx = V[h * 3 + 1], my = V[h * 3 + 2];
-      if (!a && !b) { n--; mx -= x; my -= y; } // not itself
-      if (n < 1) continue;
-      const dx = x - mx / n, dy = y - my / n, d = Math.hypot(dx, dy);
-      if (d >= G) continue;
-      const side = d < 0.5 ? dir : (dx * sx + dy * sy) / d; // right on top of them: each to its own side
-      push += side * (1 - d / G) * Math.min(n, 4);
+    // Each one's push away from the friends in its square and the eight round it, for steerFighter to turn into a bend.
+    const G = FIGHTER_SPREAD.gap;
+    for (let i = 0; i < n; i++) {
+      Fi.cx[i] = 0; Fi.cy[i] = 0;
+      if (Fi.hor[i] || Fi.rt[i] >= 0) continue;
+      const x = Fi.x[i], y = Fi.y[i], cx = Math.floor(x / S) + 32768, cy = Math.floor(y / S) + 32768, tk = Math.imul(Fi.team[i] + 1, 83492791);
+      let px = 0, py = 0;
+      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+        const kx = cx + a, ky = cy + b, h = (Math.imul(kx, 73856093) ^ Math.imul(ky, 19349663) ^ tk) & mask;
+        if (K[h] !== (kx * 65536 + ky) * 16 + Fi.team[i]) continue;
+        let m = V[h * 3], mx = V[h * 3 + 1], my = V[h * 3 + 2];
+        if (!a && !b) { m--; mx -= x; my -= y; } // not itself
+        if (m < 1) continue;
+        let dx = x - mx / m, dy = y - my / m, d = Math.sqrt(dx * dx + dy * dy);
+        if (d >= G) continue;
+        const f = (1 - d / G) * (m < 4 ? m : 4);
+        if (d < 0.5) { const q = Fi.rec[i] & 1 ? 1 : -1; dx = -Fi.vy[i] * q; dy = Fi.vx[i] * q; d = Math.sqrt(dx * dx + dy * dy) || 1; } // right on top of them: off to its own side
+        px += (dx / d) * f; py += (dy / d) * f;
+      }
+      Fi.cx[i] = px; Fi.cy[i] = py;
     }
-    return Math.max(-1, Math.min(1, push)) * FIGHTER_SPREAD.bend;
   }
 
   /**

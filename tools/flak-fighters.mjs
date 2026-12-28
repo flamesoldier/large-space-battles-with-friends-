@@ -1,7 +1,7 @@
 // Flak and fighters round big hulls (28 Dec 2026, Alex's ideas: area effects, a frontier of outer blocks, flow fields).
 // Fights three set pieces, times them, prints a mark of the end state (a speed-only change must print the same) and how fighters flew:
 //   overlap: share of fighters within 2 blocks of a friend; in hull: share whose middle is on a live block of any ship or wreck.
-//   node tools/flak-fighters.mjs [flak|carriers|both] [--time 60] [--seed 1] [--save out.bin] [--no-spread] [--parts] [--fly]
+//   node tools/flak-fighters.mjs [flak|carriers|both] [--time 60] [--seed 1] [--save out.bin] [--size 3 (times as many ships)] [--no-spread] [--parts] [--fly]
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import * as SIM from '../src/sim/battle.js';
@@ -19,7 +19,7 @@ const flak = gunship([[BT.FLAK, 18000]], { W: 170, H: 80, stance: 'standoff', na
 const carrier = gunship([[BT.BAY, 4500], [BT.CANNON, 1200]], { W: 120, H: 60, stance: 'standoff', name: 'Carrier' });
 const big = makeDesign('leviathan', 5), titan = makeDesign('titan', 6), small = makeDesign('frigate', 7);
 const L = { flak: [[[flak, 30]], [[big, 6], [titan, 20], [small, 60]]], carriers: [[[carrier, 60], [titan, 6]], [[carrier, 60], [titan, 6]]], both: [[[flak, 15], [carrier, 50], [big, 2]], [[flak, 15], [carrier, 50], [big, 2]]] }[mode];
-const scen = makeVersusScenario(L.map((s) => s.map(([design, count]) => ({ design, count }))), seed);
+const scen = makeVersusScenario(L.map((s) => s.map(([design, count]) => ({ design, count: Math.round(count * Number(flag('--size', 1))) }))), seed);
 const b = new Battle({ ...scen, seed, maxTime: 900 });
 let near = 0, inn = 0, own = 0, seen = 0, bursts = 0, bMs = 0;
 if (argv.includes('--parts')) { const f = b.flakBurst; b.flakBurst = function (...a) { const t = performance.now(); f.apply(this, a); bMs += performance.now() - t; bursts++; }; }

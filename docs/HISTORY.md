@@ -31,6 +31,14 @@ or pushing them further from congested points")**, on `v3-dev`, **not live yet**
   old -> new: swarm -0.89 -> -0.94, capitals -0.77 same, artillery -0.84 -> -0.79, mixed -0.57 -> -0.60, PD wall 0.03 -> 0.00, missiles and shielded same.
   Mirror match, 200 seeds: side 1 wins 96 -> 107 (chance), length 417 -> 414 s, compute 1.51 -> 1.65 s (carriers only: the worst case).
   Fighters inside a hull ~1% both ways, 96% of it in their first second, leaving their own carrier; the rest ~0.04% of fighter time.
+- **Correction and second round (owner, 28 Dec 21:56: "he meant the fighter change to save compute")**: the first version did not save, it cost
+  9% in 9 v 9 carriers and **44% in a swarm of ~15,000 fighters** (46 -> 67 ms a tick; `flak-fighters.mjs carriers --size 5`). Now every fighter's
+  push is worked out at once every 3rd tick (`FIGHTER_SPREAD.every`, `Fi.cx` / `Fi.cy`; `crowdBend` is gone): overlap 21.3% -> 10.2% (carriers), 27.2% ->
+  9.1% (the swarm), and `bigBlockNear` asks `clearAt` first (same marks). Live -> new, in turn, medians, ms a tick: carriers 7.8 -> 7.1, mixed
+  8.9 -> 7.8, swarm 59.9 -> 57.9 (runs vary by 10-20%: no cost that can be measured).
+- **Tried and taken out: one shared map of squares near a hull** (8-block squares, every fighter's look for hulls and walls one read; the same
+  battle exactly): not faster, spreading off: 6.6 -> 6.9, swarm 46 -> 51. `buildClear`'s coarse map already answers most looks, the rest are cheap, and
+  the map costs what it saves. Hull checks are only ~10-15% of a swarm battle; finding enemies (`huntFighter`, `nearestFighter`) ~23%: look there next.
 - **Not done**: missile blasts and cannon explosions (few percent at most; missile blasts reach inside hulls on purpose).
 
 **Nearest war first (owner, 28 Dec 2026 15:50: "my player flamesolider(not flamesoldier) says his admiral is going half way across the galaxy
