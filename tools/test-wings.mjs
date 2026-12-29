@@ -1,0 +1,19 @@
+// Battles fought in wings (src/sim/wings.js, 30 Dec 2026): every ship is accounted for, and the recording says the same as the result.
+import assert from 'node:assert/strict';
+import { battleFor } from '../src/sim/fight.js';
+import { planWings } from '../src/sim/wings.js';
+import { makeDesign } from '../src/shared/designs.js';
+import { makeBattleScenario, readBattle, stampReplay } from '../src/world/battleSetup.js';
+import { battleBalance } from '../src/world/balance.js';
+import { packReplay, unpackReplay } from '../src/shared/replayFormat.js';
+const D = ['corvette', 'corvette', 'frigate', 'cruiser'].map((c, i) => makeDesign(c, i + 3)), G = [[0, 0, 900], [0, 1, 400], [1, 0, 700], [1, 2, 300], [1, 3, 5]];
+const B = Object.assign(makeBattleScenario(G.map(([side, d, n]) => ({ team: side, side, owner: side, design: d, n, color: side ? '#ff6b4a' : '#4aa3ff' })), (id) => D[id], 5, { teams: 2, campOf: [1, 0], camps: 2, guestCamps: [], layout: null, maxLoad: 1 }), { maxTime: 300, hostile: [[0, 1]] });
+assert.ok(B.whole); assert.equal(planWings(B), null, 'a battle this small is never fought in wings by itself');
+const b = battleFor(B, { wings: { from: 0, units: 120 } }).run(), r = readBattle(b, B), bal = battleBalance(b, B);
+assert.ok(b.n < 160 && b.ships === 2305, `${b.n} units for ${b.ships} ships`);
+r.groups.forEach((g) => { const lost = g.killedBy.reduce((x, v) => x + v, 0) + g.unclaimed; assert.ok(g.survived >= 0 && Math.abs(g.survived + lost - g.n) < 0.5, `ships lost and left add up: ${g.n} = ${g.survived} + ${lost}`); });
+assert.ok(r.groups.some((g) => g.survived < g.n), 'somebody died'); assert.equal(bal.groups.length, r.groups.length);
+const rep = b.toReplay(); stampReplay(rep, B); const { meta, cols } = unpackReplay(packReplay(rep.meta, rep.cols));
+let left = 0; const alone = Array.from(cols.wgNum).map((n) => n === 1); let at = 0; alone.forEach((one, i) => { for (let j = 0; j < cols.wgNum[i]; j++, at++) if ((one ? cols.shipT1[i] : cols.wgT1[at]) === 65535) left++; });
+assert.equal(at, 2305); assert.equal(meta.ships, 2305); assert.equal(left, r.groups.reduce((x, g) => x + g.survived, 0), 'the recording has as many ships left as the result');
+console.log('wings: ok');

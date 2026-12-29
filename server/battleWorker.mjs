@@ -34,10 +34,9 @@ parentPort.on('message', ({ scenario }) => {
     const result = readBattle(b, scenario);
     let balance = null;
     try { balance = battleBalance(b, scenario); } catch {} // balance data must never cost a battle
-    const rep = b.toReplay();
-    stampReplay(rep, scenario);
-    const bytes = packReplay(rep.meta, rep.cols);
-    parentPort.postMessage({ type: 'done', result, balance, bytes, computeMs: Math.round(performance.now() - t0) }, [bytes.buffer]);
+    let bytes = null, lost = null; // a recording that can't be put together costs the replay, never the battle (30 Dec 2026: 10 hours of work thrown away, twice)
+    try { const rep = b.toReplay(); stampReplay(rep, scenario); bytes = packReplay(rep.meta, rep.cols); } catch (err) { bytes = null; lost = String(err?.stack || err); }
+    parentPort.postMessage({ type: 'done', result, balance, bytes, lost, computeMs: Math.round(performance.now() - t0) }, bytes ? [bytes.buffer] : []);
   } catch (err) {
     parentPort.postMessage({ type: 'error', error: String(err?.stack || err) });
   }

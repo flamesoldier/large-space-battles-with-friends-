@@ -1,6 +1,8 @@
 // Battles fought whole (src/sim/fleet.js), out of the owner's own balance download: real fleets on real worlds, from the battle log.
 //   node tools/whole-check.mjs <download> --compare n     n past battles that fit battle.js, fought by both: who wins, what each side keeps, how long
 //   node tools/whole-check.mjs <download> --id b49266 [--out x.bin]     one past battle, whole: time, memory, result
+//   node tools/whole-check.mjs <download> --wings n [--per 20] [--lo 20 --hi 80]   n past battles fought ship by ship and in wings (wings.js) of about
+//                                                         `per` ships: who wins, what each side keeps (lo, hi: million load)
 //   node tools/whole-check.mjs <download> --all [--max seconds]     every past battle that was fought smaller
 import { readFileSync, writeFileSync } from 'node:fs';
 import { upgradeWorld } from '../src/world/world.js';
@@ -26,8 +28,8 @@ function scenario(r, maxLoad) {
   return Object.assign(B, { maxTime: 900, hostile });
 }
 const worth = (id) => (raw.world.designs[id] || raw.designs[id]).worth;
-function fight(B) {
-  const t0 = performance.now(), b = battleFor(B); const t1 = performance.now(); b.run((x) => { if (args.includes('-v')) console.log(`   ${(x.tick / 10).toFixed(0)} s alive ${x.teamAlive.join(':')} horrors ${x.hN} squads ${x.Sq?.n} ${((performance.now() - t1) / 1000).toFixed(0)} s`); });
+function fight(B, wings = undefined) {
+  const t0 = performance.now(), b = battleFor(B, { wings }); const t1 = performance.now(); b.run((x) => { if (args.includes('-v')) console.log(`   ${(x.tick / 10).toFixed(0)} s alive ${x.teamAlive.join(':')} horrors ${x.hN} squads ${x.Sq?.n} ${((performance.now() - t1) / 1000).toFixed(0)} s`); });
   const res = readBattle(b, B), side = [[0, 0], [0, 0]]; for (const g of res.groups) { side[g.side][0] += g.n * worth(g.design); side[g.side][1] += g.survived * worth(g.design); }
   return { b, res, keep: side.map(([a, k]) => (a ? k / a : 0)), setup: t1 - t0, ms: performance.now() - t0 };
 }
@@ -43,6 +45,16 @@ if (args.includes('--compare')) {
     console.log(`${r.id} ${String(r.groups.reduce((x, g) => x + g.n, 0)).padStart(5)} ships, value ${(v[0] / 1e6).toFixed(1)}M v ${(v[1] / 1e6).toFixed(1)}M | real keeps ${real.map(pc).join(' : ')} ${String(r.seconds).padStart(3)} s | whole ${line(w)}`);
   }
   console.log(`same winner ${same} of ${n}, average gap ${(100 * err / n).toFixed(0)} points (of 200)`);
+} else if (args.includes('--wings')) {
+  const N = Number(flag('--wings', 10)), per = Number(flag('--per', 20)), lo = Number(flag('--lo', 20)) * 1e6, hi = Number(flag('--hi', 80)) * 1e6, half = Number(flag('--half', -1));
+  const L = recs.filter((r) => { const q = battleLoad(r.groups, designOf), v = [0, 0]; for (const g of r.groups) v[g.side] += g.n * worth(g.design); return q > lo && q < hi && Math.min(...v) * 4 > Math.max(...v) && r.groups.reduce((x, g) => x + g.n, 0) > 3000 && !r.groups.some((g) => g.owner === -1); });
+  let same = 0, n = 0, err = 0, tilt = 0;
+  for (const r of L.filter((_, i) => i % Math.max(1, Math.floor(L.length / N)) === 0).slice(0, N).filter((_, i) => half < 0 || i % 2 === half)) {
+    if (flag("--id", "") && r.id !== flag("--id", "")) continue; const B = scenario(r, 1); B.seed += Number(flag("--seed", 0)); const ships = r.groups.reduce((x, g) => x + g.n, 0), a = fight(B, false), w = fight(B, { from: 0, units: ships / per }), da = a.keep[0] - a.keep[1], db = w.keep[0] - w.keep[1], small = (k) => { const q = r.groups.filter((g) => g.side === k); return q.reduce((x, g) => x + g.n * worth(g.design), 0) / q.reduce((x, g) => x + g.n, 0); };
+    n++; if (Math.sign(da) === Math.sign(db)) same++; err += Math.abs(da - db); tilt += (db - da) * (small(0) < small(1) ? 1 : -1);
+    console.log(`${r.id} ${String(ships).padStart(6)} ships | one by one ${line(a)} | ${w.b.n} units ${line(w)}`);
+  }
+  console.log(`same winner ${same} of ${n}, average gap ${(100 * err / n).toFixed(0)} points (of 200), leaning to the side of smaller ships by ${(100 * tilt / n).toFixed(0)}`);
 } else {
   const want = args.includes('--all') ? recs.filter((r) => battleLoad(r.groups, designOf) > 20e6) : recs.filter((r) => r.id === flag('--id', ''));
   for (const r of want) {

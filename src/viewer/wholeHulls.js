@@ -3,6 +3,7 @@
 // forgets it again when there is too much of it. Like the rest of the viewer: everything is a pure function of replay time.
 import { sectionGrid } from '../sim/fleet.js';
 import { hash01 } from '../shared/rng.js';
+import { wingShape } from '../shared/wings.js';
 
 const STAGES = 6, KEEP = 40e6; // blocks' worth of worn hulls and wrecks kept at once
 const rnd = (a, b) => hash01(a * 7919 + 13, b);
@@ -14,6 +15,27 @@ export class WholeHulls {
     this.sd = by(c.sdEnt); this.bk = by(c.bkEnt);
     this.cache = new Map(); this.kept = 0; this.frame = 0; this.out = []; this.far = new Map(); this.pos = new Float64Array(n * 3).fill(NaN);
     for (let i = 0; i < n; i++) model.ents[i].id = i;
+    // Fought in wings (src/sim/wings.js, 30 Dec 2026): ent i is then a whole wing where wgNum[i] > 1. Its ships get an ent of their own (member)
+    // only when they are drawn: 3.4 million of them would be more than a tab holds.
+    this.total = n; this.members = 0;
+    if (c.wgNum) { const shapes = new Map(); let at = 0; for (let i = 0; i < n; i++) { const m = c.wgNum[i], e = model.ents[i]; if (m > 1) { const k = `${e.design}|${m}`; let S = shapes.get(k); if (!S) shapes.set(k, (S = wingShape(e.w, e.h, m))); e.wing = { n: m, first: at, S, mem: null }; } at += m; } this.total = at; }
+  }
+  /** The tick ship j of a wing dies (its ships die in order), or Infinity. */
+  diesAt(e, j) { const t = this.c.wgT1[e.wing.first + j]; return t === 65535 ? Infinity : t; }
+  /** Every ship a wing loses: tr = where, f(when, its radius). */
+  eachDeath(e, tr, f) { const o = { wingOf: e, j: 0, lag: 0 }; for (let j = 0; j < e.wing.n; j++) { const t = this.diesAt(e, j); if (t === Infinity) break; o.j = j; this.m.transform(o, t, tr); f(t, e.radius); } }
+  member(e, j) {
+    const W = e.wing; W.mem ||= []; let s = W.mem[j]; if (s) return s;
+    if (++this.members > 300000) { for (const o of this.m.ents) if (o.wing) o.wing.mem = null; this.members = 1; this.cache.clear(); this.made?.clear(); this.kept = 0; W.mem = []; }
+    const T = e.tpl; s = { ...e, wing: null, wingOf: e, j, lag: rnd(j, 21) * 9, id: this.n + W.first + j, t1: this.diesAt(e, j), death: T.death, secT: undefined, secDir: null, secOff: null, brk: null, offT: null, gone: false, _aimA: null, _aimS: null };
+    return (W.mem[j] = s);
+  }
+  /** What a ship of a wing loses in its last seconds: not recorded, so made up from its number (hit from one side, a few sections going one after another). */
+  lastSeconds(e) {
+    if (e.t1 === Infinity || e.w * e.h < 30) return null;
+    const { sw, sh } = this.secs(e), n = sw * sh, t = new Float32Array(n * STAGES).fill(Infinity), dir = new Uint8Array(n), d = Math.floor(rnd(e.id, 31) * 8), a = (d / 8) * Math.PI * 2, cx = 0.5 + 0.5 * Math.cos(a), cy = 0.5 + 0.5 * Math.sin(a);
+    for (let s = 0; s < n; s++) { dir[s] = d; const far = Math.hypot(((s % sw) + 0.5) / sw - cx, (((s / sw) | 0) + 0.5) / sh - cy), f = 1 - far * 1.3 - 0.25 * rnd(e.id + s, 32); for (let g = 0; g < Math.min(STAGES, f * 8); g++) t[s * STAGES + g] = e.t1 - (30 + 25 * rnd(e.id, 33)) * Math.max(0, f - g * 0.12) * (0.6 + 0.4 * rnd(s, 34)); }
+    e.secDir = dir; e.secOff = null; return t;
   }
   /** A design's blocks by section: { S, sw, sh, start, blk }. */
   secs(e) {
@@ -27,6 +49,7 @@ export class WholeHulls {
   /** When each sixth of each of ship i's sections went: secT[section × 6 + sixth], and the side it was hit from. */
   sections(e) {
     if (e.secT !== undefined) return e.secT;
+    if (e.wingOf) return (e.secT = this.lastSeconds(e));
     const i = e.id, a = this.sd.st[i], b = this.sd.st[i + 1], a2 = this.bk.st[i], b2 = this.bk.st[i + 1];
     if (a === b && a2 === b2) return (e.secT = null);
     const { sw, sh } = this.secs(e), t = new Float32Array(sw * sh * STAGES).fill(Infinity), dir = new Uint8Array(sw * sh).fill(255), c = this.c;
@@ -108,9 +131,20 @@ export class WholeHulls {
    */
   visible(t, vis, z, lod) {
     this.frame++; this.tidy(); const out = this.out, E = this.m.ents, LP = this.pos, sp = this.m.speeds(), tr = (this._tr ||= { x: 0, y: 0, a: 0 }), n = this.n; out.length = 0;
-    const thin = lod ? Math.max(1, Math.ceil(n / 120000)) : 1;
+    const thin = lod ? Math.max(1, Math.ceil(this.total / 120000)) : 1;
     for (let i = 0; i < n; i++) {
       const e = E[i], o = i * 3, dead = t >= e.t1;
+      if (e.wing) { // the ships of a wing, if any of it can be on screen
+        const W = e.wing, R = W.S.R + e.radius + 8; if (LP[o + 2] === LP[o + 2] && !vis(LP[o], LP[o + 1], R + 90 + sp[i] * Math.abs(t - LP[o + 2]))) continue;
+        const at = Math.min(t, e.t1); if (LP[o + 2] !== at) { this.m.transform(e, at, tr); LP[o] = tr.x; LP[o + 1] = tr.y; LP[o + 2] = at; }
+        if (!vis(LP[o], LP[o + 1], R + (dead ? 200 : 90))) continue;
+        const few = thin > 1 && e.radius * z < 1.2 ? thin : 1;
+        for (let j = few > 1 ? (few - ((W.first) % few)) % few : 0; j < W.n; j += few) {
+          const s = this.member(e, j), gone = t >= s.t1; this.m.transform(s, gone ? s.t1 : t, tr); if (!vis(tr.x, tr.y, e.radius * (gone ? 2 : 1) + (gone ? 90 : 0))) continue;
+          if (lod) out.push(s); else if (!gone) { this.wear(s); out.push(s); } else for (const w of this.wrecks(s, s.t1, false)) out.push(w);
+        }
+        continue;
+      }
       if (thin > 1 && i % thin && e.radius * z < 1.2) continue;
       if (LP[o + 2] === LP[o + 2] && !vis(LP[o], LP[o + 1], e.radius * (dead ? 2 : 1) + 60 * +dead + sp[i] * Math.abs(t - LP[o + 2]))) continue;
       const at = dead ? e.t1 : t; if (LP[o + 2] !== at || !(LP[o + 2] === LP[o + 2])) { this.m.transform(e, at, tr); LP[o] = tr.x; LP[o + 1] = tr.y; LP[o + 2] = at; }

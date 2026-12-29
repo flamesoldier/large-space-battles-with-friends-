@@ -43,6 +43,7 @@ import { BT, BLOCKS, MULTIBLOCK } from '../shared/blocks.js';
 import { W_TYPES, stillArmed as armedShip } from '../sim/battle.js';
 import { analyzeDesign, decodeDesign } from '../shared/shipStats.js';
 import { citizenRates } from './citizens.js';
+import { unitsOf } from './battleSetup.js';
 
 export const BALANCE_VERSION = 1;
 
@@ -58,16 +59,17 @@ const nameOf = (type) => BLOCKS[type]?.name ?? `type ${type}`;
 export function battleBalance(b, scen) {
   if (!b.wStat) return null;
   const nT = b.nT || 2, H = b.hitBy, M = H.length / Math.max(1, b.shipCount), HW = b.hitW;
-  const groups = scen.groups.map((g) => {
+  const groups = scen.groups.map((g, gi) => {
+    const [u0, uN] = unitsOf(b, g, gi);
     let dealt = 0, taken = 0;
     const takenBy = {}, lostTo = {};
-    for (let k = g.start; k < g.start + (g.m ?? g.n); k++) { // (g.m: the ships of it that fought, in a battle fought smaller)
+    for (let k = u0; k < u0 + uN; k++) { // (g.m: the ships of it that fought, in a battle fought smaller)
       dealt += b.dealt[k];
       for (let t = 0; t < nT; t++) taken += H[k * M + t];
       let tot = 0;
       for (let w = 0; w < W_TYPES; w++) if (HW[k * W_TYPES + w] > 0) { tot += HW[k * W_TYPES + w]; takenBy[w] = (takenBy[w] || 0) + HW[k * W_TYPES + w]; }
-      const e = b.byId[k];
-      if (tot > 0 && (e.dead || !armedShip(e))) for (let w = 0; w < W_TYPES; w++) if (HW[k * W_TYPES + w] > 0) lostTo[w] = (lostTo[w] || 0) + HW[k * W_TYPES + w] / tot;
+      const e = b.byId[k], wing = b.wings && b.num0[k] > 1, gone = wing ? b.num0[k] - b.num[k] : 1; // (a wing: its lost ships)
+      if (tot > 0 && (wing ? gone > 0 : e.dead || !armedShip(e))) for (let w = 0; w < W_TYPES; w++) if (HW[k * W_TYPES + w] > 0) lostTo[w] = (lostTo[w] || 0) + (HW[k * W_TYPES + w] / tot) * gone;
     }
     for (const w in takenBy) takenBy[w] = round(takenBy[w]);
     for (const w in lostTo) lostTo[w] = Math.round(lostTo[w] * 1000) / 1000;

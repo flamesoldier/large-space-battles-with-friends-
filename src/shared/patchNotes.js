@@ -8,6 +8,17 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-30-wings', date: '30 Dec 2026', title: 'Battles of millions of ships',
+    items: [
+      "The battle of 3.4 million ships that stopped the game now works. It used to take about 10 hours to work out; now it should take minutes.",
+      "NEW: in battles of more than 150,000 ships, small ships of the same design fly and fight together as wings. Every ship is still there: each one shoots, can be destroyed on its own, and is in the replay.",
+      "In these battles only the bigger ships show exact damage. Small ships in a wing are fine until the last few seconds before they are destroyed.",
+      "Replays this big are a large download and need a computer with plenty of memory. They are too heavy for most phones.",
+      "If a replay ever can't be saved, the battle's result still counts, so the battle no longer has to be fought again.",
+      "Battles of 150,000 ships or fewer are unchanged.",
+    ],
+  },
+  {
     id: '2026-12-29-whole-battles', date: '29 Dec 2026', title: 'You can see the full battles: every ship fights',
     items: [
       "Battles are no longer fought smaller. However big it is, every ship you sent is there, fights, and is in the replay. (\"Fought at 1/49 size\" is gone: the same battle now has all 92,842 ships.)",

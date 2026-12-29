@@ -8,12 +8,16 @@
 //   - it steps every half second (STEP_TICKS), wrecks are only looked at, never hit, and ships don't shape their way round hulls.
 // Battles that fit are still battle.js's, block by block. Same scenario in, same questions answered afterwards (readBattle, battleBalance)
 // and a replay in the same container with a few columns more (sd*: sections worn away; bk*: sections broken off), meta.whole = 1.
+// The very biggest battles (wings.js, 30 Dec 2026) give it wings instead of ships: a unit i is then num[i] living ships of num0[i], fr[i] its
+// formation's radius; hits on it go through hitWing. Without wings every unit is one ship (num 1, fr 0) and nothing differs.
 // Everything is typed arrays by ship number: 700,000 ships are ordinary here. Never one object a ship before the end.
 
 import { BT, BLOCKS, MULTIBLOCK, WEAPON, HORROR, ANGEL, DRAGON, WITCH, SUPPORT, RIFT_POP, thrustInfo, moveStats, shieldCap, shieldRegen, SHIELD, isThruster } from '../shared/blocks.js';
 import { lineOfFire, binAngle } from '../shared/arcs.js';
 import { mulberry32 } from '../shared/rng.js';
 import { RIFT_W } from '../shared/rift.js';
+import { wingShape, wingPlace } from '../shared/wings.js';
+import { toughness, TOUGH_LOW, TOUGH_N } from './wings.js';
 
 export const STEP_TICKS = 5, TICK = 0.1, DT = STEP_TICKS * TICK;
 const W_TYPES = 24, MAX_TEAMS = 16, SECS = 24, STAGES = 6, TWO_PI = Math.PI * 2, NONE = 0xffffffff;
@@ -99,17 +103,21 @@ function profile(d) {
 
 export class FleetBattle {
   /** spots: { n, x, y, a, design, team, fixed, flag, cargo, dmgK, hpK } typed arrays (battleSetup.js placeWhole). */
-  constructor({ designs, spots, seed = 1, maxTime = 900, teams = 2, hostile = null, horrors = 0 }) {
+  constructor({ designs, spots, seed = 1, maxTime = 900, teams = 2, hostile = null, horrors = 0, wings = null }) {
     const n = (this.n = this.shipCount = spots.n);
     this.designs = designs; this.rng = mulberry32((seed ^ 0x5bd1e995) >>> 0);
     this.tick = 0; this.maxTicks = Math.round(maxTime / TICK); this.endTick = -1; this.done = false; this.endReason = null; this.routed = -1;
     this.P = designs.map((d) => profile(d));
     this.whole = true;
     Object.assign(this, { x: Float32Array.from(spots.x), y: Float32Array.from(spots.y), a: Float32Array.from(spots.a), design: spots.design, team: spots.team, fixed: spots.fixed, flag: spots.flag, cargo: spots.cargo, dmgK: spots.dmgK, hpK: spots.hpK });
+    this.wings = wings; this.num0 = wings ? wings.num : new Int32Array(n).fill(1); this.num = Int32Array.from(this.num0); this.fr = new Float32Array(n); this.ships = wings ? wings.ships : n; this.bursts = [];
+    this.prog = wings ? new Float32Array(n) : null; this.memT1 = wings ? new Uint16Array(wings.ships).fill(65535) : null; this.shape = []; this.tough = []; this._o = { x: 0, y: 0 };
     this.vx = new Float32Array(n); this.vy = new Float32Array(n);
     this.dead = new Uint8Array(n); this.t1 = new Uint16Array(n).fill(65535); this.escaped = new Uint8Array(n);
     this.tgt = new Int32Array(n).fill(-1); this.near = new Int32Array(n * 6).fill(-1); this.nearN = new Uint8Array(n);
-    this.pass = new Float32Array(n); this.jam = new Float32Array(n); this.rad = Float32Array.from(this.design, (d) => this.P[d].r); this.away = new Uint8Array(n); /* how hard its neighbours pressed on it last step (0..1) */ this.lost = new Float32Array(n); // health lost so far
+    this.pass = new Float32Array(n); this.jam = new Float32Array(n); this.rad = Float32Array.from(this.design, (d) => this.P[d].r); this.away = new Uint8Array(n);
+    if (wings) for (let i = 0; i < n; i++) if (this.num0[i] > 1) { const d = this.design[i]; this.fr[i] = this.shapeOf(i).r; this.rad[i] = this.P[d].r + 0.6 * this.fr[i]; if (!this.tough[d]) this.tough[d] = this.toughOf(d); }
+    /* how hard its neighbours pressed on it last step (0..1) */ this.lost = new Float32Array(n); // health lost so far
     this.shield = new Float32Array(n); this.shDown = new Uint8Array(n); this.shQ = new Uint8Array(n); this.white = new Float32Array(n); this.fx = new Uint8Array(n);
     this.off = new Int32Array(n).fill(-1); this.goff = new Int32Array(n).fill(-1); // its own sections' health / guns left, once damaged
     this.pool = new Float32Array(1 << 16); this.poolN = 0; this.gpool = new Float32Array(1 << 14); this.gpoolN = 0; this.free = designs.map(() => []);
@@ -131,8 +139,8 @@ export class FleetBattle {
     const cnt = new Int32Array(nT);
     for (let i = 0; i < n; i++) {
       const p = this.P[this.design[i]], t = this.team[i];
-      this.live[i] = i; cnt[t]++; this.teamAlive[t]++; this.worth0[t] += p.worth; this.worthNow[t] += p.worth;
-      this.shield[i] = p.cap; this.shQ[i] = p.cap > 0 ? 255 : 0;
+      this.live[i] = i; cnt[t]++; this.teamAlive[t] += this.num[i]; this.worth0[t] += p.worth * this.num[i]; this.worthNow[t] += p.worth * this.num[i];
+      this.shield[i] = p.cap * this.num[i]; this.shQ[i] = p.cap > 0 ? 255 : 0;
       if (this.cargo[i]) { this.cargoTeam[t] = 1; this.hasCargo = true; }
       if (p.armed) this.guns[t]++;
       for (let k = 0; k < 8; k++) this.cool[i * 8 + k] = this.rng() * (k === 0 ? 3 : Math.min(4, WEAPON[GUNS[k]].cooldown));
@@ -148,16 +156,46 @@ export class FleetBattle {
     this.pushBig();
     for (let i = 0; i < n; i++) { // creatures summoned at the start, horrors holding the world
       const p = this.P[this.design[i]];
-      for (let k = 0; k < 3; k++) { const u = Math.round(p.tot[G_ANGEL + k]); if (u > 0) this.addSquad(2 + k, this.team[i], this.x[i], this.y[i], u, i, true); }
+      for (let k = 0; k < 3; k++) { const u = Math.round(p.tot[G_ANGEL + k]) * this.num[i]; if (u > 0) this.addSquad(2 + k, this.team[i], this.x[i], this.y[i], u, i, true); }
     }
     for (let left = horrors | 0, q = 0; left > 0; q++) { const u = Math.min(left, Math.max(1, Math.ceil(horrors / 400))); const ang = q * 2.4, r = 25 + 40 * Math.sqrt(q); this.addSquad(1, this.hT, Math.cos(ang) * r, Math.sin(ang) * r, u, -1); left -= u; }
     this.recTracks();
     this.perf = { ticks: 0, ms: 0 };
   }
 
+  // ---------------------------------------------------------------- wings
+  shapeOf(i) { const L = (this.shape[this.design[i]] ||= new Map()), n = this.num0[i]; let S = L.get(n); if (!S) L.set(n, (S = wingShape(this.P[this.design[i]].w, this.P[this.design[i]].h, n))); return S; }
+  toughOf(d) {
+    const one = (T, v) => new T([v]), spots = { n: 1, x: one(Float32Array, 0), y: one(Float32Array, 0), a: one(Float32Array, 0), design: one(Uint16Array, 0), team: one(Uint8Array, 0), fixed: one(Uint8Array, 0), flag: one(Uint8Array, 0), cargo: one(Uint8Array, 0), dmgK: one(Float32Array, 1), hpK: one(Float32Array, 1) };
+    const b = new FleetBattle({ designs: [this.designs[d]], spots, seed: 77 + d }); b.hT = -1; return toughness(b, b.P[0].hpAll, TUNE.hull);
+  }
+  /** Where one of wing i's living ships is from its middle (next: the one that dies next, or one close behind it): into _o. */
+  someone(i, next = false) { const n = this.num[i], j = this.num0[i] - n + ((this.rng() * (next ? Math.min(n, 4) : n)) | 0); return wingPlace(this.shapeOf(i), i, j, this.tick, this._o); }
+  /** Damage into a wing, as `hits` separate hits on ships of it: each takes as many of that size as its design does (toughness). */
+  hitWing(e, dmg, ty, src, team, hits) {
+    const p = this.P[this.design[e]], t = this.team[e], enemy = team >= 0 && this.foe[team * this.nT + t];
+    const tally = (v) => { if (!enemy || !(v > 0)) return; this.lastDamage = this.tick; this.hitBy[e * this.nT + team] += v; this.hitW[e * W_TYPES + ty] += v; this.wStat[(team * W_TYPES + ty) * 3] += v; if (src >= 0) this.dealt[src] += v; };
+    if (this.white[e] > 0) { const v = Math.min(this.white[e], dmg); this.white[e] -= v; dmg -= v; tally(v); this.recWhite(e); if (dmg <= 0) return; }
+    if (p.cap > 0 && !this.shDown[e] && this.shield[e] > 0) { // each ship has its own shield: the emptier they are together, the more hits find one that is down
+      const all = p.cap * this.num[e], v = Math.min(this.shield[e], dmg * Math.min(1, 1.15 * this.shield[e] / all)); this.shield[e] -= v; dmg -= v; tally(v); if (this.shield[e] <= 0.02 * all) { this.shield[e] = 0; this.shDown[e] = 1; } if (dmg <= 0) return; }
+    const T = this.tough[this.design[e]], K = this.hpK[e] || 1, c = Math.max(1, hits), f = Math.log2(dmg / (K * TUNE.hull * c * T.hp)) - TOUGH_LOW;
+    let need; if (f <= 0) need = T.need[0] * 2 ** -f; else if (f >= TOUGH_N - 1) need = T.need[TOUGH_N - 1]; else { const q = Math.floor(f), u = f - q; need = T.need[q] * (1 - u) + T.need[q + 1] * u; }
+    const k = Math.min(this.num[e] - this.prog[e], c / need); if (!(k > 0)) return;
+    tally(k * T.lost * K); this.prog[e] += k + 1e-6;
+    while (this.prog[e] >= 1 && this.num[e] > 0) { this.prog[e] -= 1; this.killOne(e, p); }
+  }
+  killOne(e, p) {
+    const t = this.team[e], j = this.num0[e] - this.num[e], at = this.tick + 1 + ((this.rng() * STEP_TICKS) | 0), pods = Math.round(p.tot[G_POD]);
+    if (pods > 0) { const o = wingPlace(this.shapeOf(e), e, j, this.tick, this._o); this.bursts.push(this.x[e] + o.x, this.y[e] + o.y, pods, t, e); }
+    this.memT1[this.wings.first[e] + j] = at; this.num[e]--; this.teamAlive[t]--;
+    for (let k = 0; k < 3; k++) { const u = Math.round(p.tot[G_ANGEL + k]); if (u > 0) this.tearBack(e, 2 + k, u); }
+    if (p.cap > 0) this.shield[e] = Math.min(this.shield[e], p.cap * this.num[e]);
+    if (!this.num[e]) { this.dead[e] = 1; this.t1[e] = this.tick + STEP_TICKS; this.prog[e] = 0; }
+  }
+
   // ---------------------------------------------------------------- grids
   /** Ships whose hulls reach past a grid square, in a coarse grid of their own (everyone keeps off them). */
-  pushBig() { this.big = []; for (let q = 0; q < this.liveN; q++) { const i = this.live[q]; if (this.P[this.design[i]].r > 24) this.big.push(i); } }
+  pushBig() { this.big = []; for (let q = 0; q < this.liveN; q++) { const i = this.live[q]; if ((this.fr[i] ? this.rad[i] : this.P[this.design[i]].r) > 24) this.big.push(i); } }
   buildGrids() {
     const { x, y, live, team, nT } = this;
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -189,7 +227,7 @@ export class FleetBattle {
     { let sum = 0; for (let c = 0; c <= H + 1; c++) { sum += hs[c]; hs[c] = sum; } for (let q = this.liveN - 1; q >= 0; q--) { const i = live[q]; hi[--hs[hk[i]]] = i; } }
     if (this.big.length) {
       this.bigMap = new Map(); this.midMap = new Map(); let m = 0;
-      for (const i of this.big) { if (this.dead[i]) continue; this.big[m++] = i; const giant = this.P[this.design[i]].r > 90, c = giant ? 800 : 200, B = giant ? this.bigMap : this.midMap, k = Math.floor(x[i] / c) * 65536 + Math.floor(y[i] / c); const L = B.get(k); if (L) L.push(i); else B.set(k, [i]); }
+      for (const i of this.big) { if (this.dead[i]) continue; this.big[m++] = i; const giant = (this.fr[i] ? this.rad[i] : this.P[this.design[i]].r) > 90, c = giant ? 800 : 200, B = giant ? this.bigMap : this.midMap, k = Math.floor(x[i] / c) * 65536 + Math.floor(y[i] / c); const L = B.get(k); if (L) L.push(i); else B.set(k, [i]); }
       this.big.length = m;
     } else this.bigMap = null;
   }
@@ -247,7 +285,7 @@ export class FleetBattle {
       for (const u of this.foes[t]) if (this.listN[u]) { ex += this.cx[u]; ey += this.cy[u]; m++; }
       if (m) { dx = X - ex / m; dy = Y - ey / m; const near = this.nearN[i] ? this.near[i * 6] : -1; if (near >= 0) { dx += 2 * (X - x[near]); dy += 2 * (Y - y[near]); } }
     } else if (e >= 0 && !this.dead[e]) {
-      const q = this.P[this.design[e]], ex = x[e] - X, ey = y[e] - Y, d = Math.hypot(ex, ey) || 1, gap = d - p.r - q.r, ux = ex / d, uy = ey / d;
+      const q = this.P[this.design[e]], ex = x[e] - X, ey = y[e] - Y, d = Math.hypot(ex, ey) || 1, gap = d - p.r - q.r - 0.5 * (this.fr[i] + this.fr[e]), ux = ex / d, uy = ey / d;
       if (gap > 1100) sp *= 1 + Math.min(5, (gap - 1100) / 700); // far from anyone: it burns hard to get there (a fleet 80,000 blocks deep would never arrive)
       if (gap > p.rMax) this.lastClosing = this.tick;
       this.away[i] = gap > 1500 ? 1 : 0;
@@ -259,7 +297,7 @@ export class FleetBattle {
         face = Math.atan2(uy, ux);
       } else if (this.pass[i] > 0) { this.pass[i] -= DT; dx = Math.cos(a[i]); dy = Math.sin(a[i]); } // right through and out the other side
       else {
-        const side = (q.r + p.r + (hold ? 45 : 14)) * odd; // aims past its shoulder, not at its middle
+        const side = (q.r + p.r + (hold ? 45 : 14) + 0.3 * (this.fr[i] + this.fr[e])) * odd; // aims past its shoulder, not at its middle
         dx = ex - uy * side; dy = ey + ux * side;
         if (p.flank && gap > 700) { dx += -uy * odd * gap * 0.8; dy += ux * odd * gap * 0.8; }
         if (gap < 20 + (hold ? 40 : 0)) { this.pass[i] = 2.5 + this.rng() * (p.raid ? 8 : 4); if (this.rng() < 0.6) this.tgt[i] = -1; }
@@ -281,9 +319,9 @@ export class FleetBattle {
     const g = Math.min(1, (mv.agility || 0.5) * DT * 0.6);
     vx[i] += (tx - vx[i]) * g; vy[i] += (ty - vy[i]) * g;
     // Keeping apart: everyone in the squares round it, and every big hull about. Far behind the fight only every fourth step.
-    const big = this.n > 60000;
-    if (big && this.away[i] && ((i + this.stepN) & 3)) { x[i] += vx[i] * DT; y[i] += vy[i] * DT; return; }
-    const rad = this.rad, r0 = p.r, fixed = this.fixed;
+    const big = this.n > 60000 || !!this.wings;
+    if (!this.wings && big && this.away[i] && ((i + this.stepN) & 3)) { x[i] += vx[i] * DT; y[i] += vy[i] * DT; return; }
+    const rad = this.rad, r0 = this.fr[i] ? this.rad[i] : p.r, fixed = this.fixed;
     let px = 0, py = 0;
     if (r0 <= 24) {
       const hs = this.hs, hi = this.hi, fx = Math.floor(X / 48), fy = Math.floor(Y / 48);
@@ -317,8 +355,8 @@ export class FleetBattle {
         }
       }
     }
-    const jam = Math.min(1, Math.hypot(px, py) / (0.12 * p.r + 1.5)); this.jam[i] += (jam - this.jam[i]) * (jam > this.jam[i] ? 0.6 : 0.15);
-    const pm = Math.hypot(px, py), lim = 25 * DT + p.r * 0.3; if (pm > lim) { px *= lim / pm; py *= lim / pm; }
+    const jam = Math.min(1, Math.hypot(px, py) / (0.12 * r0 + 1.5)); this.jam[i] += (jam - this.jam[i]) * (jam > this.jam[i] ? 0.6 : 0.15);
+    const pm = Math.hypot(px, py), lim = 25 * DT + r0 * 0.3; if (pm > lim) { px *= lim / pm; py *= lim / pm; }
     x[i] += vx[i] * DT + px; y[i] += vy[i] * DT + py;
   }
 
@@ -328,9 +366,9 @@ export class FleetBattle {
   fire(i, p) {
     const t = this.team[i], g = this.goff[i], o = i * 6, m = this.nearN[i], X = this.x[i], Y = this.y[i], cool = this.cool, rng = this.rng;
     const mult = (this.dmgK[i] || 1) * (this.fx[i] === 1 ? SUPPORT.dragon.mult : this.fx[i] === 2 ? SUPPORT.witch.mult : 1);
-    const S = this.Sq, sq = this.sqAny[t] ? this.squadNear(X, Y, t, 340 + p.r) : -1;
+    const S = this.Sq, F = this.fr[i], many = this.num0[i] > 1, up = many ? this.num[i] - 0.5 * this.prog[i] : 1, sq = this.sqAny[t] ? this.squadNear(X, Y, t, 340 + p.r + F) : -1;
     for (let k = 0; k < 8; k++) {
-      const have = g < 0 ? p.tot[k] : this.gpool[g + k];
+      const have = (g < 0 ? p.tot[k] : this.gpool[g + k]) * up;
       if (have < 0.3) continue;
       const ty = GUNS[k], W = WEAPON[ty], ci = i * 8 + k;
       cool[ci] -= DT;
@@ -339,7 +377,7 @@ export class FleetBattle {
       const cd = Math.max(W.cooldown, DT), per = cd / W.cooldown; // shots a gun in this volley
       // A creature or squadron close by takes some of its fire: point defence first of all.
       if (sq >= 0) {
-        const sd = Math.hypot(S.x[sq] - X, S.y[sq] - Y) - p.r;
+        const sd = Math.hypot(S.x[sq] - X, S.y[sq] - Y) - p.r - 0.5 * F;
         const share = k === G_PD ? 1 : S.kind[sq] ? (m ? 0.35 : 1) : k === 6 || k === 7 ? 0.5 : 0;
         if (share > 0 && sd < W.range && (share === 1 || rng() < share)) { this.fireAt(i, p, sq, k, W, have * per * (p.arc[k * 16 + (rng() * 16 | 0)] || 0.3) * mult, sd); cool[ci] = cd; continue; }
       }
@@ -347,38 +385,39 @@ export class FleetBattle {
       let shots = have * per, fired = false;
       const first = (rng() * m) | 0;
       let V = Math.min(m, 6, Math.max(1, Math.ceil(Math.sqrt(shots) * 0.7)));
+      let hits = 1; if (many) { const n = this.num[i], v1 = Math.min(V, Math.max(1, Math.ceil(Math.sqrt(shots / n) * 0.7))); hits = (n * v1) / V; } // (each ship's volleys land on ships of their own)
       const each = shots / V;
       for (let v = 0, done = 0; v < m && done < V; v++) {
         const e = this.near[o + ((first + v) % m)];
         if (this.dead[e]) continue;
-        const q = this.P[this.design[e]], dx = this.x[e] - X, dy = this.y[e] - Y, D = Math.hypot(dx, dy) || 1, dist = Math.max(0, D - p.r - q.r);
+        const q = this.P[this.design[e]], dx = this.x[e] - X, dy = this.y[e] - Y, D = Math.hypot(dx, dy) || 1, dist = Math.max(0, D - p.r - q.r - 0.5 * (F + this.fr[e]));
         if (dist > W.range) continue;
         const la = Math.atan2(dy, dx) - this.a[i], bin = Math.floor((((la % TWO_PI) + TWO_PI) % TWO_PI) / TWO_PI * 16) & 15, open = p.arc[k * 16 + bin];
         done++; if (open <= 0) continue;
         fired = true;
-        this.volley(i, t, e, q, k, ty, W, each * open, mult, dist, D, dx, dy);
+        this.volley(i, t, e, q, k, ty, W, each * open, mult, dist, D, dx, dy, hits);
       }
       cool[ci] = fired ? cd * (0.95 + 0.1 * rng()) : 0.5;
     }
     // Fighter bays
-    const bays = g < 0 ? p.tot[G_BAY] : this.gpool[g + G_BAY];
+    const bays = (g < 0 ? p.tot[G_BAY] : this.gpool[g + G_BAY]) * (many ? this.num[i] : 1);
     if (bays > 0.4 && (m || (this.tgt[i] >= 0 && this.gapTo(i, this.tgt[i]) < WEAPON[BT.BAY].range + 200))) {
       this.bay[i] -= DT;
-      if (this.bay[i] <= 0) { this.bay[i] = WEAPON[BT.BAY].cooldown; this.addSquad(0, t, X, Y, Math.max(1, Math.round(bays * 3)), i); }
+      if (this.bay[i] <= 0) { this.bay[i] = WEAPON[BT.BAY].cooldown; for (let u = Math.max(1, Math.round(bays * 3)), q = many ? Math.min(6, this.num[i]) : 1; q > 0; q--) { const o = many ? this.someone(i) : null, m1 = Math.ceil(u / q); u -= m1; if (m1 > 0) this.addSquad(0, t, o ? X + o.x : X, o ? Y + o.y : Y, m1, i); } }
     }
     // Rift engines: all of a ship's open together, as one rift that counts for them all
-    const eng = g < 0 ? p.tot[G_RIFT] : this.gpool[g + G_RIFT];
+    const eng = (g < 0 ? p.tot[G_RIFT] : this.gpool[g + G_RIFT]) * (many ? this.num[i] : 1);
     if (eng > 0.5 && this.tick > RIFT_W.charge * 10 && this.endTick < 0) {
       if (!this.riftAt) this.riftAt = new Map();
       const at = this.riftAt.get(i) || 0, e = this.tgt[i];
       if (this.tick >= at && e >= 0 && !this.dead[e] && !this.routedTeams[this.team[e]] && this.gapTo(i, e) < 1100) { this.riftAt.set(i, this.tick + (RIFT_W.charge + RIFT_W.swirl) * 10); this.openRift(i, t, e, Math.max(1, Math.round(eng))); }
     }
   }
-  gapTo(i, e) { return Math.hypot(this.x[e] - this.x[i], this.y[e] - this.y[i]) - this.P[this.design[i]].r - this.P[this.design[e]].r; }
+  gapTo(i, e) { return Math.hypot(this.x[e] - this.x[i], this.y[e] - this.y[i]) - this.P[this.design[i]].r - this.P[this.design[e]].r - 0.5 * (this.fr[i] + this.fr[e]); }
 
-  volley(i, t, e, q, k, ty, W, shots, mult, dist, D, dx, dy) {
+  volley(i, t, e, q, k, ty, W, shots, mult, dist, D, dx, dy, hits = 1) {
     const rng = this.rng, r = q.r, ev = Math.hypot(this.vx[e], this.vy[e]);
-    let n = shots; if (n < 1) { if (rng() > n) return; n = 1; }
+    let n = shots; if (n < 1) { if (rng() > n) return; n = 1; } if (hits > n) hits = n;
     const draw = this.canDraw(k === G_PD ? 0.25 : 1) ? Math.min(k === G_PD || k === 7 ? 2 : 3, Math.max(1, Math.round(Math.sqrt(n) * 0.6))) : 0;
     let dmg = 0, fly = 0, acc = 1;
     switch (k) {
@@ -394,8 +433,11 @@ export class FleetBattle {
     const c = Math.cos(this.a[i]), s = Math.sin(this.a[i]), p = this.P[this.design[i]];
     let hx = 0, hy = 0;
     for (let v = 0; v < draw; v++) {
-      const lx = (rng() - 0.5) * p.w * 0.8, ly = (rng() - 0.5) * p.h * 0.8, sx = this.x[i] + lx * c - ly * s, sy = this.y[i] + lx * s + ly * c;
-      const qx = (rng() - 0.5) * q.w * 0.7, qy = (rng() - 0.5) * q.h * 0.7;
+      let lx = (rng() - 0.5) * p.w * 0.8, ly = (rng() - 0.5) * p.h * 0.8;
+      if (this.num0[i] > 1) { const o = this.someone(i), ox = o.x, oy = o.y; lx += ox * c + oy * s; ly += oy * c - ox * s; } // (from one of the wing's ships)
+      const sx = this.x[i] + lx * c - ly * s, sy = this.y[i] + lx * s + ly * c;
+      let qx = (rng() - 0.5) * q.w * 0.7, qy = (rng() - 0.5) * q.h * 0.7;
+      if (this.num0[e] > 1) { const o = this.someone(e, true); if (k === 0 || k === G_PD) { const c2 = Math.cos(this.a[e]), s2 = Math.sin(this.a[e]), ox = o.x, oy = o.y; qx += ox * c2 + oy * s2; qy += oy * c2 - ox * s2; } else { qx += o.x; qy += o.y; } }
       if (k === 0 || k === G_PD) this.recBeam(k === 0 ? 0 : 1, t, i, lx, ly, e, qx, qy);
       else {
         hx = this.x[e] + this.vx[e] * fly + qx; hy = this.y[e] + this.vy[e] * fly + qy;
@@ -408,27 +450,28 @@ export class FleetBattle {
       }
     }
     if (dmg <= 0) return;
-    if (fly < DT) this.hit(e, dmg, ty, i, t, dx / D, dy / D, k);
-    else this.fly[(this.stepN + Math.min(120, Math.round(fly / DT))) & 127].push(e, dmg, ty, i, t, dx / D, dy / D, k, n);
+    if (fly < DT) this.hit(e, dmg, ty, i, t, dx / D, dy / D, k, hits);
+    else this.fly[(this.stepN + Math.min(120, Math.round(fly / DT))) & 127].push(e, dmg, ty, i, t, dx / D, dy / D, k, n, hits);
   }
 
   /** Damage and explosions due this step. */
   land() {
     const L = this.fly[this.stepN & 127];
-    for (let o = 0; o < L.length; o += 9) {
+    for (let o = 0; o < L.length; o += 10) {
       const e = L[o]; if (this.dead[e]) continue;
       let dmg = L[o + 1];
       if (L[o + 7] === 2 || L[o + 7] === 5) { // missiles meet the ship's point defence: about 3 shot down a gun that bears, a volley
-        const g = this.goff[e], pd = (g < 0 ? this.P[this.design[e]].tot[G_PD] : this.gpool[g + G_PD]) * 0.5, n = L[o + 8];
+        const g = this.goff[e], pd = (g < 0 ? this.P[this.design[e]].tot[G_PD] : this.gpool[g + G_PD]) * 0.5 * this.num[e], n = L[o + 8];
         if (pd > 0.3) { const kill = Math.min(n, pd * 3 * (0.5 + this.rng() * 0.5)); this.wStat[(this.team[e] * W_TYPES + BT.PD) * 3 + 2] += kill; dmg *= 1 - kill / n; if (dmg <= 0) continue; }
       }
-      this.hit(e, dmg, L[o + 2], L[o + 3], L[o + 4], L[o + 5], L[o + 6], L[o + 7]);
+      this.hit(e, dmg, L[o + 2], L[o + 3], L[o + 4], L[o + 5], L[o + 6], L[o + 7], L[o + 9]);
     }
     L.length = 0;
   }
 
   /** One volley's damage into ship e, coming along (ux, uy): shield, then the first live sections on its line. */
-  hit(e, dmg, ty, src, team, ux, uy, k = 0) {
+  hit(e, dmg, ty, src, team, ux, uy, k = 0, hits = 1) {
+    if (this.num0[e] > 1) { this.hitWing(e, dmg, ty, src, team, hits); return; }
     const p = this.P[this.design[e]], t = this.team[e];
     const enemy = team >= 0 && this.foe[team * this.nT + t];
     const tally = (v) => { if (!enemy || !(v > 0)) return; this.lastDamage = this.tick; this.hitBy[e * this.nT + team] += v; this.hitW[e * W_TYPES + ty] += v; this.wStat[(team * W_TYPES + ty) * 3] += v; if (src >= 0) this.dealt[src] += v; };
@@ -509,7 +552,7 @@ export class FleetBattle {
   destroy(e) {
     if (this.dead[e]) return;
     const p = this.P[this.design[e]], G = this.goff[e], t = this.team[e];
-    this.dead[e] = 1; this.t1[e] = this.tick + 1 + ((this.rng() * STEP_TICKS) | 0); this.teamAlive[t]--;
+    this.dead[e] = 1; this.num[e] = 0; this.t1[e] = this.tick + 1 + ((this.rng() * STEP_TICKS) | 0); this.teamAlive[t]--;
     if (this.flag[e]) { this.teleports.push([e, this.t1[e]]); this.recBoom(this.x[e], this.y[e], 13, this.t1[e] - this.tick); }
     const pods = G < 0 ? p.tot[G_POD] : this.gpool[G + G_POD];
     if (pods > 0.2 && !this.flag[e]) this.podsBurst(e, Math.ceil(pods - 1e-3));
@@ -531,7 +574,7 @@ export class FleetBattle {
     S.x[j] = x; S.y[j] = y; S.vx[j] = Math.cos(a) * 10; S.vy[j] = Math.sin(a) * 10; S.hp[j] = C ? C.hp : FIGHTER.hp; S.num[j] = num; S.team[j] = team; S.kind[j] = kind; S.tgt[j] = -1; S.foe[j] = -1; S.src[j] = src; S.born[j] = this.tick; S.cool[j] = 0; S.vis[j] = -1;
     this.counted(kind, num);
     // How many of it are drawn: every one while there are few, a handful of a big squadron.
-    const room = 9000 - this.drawnN, v = Math.min(num, room <= 0 ? 0 : C ? 6 : 5, Math.max(1, room));
+    const room = (this.wings ? 5000 : 9000) - this.drawnN, v = Math.min(num, room <= 0 ? 0 : C ? 6 : 5, Math.max(1, room));
     if (v > 0) {
       const L = [];
       for (let q = 0; q < v; q++) {
@@ -551,20 +594,21 @@ export class FleetBattle {
     while (L.length / 3 > keep) { const oy = L.pop(), ox = L.pop(), rec = L.pop(), at = (this.rng() * 5) | 0; this.recPoint(rec, S.x[j] + ox, S.y[j] + oy, this.tick + at); this.R.shotHit.a[rec] = 2; this.R.shotFlight.a[rec] = Math.min(65535, (this.tick - S.born[j]) * 10); this.drawnN--; if (C) this.recBoom(S.x[j] + ox, S.y[j] + oy, C.dies, at); }
   }
   tearBack(e, kind, num) { const S = this.Sq; for (let j = 0; j < S.n && num > 0; j++) if (S.kind[j] === kind && S.src[j] === e && S.num[j] > 0) { const k = Math.min(num, S.num[j]); this.cull(j, k); num -= k; } }
-  podsBurst(e, num) { // each lets out a horror and bursts over everyone near
-    this.recBoom(this.x[e], this.y[e], 16, 1);
-    if (this.endTick < 0 && this.hT >= 0) this.addSquad(1, this.hT, this.x[e], this.y[e], num, -1);
-    this.splashAll(this.x[e], this.y[e], 180, num * 160 * 150 * 0.5, BT.HORROR, this.team[e], e);
+  podsBurst(e, num, x = this.x[e], y = this.y[e]) { // each lets out a horror and bursts over everyone near
+    this.recBoom(x, y, 16, 1);
+    if (this.endTick < 0 && this.hT >= 0) this.addSquad(1, this.hT, x, y, num, -1);
+    this.splashAll(x, y, 180, num * 160 * 150 * 0.5, BT.HORROR, this.team[e], e);
   }
   /** `total` damage shared out over the ships within r of a place, anyone's. */
   splashAll(x, y, r, total, ty, team, src) {
     const c0 = Math.max(0, Math.floor((x - r - this.gx0) / this.cell)), c1 = Math.min(this.gw - 1, Math.floor((x + r - this.gx0) / this.cell)), d0 = Math.max(0, Math.floor((y - r - this.gy0) / this.cell)), d1 = Math.min(this.gh - 1, Math.floor((y + r - this.gy0) / this.cell));
     const L = [];
-    for (let t = 0; t < this.nT; t++) if (this.listN[t]) for (let b = d0; b <= d1; b++) for (let a = c0; a <= c1; a++) { const G = this.g[t], c = b * this.gw + a; for (let q = G.start[c]; q < G.start[c + 1] && L.length < 400; q++) { const e = G.item[q]; if (!this.dead[e] && Math.hypot(this.x[e] - x, this.y[e] - y) < r + this.P[this.design[e]].r) L.push(e); } }
+    for (let t = 0; t < this.nT; t++) if (this.listN[t]) for (let b = d0; b <= d1; b++) for (let a = c0; a <= c1; a++) { const G = this.g[t], c = b * this.gw + a; for (let q = G.start[c]; q < G.start[c + 1] && L.length < 400; q++) { const e = G.item[q]; if (!this.dead[e] && Math.hypot(this.x[e] - x, this.y[e] - y) < r + this.P[this.design[e]].r + this.fr[e]) L.push(e); } }
     if (!L.length) return;
-    let sum = 0; for (const e of L) sum += this.P[this.design[e]].r;
+    const inside = (e) => { const f = this.fr[e]; return f > 0 ? this.num[e] * Math.min(1, (r / f) ** 2) : 1; }; // (ships of it: a wing can be wider than the blast)
+    let sum = 0; for (const e of L) sum += this.P[this.design[e]].r * inside(e);
     const area = Math.min(1, (2.2 * sum) / (TWO_PI * r)); // what flies off between the ships hits nobody
-    for (const e of L) { const dx = this.x[e] - x, dy = this.y[e] - y, d = Math.hypot(dx, dy) || 1; this.hit(e, (total * area * this.P[this.design[e]].r) / sum, ty, src, team, dx / d, dy / d); }
+    for (const e of L) { const dx = this.x[e] - x, dy = this.y[e] - y, d = Math.hypot(dx, dy) || 1; const n = inside(e); this.hit(e, (total * area * this.P[this.design[e]].r * n) / sum, ty, src, team, dx / d, dy / d, 0, n); }
   }
   squadNear(x, y, t, r) {
     const S = this.Sq, cx = Math.floor(x / 300), cy = Math.floor(y / 300); let best = -1, bd = r * r;
@@ -580,7 +624,8 @@ export class FleetBattle {
     this.wStat[(this.team[i] * W_TYPES + GUNS[k]) * 3 + 1] += dmg; this.lastDamage = this.tick;
     this.hurtSquad(j, dmg);
     if (this.canDraw(k === G_PD ? 0.4 : 1)) {
-      const lx = (rng() - 0.5) * p.w * 0.8, ly = (rng() - 0.5) * p.h * 0.8;
+      let lx = (rng() - 0.5) * p.w * 0.8, ly = (rng() - 0.5) * p.h * 0.8;
+      if (this.num0[i] > 1) { const o = this.someone(i), ox = o.x, oy = o.y, c = Math.cos(this.a[i]), s = Math.sin(this.a[i]); lx += ox * c + oy * s; ly += oy * c - ox * s; }
       if (k === 0 || k === G_PD) this.recBeam(k === 0 ? 0 : 1, this.team[i], i, lx, ly, -1, S.x[j] + (rng() - 0.5) * 14, S.y[j] + (rng() - 0.5) * 14);
       else { const c = Math.cos(this.a[i]), s = Math.sin(this.a[i]), sx = this.x[i] + lx * c - ly * s, sy = this.y[i] + lx * s + ly * c, L = Math.hypot(S.x[j] - sx, S.y[j] - sy), ft = Math.max(1, (L / W.speed) * 10); this.recShot(k === 1 ? 0 : k === 4 ? 2 : k === 6 ? 5 : k === 7 ? 7 : 1, this.team[i], sx, sy, Math.atan2(S.y[j] - sy, S.x[j] - sx), ft, 1, 0); if (k !== 7) this.boomLater(this.tick + ft, S.x[j], S.y[j], k === 1 ? 8 : k === 4 ? 5 : k === 6 ? 6 : 2); }
     }
@@ -591,7 +636,7 @@ export class FleetBattle {
     dmg -= S.hp[j]; const k = 1 + Math.floor(dmg / full); S.hp[j] = full - (dmg % full); this.cull(j, k);
   }
   stepSquads() {
-    const S = this.Sq, rng = this.rng, rec = this.stepN % 2 === 0;
+    const S = this.Sq, rng = this.rng, rec = this.stepN % (this.wings ? 3 : 2) === 0;
     this.sqMap.clear(); this.sqAny.fill(0); let m = 0; const D = this.drawn;
     for (let j = 0; j < S.n; j++) { // (the dead ones out, the rest filed by place)
       if (S.num[j] <= 0) { D[j] = null; continue; }
@@ -618,7 +663,7 @@ export class FleetBattle {
       if (f >= 0 && d < range + 25) { const dmg = S.num[j] * (C ? C.dps * 0.5 : FIGHTER.damage * 0.7) * DT; this.wStat[(t * W_TYPES + (C ? C.w : BT.BAY)) * 3 + 1] += dmg; this.hurtSquad(f, dmg); }
       else if (e >= 0 && d < hold + range * 0.6 + 12) {
         const dmg = S.num[j] * (C ? C.dps * TUNE.creature : FIGHTER.damage * TUNE.fighter) * DT; // (a pack spreads out over a few hulls when its mark is small)
-        this.hit(e, dmg, C ? C.w : BT.BAY, S.src[j], t, dx / d, dy / d);
+        this.hit(e, dmg, C ? C.w : BT.BAY, S.src[j], t, dx / d, dy / d, 0, S.num[j]);
         if (D[j] && this.canDraw(C ? 1 : 0.4)) this.drawStrike(kind, t, D[j], S.x[j], S.y[j], e);
       }
       if (rec && D[j]) for (let q = 0; q < D[j].length; q += 3) { // where each one drawn is: loosely round the middle, changing places
@@ -678,7 +723,7 @@ export class FleetBattle {
       for (let q = 0, given = 0; q < 40 * S.num[j] && q < 4000 && given < S.num[j]; q++) {
         const f = T[(this.rng() * T.length) | 0], n = f === undefined ? 0 : this.listN[f]; if (!n) continue;
         const e = this.lists[f][(this.rng() * n) | 0]; if (this.dead[e] || this.fx[e] || this.white[e] > 0 || Math.hypot(this.x[e] - S.x[j], this.y[e] - S.y[j]) > SUPPORT.dragon.aura * 2) continue;
-        given++;
+        given++; if (this.num0[e] > 1 && this.rng() * this.num[e] > 1) continue; // (a gift is for one ship: a wing gets it as often as one of its ships would)
         if (k === 2) { this.white[e] = ANGEL.shield; this.recWhite(e); } else { this.fx[e] = k === 3 ? 1 : 2; this.R.fxT.push(this.tick + 1); this.R.fxEnt.push(e); this.R.fxK.push(this.fx[e]); }
       }
     }
@@ -693,24 +738,26 @@ export class FleetBattle {
     this.buildGrids();
     // each side: where it is, what it is worth
     this.worthNow.fill(0); this.cx.fill(0); this.cy.fill(0); if (this.hasCargo) this.guns.fill(0);
-    for (let q = 0; q < this.liveN; q++) { const i = this.live[q], t = this.team[i], p = this.P[this.design[i]]; this.worthNow[t] += p.worth; this.cx[t] += this.x[i]; this.cy[t] += this.y[i]; if (this.hasCargo && this.canFire(i, p)) this.guns[t]++; }
+    for (let q = 0; q < this.liveN; q++) { const i = this.live[q], t = this.team[i], p = this.P[this.design[i]]; this.worthNow[t] += p.worth * this.num[i]; this.cx[t] += this.x[i]; this.cy[t] += this.y[i]; if (this.hasCargo && this.canFire(i, p)) this.guns[t]++; }
     for (let t = 0; t < this.nT; t++) if (this.listN[t]) { this.cx[t] /= this.listN[t]; this.cy[t] /= this.listN[t]; }
     if (this.hT >= 0) this.worthNow[this.hT] = this.hN * HORROR.worth;
-    const every = this.liveN > 150000 ? 10 : 5;
+    const every = this.liveN > 150000 || this.wings ? 10 : 5, W = !!this.wings;
     for (let q = 0; q < this.liveN; q++) {
       const i = this.live[q], p = this.P[this.design[i]], tg = this.tgt[i];
-      if ((q + this.stepN) % every === 0 || tg < 0 || this.dead[tg]) this.look(i, Math.min(p.rMax, 900) + p.r + 60);
+      if (W && this.away[i] && ((i + this.stepN) & 3) && !this.fixed[i]) { this.x[i] += this.vx[i] * DT; this.y[i] += this.vy[i] * DT; continue; } // (nobody within 1,500 blocks: it thinks every other second)
+      if ((q + this.stepN) % every === 0 || tg < 0 || this.dead[tg]) this.look(i, Math.min(p.rMax, 900) + p.r + 60 + this.fr[i]);
       if (!this.fixed[i]) this.move(i, p);
       if (p.cap > 0) {
         const g = this.goff[i], u = g < 0 ? p.tot[X_SHIELD] : Math.floor(this.gpool[g + X_SHIELD] + 0.02);
         if (u < 1) { if (this.shield[i] > 0) this.shield[i] = 0; this.shDown[i] = 1; }
-        else { const cap = g < 0 ? p.cap : shieldCap(u); if (this.shield[i] < cap || this.shDown[i]) { this.shield[i] = Math.min(cap, this.shield[i] + (g < 0 ? p.reg : shieldRegen(u)) * DT); if (this.shDown[i] && this.shield[i] >= SHIELD.restart * cap) this.shDown[i] = 0; } }
-        const v = this.shDown[i] ? 0 : Math.min(255, Math.ceil((255 * this.shield[i]) / p.cap));
+        else { const nn = this.num[i], cap = g < 0 ? p.cap * nn : shieldCap(u); if (this.shield[i] < cap || this.shDown[i]) { this.shield[i] = Math.min(cap, this.shield[i] + (g < 0 ? p.reg * nn : shieldRegen(u)) * DT); if (this.shDown[i] && this.shield[i] >= SHIELD.restart * cap) this.shDown[i] = 0; } }
+        const v = this.shDown[i] ? 0 : Math.min(255, Math.ceil((255 * this.shield[i]) / (p.cap * this.num[i])));
         if (v !== this.shQ[i] && (Math.abs(v - this.shQ[i]) >= 24 || v === 0 || this.shQ[i] === 0)) { this.R.shT.push(this.tick + 1); this.R.shEnt.push(i); this.R.shV.push(v); this.shQ[i] = v; }
       }
     }
-    for (let q = 0; q < this.liveN; q++) { const i = this.live[q]; if (!this.dead[i]) { const p = this.P[this.design[i]]; if (p.armed) this.fire(i, p); } }
+    for (let q = 0; q < this.liveN; q++) { const i = this.live[q]; if (!this.dead[i] && !(W && this.away[i] && ((i + this.stepN) & 3))) { const p = this.P[this.design[i]]; if (p.armed) this.fire(i, p); } }
     this.land();
+    if (this.bursts.length) { const L = this.bursts; this.bursts = []; for (let o = 0; o < L.length; o += 5) this.podsBurst(L[o + 4], L[o + 2], L[o], L[o + 1]); }
     this.stepSquads();
     if (this.rifts.length) this.stepRifts();
     if (this.aSpawned + this.dSpawned + this.wSpawned) this.boons();
@@ -728,7 +775,7 @@ export class FleetBattle {
   /** The same endings as battle.js: nobody left to fight, a rout by value, a minute with no damage, the time limit. */
   over() {
     const nT = this.nT, W = new Float64Array(nT); let newRout = -1;
-    for (let q = 0; q < this.liveN; q++) { const i = this.live[q]; if (!this.cargo[i] || this.canFire(i, this.P[this.design[i]])) W[this.team[i]] += this.P[this.design[i]].worth; }
+    for (let q = 0; q < this.liveN; q++) { const i = this.live[q]; if (!this.cargo[i] || this.canFire(i, this.P[this.design[i]])) W[this.team[i]] += this.P[this.design[i]].worth * this.num[i]; }
     if (this.hT >= 0) W[this.hT] = this.hN * HORROR.worth;
     if (this.endTick < 0) for (let t = 0; t < nT; t++) {
       if (!this.teamAlive[t] || this.routedTeams[t] || this.cargoTeam[t] || t === this.hT || W[t] >= 0.2 * this.worth0[t]) continue;
@@ -783,7 +830,7 @@ export class FleetBattle {
     for (let i = 0; i < this.n; i++) if (this.shQ[i]) { this.R.shT.push(0); this.R.shEnt.push(i); this.R.shV.push(255); }
   }
   /** How much of the shooting is drawn: all of it in a skirmish, a share of it when thousands fire at once (never the damage, only the picture). */
-  budget() { const drawn = this.R.shotT0.n + this.R.lasT.n; this.allow = Math.max(1500, 16000 * Math.exp(-drawn / 3e6)); this.p = Math.min(1, this.allow / Math.max(1, this.want)); this.want = 0; }
+  budget() { const drawn = this.R.shotT0.n + this.R.lasT.n; this.allow = this.wings ? Math.max(900, 12000 * Math.exp(-drawn / 1.5e6)) : Math.max(1500, 16000 * Math.exp(-drawn / 3e6)); this.p = Math.min(1, this.allow / Math.max(1, this.want)); this.want = 0; }
   canDraw(w) { this.want += w; return this.rng() < this.p * w; }
   recShot(kind, team, x, y, ang, ft, hit, at) {
     const R = this.R, i = R.shotT0.push(this.tick + at); R.shotFlight.push(Math.min(65535, Math.round(ft * (kind === 7 ? 100 : 10)))); R.shotX.push(Math.round(x * EV_Q)); R.shotY.push(Math.round(y * EV_Q));
@@ -796,7 +843,7 @@ export class FleetBattle {
   boomLater(t, x, y, s) { const st = Math.floor(t / STEP_TICKS); if (st - this.stepN < 255) this.later[st & 255].push(x, y, s, Math.floor(t) % STEP_TICKS); }
   recWhite(e) { const R = this.R; R.wsT.push(this.tick + 1); R.wsEnt.push(e); R.wsV.push(Math.max(0, Math.min(255, Math.round((255 * this.white[e]) / ANGEL.shield)))); }
   /** sdSec: section × 64 + stage (1..6) × 8 + the side it was hit from (8 ways, ship's frame). */
-  recWorn(e, sec, stage, dx, dy) { const R = this.R; R.sdT.push(this.tick + 1); R.sdEnt.push(e); R.sdSec.push(sec * 64 + stage * 8 + (Math.round(((Math.atan2(-dy, -dx) + TWO_PI) / TWO_PI) * 8) & 7)); }
+  recWorn(e, sec, stage, dx, dy) { const R = this.R; if (this.wings) { const m = R.sdT.n; if ((m > 5e6 && stage !== 3 && stage < 6) || (m > 14e6 && stage < 6) || m > 26e6) return; } /* (tens of thousands of giants: fewer steps of the wear once there is plenty) */ R.sdT.push(this.tick + 1); R.sdEnt.push(e); R.sdSec.push(sec * 64 + stage * 8 + (Math.round(((Math.atan2(-dy, -dx) + TWO_PI) / TWO_PI) * 8) & 7)); }
   flushDrawn() {
     const R = this.R, L = this.later[this.stepN & 255];
     for (let o = 0; o < L.length; o += 4) this.booms[L[o + 3]].push(L[o], L[o + 1], L[o + 2]); L.length = 0;
@@ -818,7 +865,7 @@ export class FleetBattle {
   /** Where every ship is, every TE ticks. Past TRACK_ROOM places kept, every second one goes and TE doubles. */
   recTracks() {
     const n = this.n, f = new Float32Array(n * 3); f.set(this.x, 0); f.set(this.y, n); f.set(this.a, 2 * n); this.tracks.push(f);
-    if (this.tracks.length > 6 && this.tracks.length * n > 20e6 && this.TE < 40) { this.tracks = this.tracks.filter((_, k) => k % 2 === 0); this.TE *= 2; }
+    if (this.tracks.length > 6 && this.tracks.length * n > (this.wings && this.TE >= 40 ? 40e6 : 20e6) && this.TE < (this.wings ? 80 : 40)) { this.tracks = this.tracks.filter((_, k) => k % 2 === 0); this.TE *= 2; }
   }
   toReplay() {
     const n = this.n, TE = this.TE, F = this.tracks, cnt = new Uint32Array(n), st = new Uint32Array(n), x0 = new Int32Array(n), y0 = new Int32Array(n), a0 = new Int16Array(n);
@@ -834,12 +881,12 @@ export class FleetBattle {
     }
     const S = this.Sq; for (let j = 0; j < S.n; j++) if (this.drawn[j]) for (let q = 0; q < this.drawn[j].length; q += 3) this.R.shotFlight.a[this.drawn[j][q]] = Math.min(65535, (this.tick - S.born[j]) * 10);
     for (const r of this.rifts) if (r.rec >= 0) { this.R.rfT1.a[r.rec] = this.tick; this.R.rfEnd.a[r.rec] = 2; }
-    const cols = { shipTeam: Uint8Array.from(this.team), shipDesign: Uint16Array.from(this.design), shipT1: this.t1, shipTrackStart: st, shipTrackCount: cnt, shipX0: x0, shipY0: y0, shipA0: a0, trackDelta: D };
+    const cols = { ...(this.wings ? { wgNum: Uint16Array.from(this.num0), wgT1: this.memT1 } : {}), shipTeam: Uint8Array.from(this.team), shipDesign: Uint16Array.from(this.design), shipT1: this.t1, shipTrackStart: st, shipTrackCount: cnt, shipX0: x0, shipY0: y0, shipA0: a0, trackDelta: D };
     for (const k in this.R) cols[k] = this.R[k].done();
     for (const k of ['bdT', 'bdCause']) cols[k] = new Uint8Array(0);
     for (const k of ['bdEnt', 'bdCell']) cols[k] = new Uint32Array(0);
     const left = [0, 0, 0, 0, 0]; for (let j = 0; j < S.n; j++) left[S.kind[j]] += Math.max(0, S.num[j]);
-    const meta = { version: 1, whole: 1, trackTotal: total, evQ: EV_Q, dt: TICK, trackEvery: TE, posQ: POS_Q, angQ: ANG_Q, ticks: this.tick, shipCount: n, chunkCount: 0, autoFlightMs: 1, earlyShots: 1,
+    const meta = { version: 1, whole: 1, trackTotal: total, evQ: EV_Q, dt: TICK, trackEvery: TE, posQ: POS_Q, angQ: ANG_Q, ticks: this.tick, shipCount: n, ...(this.wings ? { ships: this.ships, wings: { at: this.wings.at, cnt: this.wings.cnt } } : {}), chunkCount: 0, autoFlightMs: 1, earlyShots: 1,
       shotSpeed: [WEAPON[BT.CANNON].speed, WEAPON[BT.MISSILE].speed, WEAPON[BT.LANCE].speed, WEAPON[BT.GUIDED].speed, FIGHTER.speed, WEAPON[BT.FLAK].speed, WEAPON[BT.FLAK].fragSpeed, WEAPON[BT.AUTO].speed, RIFT_W.speed, HORROR.speed, ANGEL.speed, DRAGON.speed, DRAGON.fire, WITCH.speed, WITCH.hex], fighterSpeed: FIGHTER.speed, rift: { radius: RIFT_W.radius, orbit: RIFT_W.orbit, swirl: RIFT_W.swirl },
       designs: this.designs.map((d) => ({ name: d.name, cls: d.cls, stance: d.stance, w: d.w, h: d.h, hub: d.hub, cells: Array.from(d.cells) })), survivors: [...this.teamAlive], teams: this.nT, ...(this.teleports.length ? { teleports: this.teleports } : {}),
       ...(this.wSpawned ? { witch: { spawned: this.wSpawned, left: left[4], r: WITCH.r } } : {}), ...(this.dSpawned ? { dragon: { spawned: this.dSpawned, left: left[3], r: DRAGON.r } } : {}), ...(this.aSpawned ? { angel: { spawned: this.aSpawned, left: left[2], r: ANGEL.r, shield: ANGEL.shield } } : {}),

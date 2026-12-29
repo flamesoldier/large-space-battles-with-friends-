@@ -11,6 +11,7 @@ import { bayRoute } from '../shared/bayRoute.js';
 import { openDir, unitDir, lookAngle } from '../shared/weaponLook.js';
 import { RIFT_W } from '../shared/rift.js';
 import { WholeHulls } from './wholeHulls.js';
+import { wingPlace } from '../shared/wings.js';
 
 export function lowerBound(arr, v, n = arr.length) {
   let lo = 0, hi = n;
@@ -453,20 +454,26 @@ export class ReplayModel {
     }
     this.expl = { n: c.expT.length, t: c.expT, s: c.expS, x: Float32Array.from(c.expX, (v) => v / q), y: Float32Array.from(c.expY, (v) => v / q) };
     // Ship deaths, sorted by time.
-    const deaths = [];
+    // (typed lists: a battle fought in wings has millions of deaths, 30 Dec 2026)
+    const K = meta.wings ? c.wgT1.length : 0, cap = this.ents.length + K, dT = new Float32Array(cap), dX = new Float32Array(cap), dY = new Float32Array(cap), dR = new Float32Array(cap); let nd = 0;
+    const died = (t, x, y, r) => { dT[nd] = t; dX[nd] = x; dY[nd] = y; dR[nd++] = r; };
     const tr = { x: 0, y: 0, a: 0 };
     // 3.0: admirals' ships that teleported out (meta.teleports [[ship, tick]]) get the teleport effect, no fireball.
     const tele = new Set((this.meta.teleports || []).map(([k]) => k));
     this.tele = [];
     for (let k = 0; k < this.ents.length; k++) {
       const e = this.ents[k];
+      if (e.kind === 0 && e.wing) { this.whole.eachDeath(e, tr, (t, r) => died(t, tr.x, tr.y, r)); continue; }
       if (e.kind !== 0 || e.t1 === Infinity) continue;
       this.transform(e, e.t1, tr);
       if (tele.has(k)) this.tele.push({ t: e.t1, x: tr.x, y: tr.y, r: e.radius, team: e.team, k });
-      else deaths.push([e.t1, tr.x, tr.y, e.radius, e.team]);
+      else died(e.t1, tr.x, tr.y, e.radius);
     }
-    deaths.sort((a, b) => a[0] - b[0]);
-    this.death = { n: deaths.length, t: Float32Array.from(deaths, (d) => d[0]), d: deaths };
+    // in order of time, by counting (ticks are whole numbers)
+    const due = new Uint32Array(this.ticks + 1003), slot = (t) => Math.min(this.ticks + 1001, Math.max(0, Math.floor(t))); for (let i = 0; i < nd; i++) due[slot(dT[i]) + 1]++;
+    for (let i = 1; i < due.length; i++) due[i] += due[i - 1];
+    const D = (this.death = { n: nd, t: new Float32Array(nd), x: new Float32Array(nd), y: new Float32Array(nd), r: new Float32Array(nd) });
+    for (let i = 0; i < nd; i++) { const o = due[slot(dT[i])]++; D.t[o] = dT[i]; D.x[o] = dX[i]; D.y[o] = dY[i]; D.r[o] = dR[i]; }
   }
 
   /**
@@ -951,6 +958,10 @@ export class ReplayModel {
   }
 
   transform(e, t, out) {
+    if (e.wingOf) { // one ship of a wing (wholeHulls.js): its place round the wing's middle; it turns a moment after the ones before it
+      const w = e.wingOf; this.transform(w, Math.max(0, t - e.lag), out); const a = out.a; this.transform(w, t, out); wingPlace(w.wing.S, w.id, e.j, t, this._wp ||= { x: 0, y: 0 });
+      out.x += this._wp.x; out.y += this._wp.y; out.a = a + 0.09 * Math.sin(t * 0.05 + e.j); return out;
+    }
     if (e.kind === 1) {
       const s = (t - e.t0) * this.dt;
       out.a = e.a0 + e.va * s;
@@ -996,8 +1007,9 @@ export class ReplayModel {
     for (const e of this.ents) {
       if (e.kind !== 0) continue;
       const x = this.tx[e.s0], y = this.ty[e.s0];
-      minX = Math.min(minX, x - e.radius); maxX = Math.max(maxX, x + e.radius);
-      minY = Math.min(minY, y - e.radius); maxY = Math.max(maxY, y + e.radius);
+      const r = e.wing ? e.wing.S.r : e.radius;
+      minX = Math.min(minX, x - r); maxX = Math.max(maxX, x + r);
+      minY = Math.min(minY, y - r); maxY = Math.max(maxY, y + r);
     }
     const pad = 200;
     this.bounds = { minX: minX - pad, maxX: maxX + pad, minY: minY - pad, maxY: maxY + pad };
@@ -1009,7 +1021,11 @@ export class ReplayModel {
     this.teams = Math.max(2, this.meta.teams || 2); // sides (free-for-all battles have more than two)
     const s = [];
     for (let t = 0; t < this.teams; t++) s.push(new Float32Array(secs));
-    for (const e of this.ents) {
+    if (this.whole) { // (counted by the second a ship goes in: far too many ships to walk through every second for each)
+      const gone = s.map(() => new Float64Array(secs + 1)), all = new Float64Array(this.teams), lost = (team, t) => { if (t < Infinity) gone[team][Math.min(secs, Math.ceil(t / per))]++; };
+      for (const e of this.ents) if (e.kind === 0) { all[e.team] += e.wing ? e.wing.n : 1; if (e.wing) for (let j = 0; j < e.wing.n; j++) lost(e.team, this.whole.diesAt(e, j)); else lost(e.team, e.t1); }
+      s.forEach((L, t) => { let n = all[t]; for (let k = 0; k < secs; k++) L[k] = n -= gone[t][k]; });
+    } else for (const e of this.ents) {
       if (e.kind !== 0) continue;
       const end = e.t1 === Infinity ? secs : Math.min(secs, Math.ceil(e.t1 / per));
       for (let k = 0; k < end; k++) s[e.team][k]++;

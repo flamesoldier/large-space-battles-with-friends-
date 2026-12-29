@@ -30,6 +30,7 @@ import { battleRecord, snapshotRecord } from '../src/world/balance.js';
 import { HOUR_MS } from '../src/world/rules.js';
 import { battleKey } from './lookAhead.mjs';
 import { shipsIn, teamShips } from '../src/world/battleSetup.js';
+import { WING_FROM } from '../src/sim/wings.js';
 import { BattleGuard, TRIES } from './battleGuard.mjs';
 
 const WORKER = new URL('./battleWorker.mjs', import.meta.url);
@@ -103,8 +104,8 @@ export function battleBytes(B) {
   if (B._bytes === undefined) {
     const per = new Map();
     let cells = 0;
-    if (B.whole) { // every ship, by sections (src/sim/fleet.js, 28 Dec 2026): about 400 bytes a ship and its replay, up to ~1 GB for 700,000 ships
-      Object.defineProperty(B, '_bytes', { value: WORKER_BYTES + WHOLE_ROOM + shipsIn(B) * 1600, enumerable: false }); return B._bytes;
+    if (B.whole) { // every ship, by sections (src/sim/fleet.js, 28 Dec 2026): about 400 bytes a ship and its replay, up to ~1 GB for 700,000 ships; past WING_FROM in wings (30 Dec): 3.4 million took 2.2 GB
+      Object.defineProperty(B, '_bytes', { value: WORKER_BYTES + WHOLE_ROOM + (shipsIn(B) > WING_FROM ? WING_FROM * 1600 + 1e9 + shipsIn(B) * 50 : shipsIn(B) * 1600), enumerable: false }); return B._bytes;
     }
     for (const s of B.ships) { let c = per.get(s.design); if (c === undefined) { const d = B.designs[s.design]; per.set(s.design, c = d ? d.w * d.h : 0); } cells += c; }
     Object.defineProperty(B, '_bytes', { value: B.ships.length * SHIP_BYTES + cells * CELL_BYTES + Math.min(REPLAY_ROOM, cells * REPLAY_CELL) + WORKER_BYTES, enumerable: false }); // (not sent to the worker with it)
@@ -406,7 +407,7 @@ export class Game {
       if (replay) result = replay.result;
       const entry = applyEvent(this.world, ev, plan, result);
       if (entry?.battle && replay) {
-        this.storeReplay(entry, plan.battle, replay);
+        if (replay.bytes) this.storeReplay(entry, plan.battle, replay);
         try {
           this.recordBalance(battleRecord(this.world, plan.battle, result, replay.balance, entry, { computeMs: replay.computeMs, replayBytes: replay.bytes?.byteLength ?? null }));
         } catch (e) { this.log(`Balance record failed: ${e?.stack || e}`); }
@@ -451,7 +452,7 @@ export class Game {
       w.on('message', (m) => {
         job.heard = Date.now();
         if (m.type === 'progress') job.onProgress?.(m);
-        else if (m.type === 'done') end({ result: m.result, balance: m.balance, bytes: m.bytes, computeMs: m.computeMs });
+        else if (m.type === 'done') { if (m.lost) this.log(`[${new Date().toISOString()}] The battle counts, but its replay couldn't be made: ${m.lost}`); end({ result: m.result, balance: m.balance, bytes: m.bytes, computeMs: m.computeMs }); }
         else if (m.type === 'error') end({ error: m.error });
       });
       w.on('error', (err) => end({ error: `worker crashed: ${err?.stack || err}` }));

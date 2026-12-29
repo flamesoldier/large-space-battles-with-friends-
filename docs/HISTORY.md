@@ -14,6 +14,31 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Wings: battles of millions of ships (owner, 30 Dec 2026: "the game crashed again this time from a really really big battle ... I think the easiest
+option would just be another engine for really really big battles ... 3.4 million ships ... But the battle also took 10 hours to work out which is
+too long")**, **not live yet**. Patch notes `2026-12-30-wings`.
+- **The crash**: `RangeError: Invalid typed array length: -1322200336` in `packReplay`: `(offset + 7) & ~7` is 32-bit, and the recording was ~3 GB. Now plain
+  arithmetic. And the worker sends the result even when the recording can't be put together (`lost`; logged, no replay), so hours of work are never lost.
+- **The battle**: Rowan's Cuck Chair, 3,392,315 ships (3.33M small ones, 1.6M of them 3 x 1, against 64,105 giants, mostly 305 x 301). One by one a step
+  cost 5-5.7 s here (59% `move`, 21% `fire`), 1,800 steps to the limit.
+- **`src/sim/wings.js`**: past `WING_FROM` (150,000 ships) `planWings` groups the ships of one group and design into wings so there are about `WING_UNITS`
+  (110,000) units whatever the battle's size: small ships first, a giant only when there is no other way (here none); defences, admirals' ships
+  and merchants never. `placeWhole` lays each wing out as one ship of its formation's size. `fleet.js` then runs on units: `num` (alive), `num0`,
+  `fr` (formation radius); one ship a unit (num 1, fr 0) is exactly the old code (battle s7, 29,257 ships: same bytes, same result).
+- **Hits on a wing** (`hitWing`): as many separate hits as ships fired; `toughness` finds beforehand, by shooting one ship of the design with fleet.js's own
+  section damage, how many hits of each size destroy it. Shields: pooled, but the emptier the more gets through. Pods burst a step later (`bursts`).
+  A gift (Aurora, Inferno, Umbra) reaches a wing as often as it would one of its ships. Ships with nobody within 1,500 blocks think every 4th step.
+- **Recording**: tracks a unit, `wgNum` (ships a unit), `wgT1` (each ship's death), `meta.ships`; fewer shots drawn, giants' wear in bigger steps past 5M records.
+- **Viewer**: `src/shared/wings.js` `wingPlace` = a ship's place in its wing at a time (used by the fight too, for where shots start and land); a ship of a wing
+  gets an ent only while drawn (`WholeHulls.member`, at most 300,000); its last seconds of damage are made up (`lastSeconds`). Deaths are typed lists.
+  Very far out only a share of the effects is drawn (`drawEffects` `share`): the whole field was a white smear at 2.4 s a frame, now 0.1 s.
+- **Measured**: the 3.4M battle 304 s here alone (was hours), 169 ms-290 ms a step, worker peak 1.7 GB, recording 363 MB (169 MB zipped), opens in ~25 s, tab ~2.2 GB.
+  397,493 ships (Turducken 5): 40 s. Wings of ~20 against one by one, 34 past battles of 3,000-51,000 ships: same winner 34, average gap 8 points
+  of 200, no lean to small or big ships. (A first try flipped b41383: 489 defences used up the unit budget and whole fleets became one wing: hence the
+  budget rule in `planWings`.)
+- **Not checked**: speed on his server (expect slower than here), a real graphics card, phones (too heavy for most).
+- **Tools**: `whole-check.mjs --wings n [--per 20] [--id b41383 --seed k]`, `wing-shots.mjs` (pictures of the thick of it), `test-wings.mjs` (in `npm test`).
+
 **Whole battles, however big (owner, 28 Dec 2026 22:34: "my game is basically over now and players are complaining about not seeing the full
 battles is there anyway at all to see the full battles? i don't care about the sacrifices by any means necessary disregards rules about
 battles having to look or be the same that doesn't matter anymore")**, **live 29 Dec 2026, 00:22 Sydney** ("That's so amazing,make it live!"). Patch notes `2026-12-29-whole-battles`.

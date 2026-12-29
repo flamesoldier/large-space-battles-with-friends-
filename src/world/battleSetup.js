@@ -782,10 +782,13 @@ export function battleOptions(scen) {
 export function shipColors(scen) {
   return scen.groups.filter((g) => g.color && (g.m ?? g.n) > 0).map((g) => [g.start, g.m ?? g.n, g.color]);
 }
+/** The units of group gi in a finished battle: [first, how many]. A unit is a ship, or a wing of them in the very biggest battles (src/sim/wings.js). */
+export const unitsOf = (b, g, gi) => (b.wings ? [b.wings.at[gi], b.wings.cnt[gi]] : [g.start, g.m ?? g.n]);
 
 /** What a replay is told about its battle: each group's colour, and that it was fought smaller (meta.scale; the viewer says so). */
 export function stampReplay(rep, scen) {
-  rep.meta.colors = shipColors(scen);
+  const W = rep.meta.wings;
+  rep.meta.colors = W ? scen.groups.map((g, i) => [W.at[i], W.cnt[i], g.color]).filter((c) => c[2]) : shipColors(scen);
   if (scen.scale > 1) rep.meta.scale = Math.round(scen.scale * 100) / 100;
   return rep;
 }
@@ -808,29 +811,31 @@ export function readBattle(battle, scen) {
     f.m += m; f.survived += survived; f.unclaimed += unclaimed;
     for (let t = 0; t < nT; t++) f.killedBy[t] += killedBy[t];
   };
-  const groups = scen.groups.map((g) => {
-    const m = g.m ?? g.n;
+  const groups = scen.groups.map((g, gi) => {
+    const m = g.m ?? g.n, [u0, uN] = unitsOf(battle, g, gi);
     let survived = 0;
     // killedBy[t]: how many of this group's lost ships side t destroyed, each lost ship shared out by the
     // damage each enemy side did to it (owner, 29 Nov 2026: bounty by ships destroyed). unclaimed: lost
     // ships no enemy damaged (e.g. blown up by their own cook-offs).
     const killedBy = new Array(nT).fill(0);
     let unclaimed = 0, dealt = 0, cargoLeft = 0, vatsLeft = 0, escaped = 0; // merchant ships: cargo hold / vat blocks still there
-    for (let k = g.start; k < g.start + m; k++) {
+    for (let k = u0; k < u0 + uN; k++) {
       const e = battle.byId[k];
       if (battle.dealt) dealt += battle.dealt[k] || 0; // damage it did to enemy ships (3.0: admirals' share of the kills)
-      if (g.merchant && e.escaped) { survived++; escaped++; cargoLeft += e.cargoLeft; vatsLeft += e.vatsLeft; continue; } // got away from the pirates
-      if (!e.dead && (armedShip(e) || g.merchant)) { // 3.0 piracy: a merchant ship survives while its hull does
+      const wing = battle.wings && battle.num0[k] > 1; // a wing: its ships left live on, the rest are shared out like any lost ship
+      if (wing) { survived += battle.num[k]; if (battle.num[k] === battle.num0[k]) continue; }
+      else if (g.merchant && e.escaped) { survived++; escaped++; cargoLeft += e.cargoLeft; vatsLeft += e.vatsLeft; continue; } // got away from the pirates
+      if (!wing && !e.dead && (armedShip(e) || g.merchant)) { // 3.0 piracy: a merchant ship survives while its hull does
         survived++;
         if (g.merchant && !armedShip(e)) escaped++; // 18 Dec 2026 (owner): an unarmed merchant still running when the battle ends (the pirates couldn't catch it before it stalled) got away too: it doesn't keep the merchants in the fight, so pirates holding the field win
         if (g.merchant && !e.types) { cargoLeft += e.cargoLeft; vatsLeft += e.vatsLeft; } // (fleet.js counts them itself)
         else if (g.merchant) for (let i = 0; i < e.types.length; i++) if (e.hp[i] > 0) { if (e.types[i] === BT.CARGO) cargoLeft++; else if (e.types[i] === BT.CLONE) vatsLeft++; }
         continue;
       }
-      let tot = 0;
+      let tot = 0; const gone = wing ? battle.num0[k] - battle.num[k] : 1;
       if (H) for (let t = 0; t < nT; t++) tot += H[k * M + t];
-      if (tot > 0) for (let t = 0; t < nT; t++) killedBy[t] += H[k * M + t] / tot;
-      else unclaimed++;
+      if (tot > 0) for (let t = 0; t < nT; t++) killedBy[t] += (H[k * M + t] / tot) * gone;
+      else unclaimed += gone;
     }
     const team = g.team ?? g.side;
     if (g.m !== undefined) { // fought smaller: back up to its real numbers

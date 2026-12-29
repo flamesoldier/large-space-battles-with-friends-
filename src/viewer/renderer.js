@@ -1639,7 +1639,7 @@ export class Renderer {
     const c = Math.cos(tr.a), s = Math.sin(tr.a);
     for (let i = 0; i < L.n; i++) if (!lost(i)) solid.push(tr.x + L.x[i] * c - L.y[i] * s, tr.y + L.x[i] * s + L.y[i] * c, tr.a, hs, hs, 3, L.col[i]);
     if ((e.shN || e.wsN || e.fxK) && e.radius > px * 5) this.drawShield(model, e, t, tr, px);
-    if (e.rfEng) this.drawRiftEngine(model, e, t, tr, px);
+    if (e.rfEng && (!H.c.wgNum || e.radius > px * 6)) this.drawRiftEngine(model, e, t, tr, px);
   }
 
   /** Sparks where sections of hulls went in the last moments of a battle fought whole (its blocks weren't recorded one by one). */
@@ -1781,7 +1781,11 @@ export class Renderer {
     if (reach >= 1) { const r = 4 + 18 * k; g.push(x1, y1, t * 0.05, r, r, 5, alpha2(C.fxHex, 0.85 * k)); g.push(x1, y1, 0, 4 + 6 * u, 4 + 6 * u, 1, alpha2(C.fxCurse, 0.6 * k)); } // the hex closing in on it
   }
 
-  drawEffects(m, t, vis, px) {
+  drawEffects(m, t, vis0, px) {
+    // A battle fought in wings seen from very far off (30 Dec 2026): two million effects at least a pixel wide each were a white smear and seconds
+    // a frame. Only those in a share of the field's 300-block squares are drawn there, all of them again as you come closer.
+    const share = m.meta.wings ? 1 / px / 0.2 : 1;
+    const vis = share >= 1 ? vis0 : (x, y, r) => vis0(x, y, r) && hash01(Math.floor(x / 300), Math.floor(y / 300)) < Math.max(0.02, share);
     const g = this.glow, dt = m.dt;
     const minW = px * 1.1;
     const alpha = (col, k) => (col & 0xffffff) | ((Math.max(0, Math.min(1, k)) * 255) << 24);
@@ -1883,7 +1887,8 @@ export class Renderer {
     // Ship death fireballs
     const D = m.death;
     for (let i = lowerBound(D.t, t - 20); i < D.n && D.t[i] <= t; i++) {
-      const [t0, x, y, r] = D.d[i];
+      const t0 = D.t[i], x = D.x[i], y = D.y[i], r = D.r[i];
+      if (r < minW * 0.5 && i % 4) continue; // (specks: a share of them)
       if (!vis(x, y, r * 3)) continue;
       const u = (t - t0) / 20, R = r * (0.6 + u * 1.6);
       g.push(x, y, 0, R, R, 1, alpha(C.boom, (1 - u) * 0.9));

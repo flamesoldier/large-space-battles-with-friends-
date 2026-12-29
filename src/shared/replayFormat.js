@@ -10,7 +10,7 @@ export function packReplay(meta, cols) {
   const entries = [];
   let offset = 0;
   for (const [name, arr] of Object.entries(cols)) {
-    offset = (offset + 7) & ~7;
+    offset = Math.ceil(offset / 8) * 8; // (not & ~7: that is 32-bit, and a recording past 2 GB came out negative and crashed the server, 30 Dec 2026)
     const type = Object.keys(TYPES).find((k) => arr instanceof TYPES[k]);
     entries.push({ name, type, offset, length: arr.length });
     offset += arr.byteLength;

@@ -148,7 +148,7 @@ async function show(bytes) {
     const el = document.querySelector('.brand span'), k = m.meta.scale >= 10 ? Math.round(m.meta.scale) : Math.round(m.meta.scale * 10) / 10;
     el.textContent = `Fought at 1/${k} of its size: each ship here stands for about ${k}.` + (m.meta.cut ? ' ' + el.textContent : '');
   }
-  if (m.meta.whole) document.querySelector('.brand span').textContent = `The whole battle: all ${m.meta.shipCount.toLocaleString()} ships.`; // 28 Dec 2026: src/sim/fleet.js
+  if (m.meta.whole) document.querySelector('.brand span').textContent = `The whole battle: all ${(m.meta.ships || m.meta.shipCount).toLocaleString()} ships.`; // 28 Dec 2026: src/sim/fleet.js (ships: fought in wings, 30 Dec)
   buildSides(model.teams, pendingNames);
   if (model.meta.horror && model.meta.horror.team < model.teams) { // 8 Dec 2026: the interdimensional horrors' own side
     const box = document.querySelectorAll('.sides .side')[model.meta.horror.team];
@@ -321,7 +321,7 @@ function drawMinimap() {
     if (e.kind !== 0 || t >= e.t1) continue;
     model.transform(e, t, tr);
     mg.fillStyle = e.look ? e.look.accent : sideCol[e.team];
-    const sz = Math.max(1.2 * dpr, e.radius * s * 0.8);
+    const sz = Math.max(1.2 * dpr, (e.wing ? e.wing.S.r * 1.3 : e.radius) * s * 0.8);
     mg.fillRect(W / 2 + (tr.x - cx) * s - sz / 2, H / 2 + (tr.y - cy) * s - sz / 2, sz, sz);
   }
   const vw = canvas.clientWidth / cam.zoom, vh = canvas.clientHeight / cam.zoom;
