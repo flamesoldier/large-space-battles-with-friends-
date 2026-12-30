@@ -30,12 +30,12 @@ const nth = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd
 
 /**
  * The card's HTML. R: endReport(world). me: the viewing player's id (or null for a spectator).
- * mode: 'victory' | 'defeat' | 'out' (knocked out before the galaxy was won).
+ * mode: 'victory' | 'defeat' | 'fallen' (knocked out before the galaxy was won; not 'out': the page crosses out .out, 30 Dec 2026).
  */
 export function endCardHTML(R, me, { seed = 1, online = true } = {}) {
   const rows = R.standings, mine = rows.find((r) => r.id === me) || null;
   const won = R.winners.length > 0;
-  const mode = !won ? 'out' : mine?.winner ? 'victory' : mine ? 'defeat' : 'victory';
+  const mode = !won ? 'fallen' : mine?.winner ? 'victory' : mine ? 'defeat' : 'victory';
   const winners = rows.filter((r) => r.winner);
   const winNames = list(winners.map((r) => `<b style="color:${esc(r.color)}">${esc(r.name)}</b>`));
   const head = mode === 'victory'
@@ -151,7 +151,7 @@ export const END_CARD_CSS = `
 .ec-head small { display: block; font-size: 12px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--dim, #7d8ba1); }
 .ec-head h1 { display: block; margin: 6px 0 6px; font-size: clamp(46px, 9vw, 96px); line-height: 1; letter-spacing: 0.16em; text-transform: uppercase; font-weight: 700; }
 .victory .ec-head h1 { background: linear-gradient(#fff6d8, #e8c46a 55%, #9c7226); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 22px rgba(232, 196, 106, 0.35)); }
-.defeat .ec-head h1, .out .ec-head h1 { color: #ff7b7b; text-shadow: 0 0 26px rgba(255, 90, 90, 0.35); }
+.defeat .ec-head h1, .fallen .ec-head h1 { color: #ff7b7b; text-shadow: 0 0 26px rgba(255, 90, 90, 0.35); }
 .ec-head p { margin: 0; font-size: 17px; }
 .ec-art { margin: 0 0 26px; border: 1px solid rgba(232, 196, 106, 0.45); box-shadow: 0 0 0 1px rgba(0,0,0,0.6), 0 20px 60px rgba(0,0,0,0.6), 0 0 80px rgba(232, 196, 106, 0.08); line-height: 0; }
 .ec-art svg { width: 100%; height: auto; display: block; }

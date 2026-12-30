@@ -16,6 +16,7 @@ export const PATCH_NOTES = [
       "Replays this big are a large download and need a computer with plenty of memory. They are too heavy for most phones.",
       "If a replay ever can't be saved, the battle's result still counts, so the battle no longer has to be fought again.",
       "Battles of 150,000 ships or fewer are unchanged.",
+      "FIXED: if you were knocked out, everything on your Knocked out screen was crossed out. It now shows normally.",
     ],
   },
   {

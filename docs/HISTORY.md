@@ -14,6 +14,10 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Knocked out screen crossed out (owner, 30 Dec 2026: "my knocked out screen everything is crossed out can that be fixed")**, **not live yet**. The end card's
+wrapper had the class `out`, which `index.html` uses to cross out eliminated players in lists (`.out`). Now `fallen` (`endCard.js`). A line in the
+30 Dec patch notes. Looked at in headless Chrome, before and after, computer and phone width; nothing but the page changed.
+
 **Wings: battles of millions of ships (owner, 30 Dec 2026: "the game crashed again this time from a really really big battle ... I think the easiest
 option would just be another engine for really really big battles ... 3.4 million ships ... But the battle also took 10 hours to work out which is
 too long")**, **live 30 Dec 2026** (his: "Great work! make it live"). Patch notes `2026-12-30-wings`.
