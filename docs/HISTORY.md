@@ -16,11 +16,12 @@ the end still applies.
 
 **Wings: battles of millions of ships (owner, 30 Dec 2026: "the game crashed again this time from a really really big battle ... I think the easiest
 option would just be another engine for really really big battles ... 3.4 million ships ... But the battle also took 10 hours to work out which is
-too long")**, **not live yet**. Patch notes `2026-12-30-wings`.
+too long")**, **live 30 Dec 2026** (his: "Great work! make it live"). Patch notes `2026-12-30-wings`.
 - **The crash**: `RangeError: Invalid typed array length: -1322200336` in `packReplay`: `(offset + 7) & ~7` is 32-bit, and the recording was ~3 GB. Now plain
   arithmetic. And the worker sends the result even when the recording can't be put together (`lost`; logged, no replay), so hours of work are never lost.
 - **The battle**: Rowan's Cuck Chair, 3,392,315 ships (3.33M small ones, 1.6M of them 3 x 1, against 64,105 giants, mostly 305 x 301). One by one a step
   cost 5-5.7 s here (59% `move`, 21% `fire`), 1,800 steps to the limit.
+  Fought in wings here: the 64,105 giants (player 9, attacking) beat the 3,328,210 ships holding it (player 11), 904 s, about 52,000 giants left.
 - **`src/sim/wings.js`**: past `WING_FROM` (150,000 ships) `planWings` groups the ships of one group and design into wings so there are about `WING_UNITS`
   (110,000) units whatever the battle's size: small ships first, a giant only when there is no other way (here none); defences, admirals' ships
   and merchants never. `placeWhole` lays each wing out as one ship of its formation's size. `fleet.js` then runs on units: `num` (alive), `num0`,
