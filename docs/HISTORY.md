@@ -14,7 +14,7 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
-**Knocked out screen crossed out (owner, 30 Dec 2026: "my knocked out screen everything is crossed out can that be fixed")**, **not live yet**. The end card's
+**Knocked out screen crossed out (owner, 30 Dec 2026: "my knocked out screen everything is crossed out can that be fixed")**, **live 30 Dec 2026** (his: "nice go live"). The end card's
 wrapper had the class `out`, which `index.html` uses to cross out eliminated players in lists (`.out`). Now `fallen` (`endCard.js`). A line in the
 30 Dec patch notes. Looked at in headless Chrome, before and after, computer and phone width; nothing but the page changed.
 
