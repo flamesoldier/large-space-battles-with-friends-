@@ -14,6 +14,17 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Aurora horrors not seen in the biggest battles (owner, 31 Dec 2026: "my player has complained he can't see aurora horrors, I've seen inferno horrors myself
+but I haven't seen aurora horrors either")**, **not live yet**. Patch notes `2026-12-31-horrors-seen`.
+- **Why**: `fleet.js` draws at most so many fighters and creatures at once (9,000; 5,000 in wings) and gave the places to whoever came first. The 3.4M battle:
+  321,634 Infernos took all 5,000, 1,292,348 Auroras none. They fought all along. Umbra, fighters and pod horrors could be crowded out the same way.
+- **Now** (`planShown`, `placesFor`, `show`, `showMore`): when not all fit, the places are shared evenly between the kinds of each side (what one doesn't need goes
+  to the others; some kept for fighters and pod horrors, which come later), spread over a kind's packs, and places freed by the dead go to packs not
+  drawn yet every 10 s. 7,000 places in wings. With room for all, nothing changes (s7: same bytes).
+- **Measured**: 3.4M battle: 2,135 Auroras and 2,135 Infernos from the start, 2,100-2,300 Auroras to 600 s, 986 at 800 s, 1,050 pod horrors, ~1,600 fighters; 311 s, 373 MB
+  (173 zipped), same winner. 73k battle s1: 40,559 -> 40,629 left (other dice, same battle). Saved replays stay as they are: the missing ones were never recorded.
+- **Tools**: `wing-shots.mjs ... 1280x720 2` goes to the Auroras (3 Inferno, 4 Umbra). A test in `test-wings.mjs`.
+
 **Knocked out screen crossed out (owner, 30 Dec 2026: "my knocked out screen everything is crossed out can that be fixed")**, **live 30 Dec 2026** (his: "nice go live"). The end card's
 wrapper had the class `out`, which `index.html` uses to cross out eliminated players in lists (`.out`). Now `fallen` (`endCard.js`). A line in the
 30 Dec patch notes. Looked at in headless Chrome, before and after, computer and phone width; nothing but the page changed.

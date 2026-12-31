@@ -154,11 +154,13 @@ export class FleetBattle {
     this.initSquads(); this.rifts = [];
     this.initRecorder();
     this.pushBig();
+    this.planShown();
     for (let i = 0; i < n; i++) { // creatures summoned at the start, horrors holding the world
       const p = this.P[this.design[i]];
       for (let k = 0; k < 3; k++) { const u = Math.round(p.tot[G_ANGEL + k]) * this.num[i]; if (u > 0) this.addSquad(2 + k, this.team[i], this.x[i], this.y[i], u, i, true); }
     }
     for (let left = horrors | 0, q = 0; left > 0; q++) { const u = Math.min(left, Math.max(1, Math.ceil(horrors / 400))); const ang = q * 2.4, r = 25 + 40 * Math.sqrt(q); this.addSquad(1, this.hT, Math.cos(ang) * r, Math.sin(ang) * r, u, -1); left -= u; }
+    if (this.places) this.showMore(this.room, this.Sq.n * 3, true);
     this.recTracks();
     this.perf = { ticks: 0, ms: 0 };
   }
@@ -565,6 +567,7 @@ export class FleetBattle {
     const m = 1024; this.Sq = { n: 0, cap: m };
     for (const [k, T] of [['x', Float32Array], ['y', Float32Array], ['vx', Float32Array], ['vy', Float32Array], ['hp', Float32Array], ['born', Float32Array], ['cool', Float32Array], ['n', Int32Array], ['team', Uint8Array], ['kind', Uint8Array], ['tgt', Int32Array], ['foe', Int32Array], ['src', Int32Array], ['vis', Int32Array]]) this.Sq[k === 'n' ? 'num' : k] = new T(m);
     this.sqAny = new Uint8Array(MAX_TEAMS); this.sqMap = new Map(); this.hSq = -1; this.drawn = []; this.drawnN = 0;
+    this.room = this.wings ? 7000 : 9000; this.showN = new Int32Array(this.nT * 5); this.places = null; this.part = null; this.showRng = mulberry32((this.n * 7919 + 31) >>> 0);
   }
   addSquad(kind, team, x, y, num, src, born = false) {
     const S = this.Sq;
@@ -573,17 +576,42 @@ export class FleetBattle {
     const j = S.n++, C = CREATURE[kind], a = this.rng() * TWO_PI;
     S.x[j] = x; S.y[j] = y; S.vx[j] = Math.cos(a) * 10; S.vy[j] = Math.sin(a) * 10; S.hp[j] = C ? C.hp : FIGHTER.hp; S.num[j] = num; S.team[j] = team; S.kind[j] = kind; S.tgt[j] = -1; S.foe[j] = -1; S.src[j] = src; S.born[j] = this.tick; S.cool[j] = 0; S.vis[j] = -1;
     this.counted(kind, num);
-    // How many of it are drawn: every one while there are few, a handful of a big squadron.
-    const room = (this.wings ? 5000 : 9000) - this.drawnN, v = Math.min(num, room <= 0 ? 0 : C ? 6 : 5, Math.max(1, room));
-    if (v > 0) {
-      const L = [];
-      for (let q = 0; q < v; q++) {
-        const ox = (this.rng() - 0.5) * (C ? 14 + 10 * v : 16), oy = (this.rng() - 0.5) * (C ? 14 + 10 * v : 16);
-        L.push(this.recShot(C ? C.shot : 4, team, x + ox, y + oy, 0, 0, 0, 0), ox, oy);
-        if (C && C.born && (kind === 1 || born)) this.recBoom(x + ox, y + oy, C.born, 1);
-      }
-      this.drawn[j] = L; S.vis[j] = v; this.drawnN += v;
-    } else this.drawn[j] = null;
+    // How many of it are drawn: every one while there are few, a handful of a big squadron, a fair share when there are too many (planShown).
+    const big = C ? 6 : 5, key = team * 5 + kind, v = !this.places ? Math.min(num, this.room <= this.drawnN ? 0 : big, Math.max(1, this.room - this.drawnN))
+      : born ? Math.min(Math.floor(Math.min(num, big) * this.part[key] + this.showRng()), Math.max(0, this.placesFor(key))) : Math.min(num, big, Math.max(0, this.placesFor(key)));
+    this.drawn[j] = null; if (v > 0) this.show(j, v, this.rng, born);
+  }
+  /** Draw v of pack j from now on. */
+  show(j, v, rng, born) {
+    const S = this.Sq, kind = S.kind[j], team = S.team[j], C = CREATURE[kind], x = S.x[j], y = S.y[j], L = [];
+    for (let q = 0; q < v; q++) {
+      const ox = (rng() - 0.5) * (C ? 14 + 10 * v : 16), oy = (rng() - 0.5) * (C ? 14 + 10 * v : 16);
+      L.push(this.recShot(C ? C.shot : 4, team, x + ox, y + oy, 0, 0, 0, 0), ox, oy);
+      if (C && C.born && (kind === 1 || born)) this.recBoom(x + ox, y + oy, C.born, 1);
+    }
+    this.drawn[j] = L; S.vis[j] = v; this.drawnN += v; this.showN[team * 5 + kind] += v;
+  }
+  /**
+   * Who is drawn when there are more fighters and horrors than can be (owner, 31 Dec 2026: 1,292,348 Auroras in a battle and not one to be seen: the
+   * places went to whoever came first). The places are shared evenly between the kinds of each side, what one doesn't need going to the
+   * others, and a kind's places are spread over all its packs. Battles with room for all of them have no plan (places null) and are as before.
+   */
+  planShown() {
+    const want = new Float64Array(this.nT * 5), cap = this.room;
+    for (let i = 0; i < this.n; i++) { const p = this.P[this.design[i]], t = this.team[i] * 5; for (let k = 0; k < 3; k++) want[t + 2 + k] += Math.min(6, Math.round(p.tot[G_ANGEL + k]) * this.num[i]); if (p.tot[G_BAY] > 0) want[t] += Math.min(30, p.tot[G_BAY] * 3 * this.num[i]); }
+    for (let t = 0; t < this.nT; t++) want[t * 5] = Math.min(want[t * 5], cap * 0.12); // (fighters and pod horrors come later: some places kept for them)
+    if (this.hT >= 0) want[this.hT * 5 + 1] = cap * 0.15;
+    if (want.reduce((a, b) => a + b, 0) <= cap) return;
+    this.places = new Float64Array(want.length); let left = cap, L = [...want.keys()].filter((k) => want[k] > 0).sort((a, b) => want[a] - want[b]);
+    L.forEach((k, q) => { const v = Math.min(want[k], left / (L.length - q)); this.places[k] = v; left -= v; });
+    this.part = this.places.map((v, k) => (want[k] > 0 ? Math.min(1, v / want[k]) : 0));
+  }
+  /** Places left for a kind of a side: its own, or whatever nobody else has kept. */
+  placesFor(key) { let kept = 0; const P = this.places, N = this.showN; for (let k = 0; k < P.length; k++) if (k !== key && P[k] > N[k]) kept += P[k] - N[k]; return Math.floor(Math.min(this.room - this.drawnN, Math.max(P[key] - N[key], this.room - this.drawnN - kept))); }
+  /** At the start, then every 10 s: places not taken, or freed by the dead, go to packs not drawn yet. */
+  showMore(most = Math.ceil(this.room * 0.03), tries = 1500, born = false) {
+    const S = this.Sq, rng = this.showRng;
+    for (let q = 0; q < tries && most > 0 && S.n; q++) { const j = (rng() * S.n) | 0; if (S.num[j] <= 0 || this.drawn[j]) continue; const v = Math.min(S.num[j], 2, most, this.placesFor(S.team[j] * 5 + S.kind[j])); if (v > 0) { this.show(j, v, rng, born); most -= v; } }
   }
   counted(kind, num) { if (kind === 1) { this.hSpawned += num; this.hN += num; } else if (kind === 2) this.aSpawned += num; else if (kind === 3) this.dSpawned += num; else if (kind === 4) this.wSpawned += num; }
   /** Num of squadron j gone (shot down, or torn back). */
@@ -591,7 +619,7 @@ export class FleetBattle {
     const S = this.Sq; k = Math.min(k, S.num[j]); if (k <= 0) return; S.num[j] -= k; if (S.kind[j] === 1) this.hN -= k;
     const L = this.drawn[j]; if (!L) return;
     const C = CREATURE[S.kind[j]], keep = S.num[j] <= 0 ? 0 : Math.min(L.length / 3, S.num[j]);
-    while (L.length / 3 > keep) { const oy = L.pop(), ox = L.pop(), rec = L.pop(), at = (this.rng() * 5) | 0; this.recPoint(rec, S.x[j] + ox, S.y[j] + oy, this.tick + at); this.R.shotHit.a[rec] = 2; this.R.shotFlight.a[rec] = Math.min(65535, (this.tick - S.born[j]) * 10); this.drawnN--; if (C) this.recBoom(S.x[j] + ox, S.y[j] + oy, C.dies, at); }
+    while (L.length / 3 > keep) { const oy = L.pop(), ox = L.pop(), rec = L.pop(), at = (this.rng() * 5) | 0; this.recPoint(rec, S.x[j] + ox, S.y[j] + oy, this.tick + at); this.R.shotHit.a[rec] = 2; this.R.shotFlight.a[rec] = Math.min(65535, (this.tick - S.born[j]) * 10); this.drawnN--; this.showN[S.team[j] * 5 + S.kind[j]]--; if (C) this.recBoom(S.x[j] + ox, S.y[j] + oy, C.dies, at); }
   }
   tearBack(e, kind, num) { const S = this.Sq; for (let j = 0; j < S.n && num > 0; j++) if (S.kind[j] === kind && S.src[j] === e && S.num[j] > 0) { const k = Math.min(num, S.num[j]); this.cull(j, k); num -= k; } }
   podsBurst(e, num, x = this.x[e], y = this.y[e]) { // each lets out a horror and bursts over everyone near
@@ -758,7 +786,7 @@ export class FleetBattle {
     for (let q = 0; q < this.liveN; q++) { const i = this.live[q]; if (!this.dead[i] && !(W && this.away[i] && ((i + this.stepN) & 3))) { const p = this.P[this.design[i]]; if (p.armed) this.fire(i, p); } }
     this.land();
     if (this.bursts.length) { const L = this.bursts; this.bursts = []; for (let o = 0; o < L.length; o += 5) this.podsBurst(L[o + 4], L[o + 2], L[o], L[o + 1]); }
-    this.stepSquads();
+    this.stepSquads(); if (this.places && this.stepN % 20 === 0) this.showMore();
     if (this.rifts.length) this.stepRifts();
     if (this.aSpawned + this.dSpawned + this.wSpawned) this.boons();
     if (this.cutUp) { for (const e of this.cutUp) this.breakUp(e); this.cutUp = null; }

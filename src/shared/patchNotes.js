@@ -8,6 +8,14 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2026-12-31-horrors-seen', date: '31 Dec 2026', title: 'Aurora Horrors can be seen again',
+    items: [
+      "FIXED: in the biggest battles, Dimension Aurora Horrors were fighting but often weren't shown in the replay. Only so many fighters and horrors can be drawn at once, and Inferno Horrors could take every place. Now every kind on every side gets a fair share.",
+      "In battles with a huge number of horrors you still see only some of them, but all of them fight, as before.",
+      "Replays saved before this update can't be fixed: the missing horrors were never recorded in them.",
+    ],
+  },
+  {
     id: '2026-12-30-wings', date: '30 Dec 2026', title: 'Battles of millions of ships',
     items: [
       "The battle of 3.4 million ships that stopped the game now works. It used to take about 10 hours to work out; now it should take minutes.",

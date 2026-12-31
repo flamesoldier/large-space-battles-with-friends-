@@ -16,4 +16,11 @@ assert.ok(r.groups.some((g) => g.survived < g.n), 'somebody died'); assert.equal
 const rep = b.toReplay(); stampReplay(rep, B); const { meta, cols } = unpackReplay(packReplay(rep.meta, rep.cols));
 let left = 0; const alone = Array.from(cols.wgNum).map((n) => n === 1); let at = 0; alone.forEach((one, i) => { for (let j = 0; j < cols.wgNum[i]; j++, at++) if ((one ? cols.shipT1[i] : cols.wgT1[at]) === 65535) left++; });
 assert.equal(at, 2305); assert.equal(meta.ships, 2305); assert.equal(left, r.groups.reduce((x, g) => x + g.survived, 0), 'the recording has as many ships left as the result');
+// More fighters and horrors than can be drawn: every kind of every side gets a fair share of the places (31 Dec 2026: 1.3 million Auroras, none drawn).
+{ const q = battleFor(B, { wings: { from: 0, units: 400 } }), INF = 12, AUR = 11; for (const p of q.P) p.tot[INF] = p.tot[AUR] = 0;
+  for (let i = 0; i < q.n; i++) q.P[q.design[i]].tot[q.team[i] ? AUR : INF] = q.team[i] ? 1 : 5;
+  q.initRecorder(); q.initSquads(); q.room = 60; q.planShown(); assert.ok(q.places, 'too many to draw them all');
+  for (let i = 0; i < q.n; i++) for (const k of [0, 1]) { const u = q.P[q.design[i]].tot[AUR + k] * q.num[i]; if (u > 0) q.addSquad(2 + k, q.team[i], 0, 0, u, i, true); }
+  q.showMore(q.room, q.Sq.n * 5, true); const seen = [2, 3].map((k) => [0, 1].reduce((x, t) => x + q.showN[t * 5 + k], 0));
+  assert.ok(seen[0] >= 15 && seen[1] >= 15 && q.drawnN <= 60, `Auroras and Infernos both drawn: ${seen}`); }
 console.log('wings: ok');
