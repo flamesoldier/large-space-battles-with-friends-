@@ -15,7 +15,7 @@ the end still applies.
 ## Version 3.0 (started 5 Dec 2026)
 
 **Aurora horrors not seen in the biggest battles (owner, 31 Dec 2026: "my player has complained he can't see aurora horrors, I've seen inferno horrors myself
-but I haven't seen aurora horrors either")**, **not live yet**. Patch notes `2026-12-31-horrors-seen`.
+but I haven't seen aurora horrors either")**, **live 31 Dec 2026** (his: "Yes please, make it live"). Patch notes `2026-12-31-horrors-seen`.
 - **Why**: `fleet.js` draws at most so many fighters and creatures at once (9,000; 5,000 in wings) and gave the places to whoever came first. The 3.4M battle:
   321,634 Infernos took all 5,000, 1,292,348 Auroras none. They fought all along. Umbra, fighters and pod horrors could be crowded out the same way.
 - **Now** (`planShown`, `placesFor`, `show`, `showMore`): when not all fit, the places are shared evenly between the kinds of each side (what one doesn't need goes
