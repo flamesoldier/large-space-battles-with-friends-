@@ -23,4 +23,6 @@ assert.equal(at, 2305); assert.equal(meta.ships, 2305); assert.equal(left, r.gro
   for (let i = 0; i < q.n; i++) for (const k of [0, 1]) { const u = q.P[q.design[i]].tot[AUR + k] * q.num[i]; if (u > 0) q.addSquad(2 + k, q.team[i], 0, 0, u, i, true); }
   q.showMore(q.room, q.Sq.n * 5, true); const seen = [2, 3].map((k) => [0, 1].reduce((x, t) => x + q.showN[t * 5 + k], 0));
   assert.ok(seen[0] >= 15 && seen[1] >= 15 && q.drawnN <= 60, `Auroras and Infernos both drawn: ${seen}`); }
+// The horrors' number at the top of a replay is how many there are, not how many are drawn (2 Jan 2027).
+{ const C = Object.assign({}, B, { horrors: 50000 }), q = battleFor(C, { wings: { from: 0, units: 120 } }); if (q.hT >= 0) { q.run(); const H = q.toReplay().meta.horror; assert.equal(H.count[0], 50000); assert.equal(H.count.length, Math.floor(q.tick / 10) + 1); assert.equal(H.count.at(-1), H.left); } else assert.fail('no horrors side'); }
 console.log('wings: ok');

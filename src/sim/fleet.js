@@ -124,7 +124,7 @@ export class FleetBattle {
     this.cool = new Float32Array(n * 8); this.bay = new Float32Array(n);
     let T = Math.max(2, teams | 0);
     for (let i = 0; i < n; i++) if (spots.team[i] >= T) T = spots.team[i] + 1;
-    this.hT = -1; this.hN = 0; this.hSpawned = 0; this.aSpawned = this.dSpawned = this.wSpawned = 0;
+    this.hT = -1; this.hN = 0; this.hSpawned = 0; this.hCount = []; /* horrors alive at each second (for the numbers at the top of the replay: only some are drawn) */ this.aSpawned = this.dSpawned = this.wSpawned = 0;
     if (horrors > 0 || this.P.some((p) => p.tot[G_POD] > 0 || p.tot[G_RIFT] > 0)) this.hT = T++;
     this.nT = Math.min(MAX_TEAMS, T);
     const nT = this.nT;
@@ -162,6 +162,7 @@ export class FleetBattle {
     for (let left = horrors | 0, q = 0; left > 0; q++) { const u = Math.min(left, Math.max(1, Math.ceil(horrors / 400))); const ang = q * 2.4, r = 25 + 40 * Math.sqrt(q); this.addSquad(1, this.hT, Math.cos(ang) * r, Math.sin(ang) * r, u, -1); left -= u; }
     if (this.places) this.showMore(this.room, this.Sq.n * 3, true);
     this.recTracks();
+    if (this.hT >= 0) this.hCount.push(this.hN);
     this.perf = { ticks: 0, ms: 0 };
   }
 
@@ -795,6 +796,7 @@ export class FleetBattle {
     this.flushDrawn();
     this.tick += STEP_TICKS;
     if (this.tick % this.TE === 0) this.recTracks();
+    if (this.hT >= 0 && this.tick % 10 === 0) this.hCount.push(this.hN);
     this.over();
     this.perf.ticks += STEP_TICKS; this.perf.ms += performance.now() - t0;
     return !this.done;
@@ -918,7 +920,7 @@ export class FleetBattle {
       shotSpeed: [WEAPON[BT.CANNON].speed, WEAPON[BT.MISSILE].speed, WEAPON[BT.LANCE].speed, WEAPON[BT.GUIDED].speed, FIGHTER.speed, WEAPON[BT.FLAK].speed, WEAPON[BT.FLAK].fragSpeed, WEAPON[BT.AUTO].speed, RIFT_W.speed, HORROR.speed, ANGEL.speed, DRAGON.speed, DRAGON.fire, WITCH.speed, WITCH.hex], fighterSpeed: FIGHTER.speed, rift: { radius: RIFT_W.radius, orbit: RIFT_W.orbit, swirl: RIFT_W.swirl },
       designs: this.designs.map((d) => ({ name: d.name, cls: d.cls, stance: d.stance, w: d.w, h: d.h, hub: d.hub, cells: Array.from(d.cells) })), survivors: [...this.teamAlive], teams: this.nT, ...(this.teleports.length ? { teleports: this.teleports } : {}),
       ...(this.wSpawned ? { witch: { spawned: this.wSpawned, left: left[4], r: WITCH.r } } : {}), ...(this.dSpawned ? { dragon: { spawned: this.dSpawned, left: left[3], r: DRAGON.r } } : {}), ...(this.aSpawned ? { angel: { spawned: this.aSpawned, left: left[2], r: ANGEL.r, shield: ANGEL.shield } } : {}),
-      ...(this.hT >= 0 ? { horror: { team: this.hT, spawned: this.hSpawned, left: this.hN, r: HORROR.r } } : {}) };
+      ...(this.hT >= 0 ? { horror: { team: this.hT, spawned: this.hSpawned, left: this.hN, r: HORROR.r, count: this.hCount } } : {}) };
     return { meta, cols };
   }
 }

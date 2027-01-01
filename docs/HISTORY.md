@@ -14,6 +14,12 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**The horrors' number at the top of a replay (owner, 2 Jan 2027: "How come the battles don't show the true numbers of horrors in the numbers at the top?")**,
+**not live yet**. Patch notes `2027-01-02-horror-count`. The viewer counted the horrors drawn (`computeStrength`), and `fleet.js` draws a few thousand at most: his battle
+b69437 (8,329,506 ships, 26,555,714 horrors) said about 4,500. Now `fleet.js` records the horrors alive each second (`hCount` -> `meta.horror.count`) and the viewer
+shows that; big replays from before say "4,660 drawn, of 26,555,714 horrors" (only the total is known). battle.js draws every horror: unchanged. Battles are fought
+exactly as before. Test in `test-wings.mjs`; looked at on computer and phone width. Not counted at the top, as always: Aurora, Inferno and Umbra horrors.
+
 **Horror worlds don't have to be taken to win (owner, 1 Jan 2027: "Can you make it so horror controlled planets don't need need to be taken to win the game")**,
 **live 1 Jan 2027** (his: "Great work again, make it live"). Patch notes `2027-01-01-horror-worlds`. `checkPlayers` (world.js): worlds with no owner and `horrors > 0` are left out of the count; militia
 worlds still count, also one whose horrors were destroyed but that nobody took. Horrors on every world: nobody wins (an empty list would have made

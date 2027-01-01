@@ -152,7 +152,7 @@ async function show(bytes) {
   buildSides(model.teams, pendingNames);
   if (model.meta.horror && model.meta.horror.team < model.teams) { // 8 Dec 2026: the interdimensional horrors' own side
     const box = document.querySelectorAll('.sides .side')[model.meta.horror.team];
-    if (box) { box.querySelector('small').textContent = 'Horrors'; box.querySelector('em').textContent = 'horrors'; }
+    if (box) { box.querySelector('small').textContent = 'Horrors'; const H = model.meta.horror, some = model.meta.whole && !H.count && H.spawned > model.startCount[H.team]; box.querySelector('em').textContent = some ? `drawn, of ${H.spawned.toLocaleString()} horrors` : 'horrors'; } // (big battles recorded before 2 Jan 2027 only know the total)
   }
   document.querySelector('.sides').style.visibility = '';
   sideCol = applyColors(model, pendingSides);
