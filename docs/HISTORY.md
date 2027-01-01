@@ -15,7 +15,7 @@ the end still applies.
 ## Version 3.0 (started 5 Dec 2026)
 
 **Horror worlds don't have to be taken to win (owner, 1 Jan 2027: "Can you make it so horror controlled planets don't need need to be taken to win the game")**,
-**not live yet**. Patch notes `2027-01-01-horror-worlds`. `checkPlayers` (world.js): worlds with no owner and `horrors > 0` are left out of the count; militia
+**live 1 Jan 2027** (his: "Great work again, make it live"). Patch notes `2027-01-01-horror-worlds`. `checkPlayers` (world.js): worlds with no owner and `horrors > 0` are left out of the count; militia
 worlds still count, also one whose horrors were destroyed but that nobody took. Horrors on every world: nobody wins (an empty list would have made
 everyone a winner). As before, enemies left with only fleets don't stop a win, so a player whose last world horrors overrun can't hold it up. A game already there ends
 when the update loads (`upgradeWorld` checks). Tutorial text; four tests in `test-world.mjs`.
