@@ -8,6 +8,12 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2027-01-02-win-pause', date: '2 Jan 2027', title: 'The game pauses when it\'s won',
+    items: [
+      "NEW: when the galaxy is won, the game pauses by itself at that moment, so the galaxy stays just as it was when the war ended. You can still look around, see the final results and watch the replays.",
+    ],
+  },
+  {
     id: '2027-01-02-horror-count', date: '2 Jan 2027', title: 'The real number of horrors',
     items: [
       "FIXED: in very big battles, the Horrors number at the top of the replay only counted the horrors being drawn, a few thousand at most. It now shows how many are really left in the battle, with the number drawn beside it.",

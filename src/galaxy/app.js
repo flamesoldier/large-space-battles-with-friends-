@@ -4292,10 +4292,10 @@ function updateTop() {
   const sp = ONLINE ? net.state?.speed ?? 1 : 1;
   $('clock').textContent = clockText(world.clock) + (sp === 1 ? '' : sp === 0 ? ' · paused' : ` · ${sp}×`);
   const b = $('banner');
-  const ends = world.winner ? 'win' : p.eliminated ? 'out' : '';
+  const ends = world.winner ? (sp === 0 ? 'win-paused' : 'win') : p.eliminated ? 'out' : ''; // (the server pauses the game when it's won, 2 Jan 2027)
   if (b.dataset.ends !== `${ends}|${ui.me}|${(world.winner || []).join(',')}`) {
     b.dataset.ends = `${ends}|${ui.me}|${(world.winner || []).join(',')}`;
-    if (world.winner) { b.hidden = false; b.innerHTML = `<span>${world.winner.map((id) => who(id)).join(' &amp; ')} won the galaxy.</span><button class="small go" id="banner-results">Final results</button>${ONLINE ? '' : '<button class="small" id="banner-new">New game</button>'}`; }
+    if (world.winner) { b.hidden = false; b.innerHTML = `<span>${world.winner.map((id) => who(id)).join(' &amp; ')} won the galaxy.${sp === 0 ? ' The game is paused.' : ''}</span><button class="small go" id="banner-results">Final results</button>${ONLINE ? '' : '<button class="small" id="banner-new">New game</button>'}`; }
     else if (p.eliminated) { b.hidden = false; b.innerHTML = `<span>${esc(p.name)} has been knocked out.${ONLINE ? ' You can still watch the galaxy and its battles.' : ' Pick another player above, or start a new game.'}</span><button class="small" id="banner-results">Your results</button>`; }
     else b.hidden = true;
   }

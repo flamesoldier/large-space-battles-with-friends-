@@ -14,6 +14,11 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**The game pauses when it's won (owner, 2 Jan 2027: "Can the game be automatically paused when someone wins?")**, **not live yet**. Patch notes `2027-01-02-win-pause`.
+`pauseWon` (server/game.mjs): the moment `world.winner` is set (an event, a battle, an order such as an alliance, or a game already won when the update loads) the
+speed becomes 0 with the clock at the win; later events wait, battles fought ahead are dropped. Once a game (`wonPaused` in game.json): the admin can press 1× to play
+on. Banner "... won the galaxy. The game is paused."; `/admin` says why next to Game speed. A new game starts at normal speed as before. `tools/test-win.mjs`.
+
 **The horrors' number at the top of a replay (owner, 2 Jan 2027: "How come the battles don't show the true numbers of horrors in the numbers at the top?")**,
 **live 2 Jan 2027** (his: "Nice, make it live"). Patch notes `2027-01-02-horror-count`. Then: "I want the number drawn and the actual number in the replay": "399,250 horrors, 2,400 drawn" (`horrorsDrawn`). The viewer counted the horrors drawn (`computeStrength`), and `fleet.js` draws a few thousand at most: his battle
 b69437 (8,329,506 ships, 26,555,714 horrors) said about 4,500. Now `fleet.js` records the horrors alive each second (`hCount` -> `meta.horror.count`) and the viewer

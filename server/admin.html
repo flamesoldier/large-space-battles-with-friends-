@@ -178,6 +178,7 @@ a { color: var(--azure); }
 
   <section id="time" hidden>
     <h2>Game speed</h2>
+    <p id="won-paused" hidden><b>The galaxy has been won, so the game paused itself.</b> Press 1× to play on, or start a new game.</p>
     <p>How fast time runs for <b>everyone</b>: one galaxy, one clock. 1× is real time (a shipyard builds every 30 minutes). Speed it up to test, then put it back to 1× before your friends play for real. Players see the speed next to the galaxy clock.</p>
     <div class="row" id="speeds"></div>
     <h2 style="margin-top:20px">Jump ahead</h2>
@@ -260,6 +261,7 @@ function render(st) {
   $('game').hidden = !G; $('time').hidden = !G; $('species').hidden = !G?.players?.some((p) => p.species); $('lanes').hidden = !G?.map; $('late').hidden = !G?.map; if (!G) { $('traffic').hidden = true; $('storage').hidden = true; $('balance').hidden = true; }
   $('replace-row').hidden = !G;
   $('paused').hidden = !G?.pause;
+  $('won-paused').hidden = !(G?.winner && G.speed === 0);
   if (G?.pause) {
     $('paused-what').textContent = `The battle at ${G.pause.name} (${G.pause.ships.toLocaleString('en')} ships), paused since ${new Date(G.pause.at).toLocaleString()}.`;
     $('paused-why').textContent = G.pause.why || '';

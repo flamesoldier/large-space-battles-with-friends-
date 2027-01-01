@@ -188,6 +188,21 @@ export class Game {
       this.save();
       this.log(`[${new Date().toISOString()}] The game was paused at a battle and has been updated: trying the battle again.`);
     }
+    this.wonPaused = !!saved.wonPaused; // the win has paused this game already (pauseWon)
+    if (this.pauseWon()) this.save();
+  }
+
+  /**
+   * The galaxy has been won: time stops at that moment (owner, 2 Jan 2027), once; the admin can start it again on
+   * /admin to play on. True when it has just been paused. The caller saves and tells everyone.
+   */
+  pauseWon() {
+    if (!this.world.winner || this.wonPaused) return false;
+    this.wonPaused = true; this.speed = 0; this.jumpTo = 0;
+    this.anchor = { wall: Date.now(), clock: this.world.clock };
+    this.dropAhead(); // nothing more to fight
+    this.log(`[${new Date().toISOString()}] The galaxy has been won: the game is paused. Start it again on the admin page to play on.`);
+    return true;
   }
 
   /** Why the game is paused at a battle that crashes the server, or null. */
@@ -276,7 +291,7 @@ export class Game {
   save() {
     if (this.retired) return;
     // The anchor is what the clock is measured from; saving it with the world keeps time running across restarts.
-    const value = { world: this.world, anchor: this.anchor, speed: this.speed };
+    const value = { world: this.world, anchor: this.anchor, speed: this.speed, ...(this.wonPaused ? { wonPaused: true } : {}) };
     try {
       this.pruneReplays();
       writeJsonAtomic(this.file, value);
@@ -381,9 +396,10 @@ export class Game {
   /** Bring the world up to now: income, shipyards, fleet arrivals, sieges and battles, in order. Call under the lock. */
   async catchUp() {
     if (this.pause && this.fighting) return 0; // paused at a battle that crashes (holdBattle)
+    const won0 = this.pauseWon(); // (won by an order during a battle)
     this.holdClock();
-    const target = this.gameNow();
-    let n = 0, dirty = false, told = performance.now(), breath = told;
+    let target = this.gameNow();
+    let n = 0, dirty = won0, told = performance.now(), breath = told;
     const tell = () => { this.save(); this.changed(); dirty = false; told = performance.now(); };
     for (let guard = 0; guard < 2000 && !this.stopped; guard++) {
       const ev = dueEvent(this.world, target);
@@ -415,6 +431,7 @@ export class Game {
       this.snapshotIfDue();
       if (entry) this.log(`[${new Date().toISOString()}] ${entry.text}`);
       n++;
+      if (this.pauseWon()) { target = this.world.clock; dirty = true; break; }
       // Tell everyone as it happens, so a long string of battles shows up one by one: a battle's result at once,
       // other events at most every TELL_MS (see there; one event in a tick is told at the end, as before).
       dirty = true;
@@ -669,7 +686,7 @@ export class Game {
         p.done = true; this.waiting.delete(p);
         const r = this.apply(pid, a ?? {});
         if (r.ok && this.world.auto) dispatchAll(this.world); // 2.0: e.g. an alliance ended, so there are new enemies to go for
-        if (r.ok) { this.save(); this.changed(); }
+        if (r.ok) { this.pauseWon(); this.save(); this.changed(); }
         resolve(r);
       }).catch((e) => { this.waiting.delete(p); reject(e); });
     });
