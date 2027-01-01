@@ -4003,11 +4003,13 @@ function checkPlayers(world) {
     if (!alive) { pl.eliminated = true; log(world, 'out', `${pl.name} has been knocked out of the game.`, { players: [pl.id] }); vassalEnds(world, pl); }
   }
   if (world.winner !== null) return;
-  // Victory (owner, 16 Nov 2026): one alliance holds every world in the galaxy. The players who hold
+  // Victory (owner, 16 Nov 2026): one alliance holds every world in the galaxy (horror worlds aside). The players who hold
   // worlds must all be allied with each other; any other player still in who is allied with all of
   // them shares the win. Enemies left with only fleets or guest ships don't stop it.
-  if (!world.planets.length || world.planets.some((p) => p.owner === null || p.owner === undefined)) return;
-  const holders = [...new Set(world.planets.map((p) => p.owner))];
+  // Worlds held by horrors don't count (owner, 1 Jan 2027); militia worlds do. Somebody has to hold a world: horrors on every one is nobody's win.
+  const count = world.planets.filter((p) => !((p.owner === null || p.owner === undefined) && p.horrors > 0));
+  if (!count.length || count.some((p) => p.owner === null || p.owner === undefined)) return;
+  const holders = [...new Set(count.map((p) => p.owner))];
   if (!holders.every((a) => holders.every((b) => allied(world, a, b)))) return;
   const left = world.players.filter((p) => holders.includes(p.id) || (!p.eliminated && holders.every((h) => allied(world, p.id, h))));
   {

@@ -8,6 +8,13 @@
 
 export const PATCH_NOTES = [
   {
+    id: '2027-01-01-horror-worlds', date: '1 Jan 2027', title: 'Winning without the horror worlds',
+    items: [
+      "Worlds held by horrors no longer have to be taken to win. The galaxy is won as soon as one alliance holds every other world, militia worlds included.",
+      "You can still attack horror worlds and take them, as before. If the horrors on a world are destroyed but nobody takes it, it's a militia world again and counts.",
+    ],
+  },
+  {
     id: '2026-12-31-horrors-seen', date: '31 Dec 2026', title: 'Aurora Horrors can be seen again',
     items: [
       "FIXED: in the biggest battles, Dimension Aurora Horrors were fighting but often weren't shown in the replay. Only so many fighters and horrors can be drawn at once, and Inferno Horrors could take every place. Now every kind on every side gets a fair share.",

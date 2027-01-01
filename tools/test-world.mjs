@@ -674,6 +674,14 @@ const resolve = (scen) => {
   w2.planets[5].owner = 0;
   checkWin(w2);
   ok(w2.winner && w2.winner.includes(0) && w2.winner.includes(1) && !w2.winner.includes(2), 'every world held: A wins, and B, an ally still in the game with no worlds, shares it');
+
+  // Worlds held by horrors don't count (owner, 1 Jan 2027)
+  const mk = () => { const g = createWorld({ players: [{ name: 'A' }, { name: 'B' }], seed: 13 }); for (const p of g.planets) { p.owner = 0; p.garrison = []; } for (const k of [4, 5]) { g.planets[k].owner = null; g.planets[k].horrors = 7; } return g; };
+  const h1 = mk(); checkWin(h1); ok(h1.winner && h1.winner.length === 1 && h1.winner[0] === 0, 'only horror worlds left: A wins');
+  const h2 = mk(); delete h2.planets[5].horrors; checkWin(h2); ok(h2.winner === null, 'a horror world cleared but not taken is a militia world again: no winner');
+  const h3 = mk(); h3.planets[6].owner = 1; checkWin(h3); ok(h3.winner === null, 'an enemy still holds a world: no winner');
+  const h4 = mk(); for (const p of h4.planets) { p.owner = null; p.horrors = 3; p.garrison = []; } for (const pl of [0, 1]) h4.fleets.push({ id: 990 + pl, owner: pl, ships: { [d]: 5 }, from: 0, to: 1, depart: h4.clock, arrive: h4.clock + 1e12, legs: [], wait: 0 });
+  checkWin(h4); ok(h4.winner === null && !h4.players[0].eliminated, 'horrors on every world: nobody wins');
 }
 
 // ---- fixed defences: a ship with no engines can't leave

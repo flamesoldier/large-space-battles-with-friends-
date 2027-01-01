@@ -14,6 +14,12 @@ the end still applies.
 
 ## Version 3.0 (started 5 Dec 2026)
 
+**Horror worlds don't have to be taken to win (owner, 1 Jan 2027: "Can you make it so horror controlled planets don't need need to be taken to win the game")**,
+**not live yet**. Patch notes `2027-01-01-horror-worlds`. `checkPlayers` (world.js): worlds with no owner and `horrors > 0` are left out of the count; militia
+worlds still count, also one whose horrors were destroyed but that nobody took. Horrors on every world: nobody wins (an empty list would have made
+everyone a winner). As before, enemies left with only fleets don't stop a win, so a player whose last world horrors overrun can't hold it up. A game already there ends
+when the update loads (`upgradeWorld` checks). Tutorial text; four tests in `test-world.mjs`.
+
 **Aurora horrors not seen in the biggest battles (owner, 31 Dec 2026: "my player has complained he can't see aurora horrors, I've seen inferno horrors myself
 but I haven't seen aurora horrors either")**, **live 31 Dec 2026** (his: "Yes please, make it live"). Patch notes `2026-12-31-horrors-seen`.
 - **Why**: `fleet.js` draws at most so many fighters and creatures at once (9,000; 5,000 in wings) and gave the places to whoever came first. The 3.4M battle:
