@@ -1032,13 +1032,17 @@ export class ReplayModel {
     }
     // Horrors (8 Dec 2026) aren't ships: count them from their paths, and their bar is full at their most at once.
     const H = this.meta.horror, F = this.fighter;
-    if (H && H.count && H.team < this.teams) { // a battle that draws only some of them says how many there really were (2 Jan 2027)
-      const L = s[H.team]; for (let k = 0; k < secs; k++) L[k] = H.count[Math.min(k, H.count.length - 1)] || 0;
-    } else if (H && F && H.team < this.teams) {
+    this.horrorsDrawn = null;
+    if (H && F && H.team < this.teams) {
+      const L = s[H.team];
       for (let f = 0; f < F.n; f++) {
         if (F.hor[f] !== 1) continue; // horrors only (angels are 2)
         const a = Math.max(0, Math.ceil(F.tA[f] / per)), b = F.dead[f] ? Math.min(secs, Math.ceil(F.tB[f] / per)) : secs;
-        for (let k = a; k < b; k++) s[H.team][k]++;
+        for (let k = a; k < b; k++) L[k]++;
+      }
+      if (H.count) { // a battle that draws only some of them says how many there really were; both are shown (owner, 2 Jan 2027)
+        const all = new Float32Array(secs); for (let k = 0; k < secs; k++) { all[k] = H.count[Math.min(k, H.count.length - 1)] || 0; L[k] = Math.min(L[k], all[k]); }
+        this.horrorsDrawn = L; s[H.team] = all;
       }
     }
     this.strength = s;

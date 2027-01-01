@@ -15,7 +15,7 @@ the end still applies.
 ## Version 3.0 (started 5 Dec 2026)
 
 **The horrors' number at the top of a replay (owner, 2 Jan 2027: "How come the battles don't show the true numbers of horrors in the numbers at the top?")**,
-**not live yet**. Patch notes `2027-01-02-horror-count`. The viewer counted the horrors drawn (`computeStrength`), and `fleet.js` draws a few thousand at most: his battle
+**not live yet**. Patch notes `2027-01-02-horror-count`. Then: "I want the number drawn and the actual number in the replay": "399,250 horrors, 2,400 drawn" (`horrorsDrawn`). The viewer counted the horrors drawn (`computeStrength`), and `fleet.js` draws a few thousand at most: his battle
 b69437 (8,329,506 ships, 26,555,714 horrors) said about 4,500. Now `fleet.js` records the horrors alive each second (`hCount` -> `meta.horror.count`) and the viewer
 shows that; big replays from before say "4,660 drawn, of 26,555,714 horrors" (only the total is known). battle.js draws every horror: unchanged. Battles are fought
 exactly as before. Test in `test-wings.mjs`; looked at on computer and phone width. Not counted at the top, as always: Aurora, Inferno and Umbra horrors.

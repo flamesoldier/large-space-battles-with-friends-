@@ -224,6 +224,7 @@ function updateHud() {
     const alive = model.strength[team][sec], start = model.startCount[team] || 1;
     $(`alive${team}`).textContent = `${alive.toLocaleString()}`;
     $(`meter${team}`).style.width = `${(alive / start) * 100}%`;
+    if (model.horrorsDrawn && team === model.meta.horror.team) { const em = $(`alive${team}`).nextElementSibling, txt = `horrors, ${model.horrorsDrawn[sec].toLocaleString()} drawn`; if (em.textContent !== txt) em.textContent = txt; }
   }
   $('time').textContent = `${fmtT(t)} / ${fmtT(model.ticks)}`;
   const s = renderer.stats;

@@ -10,7 +10,7 @@ export const PATCH_NOTES = [
   {
     id: '2027-01-02-horror-count', date: '2 Jan 2027', title: 'The real number of horrors',
     items: [
-      "FIXED: in very big battles, the Horrors number at the top of the replay only counted the horrors being drawn, a few thousand at most. It now shows how many are really left in the battle.",
+      "FIXED: in very big battles, the Horrors number at the top of the replay only counted the horrors being drawn, a few thousand at most. It now shows how many are really left in the battle, with the number drawn beside it.",
       "Replays of very big battles saved before this update show how many are drawn and the total that fought, because the number left at each moment wasn't recorded.",
     ],
   },
