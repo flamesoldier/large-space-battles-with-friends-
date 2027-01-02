@@ -7,12 +7,18 @@ top of the "Version 3.0" section, newest first, in the same style.
 
 
 Read this first, then `docs/ARCHITECTURE.md` for how the battle engine works and
-`docs/SERVER.md` for the online game. **Current phase: version 3.0 is live and being played by the owner's friends (since 15 Dec 2026; made from 5 Dec)**:
-see "Version 3.0" just below. Version 2.0's rules (the section after it) are the starting point for 3.0;
+`docs/SERVER.md` for the online game. **Current phase: version 4.0 is being made (since 2 Jan 2027); version 3.0 is finished**: see "Version 4.0" just below. Version 2.0's rules (the section after it) are the starting point for 3.0;
 where anything later in this file disagrees with "Version 3.0", 3.0 wins. "Working on the live game" at
 the end still applies.
 
-## Version 3.0 (started 5 Dec 2026)
+## Version 4.0 (started 2 Jan 2027)
+
+**Setting up version 4 (owner, 2 Jan 2027: "We did it! The game is over and now we can work on version 4!", "you may aswell do the version 4 set up now")**.
+`v3.0-stable` = d789f20, the finished version 3 (also what `main` still runs, with the won game paused on it); `v4-dev` made from the same commit. CLAUDE.md cut from 28 KB to
+about half: its version 3 decisions are kept word for word at the end of the Version 3.0 section below ("The rules as version 3 ended"), engineering rules are in
+`docs/ENGINEERING.md`, tools in `docs/TOOLS.md`. What the finished game's data says: `docs/V3-BALANCE.md` (`tools/payback.mjs`).
+
+## Version 3.0 (5 Dec 2026 – 2 Jan 2027, finished; frozen on `v3.0-stable`)
 
 **The game pauses when it's won (owner, 2 Jan 2027: "Can the game be automatically paused when someone wins?")**, **live 2 Jan 2027** (his: "Great work make it live"). Patch notes `2027-01-02-win-pause`.
 `pauseWon` (server/game.mjs): the moment `world.winner` is set (an event, a battle, an order such as an alliance, or a game already won when the update loads) the
@@ -4876,6 +4882,108 @@ amplifies that. Mirror, alone, old → new: dogfight 35.7% → 48.6%, battle 136
 second), replay 9.0 → 9.4 MB gzip. Swarm vs 774 Hive wizards (1-bay corvettes): Swarm wins either way, dogfight 20.7% →
 26.9%. Swarm vs Brood 4.8 s alone (4.6 before hunting). Bench identical. Replays sent: "Pure carriers, no flak: Chungus Swarm
 mirror" and "Chungus Swarm vs Hive wizard".
+
+### The rules as version 3 ended (CLAUDE.md of 2 Jan 2027, word for word)
+
+**Priorities**: battles that look cool, chaotic, huge, lots of destruction first; ships killing efficiently second.
+A time-poor player (logs in once a day to build shipyards) must not be at a disadvantage.
+
+Battles and weapons
+- **Every weapon does the same damage to every block type**: no per-block damage modifiers (flak's `vs` stays all 1s).
+  Immunity is allowed (shielded ships are immune to flak while the shield is up).
+- Each weapon has a **role and a counter**, shown in its tooltip as "Best against: … Beaten by: …" (designer
+  `BLOCK_HINT`). Keep the roles when balancing; the agreed table is in HISTORY.md (13 Dec 2026, weapon roles).
+  Lasers: one big slow shot, poor damage over time, range 340 (cannons must get shots off). Horror pods: good when
+  outvalued, bad when you outvalue; **a pod counts as a weapon**. Support units (angel, dragon, witch): weak alone,
+  strong with a fleet. Rift: strong vs everything, not cost effective, hurts its own side.
+- Friendly fire off (allied hulls block shots), except plasma (carves allies), cook-offs, rift blasts and horror pod /
+  horror death bursts (hurt everyone).
+- Firing arcs = line of fire through the ship's own grid, never a fixed cone. Giant ships wanted ("even ridiculous").
+- **Ships fight until destroyed** (26 Dec, `FIGHT_ON`): no guns left = still in the fight (goes in close, holds the field, kept afterwards); a beaten side still runs (his choice, next line); unarmed merchants still run. `canShoot` = has a gun, `armedShip` = still in the fight. Check with `tools/fight-on.mjs`.
+- **A battle past `BATTLE_LOAD_MAX` (20M: blocks + 900 a ship) is fought whole by a second resolver** (28 Dec, his: "by any means necessary", its look and results may differ from battle.js): `src/sim/fleet.js`, damage by hull sections, every real ship there; `battleFor` (`src/sim/fight.js`) picks; its scenario has `whole` and no `ships` (use `shipsIn`). Viewer: `wholeHulls.js`. A new weapon or battle rule needs doing in both. Check with `tools/whole-check.mjs`, `tools/whole-worker.mjs`.
+- **Past 150,000 ships (`WING_FROM`) small ships fight as wings** (30 Dec, his: "another engine for really really big battles"): still `fleet.js`, but a unit is a wing of `num[i]` ships (`src/sim/wings.js`, `src/shared/wings.js`); every ship still there and dying on its own. Check with `whole-check.mjs --wings n`, `tools/wing-shots.mjs`.
+- Battle end: rout by **value** (under 20% left, ships without guns included, and outgunned 2:1 counting allies), stalled 60 s with nobody
+  closing (18 Dec; was 20 s), 15-minute limit. **No "mutual exhaustion" rule.**
+- Block health ×3 and battle speed ×1.5 (`BLOCK_HP_MULT`, `BATTLE_SPEED_MULT`); **galaxy map speed = battle speed**.
+  Missiles about twice the fastest ship. The "dance" movement exists but is **off** (he didn't like it).
+- **Fleets fight on the move** (14 Dec, `MELEE` in battle.js; his: "whatever it takes to get it looking cool it was the number 1 complaint of
+  my players"): Front line, and Artillery with a stance distance under 250, make long passes right through the enemy (defences and giant hulls
+  they still fight holding); long-ranged Artillery and Skirmisher as before. Flankers on the ends sweep round the wing, Raiders run right through
+  and back, Charge dogfights enemy close-in ships first; close-in ships fly wide arcs, form columns and go in with the main body. Measure
+  movement with `tools/melee.mjs` **and at real size** (`tools/refight.mjs` re-fights a replay page he uploads; small battles hide crowding).
+- Thrusters push only from the outside of the hull, through empty space only (15 Dec: other thrusters block them; a mega / giga / tera
+  unit sees out through its own blocks); placement decides movement (forward/back/sideways/turn). Thruster 20 thrust / 40 cr; each size up
+  (mega 2×2, giga 3×3, tera 4×4) is 10× the thrust, price and weight of the one below. Health (21 Dec): every thruster block = a gun block's 300, all sizes. Huge ships may still struggle for speed (his: "that's ok").
+- Frame, armour and heavy armour weigh 4/9 per credit of price (17 Dec), so thrusters never change which gives more health per credit: change a price, change its weight.
+- Turn rate has a soft cap (15 Dec, `MOVE.turnCap` 3.5 = 301°/s): each turning thruster helps less near the top.
+- Hulls swing (17 Dec, `MOVE.swing`): a ship builds up to its turn rate, the slower it turns the longer (a 300°/s ship must clearly out-turn a 39°/s one); ships turning faster as they're shot up stays (his: "that's cool").
+- Debris stays solid, hittable and clearly visible all battle; wrecks split when shot through.
+- Stances (Front line, Artillery, Skirmisher, Charge, Flanker, Raider) and Start positions, changeable for ships in
+  play from Fleet and admirals (18 Dec: also lists every admiral with their orders, changeable there); each admiral's ship has its own. Escort/Brawler/Interceptor removed.
+- Horrors: angel/dragon/witch are horrors from another dimension, **named on screen Dimension Aurora / Inferno / Umbra Horror**
+  (never angel/dragon/witch in player text); their units are fragile (killing the unit tears the
+  creature back); **no strike reaches past an intact block**; the witch has no hat, no back legs, no violet glow when
+  attacking, holds onto hulls with two bony appendages; the Inferno horror has no legs and faces its mark before it breathes
+  (its neck never bends far). The Aurora horror hangs in the air facing her mark and strikes in combos of three (cut, backhand,
+  thrust; 14 Dec), kept as strong in a battle as before. Pod horrors: green, three mouths each firing over its third,
+  hostile to everyone, immune to interdimensional damage; horror worlds sit like militia.
+- Laser beams and plasma bolts **stop at the first enemy horror** (pod, Aurora, Inferno, Umbra) and do their full damage to it (14 Dec). Fighters only route round their own side's big hulls.
+- Ships with only horror pods wait for the main body like every close-in ship (22 Dec: letting them charge straight in was built, measured and **declined**: pods are strong enough; HISTORY.md).
+- Aurora / Inferno / Umbra units **count as weapons** (26 Dec) while whole; a ship with no other gun (point defence aside) hangs back at 540 (as a 900 range) on Front line, Artillery, Skirmisher; close-in stances still go in. Check with `tools/horror-only.mjs`.
+- Only horrors left to fight (22 Dec, `HORROR_STAND`): Artillery, Skirmisher and Front line keep their stance's distance from the nearest horror; Charge, Flanker and Raider make passes through the horrors' middle as before (measured: better for them).
+- Rift engines never open on a side that has broken and run (26 Dec: one fleeing ship drew 6,000 more horrors a minute); no horror comes through once a battle is decided (28 Dec).
+- **Horrors must be killed to finish a battle, not to take the world** (28 Dec): ones left at the time limit fade back and whoever holds the field takes it; horrors already holding a world keep it while any are left; no fleet left = they take it.
+- Horror unit prices (14 Dec, from measured value): Aurora circle 8,000, Inferno gate 11,500, Umbra mirror 6,500.
+- Support abilities every 30 s, reach 800, one creature gift per ship, the angel never tops a shield up.
+- **Never regenerate the Aegis fortresses for price changes** (their prices just follow).
+
+Galaxy
+- New maps (15 Dec): home worlds on a ring, each in an equal region (same worlds, lanes, income; one outer and one inner lane to each neighbour, two into the core), a shared core in the middle; only the home is owned, the rest militia; homes 6+ lanes apart (his: at least 5), nobody surrounded.
+- Admirals have no gender in player text ("the admiral"/"they"); the no-orders order is "Independent command".
+- Player text says an admiral's ship teleports out **just before** it would be destroyed (15 Dec; how it really works stays secret).
+- Players don't command fleets: **admirals** (one per shipyard world) fight for them; orders Attack / Defend / Fight a
+  player / Come home still think. **The war council is secret**: admirals of every player arrange even battles by
+  learned strength per design, protect shipyard worlds, give fair warning (12 h) before attacking core worlds, the
+  defender has the edge, but worlds can still be taken. **Nothing players see may say admirals seek even fights.**
+- Admiral designs (25 Dec): a player's default admiral's ship per level, level 1 to 2 past their best admiral; reaching a level with one replaces any ship, setting one leaves hand-made ships of that level alone; other players don't see it until flown.
+- A Defend order (21 Dec): enemy fleets count **together** for how close the admiral must stay, a siege at that world counts, and the admiral's own Defend order comes before Attack orders given to other admirals; with no enemy near it still fights and captures close by.
+- Combining (21 Dec): an admiral too weak alone joins his player's other admirals with the same purpose (same Attack / Fight a player order, or no order) when they could be there sooner than home-and-back for ships: up to the last friendly world, waits (`rally`), they attack together; never under Defend.
+- Fair warning (21 Dec; **the rule is secret: never in patch notes**): not waited out when most of the defender's fleets (1/1.5 by strength of those the 12 h would bring) can be there for the battle anyway; fleets away: the full warning. Under one Attack order every admiral comes, those flying home too.
+- **Once a siege starts, nobody with an enemy at that world leaves** (18 Dec): admirals (a Come home waits for the battle), garrisons, hand-sent fleets; no enemy there: free to go. A fleet flying home through its own world under siege lands and fights, then goes on home.
+- Won, but another attacker (not an ally, not at war) got the world (23 Dec): not beaten; the fleet flies to the nearest friendly world and decides afresh. A beaten fleet that wins a battle on its way home still goes on home (his: as intended).
+- Admirals don't turn straight back to the world they just came from (18 Dec, `A.came`): only for shipyard defence, a battle already certain there, or nothing else to do (his: a little back and forth with good reason is fine, three in a row is waste; waiting for reinforcements is fine). Check admiral changes with `tools/admiral-audit.mjs`.
+- Nearest war first (28 Dec): admirals leave attacks and allies' worlds over 8 h away alone (further only when every enemy is far), and don't drop an Attack order for an ally's world further off than it; a player's own worlds are defended from any distance. Check with `tools/admiral-trips.mjs`.
+- A retreating (or called-home) fleet flies a small white flag on the galaxy map (18 Dec).
+- Every admiral shows a Status with why (19 Dec): Following orders / getting ready / what holds it when it has no choice (In a siege, Already in flight, Falling back…) / **Not following orders for now: only ever the admiral's own choice** / Deciding for itself (no order). `admiralReport` in world.js gives the reason, `admiralStatus` in galaxy/app.js the sentence: a new reason needs both.
+- Turn-taking locks last 12 h. A shared ally's world is neutral ground; an owner's ally only holds a world against its
+  own enemies. Allies arriving together draw lots weighted by everything each brings. Every player has their own start
+  spot; 3+ player battles line up head on with the biggest attacker facing the holder.
+- Diplomacy: Allied / Trading / Neutral / At war; **only war fights**; raising needs both, dropping is one-sided.
+- Vassals (25 Dec, `src/world/vassals.js`): either side asks, the other accepts; whoever becomes the vassal reads one warning and types "understood" (none for the lord); the vassal can't end it: free only if the lord is knocked out or declares war on them; relations always the lord's; every world a vassal takes is the lord's (own old ones too); no pirates against the lord's side, no credits to the lord's enemies; vassals share the win; a lord who becomes a vassal brings theirs along.
+- **Winning** (1 Jan 2027): one alliance holds every world, militia's included; worlds held by horrors don't count (`checkPlayers`). The win pauses the game once (2 Jan, `pauseWon` in game.mjs); 1× on `/admin` plays on.
+- Governments are **permanent** (Commonwealth: admirals +5% damage, health and income per species at home, the first too (28 Dec: his players want the old one back for this version, after a morning of +60% income only), and when it loses a world 10% of every species there flees to its nearest world, past housing (16 Dec); Purist: double royalties, purge
+  declares war; Liberation: births ×2, "take up arms" never declares war, and a rising against one world's owner at most once every 12 h a player and world (27 Dec, `REBEL_AGAIN_HOURS`, `inciteWait`; joining an own or allied garrison unlimited)). Each unlocks its unit.
+- Purist send-away (22 Dec): the whole species on one world to another player's world (not at war, never militia or own worlds); they must accept (24 h, bots decline), arrive at once past housing; several offers at once, the first to accept gets them.
+- Research tree gates blocks; players may pick any item (the way there is researched first). Militia and ready-made
+  admiral ships are exempt; pirates can be hired from any design and join battles on a player's side only, never the militia's (20 Dec: tried and taken out); a pirate fleet rests 2 h 50 min after every battle it fights (20 Dec; just under two merchant intervals: every second departure of one route).
+- Economy: start 20,000 cr and 1,000 home citizens = 2,000 cr/h (15 Dec, to curb income snowballing); citizens pay tax + royalties; biosphere domes, cloning vats (pay back in 40 h; a free dome every 18 h); empty worlds stay empty;
+  dynamic bounty 5–15% (10% even; pirates and militia always 15%, 16 Dec) by worlds ratio, paid for what each player destroys; species traits (Warlords / Peaceful) chosen once.
+- Trade: each world makes one resource and wants three (common/uncommon/rare); no route length cap; tolls are paid on top, never out of the trip's pay (17 Dec); merchant
+  shipyards make 1 ship every 90 min at 3× its price; merchant ships need no cargo or vats (18 Dec: an armed empty fleet is a pirate trap); pirates holding the field win unless an armed merchant is still fighting: escaped or still-running unarmed ones don't save the cargo (18 Dec); pirates go for armed merchants first, unarmed ones only when close or once no armed one is left (24 Dec); Build merchant shipyard is greyed out until the world has a
+  route (13 Dec). Piracy is anonymous on screen until the galaxy is won: **only the final
+  end screen** names who hired the most (Pirate king, 15 Dec); destroying pirates may show anywhere.
+- Auto build (22 Dec, `src/world/autoBuild.js`): off until a player sets it; domes first (keep N places empty, 0 = when full), the rest **takes turns** (one each, credits saved for whoever's turn it is); targets (blank = none); a design can be kept on all worlds held, later ones too (`planet: null`, 28 Dec); domes / vats set for all worlds with a per-world change; a keep-back amount; a pirate fleet can be kept at the ships it had (Auto replenish, never in the log); beaten by merchants it waits for orders, unless its player ticked "attack the same trade route again" (23 Dec, off by default).
+- A battle that crashes the server twice (26 Dec, `server/battleGuard.mjs`) **pauses the game just before it**: never decided any other way; everyone is told it's paused, why, and that he's working on it; an update or `/admin` → Try the battle again gives it one more go.
+- **As few limits as possible** (25 Dec): an order or one auto build check buys up to 1,000,000 of a thing; credits are the limit.
+- Shipyards build 3 ships every 90 min (14 Dec; slows army growth, battles must stay fightable by ~day 20).
+- Defences: no thrusters, 1/5 of block price, **built at once** (14 Dec), **front faces the enemy**, can be arranged and saved as blueprints.
+- Tutorial tours open the designers on their own starter design, never the player's last one (14 Dec).
+- Nobody has a colour until they pick one: joining shows all 18, taken ones with the player's name; bots give theirs up (15 Dec).
+- Bots earn double income. Tutorial: Basic starts on first login; the **Advanced tutorial is his to build**; an
+  immigration system comes later.
+- Chat (17 Dec): group and private; messages live in `server/chat.mjs` / `data/chat.json`, **never in the world** (every browser gets all of it).
+- World panel: shipyards first; every section folds and starts closed (open ones remembered per browser); shipyards of one design share a folding box with Edit all (14 Dec; merchant shipyards too, 20 Dec).
+- Phones: every phone change sits inside the phone media queries (`PHONE` in `galaxy/app.js`); computers unchanged. Screens live behind the Menu button, the panel folds, tooltips show on a held finger (14 Dec); check with `tools/phone-audit.mjs`.
 
 ## Version 2.0 (18 Nov – 5 Dec 2026, finished; frozen on `v2.0-stable`)
 

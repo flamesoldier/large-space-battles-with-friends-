@@ -1,0 +1,11 @@
+# Tools kept in the repo
+
+Moved out of CLAUDE.md on 2 Jan 2027. What each one measures is also in its own first lines.
+
+- Tools kept in the repo (use and extend them; `/tmp` scripts are lost between sessions): `tools/weapon-roles.mjs`
+  (weapon roles), `tools/sim-war.mjs` (whole galaxies of admirals), `tools/horror-battle.mjs`, `tools/horror-value.mjs` (a horror unit's true credit value),
+  `tools/replay-shots.mjs` (headless Chrome screenshots: `/usr/bin/google-chrome`, Playwright in
+  `/opt/npm-tools/node_modules`), `tools/sim-galaxy.mjs`, `tools/replay-page.mjs`, `tools/fortress-gen/`, `tools/melee.mjs` (how far the sides get in among each other),
+  `tools/bot-game.mjs` (a bot game on the real server code: time per game day, the server thread's longest stall), `tools/map-fairness.mjs` (how even new maps are),
+  `tools/admiral-audit.mjs` (admirals flying back and forth, waiting, passing their own besieged worlds), `tools/defence-sight.mjs` (guns vs enemies inside a fort), `tools/horror-share.mjs` (what horrors destroyed in a replay page, at other burst counts), `tools/horror-aegis.mjs` (horrors stuck at an Aegis), `tools/aim-audit.mjs` (where cannon shells and flak bursts land, from a replay page), `tools/wall-audit.mjs` (ships in a big hull's walls, fighters at their own fortress's corners, from a replay page). `tools/next-battles.mjs <balance download>` fights the battles a saved game is about to fight and times them (`--list` first), `tools/prof-top.mjs` reads a `node --cpu-prof` profile. `tools/replay-load.mjs <page> <prefix>` opens a replay page in headless Chrome (time, memory, crash, two pictures). `tools/refight.mjs --merchants <side>` re-fights a pirate attack. `tools/flak-fighters.mjs` times flak and fighters round giants and counts fighters on top of each other. `tools/refight-from.mjs` fights a replay on from part way through (huge battles). The balance download has every admiral move (`kind: 'admiral'`) and the saved `world`.
+- `tools/payback.mjs <balance download>` (2 Jan 2027): how long things took to pay off in a real game (money by kind, hours for incomes to double, merchants' payback, bounty per credit of warships; `--hourly "name" --from d --to d`). `tools/test-win.mjs`, `tools/test-wings.mjs` run in `npm test`.
